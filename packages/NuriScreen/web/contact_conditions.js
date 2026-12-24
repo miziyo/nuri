@@ -1,10 +1,10 @@
-// 접촉 해석의 조건: 부품이 맞닿은 자리마다의 접촉, 부품마다의 재질, 볼트 조임. 고정과 하중은 구조 해석과 같다.
+// 접촉 해석과 조립품을 흔드는 해석의 조건: 부품이 맞닿은 자리마다의 접촉, 부품마다의 재질, 볼트 조임. 고정과 하중은 부품이 하나인 해석과 같다.
 
 import { call } from './operations.js';
 import { make, short } from './dom.js';
 import { facesOf, fixedOf, forceText, loadsOf } from './conditions.js';
 import { button, exact, group, numberInput, numberRow, weak } from './condition_cards.js';
-import { structure } from './structure_conditions.js';
+import { shaking, structure } from './structure_conditions.js';
 
 const TYPE_TEXTS = { bonded: '붙임 (떨어지지 않음)', friction: '마찰 (떨어지고 미끄러짐)', frictionless: '마찰 없음 (떨어지고 미끄러짐)', none: '잇지 않음' };
 const FIRST_FRICTION = 0.2; // 기름을 바르지 않은 강철끼리의 흔한 값. 카드에서 고친다.
@@ -21,15 +21,26 @@ export const contact = {
   ...structure,
   title: '접촉 해석',
   about: '맞닿은 부품들의 변형, 응력, 접촉 압력',
-  isAssembly: true, // 입체가 여럿인 형상에서만 만든다.
   materialNote: '부품마다 다른 재질은 아래의 "부품마다의 재질"에서 정합니다. 항복 강도는 결과를 판정할 때만 씁니다.',
   missing,
   cautions,
-  sections,
+  sections: (app, redraw) => sections(app, redraw, structure),
+};
+
+// 볼트로 조이거나 일정한 하중을 준 채 흔든다. 밀고 있는 자리만 이어서 흔든다.
+export const contactShaking = {
+  ...shaking,
+  about: '맞닿은 부품들을 흔들 때 얼마나 떨리고 힘을 받는지',
+  materialNote: contact.materialNote,
+  missing: (app) => [...shaking.missing(app), ...splitForces(app)],
+  cautions,
+  sections: (app, redraw) => sections(app, redraw, shaking),
 };
 
 // 힘은 부품 하나의 면에만 줄 수 있다. 여러 부품의 면에 나눈 비율을 정할 수 없기 때문이다.
 const isSplitForce = (app, entry) => Array.isArray(entry.force) && new Set(facesOf(app, entry).map((place) => `${place.shape}:${app.face(place).solid}`)).size > 1;
+
+const splitForces = (app) => loadsOf(app).flatMap((entry, index) => (isSplitForce(app, entry) ? [`하중 ${index + 1}의 힘이 여러 부품에 걸쳐 있습니다. 부품마다 하중을 따로 만드십시오.`] : []));
 
 function missing(app) {
   const { data } = app.case, found = [];
@@ -37,8 +48,7 @@ function missing(app) {
   const isMoved = data.body?.gravity?.some((value) => value) || fixedOf(app).some((entry) => entry.displacement);
   // 접촉을 찾는 동안에는 억지 끼움인지 아직 모른다.
   if (app.contacts.found && !loadsOf(app).length && !data.bolt?.length && !isMoved && !app.contacts.hasPressFit) found.push('하중이나 볼트 조임을 정하십시오. 억지로 끼운 부품이면 겹친 자리의 접촉을 "마찰 없음"이나 "마찰"로 바꾸십시오.');
-  loadsOf(app).forEach((entry, index) => { if (isSplitForce(app, entry)) found.push(`하중 ${index + 1}의 힘이 여러 부품에 걸쳐 있습니다. 부품마다 하중을 따로 만드십시오.`); });
-  return found;
+  return [...found, ...splitForces(app)];
 }
 
 function cautions(app) {
@@ -48,8 +58,9 @@ function cautions(app) {
   return [...lines, ...(app.case.data.bolt ?? []).filter((bolt) => contacts.found && isHeld(bolt.part)).map((bolt) => `볼트 ${bolt.part}이(가) 다른 부품에 붙어 있습니다. 볼트가 누르는 자리의 접촉을 "마찰"로 바꾸십시오.`)];
 }
 
-function sections(app, redraw) {
-  const file = app.case, { contacts } = app, drawStructure = structure.sections(app, redraw);
+// `base`는 고정과 하중을 그리는 해석이다.
+function sections(app, redraw, base) {
+  const file = app.case, { contacts } = app, drawBase = base.sections(app, redraw);
   let materials = [];
   call('material_list').then((found) => { materials = found.materials; redraw(); }, (error) => app.fail(error));
   app.on('contacts', redraw);
@@ -119,5 +130,5 @@ function sections(app, redraw) {
     return group('볼트 조임', ...cards, form, weak('너트가 따로 있으면 볼트와 너트의 접촉은 붙임으로 두십시오. 머리와 너트가 판을 누르는 자리는 마찰로 바꾸십시오.'));
   }
 
-  return () => [drawMaterials(), drawContacts(), ...drawStructure(), drawBolts()].filter(Boolean);
+  return () => [drawMaterials(), drawContacts(), ...drawBase(), drawBolts()].filter(Boolean);
 }

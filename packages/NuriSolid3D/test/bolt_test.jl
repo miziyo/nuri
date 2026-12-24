@@ -186,6 +186,15 @@ reasons(result, name) = [decision.reason for decision in result.decisions.decisi
     shaken = run_solid3d_harmonic_case(plates_case("solid3d_harmonic"; analysis=shaking, load=side_load(1.0)))
     @test isempty(reasons(shaken, "result.overloaded_contact"))
     @test !isempty(reasons(shaken, "bolt.bolt.loaded_force"))
+    # 부품마다의 최대 응력에 볼트를 조인 응력이 들어간다. 합친 최대 응력은 요소에서 찾은 최대와 같은 요소에서 읽는다.
+    @test Set(part.name for part in shaken.parts) == Set(["lower", "upper", "bolt"]) && shaken.has_steady_load
+    for part in shaken.parts
+        highest = part.check.combined.highest
+        total_pa = NuriSolid3D.vibration_peak(part.response, NuriSolid3D.used_exclusion(part.check.exclusion), NuriSolid3D.total_of)[1]
+        @test highest.stress.total_pa ≈ total_pa rtol = 0.02
+        @test highest.stress.total_pa > 5 * part.check.stress_pa # 조인 응력이 훨씬 크다.
+    end
+    @test !isempty(reasons(shaken, "result.load_stiffening"))
     loosened = run_solid3d_harmonic_case(plates_case("solid3d_harmonic"; analysis=shaking, load=side_load(2000.0)))
     @test loosened.peak_frequency_hz ≈ shaken.peak_frequency_hz
     @test !isempty(reasons(loosened, "result.overloaded_contact"))
