@@ -1,0 +1,64 @@
+# 막대로 된 뼈대: 키 검사, 결과표, 판정.
+
+const HANGING_FRAME = """
+[case]
+name = "매단 뼈대"
+solver = "thin3d_static"
+[geometry]
+points = [[0, 0, 0], [1, 0, 0], [1, 0, 1]]
+[material]
+youngs_modulus = 200e9
+poisson_ratio = 0.3
+yield_strength = 355e6
+[[beam]]
+name = "arm"
+lines = [[1, 2]]
+section = { shape = "rectangle", width = 0.02, height = 0.04 }
+[[beam]]
+name = "rod"
+lines = [[2, 3]]
+joints = "pinned"
+section = { shape = "circle", diameter = 0.01 }
+[[fixed]]
+points = [1, 3]
+[[load]]
+points = [2]
+force = [-500.0, 0.0, -2000.0]
+[[point]]
+name = "corner"
+position = [1, 0, 0]
+"""
+
+@testset "뼈대의 키 검사" begin
+    check(text) = check_case_text(EXAMPLES, text)
+    @test check(HANGING_FRAME)["ok"]
+    messages(text) = join([issue["message"] for issue in check(text)["errors"]], "\n")
+    @test occursin("width", messages(replace(HANGING_FRAME, "width = 0.02, " => "")))
+    @test !check(replace(HANGING_FRAME, "\"pinned\"" => "\"pined\""))["ok"]
+    @test !check(replace(HANGING_FRAME, "[[load]]\npoints = [2]" => "[[load]]\nbeam = \"arm\""))["ok"]
+    for name in ("crane_truss", "crane_frame", "slender_beams")
+        @test check(example_text("structural_tutorials/$(name).toml"))["ok"]
+    end
+end
+
+@testset "뼈대의 결과표와 판정" begin
+    params = TOML.parse(HANGING_FRAME)
+    case = NuriCore.Case("frame", "thin3d_static", params)
+    result = NuriCore.run_case(case)
+    stored = parse_json(json_text(result_record(case, result)))
+    values = Dict(entry["name"] => entry["value"] for entry in stored["quantities"])
+    @test values["max_von_mises"] == max(values["arm_max_von_mises"], values["rod_max_von_mises"])
+    @test values["arm_max_compression"] ≈ 500 rtol = 1e-3
+    @test values["support_1_force"][3] + values["support_3_force"][3] ≈ 2000
+    @test values["corner_displacement"][3] < 0
+    @test only(stored["checks"])["status"] == "ok"
+    verdict = judge(params, stored)
+    strongest = minimum(355e6 / values["$(name)_max_von_mises"] for name in ("arm", "rod"))
+    @test verdict["safety_factor"] ≈ min(strongest, values["column_load_factor"])
+    @test verdict["verdict"] == "ok"
+    # 항복 강도가 없으면 판정하지 못한다. 눌린 막대가 좌굴하면 항복 강도가 없어도 불합격이다.
+    delete!(params["material"], "yield_strength")
+    @test judge(params, stored)["verdict"] == "unknown"
+    params["criteria"] = Dict("safety_factor" => 2 * values["column_load_factor"])
+    @test judge(params, stored)["verdict"] == "fail"
+end

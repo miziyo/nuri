@@ -14,6 +14,7 @@ import gmsh
 import numpy as np
 
 from ccx_model import MM, CcxModel
+from frame_model import solve_frame
 
 HERE = pathlib.Path(__file__).resolve().parent
 SHAPES = HERE.parents[2] / "examples" / "structural_tutorials" / "shapes"
@@ -112,6 +113,23 @@ def section_arch():
     return occ.extrude([(2, occ.addPlaneSurface([occ.addCurveLoop(lines)]))], 0, 0, 30)
 
 
+def le11_solid():
+    """축 (z) 둘레의 90도 조각: 반지름 1.0과 1.4 m의 공, 기울어진 바깥 면, 두께 0.2929 m의 원통."""
+    corner, side = 1000 * math.sqrt(0.5), math.sqrt(0.75)
+    places = ((1000, 0), (1400, 0), (1400 * side, 700), (1000, 1390), (1000, 1790), (corner, 1790), (corner, corner))
+    points = [occ.addPoint(r, 0, z) for r, z in places]
+    center = occ.addPoint(0, 0, 0)
+    lines = [occ.addLine(points[0], points[1]), occ.addCircleArc(points[1], center, points[2])]
+    lines += [occ.addLine(points[k], points[k + 1]) for k in (2, 3, 4, 5)] + [occ.addCircleArc(points[6], center, points[0])]
+    face = occ.addPlaneSurface([occ.addCurveLoop(lines)])
+    return occ.revolve([(2, face)], 0, 0, 0, 0, 0, 1, math.pi / 2)
+
+
+def notched_angle():
+    legs = occ.fuse([(3, occ.addBox(0, 0, 0, 10, 30, 10))], [(3, occ.addBox(0, 0, 0, 30, 10, 10))])[0]
+    return occ.cut(legs, [(3, occ.addCylinder(10, 10, 0, 0, 0, 10, 6))])
+
+
 STEP_SHAPES = {
     "pipe_quarter": lambda: quarter_ring(30, 50, 10),
     "disc_sector": lambda: quarter_ring(200, 400, 50, math.pi / 4),
@@ -126,6 +144,7 @@ STEP_SHAPES = {
     "nafems_fv32": tapered_membrane,
     "bent_rod": bent_rod,
     "section_arch": section_arch,
+    "nafems_le11": le11_solid,
 }
 
 
@@ -661,6 +680,19 @@ def nafems_le10(work, scale):
 
 
 @case
+def nafems_le11(work, scale):
+    """온도 T = r + z (°C, r과 z는 m)가 만드는 응력. 응력이 없던 온도는 0 °C다."""
+    le11_solid()
+    tetrahedra(45 * scale, 15 * scale, lambda x, y, z: (math.dist((x, y, z), (1000, 0, 0)) - 100) / 900)
+    model = CcxModel(210e9, 0.3, expansion=2.3e-4)
+    quarter_symmetry(model)
+    for value in (0, 1790):
+        model.fix(model.pick(on(Z, value)), (3,))
+    model.temperature = lambda x: math.hypot(x[0], x[1]) + x[2]
+    return points(model, model.solve_static(work), A=((1000, 0, 0), ("zz",)))
+
+
+@case
 def nafems_fv32(work, scale):
     tapered_membrane()
     tetrahedra(140 * scale)
@@ -712,6 +744,32 @@ def section_print(work, scale):
 
 
 @case
+def notched_angle_bend(work, scale):
+    notched_angle()
+    tetrahedra(1.6 * scale, 0.6 * scale, lambda x, y, z: abs(math.hypot(x - 10, y - 10) - 6) / 6)
+    model = CcxModel(200e9, 0.3)
+    model.fix(model.pick(on(X, 0)), (1, 2, 3))
+    model.add_force(surfaces_where(lambda box: np.all(np.abs(box[:, X] - 10) < 1e-3) and box[0, Y] > 12), (4000.0, 0, 0))
+    return points(model, model.solve_static(work), tip=((10, 30, 5), ("ux", "uy")), leg=((5, 23, 5), ("mises", "xx")), low=((6, 16, 5), ("mises", "xx")),
+                  neck=((4, 10, 5), ("yy",)))
+
+
+@case
+def thin_plate_pull(work, scale):
+    """10 × 10 × 0.3 mm 판의 한 변에 있는 여섯 자리를 100 N씩 당긴다. 힘은 두께에 고르게 나눈다."""
+    occ.addBox(0, 0, 0, 10, 10, 0.3)
+    for y in (2, 4, 6, 8):
+        occ.fragment(occ.getEntities(3), [(1, occ.addLine(occ.addPoint(10, y, 0), occ.addPoint(10, y, 0.3)))])
+    tetrahedra(0.3 * scale)
+    model = CcxModel(210e9, 0.3)
+    model.fix(model.pick(on(X, 0)), (1, 2, 3))
+    for y in (0, 2, 4, 6, 8, 10):
+        line = [tag for _, tag in gmsh.model.getEntities(1) if np.allclose(gmsh.model.getBoundingBox(1, tag), (10, y, 0, 10, y, 0.3), atol=1e-3)]
+        model.add_line_force(line, (100.0, 0, 0))
+    return points(model, model.solve_static(work), middle=((5, 5, 0.15), ("ux", "xx", "yy")), near=((8, 5, 0.15), ("ux", "xx")), side=((5, 10, 0.15), ("uy", "xx")))
+
+
+@case
 def beam_over_cylinder(work, scale):
     """끝을 눌러 반원기둥 위로 감기는 외팔보 (y = 0에서 대칭인 반쪽). 다른 툴의 예제가 아니라 크게 움직이는 접촉의 확인용이다."""
     bar((200, 10, 4), (round(80 / scale), round(4 / scale), 2))
@@ -725,6 +783,49 @@ def beam_over_cylinder(work, scale):
     curved = surfaces_where(lambda box: box[0, Z] < -20 and box[1, Z] > -6 and box[1, Y] - box[0, Y] > 5)
     fields = model.solve_moving_contact(work, flat(Z, 0), curved, 1e15)
     return points(model, fields, tip=((200, 5, 2), ("ux", "uz")), over=((100, 5, 2), ("ux", "uz")), root=((20, 5, 4), ("xx",)))
+
+
+def crane(work, pinned, divisions):
+    """FreeCAD의 크레인: 점 20개, 지름 25 mm의 막대 54개. 점 7과 8 (1부터 셈)에 30 kN씩 준다."""
+    places = [(2 * k + dx, y, z) for k in range(7) for dx, y, z in ((0, 2, 0), (0, 0, 0), (1, 1, 2)) if k < 6 or z == 0]
+    lines = [(3 * k, 3 * k + 1) for k in range(7)]
+    for k in range(6):
+        corner = 3 * k
+        lines += [(corner, corner + 3), (corner + 1, corner + 4), (corner + 1, corner + 3)]
+        lines += [(corner + 2, other) for other in (corner, corner + 1, corner + 3, corner + 4)]
+    lines += [(3 * k + 2, 3 * k + 5) for k in range(5)]
+    load = (0, 0, -30e3)
+    moved = solve_frame(work, places, lines, 0.025, (200e9, 0.3), (0, 1, 18, 19), {6: load, 7: load}, pinned, divisions)
+    return {"points": {name: {"position": [float(c) for c in places[k]]} | dict(zip(("ux", "uy", "uz"), map(float, moved[k])))
+                       for name, k in (("loaded", 7), ("top", 8))}}
+
+
+@case
+def crane_truss(work, scale):
+    return crane(work, True, 1)
+
+
+@case
+def crane_frame(work, scale):
+    return crane(work, False, round(12 / scale))
+
+
+@case
+def slender_beams(work, scale):
+    """보 요소가 아니라 입체로 푼 외팔보. 끝 면의 가장자리가 움직인 거리에서 회전을 잰다."""
+    record = {}
+    for name, place, build in (("square_end", 0, lambda: [(2, occ.addRectangle(-1, -1, 0, 2, 2))]), ("round_end", 10, lambda: [(2, occ.addDisk(0, 0, 0, 1, 1))])):
+        gmsh.clear()
+        extruded_quads(0.5 * scale, build(), 100, round(100 / scale))
+        occ.synchronize()
+        model = CcxModel(100e9, 0.3)
+        model.fix(model.pick(on(Z, 0)), (1, 2, 3))
+        model.add_force(flat(Z, 100), (1.0, 0, 0))
+        model.add_torque(flat(Z, 100), (0, 0, 1e-3), (0, 0, 0.1))
+        fields = model.solve_static(work)
+        middle, right, left = (model.at(fields, (x * MM, 0, 0.1)) for x in (0, 0.999, -0.999))
+        record[name] = {"position": [0.0, place * MM, 0.1], "ux": middle["ux"], "ry": (left["uz"] - right["uz"]) / (1.998 * MM), "rz": (right["uy"] - left["uy"]) / (1.998 * MM)}
+    return {"points": record}
 
 
 # ---------------------------------------------------------------- 실행과 기록
@@ -742,7 +843,7 @@ def numbers(record):
 def change(fine, coarse):
     """두 격자의 값이 다른 비율 가운데 가장 큰 것. 점마다 작은 성분은 그 예제의 같은 종류 (변위, 응력)의 가장 큰 값에 견준다."""
     fine, coarse = numbers(fine), numbers(coarse)
-    kind = lambda key: SECTION_KINDS[key[1]] if key[1] in SECTION_KINDS else "u" if str(key[1]).startswith("u") else "s"
+    kind = lambda key: SECTION_KINDS[key[1]] if key[1] in SECTION_KINDS else "u" if str(key[1]).startswith("u") else "r" if str(key[1]).startswith("r") else "s"
     largest = {}
     for key, value in fine.items():
         largest[kind(key)] = max(largest.get(kind(key), 0.0), abs(value))
