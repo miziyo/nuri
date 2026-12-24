@@ -566,7 +566,7 @@ function build_solid_once(file, units, reference, name, tolerance_m, size_m)
             throw(FaceMeshError("the surface of shell #$(shell.id) is not closed ($(open_edges) open edges)"))
         end
         # 바깥 껍질은 부피가 양수, 속 빈 껍질은 음수가 되도록 방향을 맞춘다.
-        volume = enclosed_volume(TriangleMesh(builder.vertices.points, shell_triangles))
+        volume = signed_volume(builder.vertices.points, shell_triangles)
         flip = (volume > 0) != (shell_index == 1)
         for index in eachindex(shell_triangles)
             triangle = shell_triangles[index]

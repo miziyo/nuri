@@ -496,4 +496,5 @@ if !isempty(get(ENV, "NURI_CAD_PYTHON", ""))
     include("inner_space_tests.jl")
 end
 include("tutorial_feature_tests.jl")
+include("swept_feature_tests.jl")
 include("assembly_tests.jl")

@@ -79,11 +79,47 @@ function build_tree_node!(nodes, order, centroids, vertices, triangles, first_it
     spread = sub3(centroid_hi, centroid_lo)
     axis = argmax(spread)
     middle = (first_item + last_item) ÷ 2
-    partialsort!(view(order, first_item:last_item), middle - first_item + 1; by=item -> centroids[item][axis])
+    put_smaller_first!(order, item -> centroids[item][axis], first_item, last_item, middle)
     first_child = build_tree_node!(nodes, order, centroids, vertices, triangles, first_item, middle)
     second_child = build_tree_node!(nodes, order, centroids, vertices, triangles, middle + 1, last_item)
     nodes[node_index] = TriangleTreeNode(lo, hi, first_child, second_child, first_item, last_item, area_vector, center, radius)
     return node_index
+end
+
+"""
+    put_smaller_first!(order, value, first_item, last_item, middle)
+
+`order[first_item:middle]`의 값이 모두 `order[middle+1:last_item]`의 값보다 크지 않게 자리를 바꾼다 (호어의 고르기).
+`partialsort!`는 `middle`번째 하나만 제자리에 놓고 나머지는 나누지 않는다 (Julia 1.13에서 확인). 그러면 상자가 줄지 않는다.
+"""
+function put_smaller_first!(order::Vector{Int}, value, first_item::Int, last_item::Int, middle::Int)
+    low, high = first_item, last_item
+    while low < high
+        pivot = value(order[(low + high) ÷ 2])
+        left, right = low, high
+        while left <= right
+            while value(order[left]) < pivot
+                left += 1
+            end
+            while value(order[right]) > pivot
+                right -= 1
+            end
+            if left <= right
+                order[left], order[right] = order[right], order[left]
+                left += 1
+                right -= 1
+            end
+        end
+        # 이제 order[low:right]의 값은 pivot 이하, order[left:high]의 값은 pivot 이상이다.
+        if middle <= right
+            high = right
+        elseif middle >= left
+            low = left
+        else
+            return nothing
+        end
+    end
+    return nothing
 end
 
 function squared_distance_to_node(node::TriangleTreeNode, x::Point3)
