@@ -10,8 +10,6 @@ const AUTO_INTERNAL_STEADY_TOLERANCE = 1e-4
 # 둥근 관에서 난류가 생기기 시작하는 레이놀즈 수
 const PIPE_TRANSITION_REYNOLDS = 2300.0
 const PORT_KEYS = Set(["name", "faces", "type", "velocity", "flow_rate", "profile", "pressure", "time_profile", "temperature"])
-const TIME_PROFILE_KEYS = Dict("sine" => Set(["type", "frequency_hz", "amplitude", "mean"]),
-                               "table" => Set(["type", "times", "factors", "repeat"]))
 const FORCE_KEYS = Set(["name", "faces", "center"])
 # 맥동 흐름의 한 주기에 쓰는 가장 적은 시간 단계 수
 const SMALLEST_STEPS_PER_PERIOD = 100
@@ -304,31 +302,6 @@ function port_from_table(catalog::FaceCatalog, entry::AbstractDict, index::Integ
     end
     push!(log, NuriCore.SettingDecision("port.$(name).faces", entry["faces"], :user, faces_text(catalog, port.faces)))
     return port
-end
-
-"""
-    signal_from_table(entry, label) -> SineSignal 또는 TableSignal
-
-`time_profile` 표를 시간의 함수로 바꾼다.
-"""
-function signal_from_table(entry, label::AbstractString)
-    kind = isa(entry, AbstractDict) ? get(entry, "type", nothing) : nothing
-    if !haskey(TIME_PROFILE_KEYS, kind)
-        throw(ArgumentError("$(label): time_profile needs type = \"sine\" or \"table\", got $(repr(entry))"))
-    end
-    unknown = sort([key for key in keys(entry) if key ∉ TIME_PROFILE_KEYS[kind]])
-    if !isempty(unknown)
-        throw(ArgumentError("$(label): time_profile has unknown keys $(join(unknown, ", "))"))
-    end
-    for key in (kind == "sine" ? ("frequency_hz", "amplitude") : ("times", "factors"))
-        if !haskey(entry, key)
-            throw(ArgumentError("$(label): a $(kind) time_profile needs $(key)"))
-        end
-    end
-    if kind == "sine"
-        return SineSignal(entry["frequency_hz"], entry["amplitude"]; mean=get(entry, "mean", 1.0))
-    end
-    return TableSignal(entry["times"], entry["factors"]; repeat=get(entry, "repeat", false))
 end
 
 is_time_dependent(port::FlowPort) = !is_steady_signal(port.time_factor)

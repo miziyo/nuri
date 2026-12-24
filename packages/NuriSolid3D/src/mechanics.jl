@@ -518,10 +518,14 @@ function stiffness_pattern(element_nodes_of::Vector{Vector{Int}}, node_count::In
 end
 
 # 요소 강성을 전체 행렬에 더한다. 한 절점의 세 성분은 행과 열에서 이어져 있다.
-function add_element_stiffness!(stiffness::SparseMatrixCSC, nodes::Vector{Int}, tangent::Matrix{Float64})
+# `column_part=(k, n)`이면 절점 번호를 n으로 나눈 나머지가 k인 열만 더한다 (여러 스레드가 나눠 더할 때).
+function add_element_stiffness!(stiffness::SparseMatrixCSC, nodes::Vector{Int}, tangent::Matrix{Float64}; column_part=(1, 1))
     rows = rowvals(stiffness)
     entries = nonzeros(stiffness)
     for (b, column_node) in enumerate(nodes)
+        if mod1(column_node, column_part[2]) != column_part[1]
+            continue
+        end
         range = nzrange(stiffness, 3 * column_node - 2)
         for (a, row_node) in enumerate(nodes)
             offset = searchsortedfirst(view(rows, range), 3 * row_node - 2) - 1

@@ -34,6 +34,7 @@ type = "frictionless"
 
 @testset "접촉 해석의 판정" begin
     quantity(name, value) = record("name" => name, "value" => value)
+    quantity(name, value, parts) = record("name" => name, "value" => value, "parts" => parts)
     checks(status; change=0.0) = [record("name" => "stress_convergence", "status" => status, "text" => "이유", "change" => change)]
     stored(checks) = Dict("quantities" => [quantity("max_von_mises", 200e6), quantity("shaft_max_von_mises", 100e6), quantity("hub_max_von_mises", 200e6)], "checks" => checks)
     params(changes...) = merge(Dict{String, Any}("case" => Dict("solver" => "solid3d_contact"), "material" => Dict("yield_strength" => 400e6)), Dict{String, Any}(changes...))
@@ -51,9 +52,49 @@ type = "frictionless"
     unknown = judge(params("material" => Dict()), stored(checks("ok")))
     @test unknown["verdict"] == "unknown" && any(occursin("shaft, hub", reason) for reason in unknown["reasons"])
     @test judge(params(), stored(checks("warning")))["verdict"] == "unknown"
+    # 변위의 변화가 한도 (2%)는 넘어도 응력의 한도 (5%) 안이면, 그만큼을 오차로 더해서 판정한다.
+    moved(change) = [checks("ok"); record("name" => "displacement_convergence", "status" => "warning", "text" => "이유", "change" => change)]
+    @test judge(params(), stored(moved(0.03)))["verdict"] == "ok"
+    @test judge(params(), stored(moved(0.03)))["safety_factor"] ≈ 400 / (200 * 1.03)
+    @test judge(params(), stored(moved(0.06)))["verdict"] == "unknown"
+    # 맞닿은 면의 평균 압력도 약한 쪽의 항복 강도와 견준다. 뺀 자리는 이유에 알린다.
+    function pressed(pressure_pa)
+        result = stored(checks("ok"))
+        push!(result["quantities"], quantity("shaft-hub_mean_pressure", pressure_pa, ["shaft", "hub"]), quantity("excluded_von_mises_1", 9e9))
+        return judge(params(), result)
+    end
+    @test pressed(100e6)["verdict"] == "ok" && any(occursin("1곳", reason) for reason in pressed(100e6)["reasons"])
+    @test pressed(300e6)["verdict"] == "fail" && any(occursin("shaft-hub", reason) for reason in pressed(300e6)["reasons"])
+    # 이름에 "-"가 있어도 맞닿은 두 부품의 항복 강도만 쓴다. "plate"는 이 접촉과 무관하다.
+    strengths = Dict("plate" => 1e6, "plate-upper" => 400e6, "bolt" => 300e6)
+    pressures = Dict("quantities" => [quantity("plate-upper-bolt_mean_pressure", 100e6, ["plate-upper", "bolt"])])
+    @test NuriOperations.contact_pressure_margin(pressures, strengths, 0.0)[1] ≈ 3
     # 믿을 근거를 적지 않던 때의 결과도 판정하지 않는다.
     old = judge(params(), stored(JsonRecord[]))
     @test old["verdict"] == "unknown" && any(occursin("다시 풀면", reason) for reason in old["reasons"])
+end
+
+# 억지 끼움한 고리 (반지름 20 ~ 30 ~ 45 mm)의 안쪽 응력. 길이 방향의 응력은 0이다.
+function ring_stress(pressure_pa, radius_m)
+    inner_m, middle_m, outer_m = 0.02, 0.03, 0.045
+    wall_m, share = radius_m < middle_m ? (inner_m, -middle_m^2 / (middle_m^2 - inner_m^2)) : (outer_m, middle_m^2 / (outer_m^2 - middle_m^2))
+    radial_pa, hoop_pa = [share * pressure_pa * (1 + sign * (wall_m / radius_m)^2) for sign in (-1, 1)]
+    return sqrt(radial_pa^2 + hoop_pa^2 - radial_pa * hoop_pa)
+end
+
+@testset "안쪽의 값: 부품이 여럿일 때 자를 자리와 겹친 자리" begin
+    box(lo, hi) = (lo=lo, hi=hi)
+    # 넓은 판 두 장과, 두 판을 지나는 볼트 두 개. y의 가운데가 넷을 모두 지난다.
+    plates = [box((0.0, 0.0, 0.0), (10.0, 4.0, 1.0)), box((0.0, 0.0, 1.0), (10.0, 4.0, 2.0))]
+    bolts = [box((1.0, 1.5, -1.0), (2.0, 2.5, 3.0)), box((8.0, 1.5, -1.0), (9.0, 2.5, 3.0))]
+    @test NuriOperations.widest_cut([plates; bolts]) == (2, 2.0)
+    # 길이 1의 격자 두 개가 x = 1.5 ~ 2에서 겹친다. 더 깊이 들어간 쪽의 번호가 나온다.
+    grid(x) = Dict{String, Any}("lower_m" => [x, 0.0, 0.0], "spacing_m" => 1.0, "counts" => [2, 2, 2])
+    volume = Dict{String, Any}("grids" => [grid(1.0), grid(1.5)])
+    numbers, weights = NuriOperations.inner_cell(volume, [fill(-1.0, 8); fill(-2.0, 8)], (1.75, 0.5, 0.5))
+    @test extrema(numbers) == (9, 16) && sum(weights) ≈ 1
+    @test extrema(NuriOperations.inner_cell(volume, [fill(-1.0, 8); fill(1.0, 8)], (1.75, 0.5, 0.5))[1]) == (1, 8)
+    @test NuriOperations.inner_cell(volume, fill(1.0, 16), (1.75, 0.5, 0.5)) === nothing
 end
 
 @testset "맞닿은 부품 찾기와 접촉 해석의 결과" begin
@@ -102,7 +143,7 @@ end
             entry = only(item for item in field["arrays"] if item["name"] == name)
             return ltoh.(reinterpret(type, bytes[entry["offset"]+1:entry["offset"]+4*entry["length"]]))
         end
-        @test [item["name"] for item in field["fields"]] == ["von_mises", "displacement", "contact_pressure"]
+        @test [item["name"] for item in field["fields"]] == ["von_mises", "displacement", "contact_pressure", "von_mises_inside", "displacement_inside"]
         pressures_pa = numbers("contact_pressure", Float32)
         @test length(pressures_pa) == field["vertex_count"]
         faces = numbers("vertex_face", UInt32)
@@ -116,6 +157,17 @@ end
             else
                 @test all(==(Float32(NuriOperations.NO_VALUE)), shown)
             end
+        end
+        @testset "부품 안쪽의 응력은 라메 식과 같다" begin
+            @test length(field["volume"]["grids"]) == 2
+            @test length(numbers("von_mises_inside", Float32)) == sum(grid -> prod(grid["counts"]), field["volume"]["grids"])
+            at(radius_m, angle) = Dict{String, Any}("point_m" => [radius_m * cosd(angle), radius_m * sind(angle), 0.005])
+            radii_m, angles = (0.023, 0.026, 0.029, 0.031, 0.036, 0.042), (20, 45, 70)
+            probed = call("result_probe"; run_id=run_id, points=Any[at(radius_m, angle) for radius_m in radii_m for angle in angles])["points"]
+            expected_pa = [ring_stress(lame_pa, radius_m) for radius_m in radii_m for angle in angles]
+            found_pa = [only(value["value"] for value in point["values"] if value["name"] == "von_mises_inside") for point in probed]
+            @test found_pa ≈ expected_pa rtol = 0.02
+            @test all(isapprox.(found_pa, expected_pa; rtol=0.04))
         end
     end
 end

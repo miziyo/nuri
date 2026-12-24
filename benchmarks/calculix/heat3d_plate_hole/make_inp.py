@@ -2,6 +2,10 @@ import sys, math
 src = sys.argv[1]; out = sys.argv[2]
 # 셋째 값이 있으면 비정상: 시간 간격 (s). 30 s까지 풀고 10 s마다 온도를 쓴다.
 step_s = float(sys.argv[3]) if len(sys.argv) > 3 else None
+# 넷째 값이 changing이면 구멍 벽의 온도와 주위 온도가 시간에 따라 변한다 (시각, 온도). 아니면 처음부터 끝까지 같다.
+is_changing = len(sys.argv) > 4 and sys.argv[4] == 'changing'
+hole_K = [(0, 300), (5, 400), (15, 400), (20, 320), (30, 320)] if is_changing else [(0, 400), (1000, 400)]
+ambient_K = [(0, 300), (30, 330)] if is_changing else [(0, 300), (1000, 300)]
 lines = open(src).read().splitlines()
 nodes = {}; elems = []
 mode = None
@@ -43,10 +47,12 @@ with open(out, 'w') as f:
     if step_s is None:
         f.write('*STEP\n*HEAT TRANSFER, STEADY STATE\n1., 1.\n*BOUNDARY\n')
     else:
-        f.write(f'*AMPLITUDE, NAME=SUDDEN\n0., 1., 1000., 1.\n*STEP, INC=100000\n*HEAT TRANSFER, DIRECT\n{step_s}, 30.\n*BOUNDARY, AMPLITUDE=SUDDEN\n')
+        for name, table, unit in (('HOLE', hole_K, 400), ('AMBIENT', ambient_K, 300)):
+            f.write(f'*AMPLITUDE, NAME={name}\n' + ''.join(f'{time}., {value / unit:.15g}\n' for time, value in table))
+        f.write(f'*STEP, INC=100000\n*HEAT TRANSFER, DIRECT\n{step_s}, 30.\n*BOUNDARY, AMPLITUDE=HOLE\n')
     for n in hole:
         f.write(f'{n}, 11, 11, 400.\n')
-    f.write('*FILM\n' if step_s is None else '*FILM, AMPLITUDE=SUDDEN\n')
+    f.write('*FILM\n' if step_s is None else '*FILM, AMPLITUDE=AMBIENT\n')
     for eid, fc in film:
         f.write(f'{eid}, F{fc}, 300., 200.\n')
     every = 1 if step_s is None else round(10 / step_s)

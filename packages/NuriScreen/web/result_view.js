@@ -3,7 +3,7 @@
 import { call } from './operations.js';
 import { make, short } from './dom.js';
 import { KELVIN, timeText } from './conditions.js';
-import { cutVolume, outlineOf, sectionArrays } from './section.js';
+import { cutParts, gridsOf, outlineOf, sectionArrays } from './section.js';
 import { readArrays } from './view3d.js';
 import { ResultPoints, sectionPoint, surfacePoint } from './result_points.js';
 
@@ -102,9 +102,15 @@ export class ResultView {
 
   // 형상이 있는 범위. 끝에서는 자른 면이 비므로 조금 안쪽까지만 쓴다.
   sectionRange(axis) {
-    const { lower_m: lower, spacing_m: spacing, counts } = this.loaded.volume, first = lower[axis] + spacing;
+    const grids = gridsOf(this.loaded.volume), first = Math.min(...grids.map(({ lower_m: lower, spacing_m: spacing }) => lower[axis] + spacing));
     const last = this.app.view.box[1][axis], inset = 1e-3 * (last - first);
-    return [first + inset, Math.min(last, lower[axis] + (counts[axis] - 1) * spacing) - inset];
+    return [first + inset, Math.min(last, Math.max(...grids.map(({ lower_m: lower, spacing_m: spacing, counts }) => lower[axis] + (counts[axis] - 1) * spacing))) - inset];
+  }
+
+  // 자른 면에 있는 점인지. 표본의 간격만큼은 떨어져도 된다.
+  isOnSection(point) {
+    const { axis, place } = this.section;
+    return Math.abs(point[axis] - place) <= Math.max(...gridsOf(this.loaded.volume).map((grid) => grid.spacing_m));
   }
 
   setSection(axis, place) {
@@ -188,8 +194,8 @@ export class ResultView {
 
   // 지금 그린 값을 보일 점의 이름표. 자른 면을 볼 때는 그 면 위의 점만 보인다.
   pointLabels() {
-    const { section, name } = this;
-    const isSeen = ({ point, isInside }) => isInside === this.isSection && (!isInside || Math.abs(point[section.axis] - section.place) <= this.loaded.volume.spacing_m);
+    const { name } = this;
+    const isSeen = ({ point, isInside }) => isInside === this.isSection && (!isInside || this.isOnSection(point));
     return this.points.list.map((entry, at) => ({ entry, at })).filter(({ entry }) => isSeen(entry)).map(({ entry, at }) => ({ point: entry.point, isPin: true,
       move: entry.isInside ? undefined : name === 'von_mises' && this.loaded.arrays.von_mises_motion ? this.moveAt(entry.point) : entry.values[isMode(name) ? name : 'displacement']?.vector, text: `점 ${at + 1}: ${this.pointText(entry, name) ?? '값이 없음'}` }));
   }
@@ -216,7 +222,7 @@ export class ResultView {
     const { loaded } = this;
     if (!this.isSection) return { arrays: { ...loaded.arrays, displacement: this.travel }, values: this.valuesOf(name) };
     const { axis, place } = this.section;
-    return sectionArrays(cutVolume(loaded.volume, loaded.arrays.wall_distance, this.valuesOf(name), axis, place, loaded.origin_m), loaded.outline, axis);
+    return sectionArrays(cutParts(loaded.volume, loaded.arrays.wall_distance, this.valuesOf(name), axis, place, loaded.origin_m), loaded.outline, axis);
   }
 
   draw() {
@@ -234,7 +240,7 @@ export class ResultView {
     const shownValue = (value) => (value - zero) / scale;
     const digits = this.digitsOf(name, 3); // 온도 차이가 작아도 눈금이 서로 다르게 보인다.
     const spots = this.times ? this.spotsNow(arrays, values, lowest) : shown.quantities.filter((entry) => entry.location_m && (entry.name === `max_${plainName(name)}` || entry.name === `min_${plainName(name)}` || (plainName(name) === 'von_mises' && entry.name.startsWith('excluded_von_mises')))
-      && (!this.isSection || Math.abs(entry.location_m[this.section.axis] - this.section.place) <= loaded.volume.spacing_m));
+      && (!this.isSection || this.isOnSection(entry.location_m)));
     this.labels = spots.map((entry) => ({ point: entry.location_m, move: this.moveAt(entry.location_m), text: this.spotText(entry, unit, shownValue) })).concat(this.pointLabels());
     this.legend.replaceChildren(make('strong', {}, title), ...(this.times ? [make('span', { className: 'weak' }, timeText(this.times[this.moment]))] : []), ...(this.frequency === null ? [] : [make('span', { className: 'weak' }, `${short(this.frequency, 4)} Hz로 흔들 때`)]), make('span', { className: 'ramp' }),
       make('span', { className: 'ticks' }, ...[1, 0.75, 0.5, 0.25, 0].map((share) => make('span', {}, `${short(shownValue(lowest + share * limit), digits)}${share === 1 ? ` ${unit}` : ''}`))),

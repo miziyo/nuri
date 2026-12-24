@@ -44,8 +44,8 @@ end
 function probe_one(field, arrays, corners, reach_m, point)
     distance_m, vertices, weights = nearest_surface(corners, arrays["triangles"], point)
     volume = field["volume"]
-    inner = volume === nothing ? nothing : sample_cell(volume, point)
-    is_inside = inner !== nothing && blend(arrays["wall_distance"], inner...) < 0
+    inner = volume === nothing ? nothing : inner_cell(volume, arrays["wall_distance"], point)
+    is_inside = inner !== nothing
     entries = JsonRecord[]
     for described in field["fields"]
         name = described["name"]
@@ -137,6 +137,24 @@ function nearest_weights(a, b, c, point)
     on_ab, on_bc, on_ca = share(a, b), share(b, c), share(c, a)
     candidates = ((1 - on_ab, on_ab, 0.0), (0.0, 1 - on_bc, on_bc), (on_ca, 0.0, 1 - on_ca))
     return argmin(weights -> sum(abs2, weights[1] .* a .+ weights[2] .* b .+ weights[3] .* c .- point), candidates)
+end
+
+# `point`가 들어 있는 부품의 표본 여덟 개의 번호와 몫. 부품의 바깥이면 `nothing`이다.
+# 겹치게 끼운 부품은 겹친 만큼 같은 자리를 차지한다. 그때는 더 깊이 들어간 부품에서 읽는다.
+function inner_cell(volume, distances, point)
+    best, deepest_m, start = nothing, 0.0, 0
+    for grid in get(volume, "grids", [volume])
+        cell = sample_cell(grid, point)
+        if cell !== nothing
+            numbers = start .+ cell[1]
+            distance_m = blend(distances, numbers, cell[2])
+            if distance_m < deepest_m
+                best, deepest_m = (numbers, cell[2]), distance_m
+            end
+        end
+        start += prod(grid["counts"])
+    end
+    return best
 end
 
 # `point`를 둘러싼 표본 여덟 개의 번호와 몫. 표본의 바깥이면 `nothing`이다.
