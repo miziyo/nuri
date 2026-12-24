@@ -572,6 +572,8 @@ include("piezo_actuators.jl")
 include("case_registry_313a.jl")
 include("rotating_air_gap.jl")
 include("case_registry_313b.jl")
+include("environment_parameters.jl")
+include("case_registry_313e.jl")
 
 export SimplifiedInductionMotor, SynchronousMachineFieldCircuit, MachineMeasurement, DCCable, ACCableThreePhase,
     OverheadLineFrequencyDependent, GateMultiplexer, NodeArrayConnector, FuelCell, Electrolyzer,
@@ -585,3 +587,4 @@ export AverageValueVoltageSourceConverter, SimplifiedGenerator, HybridExcitation
 export EEGenericActuator, GenericRotaryActuator, GenericLinearActuator, EEPiezoActuator, PiezoRotaryActuator,
     PiezoLinearActuator
 export RotatingAirGap, MagneticRotor
+export EnvironmentParameters, SpiceDCCurrentSourceGMIN
