@@ -306,31 +306,39 @@ function surface_frames(field::SurfaceField, space, frames)
     return found_K
 end
 
-# 모드마다 움직임을 `mode_1`, `mode_2`, …로 쓴다. 움직임의 크기에는 뜻이 없으므로 표면에서 가장 큰 곳을 1로 맞춘다.
+# 모드마다 움직임을 `mode_1`, `mode_2`, …로 쓴다. 움직임의 크기에는 뜻이 없으므로 표면에서 가장 큰 곳을 1로 맞춘다. 조립품이면 모든 부품에서 가장 큰 곳이다.
 function write_result_view(folder, case, result::NuriSolid3D.ModalCaseResult, object)
     modal = result.modal
-    if !isa(modal.problem, NuriSolid3D.SolidProblem) # 부품이 여럿이면 아직 그리지 않는다.
+    is_assembly = isa(modal.problem, NuriSolid3D.SolidAssembly)
+    parts = is_assembly ? [NuriSolid3D.part_modes(modal, number) for number in eachindex(modal.problem.parts)] : [modal]
+    catalogs = is_assembly ? [try_boundary_faces(part.problem.mesh.shape) for part in parts] : [numbered_faces(case)]
+    if any(isnothing, catalogs) || isempty(modal.frequencies_hz)
         return nothing
     end
-    catalog = numbered_faces(case)
-    if catalog === nothing || isempty(modal.frequencies_hz)
-        return nothing
-    end
-    samplers = NuriSolid3D.mode_samplers(modal)
-    sample_with(sampler) = (point, normal) -> NuriSolid3D.sample_surface(sampler, point, normal)
-    # 진동 모양은 완만하므로 표면을 고르게만 나눈다.
-    field = surface_field(catalog, sample_with(samplers[1]); refinements=0)
+    views = [mode_part_view(part, catalog, length(parts)) for (part, catalog) in zip(parts, catalogs)]
+    field = is_assembly ? joined_fields([view.field for view in views], length.(getfield.(catalogs, :faces))) : views[1].field
     named_arrays = filter(entry -> entry.first ∉ ("von_mises", "displacement"), field_arrays(field, "von_mises"))
-    for (mode, sampler) in enumerate(samplers)
-        if mode > 1
-            sample_again!(field, sample_with(sampler))
-            move_with_nearest!(field)
-        end
-        largest = maximum(value -> sqrt(sum(abs2, value)), field.displacements_m)
-        push!(named_arrays, "mode_$(mode)" => Float32[part / largest for value in field.displacements_m for part in value])
+    for mode in eachindex(modal.frequencies_hz)
+        moves = reduce(vcat, [view.moves[mode] for view in views])
+        largest = maximum(value -> sqrt(sum(abs2, value)), moves)
+        push!(named_arrays, "mode_$(mode)" => Float32[part / largest for value in moves for part in value])
     end
     return write_surface(folder, field, named_arrays,
-                         [record("name" => "mode_$(mode)", "unit" => "", "lowest" => 0.0, "limit" => 1.0) for mode in eachindex(samplers)])
+                         [record("name" => "mode_$(mode)", "unit" => "", "lowest" => 0.0, "limit" => 1.0) for mode in eachindex(modal.frequencies_hz)])
+end
+
+# 부품 하나의 표면과, 모드마다 표면의 점이 움직이는 벡터. 진동 모양은 완만하므로 표면을 고르게만 나눈다.
+function mode_part_view(modal, catalog, part_count)
+    samplers = NuriSolid3D.mode_samplers(modal)
+    sample_with(sampler) = (point, normal) -> NuriSolid3D.sample_surface(sampler, point, normal)
+    field = surface_field(catalog, sample_with(samplers[1]); refinements=0, part_count=part_count)
+    moves = [copy(field.displacements_m)]
+    for sampler in samplers[2:end]
+        sample_again!(field, sample_with(sampler))
+        move_with_nearest!(field)
+        push!(moves, copy(field.displacements_m))
+    end
+    return (field=field, moves=moves)
 end
 
 # 흔들리는 하중의 응답에서 3D에 그릴 응력 하나: 이름, 색 막대의 끝, 가장 큰 진동수, 한 자리의 (변위, 응력)을 재는 함수.
