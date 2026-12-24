@@ -8,7 +8,7 @@ solver = "flow3d"
 viscosity = 1e-5        # m²/s
 
 [geometry]
-step = "shapes/cavity.step"
+step = "examples/openfoam_tutorials/shapes/cavity.step"
 
 [[wall]]
 faces = ["flow.side.top"]

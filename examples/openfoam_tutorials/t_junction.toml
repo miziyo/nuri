@@ -9,7 +9,7 @@ solver = "flow3d"
 viscosity = 1e-5        # m²/s
 
 [geometry]
-step = "shapes/t_junction.step"
+step = "examples/openfoam_tutorials/shapes/t_junction.step"
 
 # 큰 통에서 들어오는 자리: 전압력 p + U²/2를 준다.
 [[port]]

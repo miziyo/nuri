@@ -8,7 +8,7 @@ solver = "flow3d"
 viscosity = 1.5e-5      # m²/s
 
 [geometry]
-step = "shapes/square_bend.step"
+step = "examples/openfoam_tutorials/shapes/square_bend.step"
 
 [[port]]
 name = "inlet"

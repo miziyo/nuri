@@ -8,7 +8,7 @@ solver = "flow3d"
 viscosity = 1e-5        # m²/s
 
 [geometry]
-step = "shapes/pitz_daily.step"
+step = "examples/openfoam_tutorials/shapes/pitz_daily.step"
 
 [[port]]
 name = "inlet"
