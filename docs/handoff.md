@@ -143,6 +143,9 @@
 | 197b | 재료가 다른 부품을 이은 3D 열전도 (`[[part]]`, `[[contact]]`), 열전도 케이스의 온도로 푸는 열응력 (`[temperature] heat_case`) (2026-12-24) | NuriHeat3D, NuriSolid3D, NuriGrid3D, NuriOperations | 구리와 인바를 붙인 띠의 처짐 5.698 mm (CalculiX와 0.06% 안), 두꺼운 관의 열응력이 해석해와 0.29% 안 |
 | 197c | 소성 (금속의 영구 변형): 항복 곡선, 하중을 준 뒤 없애기, 하중 단계의 자동 조절 (2026-12-24) | NuriSolid3D, NuriOperations | 구멍 난 판의 끝 변위가 CalculiX와 0.29% 안 (요소 5 mm), 두꺼운 공의 변위가 해석해와 0.07% 안. CalculiX보다 약 4배 느림 |
 | 197d | 면끼리 주고받는 복사열 (`kind = "cavity_radiation"`), 격자선과 겹친 파낸 면의 조건이 빠지던 오류를 고침 (2026-12-24) | NuriHeat3D, NuriGrid3D, NuriOperations | 두 판의 열이 이론과 1e-5 안, 가열로의 온도가 CalculiX와 0.15% 안, 동심 구의 온도가 이론과 0.33 K 안 |
+| 197e | 크게 움직이는 접촉 (`[analysis] geometric_nonlinearity`) (2026-12-24) | NuriSolid3D, NuriOperations | `docs/reports/197e-moving-contact.md` |
+| 197f | 도는 상태의 진동: 원심 연화, 코리올리 힘, 임계 속도 (2026-12-25) | NuriSolid3D, NuriOperations | `docs/reports/197f-rotating-modes.md`. 도는 축의 진동수가 CalculiX와 0.06% 안 (요소 0.5 mm). 6~13배 느림 |
+| 197g | 부품을 자른 단면에 걸리는 힘과 모멘트 (`[[section]]`) (2026-12-25) | NuriSolid3D, NuriOperations | `docs/reports/197g-section-forces.md`. 반고리의 비스듬한 단면의 힘이 정확한 값과 0.01% 안 (CalculiX는 1.5% 큼). 볼트의 단면이 축력과 0.1% 안 |
 | 198 | 흔들리는 조립품에서 최대 응력 근처의 요소를 나누기 (2026-12-24) | NuriSolid3D, NuriOperations | `docs/reports/198-assembly-stress-refinement.md`. 붙인 판의 응력이 CalculiX와 0.1~1.1% (앞에서는 4.4~4.7%) |
 | 170 | 1D 블록 연결 화면: 블록을 끌어 놓고, 선으로 잇고, 풀고, 그래프를 본다 (2026-12-23) | NuriDiagram (새 패키지), NuriScreen | 화면에서만 만든 RC 회로가 V(1 − e^(−t/RC))와 5.4 µV (5 V의 1.1e-6) 안. 예제 1D 케이스 73개를 모두 읽음 |
 
@@ -341,7 +344,7 @@
 
 목표 (사용자): 다른 구조 해석 툴의 기본 예제를 Nuri가 모두 푼다. 예제마다의 상태와 만들 순서는 [`structural-tutorials.md`](structural-tutorials.md)에 있다.
 
-- 지금: 53개 맞음, 3개 아직 풀지 않음, 8개 기능이 빠짐. 보고서 `reports/196-structural-tutorials.md`, `reports/197-heat-radiation.md`, `reports/197b-heat-stress.md`, `reports/197c-plasticity.md`, `reports/197d-cavity-radiation.md`, `reports/197e-moving-contact.md`, `reports/197f-rotating-modes.md`.
+- 지금: 54개 맞음, 3개 아직 풀지 않음, 7개 기능이 빠짐. 보고서 `reports/196-structural-tutorials.md`, `reports/197-heat-radiation.md`, `reports/197b-heat-stress.md`, `reports/197c-plasticity.md`, `reports/197d-cavity-radiation.md`, `reports/197e-moving-contact.md`, `reports/197f-rotating-modes.md`, `reports/197g-section-forces.md`.
 - 복사열은 `NuriHeat3D/src/radiation.jl`이다. 뉴턴 방법으로 풀고, 쌍대 해는 푼 온도의 기울기를 쓴다. 유체와 이은 고체 (`SurfaceExchange`)의 복사는 아직 없다.
 - 면끼리 주고받는 복사는 `NuriHeat3D/src/cavity_radiation.jl`이다. 표면을 조각 (많아야 2000개)으로 나누고, 조각끼리 보는 비율을 재고, 되비친 열까지 푼다. 접선이 대칭이 아니라서 GMRES를 쓴다. 아직 안 되는 것: 공동과 함께 쓰는 목표 기준 세분화와 작은 특징 지우기, 흐르면서 데워지는 공기, 거울처럼 비추는 면.
 - 새 키: `[body] rotation_speed` (원심력), `components = ["normal"]`, `torque`, `edge`, `point`, `[temperature]`, `[[point]]`, `buckling_mode_count`, `[mesh] fictitious_weight`. 코드: `body_loads.jl`, `edge_quadrature.jl`, `point_values.jl`.
@@ -356,7 +359,9 @@
 - 부품 하나의 큰 변형 (`solve_large_deformation`)은 아직 옛 접선 강성을 쓴다. `assemble_after_change`로 바꾸면 얇은 부품의 반복이 줄어들 것이다 (접촉 풀이에서 31번 → 14번). 아직 해 보지 않았다.
 - 도는 물체의 진동은 `NuriSolid3D/src/rotating_modes.jl`이다. `solid3d_modal`에 `[body] rotation_speed`를 적으면 원심 연화와 코리올리 힘을 넣는다. 아직 안 되는 것: 조립품, 흔들리는 하중의 응답, 돌지 않는 베어링.
 - CalculiX로 도는 물체의 기준을 만들 때는 스레드 1개로 돌린다 (`OMP_NUM_THREADS=1`). 4개로 돌리면 값이 돌릴 때마다 다르다.
-- 다음: 단면에 걸리는 힘 (`constraint_section_print`) → 껍질과 보 요소. 시작할 곳: `NuriSolid3D/src/goals.jl`, `point_values.jl`.
+- 단면에 걸리는 힘은 `NuriSolid3D/src/section_forces.jl`이다. 응력을 적분하지 않고, 평면이 지나는 요소의 평형식에서 구한다. 요소에 걸리는 새 하중을 만들면 `AppliedLoads`에 넣어야 한다. 넣지 않으면 그 하중이 걸린 요소를 자를 때 힘이 틀린다. 아직 안 되는 것: 진동 해석의 단면, 화면에서 정하기.
+- FreeCAD가 주는 단면 예제의 `.inp`는 단면 양쪽의 요소를 모두 넣어서 힘이 0으로 나온다. 한쪽만 넣는다.
+- 다음: 껍질과 보 요소.
 - 알려진 문제: `[goal]`이 없어도 작은 특징을 찾는다. 상자가 크고 칸이 작으면 찾는 점이 너무 많다는 오류로 멈춘다 (`sample grid would have ...`). `[defeaturing] mode = "off"`를 적으면 된다.
 - 화면 (NuriScreen)에는 복사열의 새 키가 아직 없다. 케이스 파일과 조작에서만 쓴다. 소성은 화면에서 푼다 (작업 225).
 
@@ -390,9 +395,8 @@
 
 다음 작업 (이 순서를 추천한다):
 
-1. **조립품의 불규칙한 진동.** 부품 하나는 작업 230에서 끝났다 (`solid3d_random`, `random_vibration.jl`). 조립품은 부품마다 응력을 재는 `assembly_vibration_stress.jl`과 이어야 한다.
-2. **접촉 자리의 요소만 자동으로 나누기.** 지금은 요소 크기가 부품 전체에서 고르다. 볼트 머리 둘레의 응력을 믿을 만하게 구하려면 필요하다.
-3. **마찰 없는 접촉에서 하중이 만든 응력의 효과.** 붙임과 마찰은 된다 (작업 199, 보고서 199). 마찰 없는 접촉은 압력이 면을 따라 도는 항 (면의 기울기와 곡률)을 더해야 한다.
+1. **접촉 자리의 요소만 자동으로 나누기.** 지금은 요소 크기가 부품 전체에서 고르다. 볼트 머리 둘레의 응력을 믿을 만하게 구하려면 필요하다.
+2. **마찰 없는 접촉에서 하중이 만든 응력의 효과.** 붙임과 마찰은 된다 (작업 199, 보고서 199). 마찰 없는 접촉은 압력이 면을 따라 도는 항 (면의 기울기와 곡률)을 더해야 한다.
 
 주의점:
 
@@ -482,13 +486,16 @@
 
 부품 하나의 불규칙한 진동과 피로도 화면에서 푼다 (작업 230, 보고서 `reports/230-random-vibration.md`). 풀이는 `random_vibration.jl` (응답의 1σ), `random_cycles.jl` (Dirlik의 되풀이 분포), `random_stress_check.jl` (최대 자리와 요소 나누기)이고, 판정은 `NuriOperations`의 `random_shaking.jl`이다. 비교 기준은 `benchmarks/calculix/solid3d_random/`과 NAFEMS 시험 5R이다.
 
+조립품의 불규칙한 진동도 부품마다 판정한다 (작업 239, 보고서 `reports/239-random-assembly.md`). `RandomResponse`가 부품 하나와 조립품을 함께 나타내고, `part_response`가 부품 하나의 몫을 꺼낸다. 부품마다의 응력과 요소 나누기는 흔들기와 같은 코드 (`assembly_vibration_stress.jl`)다. 이음이 버티는지는 `random_joints.jl`이 본다. 비교 기준은 `benchmarks/calculix/solid3d_random_joined/`다.
+
 다음 후보 (순서는 추천이다):
 
 1. 마찰 없는 접촉에서도 일정한 하중의 응력을 강성에 넣기. 압력이 면을 따라 도는 항이 필요하다. 시작할 곳: `with_load_stress`, `geometric_stiffness`.
 2. 떨어질 수 있는 접촉이 있는 조립품에서 최대 응력 근처의 요소를 저절로 나누기.
-3. 조립품의 불규칙한 진동. 지금은 부품 하나만 된다. 시작할 곳: `random_response`를 `SolidAssembly`로 넓히기, `assembly_vibration_stress.jl`.
-4. 부품이 여럿인 접촉 해석에서 소성 풀기. 지금은 `solid3d_static`만 된다.
-5. 접촉 해석의 결과에 `[[point]]`의 값을 숫자로 적기. 지금은 3D 값에서만 읽을 수 있다. 시작할 곳: `NuriOperations`의 `result_record.jl`.
+3. 성긴 두 격자의 응력이 우연히 같으면 요소를 나누지 않고 멈추는 문제 (작업 239, 구멍의 응력 −7.2%). 시작할 곳: `stress_refinement.jl`, `random_stress_check.jl`. 구멍 둘레의 요소가 반지름보다 크면 적어도 한 번은 나누는 방법을 먼저 시험한다.
+4. 재질이 다른 부품을 평평하게 이은 모서리의 응력. 요소를 줄일수록 천천히 커지는데, 지금은 오목한 이음 끝만 최대 응력에서 뺀다.
+5. 부품이 여럿인 접촉 해석에서 소성 풀기. 지금은 `solid3d_static`만 된다.
+6. 접촉 해석의 결과에 `[[point]]`의 값을 숫자로 적기. 지금은 3D 값에서만 읽을 수 있다. 시작할 곳: `NuriOperations`의 `result_record.jl`.
 
 주의:
 

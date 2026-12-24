@@ -434,6 +434,7 @@ end
 `load_steps`는 처음에 하중을 나눌 수 (기본 10)다. 이때 `[mesh]`의 응력 확인은 탄성 해로 하고,
 소성은 성긴 격자부터 풀어 영구 변형이 더 바뀌지 않는 격자를 쓴다 (`solve_plastic_levels`).
 `[[point]]` (`name`, `position`)마다 그 점의 변위와 응력 텐서를 낸다 (`point_values`).
+`[[section]]` (`name`, `position`, `normal`, `pieces`)마다 부품을 자른 단면에 걸리는 힘과 모멘트를 낸다 (`section_forces`).
 defeaturing이 특징을 지웠으면 지운 형상으로 푼다.
 """
 function run_solid3d_static_case(case::NuriCore.Case)
@@ -454,8 +455,10 @@ function run_solid3d_static_case(case::NuriCore.Case)
     if haskey(output, "vtk")
         write_solid_vtk(output["vtk"], result.solution)
     end
+    sections = case_sections(result.solution, get(params, "section", Any[]), last(something(get(analysis, "load_factors", nothing), [1.0])))
+    record_sections!(result.decisions, sections)
     return StaticResult(result.solution, result.linear_solution, result.assessment, result.buckling, result.decisions,
-                        plan, refinement, case_points(result.solution, get(params, "point", Any[])))
+                        plan, refinement, case_points(result.solution, get(params, "point", Any[])), sections)
 end
 
 # 좌굴 하중 계수가 여럿이면 모두 적은 줄. 하나면 판단 기록에 있으므로 줄이 없다.
@@ -481,6 +484,7 @@ function solid3d_summary(result::StaticResult)
         stress_summary(solution, result.stress_refinement),
         plastic_strain_text(solution, result.stress_refinement)...,
         point_values_text.(result.points)...,
+        section_forces_text.(result.sections)...,
         buckling_factors_text(result.buckling)...,
         defeaturing_summary(result.defeaturing),
         "Decisions:",

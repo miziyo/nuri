@@ -30,6 +30,11 @@ components = ["z"]
 [[contact]]
 parts = ["inner", "outer"]
 type = "frictionless"
+[[section]]
+name = "hoop"
+part = "inner"
+position = [0.018, 0.018, 0.005]
+normal = [-1.0, 1.0, 0.0]
 """
 
 @testset "접촉 해석의 판정" begin
@@ -126,6 +131,9 @@ end
         amount(name) = only(entry["value"] for entry in result["quantities"] if entry["name"] == name)
         lame_pa = 38.46e6
         @test amount("inner-outer_mean_pressure") ≈ lame_pa rtol = 0.01
+        # 안쪽 고리의 단면은 둘레로 눌린다: N = −p × 닿은 반지름 30 mm × 두께 10 mm
+        @test amount("hoop_normal_force") ≈ -lame_pa * 0.03 * 0.01 rtol = 0.01
+        @test amount("hoop_area") ≈ 0.01 * 0.01 rtol = 5e-3
         @test amount("max_von_mises") == max(amount("inner_max_von_mises"), amount("outer_max_von_mises"))
         @test amount("max_contact_pressure") == amount("inner-outer_max_pressure")
         @test [check["name"] for check in result["checks"]] == ["displacement_convergence", "stress_convergence"]

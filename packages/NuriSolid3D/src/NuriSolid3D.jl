@@ -41,6 +41,7 @@ export ContactCaseResult, run_solid3d_contact_case, solid3d_contact_summary, Tou
 export geometric_stiffness, BucklingResult, linear_buckling, buckling_reason
 export StaticResult, solve_static
 export YieldCurve, solve_plastic, largest_plastic_strain
+export SectionForces, section_forces
 export ModalResult, RotatingModes, whirl_direction, solve_modes, assemble_mass, ModalCaseResult, run_solid3d_modal_case, solid3d_modal_summary
 export automatic_element_size, solid_problem_from_params, solid_goal_from_table, run_solid3d_static_case, solid3d_summary
 export write_solid_vtk
@@ -71,6 +72,7 @@ include("goals.jl")
 include("field_evaluation.jl")
 include("surface_fields.jl")
 include("point_values.jl")
+include("section_forces.jl")
 include("defeaturing_impact.jl")
 include("defeaturing_plan.jl")
 include("nonlinearity_check.jl")
@@ -96,11 +98,12 @@ include("touching_parts.jl")
 include("modal_case.jl")
 include("combined_stress.jl")
 include("vibration_stress.jl")
-include("assembly_vibration_stress.jl")
-include("harmonic_case.jl")
 include("random_cycles.jl")
 include("random_vibration.jl")
 include("random_stress_check.jl")
+include("random_joints.jl")
+include("assembly_vibration_stress.jl")
+include("harmonic_case.jl")
 include("random_case.jl")
 include("precompile_workload.jl")
 

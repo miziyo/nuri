@@ -12,6 +12,7 @@
 - `defeaturing`: 영향 기준 defeaturing 판단 (`SolidDefeaturingPlan`). 케이스에 목표와 `[defeaturing]`이 없으면 `nothing`.
 - `stress_refinement`: 최대 응력 근처의 요소를 나눈 기록 (`StressRefinement`). 나누지 않았으면 `nothing`.
 - `points`: 정한 점 (`[[point]]`)의 변위와 응력 (`PointValues`).
+- `sections`: 정한 단면 (`[[section]]`)에 걸리는 힘 (`SectionForces`).
 """
 struct StaticResult
     solution::SolidSolution
@@ -22,10 +23,11 @@ struct StaticResult
     defeaturing::Union{Nothing, SolidDefeaturingPlan}
     stress_refinement::Union{Nothing, StressRefinement}
     points::Vector{PointValues}
+    sections::Vector{SectionForces}
 end
 
 StaticResult(solution, linear_solution, assessment, buckling, decisions, defeaturing, stress_refinement) =
-    StaticResult(solution, linear_solution, assessment, buckling, decisions, defeaturing, stress_refinement, PointValues[])
+    StaticResult(solution, linear_solution, assessment, buckling, decisions, defeaturing, stress_refinement, PointValues[], SectionForces[])
 
 StaticResult(solution, linear_solution, assessment, buckling, decisions) =
     StaticResult(solution, linear_solution, assessment, buckling, decisions, nothing, nothing)
