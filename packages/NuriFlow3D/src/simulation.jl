@@ -18,6 +18,8 @@
 - `porosity`: 다공질 구역 (`BoxPorosity`). 없으면 `nothing`
 - `fixed`: 움직이는 몸과 함께 있는 멈춘 몸 (`FixedBody`). 없으면 `nothing`
 - `exchange`: 도는 몸이 유체에 준 충격량 (`BodyExchange`, 모멘트를 잰다). 돌지 않으면 `nothing`
+- `polymer`: 점탄성 응력 (`BoxPolymer`). 점탄성이 아니면 `nothing`
+- `acceleration`: 유체 전체에 주는 가속도 (m/s²). 되풀이되는 관로에서는 압력 기울기를 밀도로 나눈 값이다
 """
 mutable struct FlowSimulation{S <: ConvectionScheme}
     grid::StaggeredGrid
@@ -51,12 +53,14 @@ mutable struct FlowSimulation{S <: ConvectionScheme}
     porosity::Union{Nothing, BoxPorosity}
     fixed::Union{Nothing, FixedBody}
     exchange::Union{Nothing, BodyExchange}
+    polymer::Union{Nothing, BoxPolymer}
+    acceleration::NTuple{3, Float64}
 end
 
 """
     FlowSimulation(grid, boundaries; nu, density=1.0, shape=nothing, scheme=QuickScheme(),
                    cfl=0.5, reference_velocity=1.0, initial_velocity=(0, 0, 0), poisson_tolerance=nothing, heat=nothing,
-                   viscosity_model=nothing, porous_zones=PorousZone[], fixed_shape=nothing)
+                   viscosity_model=nothing, porous_zones=PorousZone[], fixed_shape=nothing, polymer_model=nothing, acceleration=(0, 0, 0))
 
 해석 상태를 만든다. `initial_velocity`는 상수 튜플이거나 함수 `x -> (u₁, u₂, u₃)`이다.
 `shape`가 있으면 BDIM 계수를 재고 압력 방정식 계수 L = μ₀를 쓴다.
@@ -64,13 +68,15 @@ end
 `fixed_shape`는 움직이는 몸과 함께 있는 멈춘 몸이다 (통의 벽, 방해판). 두 몸이 겹치면 안 된다.
 `heat` (`BoxHeat`)가 있으면 온도와 부력을 함께 푼다.
 `viscosity_model` (`ViscosityModel`)이 있으면 점성은 변형 속도에 따라 변한다. `porous_zones`는 다공질 구역 (`PorousZone`)의 목록이다.
+`polymer_model` (`PolymerModel`)이 있으면 점탄성 유체다. 몸은 함께 풀지 않는다. `acceleration`은 유체 전체에 주는 가속도 (m/s²)다.
+경계가 `PeriodicBC`인 축은 되풀이된다. 이때 온도는 함께 풀지 않는다.
 `poisson_tolerance`의 기본값은 1e-6 U_ref (h·∇·u의 최댓값 한계)이다. 점성 때문에 시간 간격이 짧으면 그만큼 더 줄인다 (`stage_tolerance`).
 """
 function FlowSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries; nu::Real, density::Real=1.0,
                         shape=nothing, scheme::ConvectionScheme=QuickScheme(), cfl::Real=0.5,
                         reference_velocity::Real=1.0, initial_velocity=(0.0, 0.0, 0.0),
                         poisson_tolerance=nothing, epsilon_m=nothing, motion=nothing, heat=nothing,
-                        viscosity_model=nothing, porous_zones=PorousZone[], fixed_shape=nothing)
+                        viscosity_model=nothing, porous_zones=PorousZone[], fixed_shape=nothing, polymer_model=nothing, acceleration=(0.0, 0.0, 0.0))
     if nu <= 0
         throw(ArgumentError("kinematic viscosity nu must be positive, got $(nu)"))
     end
@@ -83,6 +89,13 @@ function FlowSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries; nu::R
     end
     if fixed_shape !== nothing && motion === nothing
         throw(ArgumentError("a fixed shape needs a moving body; without a motion, join it to the shape"))
+    end
+    wrapped = periodic_axes(boundaries)
+    if !isempty(wrapped) && heat !== nothing
+        throw(ArgumentError("the temperature is not available with periodic boundaries"))
+    end
+    if polymer_model !== nothing && (shape !== nothing || heat !== nothing || viscosity_model !== nothing || !isempty(porous_zones))
+        throw(ArgumentError("a viscoelastic fluid cannot be combined with a body, temperature, a viscosity model or porous zones"))
     end
     epsilon = epsilon_m === nothing ? grid.h : epsilon_m
     body_now = motion === nothing ? shape : MovingShape(shape, motion, 0.0)
@@ -101,7 +114,7 @@ function FlowSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries; nu::R
     u = vector_field(grid)
     set_initial_velocity!(u, grid, initial_velocity)
     tolerance = poisson_tolerance === nothing ? 1e-6 * reference_velocity : Float64(poisson_tolerance)
-    poisson = MultigridPoisson(grid, body.fluid_fraction)
+    poisson = MultigridPoisson(grid, body.fluid_fraction; periodic_axes=wrapped)
     simulation = FlowSimulation(grid, boundaries, Float64(nu), Float64(density), body, scheme,
         u, similar(u), similar(u), similar(u), similar(u),
         scalar_field(grid), scalar_field(grid), scalar_field(grid), scalar_field(grid),
@@ -109,7 +122,8 @@ function FlowSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries; nu::R
         shape, motion, region, heat,
         viscosity_model === nothing ? nothing : BoxViscosity(grid, viscosity_model),
         isempty(porous_zones) ? nothing : BoxPorosity(grid, porous_zones), fixed,
-        is_turning(motion) ? BodyExchange(grid) : nothing)
+        is_turning(motion) ? BodyExchange(grid) : nothing,
+        polymer_model === nothing ? nothing : BoxPolymer(grid, polymer_model, wrapped), Tuple(Float64.(acceleration)))
     apply_velocity_bc!(simulation.u, grid, boundaries, 0.0)
     apply_bdim!(simulation.u, simulation.u, body, grid, simulation.scratch)
     project!(simulation, simulation.potential_predictor)
@@ -139,11 +153,11 @@ end
 
 명시적 2단 전진의 안정 한계를 합친 시간 간격 (s):
 
-    dt = CFL / (Σ_d max|u_d| / h + 6 ν / h² + ν D + F |u| / 2)
+    dt = CFL / (Σ_d max|u_d| / h + 6 ν / h² + ν D + F |u| / 2 + 1/λ + √(3 (ν_p/λ + τ)) / h)
 
 ν 항은 3D 확산의 안정 한계 ν dt / h² ≤ 1/6에서 온다. max|u_d|는 U_ref보다 작지 않게 한다.
 온도를 풀면 ν 자리에 ν와 열확산율 α 가운데 큰 값을 쓴다. 점성이 변하면 마지막으로 잰 점성 가운데 가장 큰 값을 쓴다.
-D와 F는 다공질 구역의 저항이다 (`PorousZone`).
+D와 F는 다공질 구역의 저항 (`PorousZone`), λ, ν_p, τ는 점탄성 유체의 값 (`BoxPolymer`)이다.
 """
 function stable_time_step(simulation::FlowSimulation)
     h = simulation.grid.h
@@ -154,7 +168,7 @@ function stable_time_step(simulation::FlowSimulation)
     end
     nu = simulation.viscosity === nothing ? simulation.nu : simulation.viscosity.largest
     diffusivity = simulation.heat === nothing ? nu : max(nu, simulation.heat.diffusivity)
-    return simulation.cfl / (speed_sum / h + 6 * diffusivity / h^2 + largest_drag_rate(simulation.porosity, nu, speed_sum))
+    return simulation.cfl / (speed_sum / h + 6 * diffusivity / h^2 + largest_drag_rate(simulation.porosity, nu, speed_sum) + polymer_rate_limit(simulation.polymer, h))
 end
 
 """
@@ -186,6 +200,7 @@ function project!(simulation, potential; tolerance::Real=simulation.poisson_tole
     divergence_source!(source, simulation.u, grid)
     iterations, residual = solve_poisson!(simulation.poisson, potential, source;
                                           tolerance=tolerance * h)
+    wrap_level!(potential, simulation.poisson.levels[1])
     coefficient = simulation.poisson.levels[1].face_coefficient
     u = simulation.u
     threaded_slabs(interior_cells(grid)) do cell
@@ -213,7 +228,7 @@ stage_tolerance(simulation::FlowSimulation, dt::Real) =
    (WaterLily.jl과 같은 순서: 이미 BDIM을 거친 u*에 μ₀를 다시 곱하지 않는다)
 3. 압력 p = 2 φ₂ / dt
 
-r(u)는 대류·확산 항 (`momentum_rhs!`)이고, 온도를 풀면 부력 (`add_buoyancy!`), 다공질 구역이 있으면 그 저항 (`add_porous_drag!`)을 더한다. 온도는 같은 두 단계로 전진한다. 정상 상태에서 해는 dt와 무관하다.
+r(u)는 대류·확산 항 (`momentum_rhs!`)이고, 온도를 풀면 부력 (`add_buoyancy!`), 다공질 구역이 있으면 그 저항 (`add_porous_drag!`), 점탄성 유체면 응력 (`add_polymer_stress!`)을 더한다. 온도와 응력은 같은 두 단계로 전진한다. 정상 상태에서 해는 dt와 무관하다.
 """
 function step!(simulation::FlowSimulation; dt::Real=stable_time_step(simulation))
     grid = simulation.grid
@@ -231,7 +246,10 @@ function step!(simulation::FlowSimulation; dt::Real=stable_time_step(simulation)
     momentum_rhs!(simulation.rhs_start, simulation.u_start, grid, viscosity, simulation.scheme)
     add_porous_drag!(simulation.rhs_start, simulation.porosity, viscosity, simulation.u_start, grid)
     add_buoyancy!(simulation.rhs_start, simulation.heat, grid)
+    add_polymer_stress!(simulation.rhs_start, simulation.polymer, grid)
+    add_acceleration!(simulation.rhs_start, simulation.acceleration)
     predict_heat!(simulation.heat, simulation, dt)
+    predict_polymer!(simulation.polymer, simulation.u, grid, dt)
     @. simulation.u = simulation.u_start + dt * simulation.rhs_start
     finish_stage!(simulation, next_time)
     simulation.potential_predictor .= simulation.pressure .* dt
@@ -246,7 +264,10 @@ function step!(simulation::FlowSimulation; dt::Real=stable_time_step(simulation)
     momentum_rhs!(corrected, simulation.u, grid, viscosity, simulation.scheme)
     add_porous_drag!(corrected, simulation.porosity, viscosity, simulation.u, grid)
     add_buoyancy!(corrected, simulation.heat, grid)
+    add_polymer_stress!(corrected, simulation.polymer, grid)
+    add_acceleration!(corrected, simulation.acceleration)
     correct_heat!(simulation.heat, simulation, dt)
+    correct_polymer!(simulation.polymer, simulation.u, grid, dt)
     @. corrected = simulation.u_start + dt * corrected
     apply_velocity_bc!(corrected, grid, simulation.boundaries, next_time)
     apply_exchanged_bdim!(simulation, corrected, 0.5)
@@ -258,6 +279,7 @@ function step!(simulation::FlowSimulation; dt::Real=stable_time_step(simulation)
     apply_tangential_bc!(simulation.u, grid, simulation.boundaries, next_time)
     @. simulation.pressure = simulation.potential_corrector * 2 / dt
     fill_pressure_ghosts!(simulation.pressure, grid)
+    wrap_level!(simulation.pressure, simulation.poisson.levels[1])
 
     simulation.time = next_time
     simulation.steps += 1
@@ -276,6 +298,15 @@ function move_body!(simulation::FlowSimulation, t::Real)
     simulation.body_region = update_moving_body!(simulation.body, simulation.grid, moving, simulation.body_region, simulation.fixed)
     update_coefficients!(simulation.poisson, simulation.body.fluid_fraction)
     return simulation
+end
+
+function add_acceleration!(rhs, acceleration)
+    for d in 1:3
+        if acceleration[d] != 0
+            view(rhs, :, :, :, d) .+= acceleration[d]
+        end
+    end
+    return rhs
 end
 
 function finish_stage!(simulation::FlowSimulation, time::Real)

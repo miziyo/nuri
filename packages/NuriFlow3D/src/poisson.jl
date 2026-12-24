@@ -10,6 +10,7 @@
 다중격자 한 층. `factor`는 바로 위 (가는) 층에서 방향마다 칸을 몇 개씩 묶었는지 (1 또는 2)이다.
 `face_coefficient` L (무차원), `inverse_diagonal` 1/D (D = −Σ L, 고립 칸은 0),
 풀이 배열 `solution`, 오른쪽 `source`, 잔차 `residual`.
+`periodic_axes`는 되풀이되는 축이다. 유령 칸에 반대쪽 값을 넣고 연산자를 부른다.
 `anchors`는 영역 안쪽에서 φ = 0인 면에 닿은 칸과 그 면의 계수다 (비스듬한 압력 포트). A에 −(계수) φ를 더한다.
 """
 struct PoissonLevel
@@ -21,11 +22,12 @@ struct PoissonLevel
     source::Array{Float64, 3}
     residual::Array{Float64, 3}
     anchors::Vector{Pair{CartesianIndex{3}, Float64}}
+    periodic_axes::Vector{Int}
 end
 
-function PoissonLevel(dims::NTuple{3, Int}, factor::NTuple{3, Int}=(1, 1, 1); anchors=Pair{CartesianIndex{3}, Float64}[])
+function PoissonLevel(dims::NTuple{3, Int}, factor::NTuple{3, Int}=(1, 1, 1); anchors=Pair{CartesianIndex{3}, Float64}[], periodic_axes=Int[])
     size3 = (dims[1] + 2, dims[2] + 2, dims[3] + 2)
-    return PoissonLevel(dims, factor, zeros((size3..., 3)), zeros(size3), zeros(size3), zeros(size3), zeros(size3), anchors)
+    return PoissonLevel(dims, factor, zeros((size3..., 3)), zeros(size3), zeros(size3), zeros(size3), zeros(size3), anchors, periodic_axes)
 end
 
 level_cells(level::PoissonLevel) = CartesianIndices((2:level.dims[1] + 1, 2:level.dims[2] + 1, 2:level.dims[3] + 1))
@@ -59,8 +61,8 @@ f_d는 d 방향 묶음 수다. 등방 묶음 (f = 2)이면 가는 면 4개의 �
 `anchors`는 φ = 0인 안쪽 면에 닿은 칸 => 계수 목록이다 (칸마다 하나, `PoissonLevel`).
 """
 function MultigridPoisson(grid::StaggeredGrid, fluid_fraction::Array{Float64, 4}; minimum_cells::Integer=2, smoothing::Integer=2,
-                          fixed_pressure_sides=Tuple{Int, Symbol}[], anchors=Pair{CartesianIndex{3}, Float64}[])
-    finest = PoissonLevel(grid.dims; anchors=anchors)
+                          fixed_pressure_sides=Tuple{Int, Symbol}[], anchors=Pair{CartesianIndex{3}, Float64}[], periodic_axes=Int[])
+    finest = PoissonLevel(grid.dims; anchors=anchors, periodic_axes=periodic_axes)
     set_finest_coefficients!(finest, fluid_fraction, fixed_pressure_sides)
     levels = [finest]
     while true
@@ -75,7 +77,7 @@ function MultigridPoisson(grid::StaggeredGrid, fluid_fraction::Array{Float64, 4}
             break
         end
         coarse_dims = (current[1] ÷ factor[1], current[2] ÷ factor[2], current[3] ÷ factor[3])
-        coarse = PoissonLevel(coarse_dims, Tuple(factor); anchors=coarse_anchors(levels[end], factor))
+        coarse = PoissonLevel(coarse_dims, Tuple(factor); anchors=coarse_anchors(levels[end], factor), periodic_axes=periodic_axes)
         restrict_coefficients!(coarse, levels[end])
         push!(levels, coarse)
     end
@@ -98,6 +100,12 @@ function set_finest_coefficients!(finest::PoissonLevel, fluid_fraction::Array{Fl
             end
             selector[d] = index:index
             view(finest.face_coefficient, selector..., d) .= 0.0
+        end
+        # 되풀이되는 축: 면 2와 N+2는 같은 면이다. 칸이 하나뿐이면 자기 자신과 맞닿으므로 0으로 둔다.
+        if d in finest.periodic_axes && finest.dims[d] > 1
+            for index in (2, finest.dims[d] + 2)
+                selectdim(view(finest.face_coefficient, :, :, :, d), d, index) .= selectdim(view(fluid_fraction, :, :, :, d), d, 2)
+            end
         end
     end
     return finest
@@ -187,12 +195,20 @@ function update_inverse_diagonal!(level::PoissonLevel)
     return level
 end
 
+function wrap_level!(field, level::PoissonLevel)
+    for axis in level.periodic_axes
+        wrap_layers!(field, level.dims, axis)
+    end
+    return field
+end
+
 """
     apply_operator!(result, level, field) -> result
 
 result = A φ (모든 안쪽 칸).
 """
 function apply_operator!(result, level::PoissonLevel, field)
+    wrap_level!(field, level)
     coefficient = level.face_coefficient
     threaded_slabs(level_cells(level)) do cell
         total = 0.0
@@ -237,6 +253,7 @@ end
 function smooth_color!(level::PoissonLevel, color::Integer)
     coefficient = level.face_coefficient
     field = level.solution
+    wrap_level!(field, level)
     threaded_slabs(level_cells(level)) do cell
         if (cell[1] + cell[2] + cell[3]) % 2 != color
             return

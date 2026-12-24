@@ -1,5 +1,5 @@
 # 195. OpenFOAM 튜토리얼을 Nuri로 풀어 OpenFOAM 1912의 결과와 비교한다. 오래 걸려서 run.jl에 넣지 않는다.
-# 쓰임: julia --project=. benchmarks/long_openfoam_tutorials.jl [cavity] [benard] [dam] [obstacle] [waves] [sloshing] [capillary] [mixer] [floating] [flange] [shocks] [viscosity] [porous] [heater]   (인수가 없으면 모두, 약 45분)
+# 쓰임: julia --project=. benchmarks/long_openfoam_tutorials.jl [cavity] [benard] [dam] [obstacle] [waves] [sloshing] [capillary] [mixer] [floating] [flange] [shocks] [viscosity] [porous] [heater] [polymer]   (인수가 없으면 모두, 약 45분)
 # 기준은 튜토리얼의 칸을 2~4배로 나눈 OpenFOAM 풀이다. 튜토리얼 그대로의 거친 풀이와의 차이도 적는다.
 using NuriFlow3D
 using NuriGeometry: signed_distance
@@ -8,9 +8,9 @@ using Printf
 using Test
 
 include("openfoam_tutorial_fixtures.jl")
-using .OpenFOAMTutorialFixtures: read_cells, solve_flange, solve_tutorial, velocity_difference, liquid_difference, block_difference, liquid_front_x, oscillation, wave_shape, gas_difference, shock_tube_exact, interpolate
+using .OpenFOAMTutorialFixtures: read_cells, solve_flange, solve_tutorial, velocity_difference, liquid_difference, block_difference, liquid_front_x, oscillation, wave_shape, gas_difference, shock_tube_exact, waters_king, interpolate
 
-const SELECTED = isempty(ARGS) ? ["cavity", "benard", "dam", "obstacle", "waves", "sloshing", "capillary", "mixer", "floating", "flange", "shocks", "viscosity", "porous", "heater"] : ARGS
+const SELECTED = isempty(ARGS) ? ["cavity", "benard", "dam", "obstacle", "waves", "sloshing", "capillary", "mixer", "floating", "flange", "shocks", "viscosity", "porous", "heater", "polymer"] : ARGS
 
 # 뚜껑 양 끝에서는 뚜껑과 벽의 속도가 달라 해가 무한히 가파르다. 두 모서리에서 0.01 m 안은 빼고 잰다.
 away_from_lid_corners(cell) = min(hypot(cell.x, cell.y - 0.1), hypot(cell.x - 0.1, cell.y - 0.1)) > 0.01
@@ -431,6 +431,26 @@ function compare_heater()
     end
 end
 
+# 기준은 정확한 식이다. 식의 값은 재는 칸의 중심 (가운데에서 반 칸)에서 구한다.
+function compare_polymer()
+    @testset "갑자기 민 점탄성 유체 (pimpleFoam planarPoiseuille)" begin
+        cells = 32
+        center_speed(time, distance) = waters_king(time, distance; acceleration=5.0, half_width=1.0, solvent=0.1, polymer=1.0, relaxation=5.0)
+        times, speeds = Float64[], Float64[]
+        function monitor(simulation, _)
+            push!(times, simulation.time)
+            push!(speeds, simulation.u[3, cells + 1, 2, 1])
+        end
+        elapsed = @elapsed solve_tutorial("planar_poiseuille"; monitor=monitor)
+        exact = center_speed.(times, 0.5 / cells)
+        largest = maximum(abs, speeds .- exact) / maximum(exact)
+        rows = read_cells("planar_poiseuille")
+        reference = maximum(abs(row.U - center_speed(row.time, row.distance)) for row in rows) / maximum(exact)
+        @printf("OPENFOAM planar_poiseuille largest error to exact nuri=%.5f openfoam=%.5f peak %.4f/%.4f wall=%.0fs\n", largest, reference, maximum(speeds), maximum(exact), elapsed)
+        @test largest <= 0.005
+    end
+end
+
 @testset "195. OpenFOAM 튜토리얼" begin
     if "cavity" in SELECTED
         compare_cavity()
@@ -473,5 +493,8 @@ end
     end
     if "heater" in SELECTED
         compare_heater()
+    end
+    if "polymer" in SELECTED
+        compare_polymer()
     end
 end
