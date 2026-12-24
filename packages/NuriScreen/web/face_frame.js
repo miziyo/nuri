@@ -29,3 +29,36 @@ export function faceFrame(normal) {
   const up = [-normal[2] * across[1], normal[2] * across[0], level];
   return { across, up, look: { right: across, up, back: normal } };
 }
+
+// axis 둘레로 angle_deg만큼 돌린다 (오른손 방향).
+function turned(way, axis, angle_deg) {
+  const unit = UNITS['xyz'.indexOf(axis)], [sine, cosine] = [Math.sin, Math.cos].map((wave) => wave((angle_deg * Math.PI) / 180));
+  const side = [unit[1] * way[2] - unit[2] * way[1], unit[2] * way[0] - unit[0] * way[2], unit[0] * way[1] - unit[1] * way[0]];
+  return way.map((value, index) => value * cosine + side[index] * sine + unit[index] * dot(unit, way) * (1 - cosine));
+}
+
+// 스케치를 놓을 자리: planeFrame이나 faceFrame에 outward (바깥 방향)와 origin (좌표가 0, 0인 점, m)을 더한 것.
+// place는 { plane, offset_mm }이나 { face }이고, face는 면의 이름이나 기준 평면의 id다. 지금 형상에 없는 면이면 null이다.
+export function placeFrame(app, { plane, offset_mm = 0, face }) {
+  const base = face && app.model.read?.planes?.find((entry) => entry.id === face);
+  if (!base) {
+    const found = face && app.shape?.shapes[0]?.faces.find((entry) => entry.name === face);
+    if (face && !found?.normal) return null;
+    const frame = found ? faceFrame(found.normal) : planeFrame(plane);
+    const outward = found?.normal ?? [0, 1, 2].map((axis) => 1 - Math.abs(frame.across[axis]) - Math.abs(frame.up[axis]));
+    const height = found ? dot(found.normal, found.center_m) : offset_mm / 1000;
+    return { ...frame, outward, origin: outward.map((value) => height * value) };
+  }
+  // 기준 평면: 처음 자리에서 바깥으로 띄운 뒤에 축 둘레로 돌린다. 형상 엔진의 plane과 같은 순서다.
+  const start = placeFrame(app, base);
+  if (!start) return null;
+  const origin = start.origin.map((value, axis) => value + (base.lift_mm / 1000) * start.outward[axis]);
+  if (!base.axis) return { ...start, origin };
+  const turn = (way) => turned(way, base.axis, base.angle_deg);
+  const center = base.through_mm.map((value) => value / 1000);
+  return {
+    across: turn(start.across), up: turn(start.up), outward: turn(start.outward),
+    look: Object.fromEntries(Object.entries(start.look).map(([name, way]) => [name, turn(way)])),
+    origin: turn(origin.map((value, axis) => value - center[axis])).map((value, axis) => value + center[axis]),
+  };
+}

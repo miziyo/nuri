@@ -2,7 +2,7 @@
 // 조립품에서는 고른 두 면을 어떻게 맞출지 묻는다. 고를 평면과, 그려 둔 스케치의 선도 여기서 그린다. 스케치를 고치는 일은 sketch_editor.js가 한다.
 
 import { make } from './dom.js';
-import { dot, faceFrame, planeFrame } from './face_frame.js';
+import { dot, placeFrame, planeFrame } from './face_frame.js';
 import { DIRECTIONS, axesOf } from './view3d.js';
 import { MATE_TEXTS } from './assembly.js';
 
@@ -85,8 +85,11 @@ export class ModelGuide {
       if (face?.normal && face.name) this.place({ face: face.name });
       else if (face) this.app.notice('평평한 면을 누르십시오. 굽은 면에는 그릴 수 없습니다.', true);
       else {
-        const plane = Object.keys(PLANE_TEXTS).find((name) => isInside(at, this.planeCorners(name).map((point) => this.view.project(point))));
-        if (plane) this.place({ plane });
+        const isOn = (corners) => isInside(at, corners.map((point) => this.view.project(point)));
+        const tilted = this.tiltedPlanes().find((entry) => isOn(entry.corners));
+        const plane = Object.keys(PLANE_TEXTS).find((name) => isOn(this.planeCorners(name)));
+        if (tilted) this.place({ face: tilted.id });
+        else if (plane) this.place({ plane });
       }
       return true;
     }
@@ -148,6 +151,7 @@ export class ModelGuide {
       const start = this.isEmpty ? '먼저 스케치를 그릴 평면을 누르십시오.' : '스케치를 그릴 평평한 면이나 평면을 누르십시오.';
       this.bar.replaceChildren(make('strong', {}, start),
         ...Object.entries(PLANE_TEXTS).map(([plane, text]) => button(text, () => this.place({ plane }))),
+        ...this.tiltedPlanes().map(({ id }) => button(`기준 평면 ${id}`, () => this.place({ face: id }))),
         ...(this.isPicking ? [button('그만두기', () => this.stop())] : []));
       return true;
     }
@@ -172,15 +176,28 @@ export class ModelGuide {
     return [[0, 0], [1, 0], [1, 1], [0, 1]].map(([a, b]) => along(across, a).map((value, axis) => value + along(up, b)[axis]));
   }
 
+  // 기준 평면 (`plane` 작업)과 그 네 모퉁이. 부품의 가운데에서 가장 가까운 자리에 부품만 한 크기로 보인다.
+  tiltedPlanes() {
+    const hasShape = this.app.shape?.shapes.length;
+    const middle = hasShape ? this.view.box[0].map((value, axis) => (value + this.view.box[1][axis]) / 2) : [0, 0, 0];
+    const half = hasShape ? this.view.reach * 0.6 : EMPTY_SIZE_M / 2;
+    return (this.model.read?.planes ?? []).flatMap(({ id }) => {
+      const frame = placeFrame(this.app, { face: id });
+      if (!frame) return [];
+      const { across, up, outward, origin } = frame;
+      const height = dot(outward, middle.map((value, axis) => value - origin[axis]));
+      const corners = [[-half, -half], [half, -half], [half, half], [-half, half]].map(([a, b]) => middle.map((value, axis) => value - height * outward[axis] + a * across[axis] + b * up[axis]));
+      return [{ id, corners }];
+    });
+  }
+
   // 그려 둔 스케치를 3D의 점 (m)으로 바꾼다. 그린 면이 지금 형상에 없으면 뺀다.
   sketches() {
     return (this.model.read?.sketches ?? []).flatMap(({ id, plane, face: name, offset_mm: offset, curves_mm: curves }) => {
-      const face = name && this.app.shape?.shapes[0]?.faces.find((entry) => entry.name === name);
-      if (name && !face?.normal) return [];
-      const { across, up } = face ? faceFrame(face.normal) : planeFrame(plane);
-      const normal = face ? face.normal : [0, 1, 2].map((axis) => 1 - Math.abs(across[axis]) - Math.abs(up[axis]));
-      const height = face ? dot(face.normal, face.center_m) : offset / 1000;
-      return [{ id, curves: curves.map((curve) => curve.map(([a, b]) => normal.map((value, axis) => (a * across[axis] + b * up[axis]) / 1000 + height * value))) }];
+      const frame = placeFrame(this.app, name ? { face: name } : { plane, offset_mm: offset });
+      if (!frame) return [];
+      const { across, up, origin } = frame;
+      return [{ id, curves: curves.map((curve) => curve.map(([a, b]) => origin.map((value, axis) => value + (a * across[axis] + b * up[axis]) / 1000))) }];
     });
   }
 
@@ -195,15 +212,15 @@ export class ModelGuide {
     const pathOf = (points) => `M${points.map((point) => this.view.project(point).map((value) => value.toFixed(1))).join('L')}`;
     const elements = [];
     if (this.model.path && !this.app.sketch.isOpen) {
-      if (this.asksPlace) {
-        for (const [plane, text] of Object.entries(PLANE_TEXTS)) {
-          const corners = this.planeCorners(plane);
-          const [x, y] = this.view.project(corners[0].map((value, axis) => (value + corners[2][axis]) / 2));
-          const label = svg('text', { x, y, 'text-anchor': 'middle' });
-          label.textContent = text;
-          elements.push(svg('path', { d: `${pathOf(corners)}Z`, class: 'plane' }), label);
-        }
-      }
+      const addPlane = (corners, text) => {
+        const [x, y] = this.view.project(corners[0].map((value, axis) => (value + corners[2][axis]) / 2));
+        const label = svg('text', { x, y, 'text-anchor': 'middle' });
+        label.textContent = text;
+        elements.push(svg('path', { d: `${pathOf(corners)}Z`, class: 'plane' }), label);
+      };
+      if (this.asksPlace) for (const [plane, text] of Object.entries(PLANE_TEXTS)) addPlane(this.planeCorners(plane), text);
+      // 기준 평면은 자리를 고를 때와, 그 작업을 골랐을 때 보인다.
+      for (const { id, corners } of this.tiltedPlanes()) if (this.asksPlace || id === this.model.feature?.id) addPlane(corners, id);
       for (const { id, curves } of this.shownSketches()) {
         const isChosen = id === this.model.feature?.id;
         elements.push(svg('path', { d: curves.map(pathOf).join(''), class: isChosen ? 'drawn chosen' : 'drawn', 'data-sketch': id }));

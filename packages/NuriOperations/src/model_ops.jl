@@ -152,7 +152,7 @@ function model_read(project::Project, input)
         push!(result, "name" => model.name, "parameters" => [parameter_record(name, model.parameters[name]) for name in names],
               "has_shape" => NuriCAD.has_shape(model))
         if get(input, "data", false)
-            push!(result, "sketches" => sketch_records(model))
+            push!(result, "sketches" => sketch_records(model), "planes" => plane_records(model))
         end
     end
     # 만들 수 없는 모델도 이력은 준다. 끈 작업을 다시 켜서 고칠 수 있어야 한다.
@@ -199,6 +199,16 @@ function sketch_records(model)
         offset = NuriCAD.length_mm(get(feature, "offset", 0), model, "feature.$(feature["id"]).offset")
         return record("id" => feature["id"], "plane" => get(feature, "plane", ""), "face" => get(feature, "face", ""), "offset_mm" => offset,
                       "curves_mm" => [[collect(point) for point in curve] for curve in curves])
+    end
+end
+
+# 화면이 자리를 셈할 기준 평면: 처음 자리 (`plane`이나 `face`), 띄우는 거리, 돌리는 축과 각. face는 면의 이름이나 다른 기준 평면의 id다.
+function plane_records(model)
+    planes = filter(feature -> feature["type"] == "plane", NuriCAD.active_features(model))
+    return map(planes) do feature
+        step = NuriCAD.plan_feature(Val(:plane), feature, model, false)
+        return record("id" => feature["id"], "plane" => get(step, "plane", ""), "face" => get(step, "face", ""), "lift_mm" => step["lift_mm"],
+                      "axis" => get(step, "axis", ""), "through_mm" => get(step, "through_mm", [0.0, 0.0, 0.0]), "angle_deg" => get(step, "angle_deg", 0.0))
     end
 end
 

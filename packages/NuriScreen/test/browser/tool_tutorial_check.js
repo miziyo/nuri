@@ -48,6 +48,28 @@ offset = "30 mm"
 distance = "5 mm"
 rectangle = { corner = [0, 0], size = ["40 mm", "30 mm"] }
 `;
+// 기준 평면 넷: 바닥에서 띄우고 기울인 것, 그 위에서 다시 돌린 것, 부품의 옆면과 앞면에서 시작한 것. 평면마다 핀을 세운다.
+const PLANES = [['tilted', 'plane = "xy"\noffset = "25 mm"\naxis = "y"\nthrough = [0, 0, "25 mm"]\nangle = 30'],
+  ['twice', 'face = "tilted"\noffset = "12 mm"\naxis = "x"\nthrough = ["3 mm", "4 mm", 0]\nangle = -20'],
+  ['side', 'face = "body.side.left"\noffset = "15 mm"\naxis = "z"\nangle = 25'], ['front', 'plane = "xz"\noffset = "-20 mm"\naxis = "x"\nangle = 10']];
+const PINS = PLANES.map(([id, keys]) => `
+[[feature]]
+id = "${id}"
+type = "plane"
+${keys}
+
+[[feature]]
+id = "spot_${id}"
+type = "sketch"
+face = "${id}"
+circle = { center = ["5 mm", "8 mm"], diameter = "4 mm" }
+
+[[feature]]
+id = "pin_${id}"
+type = "extrude"
+profile = "spot_${id}"
+distance = "3 mm"
+`).join('');
 const ROAD = `[model]
 name = "road"
 
@@ -72,6 +94,8 @@ async function main() {
   fs.cpSync(tutorials, project, { recursive: true });
   for (const name of ['block.toml', 'plain.toml']) fs.writeFileSync(path.join(project, name), BLOCK);
   fs.writeFileSync(path.join(project, 'roof.toml'), BLOCK + ROOF);
+  fs.writeFileSync(path.join(project, 'pins.toml'), BLOCK + PINS);
+  fs.writeFileSync(path.join(project, 'slope.toml'), BLOCK);
   fs.writeFileSync(path.join(project, 'road.toml'), ROAD);
   fs.writeFileSync(path.join(project, 'smooth.toml'), ROAD.replace('[{ id = "up"', '[{ id = "wave", from = "c", to = "e", via = ["d"] }, { id = "up"'));
   const { server, address } = await start();
@@ -168,6 +192,60 @@ async function main() {
       await picture('1-tilted');
       await save();
       await volume(block - Math.PI * 4 * 10 / Math.cos(Math.PI / 6));
+    });
+
+    await step('화면이 셈한 기준 평면의 자리가 형상 엔진과 같다', async () => {
+      await open('pins.toml');
+      await page.evaluate(() => window.nuri.model.build());
+      await volume(block + 4 * Math.PI * 4 * 3);
+      const gaps = await page.evaluate(() => window.nuri.guide.sketches().map(({ id, curves: [curve] }) => {
+        const face = window.nuri.shape.shapes[0].faces.find((entry) => entry.name === `${id.replace('spot', 'pin')}.start`);
+        const middle = [0, 1, 2].map((axis) => (curve[0][axis] + curve[24][axis]) / 2); // 원의 맞은편 두 점
+        return Math.hypot(...middle.map((value, axis) => value - face.center_m[axis]));
+      }));
+      assert.equal(gaps.length, 4);
+      assert.ok(Math.max(...gaps) < 1e-8, JSON.stringify(gaps));
+    });
+
+    await step('기준 평면을 골라 마우스로 그리고, 밀고, 다시 연다', async () => {
+      await open('slope.toml');
+      await page.evaluate(() => window.nuri.model.build());
+      await volume(block);
+      await add('plane');
+      await field('offset').getByRole('textbox').fill('5 mm');
+      await save();
+      await page.waitForFunction(() => window.nuri.model.read.planes.length === 1 && !window.nuri.model.building);
+      await page.evaluate(() => window.nuri.model.choose(null));
+      await model.getByRole('button', { name: '스케치', exact: true }).click();
+      await picture('1-pick-plane');
+      await page.getByRole('button', { name: '기준 평면 plane1' }).click();
+      await page.waitForFunction(() => window.nuri.sketch.isOpen);
+      const settled = () => page.evaluate(async () => { let work; do { work = window.nuri.sketch.work; await work; } while (work !== window.nuri.sketch.work); window.nuri.view.draw(); });
+      const press = async (point) => {
+        const at = await page.evaluate((place) => { const { sketch, view } = window.nuri, box = view.container.getBoundingClientRect(), [x, y] = sketch.pixel(place); return [box.left + x, box.top + y]; }, point);
+        await page.mouse.click(...at);
+        await settled();
+      };
+      await settled();
+      await page.locator('.sketch').getByRole('button', { name: '원', exact: true }).click();
+      await press([20, 16]);
+      await press([24, 16]);
+      const drawn = await page.evaluate(() => { const { table, seen } = window.nuri.sketch; return [Object.values(seen.points), Object.values(seen.radii), table.circles.length]; });
+      assert.ok(Math.hypot(drawn[0][0][0] - 20, drawn[0][0][1] - 16) < 1e-6 && Math.abs(drawn[1][0] - 4) < 1e-6, JSON.stringify(drawn));
+      await picture('1-draw-on-plane');
+      await page.locator('.sketch').getByRole('button', { name: '그리기 끝' }).click();
+      await page.getByRole('button', { name: '돌출 (밀어서 3D로)' }).click();
+      await field('operation').getByRole('combobox').selectOption('cut');
+      await field('distance').getByLabel('길이 끝까지').check();
+      await field('direction').getByRole('combobox').selectOption('both');
+      await save();
+      await volume(block - Math.PI * 16 * 10 / Math.cos(Math.PI / 6));
+      await picture('1-cut-from-plane');
+      await page.evaluate(() => window.nuri.model.editSketch('sketch1'));
+      await page.waitForFunction(() => window.nuri.sketch.isOpen);
+      await settled();
+      assert.equal(await page.evaluate(() => window.nuri.sketch.table.circles.length), 1);
+      await page.locator('.sketch').getByRole('button', { name: '그리기 취소' }).click();
     });
 
     await step('면의 테두리를 그대로 밀고, 옆면을 기울인다', async () => {
