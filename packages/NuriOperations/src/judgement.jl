@@ -804,23 +804,29 @@ end
 """
     judge_yielding(params, stored, amount) -> JsonRecord
 
-금속의 영구 변형을 푼 결과의 판정. 항복한 뒤에는 응력이 거의 늘지 않으므로 응력으로 재지 않는다. 두 가지를 본다.
+금속의 영구 변형을 푼 결과의 판정. 항복한 뒤에는 응력이 거의 늘지 않으므로 응력으로 재지 않는다. 세 가지를 본다.
 
-1. 하중을 `required`배 (`criteria.safety_factor`)로 키워서 풀었는지 (`analysis.load_factors`의 가장 큰 값). 그만큼 키워도 버텨야 여유가 있다.
+1. 하중을 `required`배 (`criteria.safety_factor`)로 키워서 풀었는지 (`analysis.load_factors`의 가장 큰 양수). 그만큼 키워도 버텨야 여유가 있다. 음수는 하중을 반대로 준 것이라 세지 않는다.
 2. 가장 큰 소성 변형률이 `plastic_limit` (`criteria.plastic_strain`, 없으면 $(DEFAULT_PLASTIC_LIMIT))보다 작은지.
+3. 좌굴하는 하중 배수가 `required`보다 큰지. 곧은 부품은 좌굴하는 하중을 넘겨도 곧은 채로 풀릴 수 있다.
 
-`load_factor`는 풀어 본 가장 큰 하중 배율이다. `amount(이름)`은 결과의 값을 준다.
+`load_factor`는 풀어 본 가장 큰 하중 배율 (음수만 있으면 0)이다. `amount(이름)`은 결과의 값을 준다.
 """
 function judge_yielding(params, stored, amount)
     criteria = get(params, "criteria", Dict())
     required = get(criteria, "safety_factor", DEFAULT_SAFETY_FACTOR)
     limit = get(criteria, "plastic_strain", DEFAULT_PLASTIC_LIMIT)
-    factor = maximum(abs, get(get(params, "analysis", Dict()), "load_factors", [1.0]))
+    factor = maximum(get(get(params, "analysis", Dict()), "load_factors", [1.0]); init=0.0)
+    buckling = amount("buckling_load_factor")
+    buckles = buckling !== nothing && 0 < buckling < required
     strain = amount("max_plastic_strain")
     checks = get(stored, "checks", Any[])
     doubt = findfirst(check -> check["status"] != "ok", checks)
     percent(value) = string(round(100 * value; sigdigits=3), "%")
-    reasons = [strain > 0 ? "재료가 항복해서 하중을 없애도 변형이 남습니다 (영구 변형률 최대 $(percent(strain)), 허용 $(percent(limit)))." : "하중을 $(factor)배로 주어도 항복하지 않습니다."]
+    reasons = [strain > 0 ? "재료가 항복해서 하중을 없애도 변형이 남습니다 (영구 변형률 최대 $(percent(strain)), 허용 $(percent(limit)))." : "푼 하중에서는 항복하지 않습니다."]
+    if buckling !== nothing
+        push!(reasons, "하중을 $(round(buckling; sigdigits=3))배로 키우면 좌굴합니다 (항복하지 않는다고 본 값).")
+    end
     if strain > limit
         push!(reasons, "영구 변형률이 허용값보다 큽니다. 그 자리가 찢어질 수 있습니다.")
     elseif factor < required
@@ -835,7 +841,7 @@ function judge_yielding(params, stored, amount)
     if spot_count > 0
         push!(reasons, "이론 응력이 무한대인 자리 $(spot_count)곳의 영구 변형률은 판정에 넣지 않았습니다. 그 자리는 따로 확인하십시오.")
     end
-    verdict = strain > limit ? "fail" : factor < required || doubt !== nothing || isempty(checks) ? "unknown" : "ok"
+    verdict = strain > limit || buckles ? "fail" : factor < required || doubt !== nothing || isempty(checks) ? "unknown" : "ok"
     return record("verdict" => verdict, "safety_factor" => nothing, "required" => required, "plastic_strain" => strain, "plastic_limit" => limit, "load_factor" => factor, "reasons" => reasons)
 end
 

@@ -64,6 +64,13 @@ buckling_check = "off"
     once = judge(params, strained(0.012))
     @test once["verdict"] == "unknown" && once["load_factor"] == 1.0 && any(occursin("1.5배", reason) for reason in once["reasons"])
     @test judge(params, strained(0.06))["verdict"] == "fail"
+    # 하중을 반대로 키운 것은 여유가 아니다.
+    reversed = judge(with("analysis" => Dict("load_factors" => [1.0, -1.5])), strained(0.012))
+    @test reversed["verdict"] == "unknown" && reversed["load_factor"] == 1.0
+    # 좌굴은 따로 본다.
+    buckled(factor) = judge(raised, stored(310e6, checked("ok"); more=[quantity("max_plastic_strain", 0.012), quantity("buckling_load_factor", factor)]))
+    @test buckled(1.2)["verdict"] == "fail" && any(occursin("좌굴", reason) for reason in buckled(1.2)["reasons"])
+    @test buckled(2.0)["verdict"] == "ok"
     for checks in (checked("warning"), checked("unknown"), JsonRecord[])
         @test judge(raised, strained(0.012, checks))["verdict"] == "unknown"
     end
