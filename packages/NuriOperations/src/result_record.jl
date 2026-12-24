@@ -113,7 +113,7 @@ function result_quantities(result::NuriSolid3D.StaticResult)
     solution = result.solution
     found = JsonRecord[displacement_quantity("max_displacement", solution)]
     append!(found, static_stress_quantities(solution, result.stress_refinement))
-    append!(found, plastic_quantities(solution))
+    append!(found, plastic_quantities(solution, result.stress_refinement))
     if result.buckling !== nothing
         append!(found, buckling_quantities(result.buckling))
     end
@@ -132,12 +132,13 @@ function buckling_quantities(buckling)
     return JsonRecord[]
 end
 
-# 소성 해석이면 가장 큰 영구 변형률.
-function plastic_quantities(solution)
+# 소성 해석이면 가장 큰 영구 변형률. 최대 응력에서 뺀 자리 (이론 응력이 무한대)는 여기서도 뺀다.
+function plastic_quantities(solution, refinement)
     if solution.history === nothing
         return JsonRecord[]
     end
-    strain, point = NuriSolid3D.largest_plastic_strain(solution)
+    exclusion = refinement === nothing || isempty(refinement.exclusion.spots) ? nothing : refinement.exclusion
+    strain, point = NuriSolid3D.largest_plastic_strain(solution, exclusion)
     return [quantity("max_plastic_strain", strain, ""; location=point, note="하중을 없애도 남는 변형률 (쌓인 값)")]
 end
 

@@ -52,9 +52,29 @@ buckling_check = "off"
     @test judge(params, stored(1e6, checked("ok"); more=[quantity("buckling_load_factor", -3.0)]))["verdict"] == "ok"
     excluded = judge(params, stored(1e6, checked("ok"); more=[quantity("excluded_von_mises_1", 9e9)]))
     @test excluded["verdict"] == "ok" && any(occursin("1곳", reason) for reason in excluded["reasons"])
-    yielded = judge(params, stored(310e6, checked("ok"); more=[quantity("max_plastic_strain", 0.012)]))
-    @test yielded["verdict"] == "fail" && any(occursin("1.2%", reason) for reason in yielded["reasons"])
-    @test !any(occursin("소성", reason) for reason in judge(params, stored(1e6, checked("ok"); more=[quantity("max_plastic_strain", 0.0)]))["reasons"])
+    # 영구 변형을 풀었으면 응력이 아니라 영구 변형률과 풀어 본 하중의 배수로 판정한다.
+    strained(strain, checks=checked("ok")) = stored(310e6, checks; more=[quantity("max_plastic_strain", strain)])
+    raised = with("analysis" => Dict("load_factors" => [1.5]))
+    yielded = judge(raised, strained(0.012))
+    @test yielded["verdict"] == "ok" && yielded["plastic_limit"] == 0.05 && any(occursin("1.2%", reason) for reason in yielded["reasons"])
+    @test judge(raised, strained(0.051))["verdict"] == "fail"
+    @test judge(merge(raised, Dict("criteria" => Dict("plastic_strain" => 0.01))), strained(0.012))["verdict"] == "fail"
+    @test judge(merge(raised, Dict("criteria" => Dict("safety_factor" => 2.0))), strained(0.012))["verdict"] == "unknown"
+    # 하중을 키워 보지 않았으면 여유를 모른다. 영구 변형률이 이미 넘었으면 약하다.
+    once = judge(params, strained(0.012))
+    @test once["verdict"] == "unknown" && once["load_factor"] == 1.0 && any(occursin("1.5배", reason) for reason in once["reasons"])
+    @test judge(params, strained(0.06))["verdict"] == "fail"
+    # 하중을 반대로 키운 것은 여유가 아니다.
+    reversed = judge(with("analysis" => Dict("load_factors" => [1.0, -1.5])), strained(0.012))
+    @test reversed["verdict"] == "unknown" && reversed["load_factor"] == 1.0
+    # 좌굴은 따로 본다.
+    buckled(factor) = judge(raised, stored(310e6, checked("ok"); more=[quantity("max_plastic_strain", 0.012), quantity("buckling_load_factor", factor)]))
+    @test buckled(1.2)["verdict"] == "fail" && any(occursin("좌굴", reason) for reason in buckled(1.2)["reasons"])
+    @test buckled(2.0)["verdict"] == "ok"
+    for checks in (checked("warning"), checked("unknown"), JsonRecord[])
+        @test judge(raised, strained(0.012, checks))["verdict"] == "unknown"
+    end
+    @test !any(occursin("남습니다", reason) for reason in judge(params, strained(0.0))["reasons"])
     @test judge(Dict("case" => Dict("solver" => "heat1d_transient")), stored(1.0, checked("ok"))) === nothing
 end
 

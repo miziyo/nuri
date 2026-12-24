@@ -72,19 +72,30 @@ end
 표면의 점 (m)과 그 자리의 바깥 방향 (단위 벡터)을 받는다. 둘레에 재료가 든 요소가 없으면 (지운 특징의 면 등) `nothing`이다.
 """
 function sample_surface(sampler::SurfaceSampler, point::Point3, normal::Point3)
+    sample = sample_yielding(sampler, point, normal)
+    return sample === nothing ? nothing : sample[1:2]
+end
+
+"""
+    sample_yielding(sampler, point, normal) -> (displacement_m, von_mises_pa, plastic_strain) 또는 nothing
+
+`sample_surface`의 값과 누적 소성 변형률. 탄성 해석이면 소성 변형률은 0이다.
+"""
+function sample_yielding(sampler::SurfaceSampler, point::Point3, normal::Point3)
     solution = sampler.solution
     material = solution.problem.material
     sample = sample_with(sampler, solution.u, point, normal) do gradient, gradient_of
         if solution.history !== nothing
-            return von_mises_stress(replayed_state(solution.problem, solution.history, map(gradient_of, solution.history.displacements), solution.nonlinear, point)[1])
+            stress, state = replayed_state(solution.problem, solution.history, map(gradient_of, solution.history.displacements), solution.nonlinear, point)
+            return von_mises_stress(stress), state.accumulated
         end
-        von_mises_stress(cauchy_stress(material, gradient, solution.nonlinear, thermal_pressure_at(solution.problem, point)))
+        return von_mises_stress(cauchy_stress(material, gradient, solution.nonlinear, thermal_pressure_at(solution.problem, point))), 0.0
     end
     if sample === nothing
         return nothing
     end
-    displacement, stress_pa = sample
-    return displacement .+ tightening_motion(solution.tightenings, point), stress_pa
+    displacement, (stress_pa, plastic_strain) = sample
+    return displacement .+ tightening_motion(solution.tightenings, point), stress_pa, plastic_strain
 end
 
 # 절점 변위 `u` (진동이면 복소수)의 변위와 응력. 응력은 `stress_of(변위 기울기, 기울기를 읽는 함수)`로 잰다. 그 함수는 다른 절점 변위의 기울기를 같은 자리에서 읽는다.
