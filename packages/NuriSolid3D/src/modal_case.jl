@@ -127,7 +127,20 @@ function assembly_modes(assembly::AssemblyCase, sizes_m, analysis, mode_count, u
             joined = with_load_stress(joined, steady_state)
         end
     end
-    return solve_modes(joined; mode_count=mode_count), log
+    modal = solve_modes(joined; mode_count=mode_count)
+    if contact_state !== nothing && !uses_load_stress
+        record_left_out_stress!(log, modal, contact_state)
+    end
+    return modal, log
+end
+
+# 넣지 않은 일정한 응력이 진동수를 많이 바꿀 만큼 크면 알린다.
+function record_left_out_stress!(log, modal::ModalResult{SolidAssembly}, state)
+    share = maximum(abs, load_stiffening(modal, state.solutions); init=0.0)
+    warning = share > LARGEST_LOAD_STIFFENING ? "경고: 한도 ($(solid_percent_text(LARGEST_LOAD_STIFFENING)))보다 커서 진동수가 부정확할 수 있음. " : ""
+    push!(log, NuriCore.SettingDecision("result.load_stiffening", round(share; sigdigits=2), :auto,
+        "$(warning)일정한 하중이 만든 응력이 진동수를 많아야 $(solid_percent_text(share)) 바꿈. 강성에는 넣지 않음"; estimate=share))
+    return log
 end
 
 # 접촉의 종류. 적지 않으면 붙임이다.

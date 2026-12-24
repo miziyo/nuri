@@ -221,10 +221,19 @@ const BUCKLED_STATE_MESSAGE = "the loaded structure has buckled (its stiffness i
 """
     mode_samplers(modal) -> Vector{SurfaceSampler}
 
-고유 진동의 모드마다 표면의 움직임을 재는 도구. 요소를 찾는 표는 함께 쓴다. 부품 하나의 결과에만 쓴다.
+고유 진동의 모드마다 표면의 움직임을 재는 도구. 요소를 찾는 표는 함께 쓴다. 조립품이면 `part_modes`로 부품마다 나눈다.
 """
 function mode_samplers(modal::ModalResult{SolidProblem})
     solution_of(mode) = SolidSolution(modal.problem, modal.modes[:, mode], false, 1, 1)
     first_sampler = SurfaceSampler(solution_of(1))
     return [SurfaceSampler(solution_of(mode), first_sampler.position_of, first_sampler.sources) for mode in axes(modal.modes, 2)]
 end
+
+"""
+    part_modes(modal, number) -> ModalResult{SolidProblem}
+
+조립품의 고유 진동에서 부품 `number`의 움직임만 담은 결과. 진동수와 질량은 조립품 전체의 값이다.
+"""
+part_modes(modal::ModalResult{SolidAssembly}, number::Integer) =
+    ModalResult(modal.problem.parts[number].problem, modal.frequencies_hz, modal.modes[part_dof_ranges(modal.problem)[number], :], modal.modal_masses_kg,
+                modal.effective_mass_fraction, modal.mass_kg, modal.rigid_mode_count, modal.iterations)

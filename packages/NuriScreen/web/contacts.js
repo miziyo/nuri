@@ -1,4 +1,4 @@
-// 연 접촉 해석이나 조립품을 흔드는 해석의 부품과, 맞닿거나 겹치거나 가까운 부품의 쌍. 찾기는 조작 contact_find가 한다. 접촉의 종류는 케이스 파일의 [[contact]]에 있다.
+// 연 접촉 해석이나 조립품의 진동, 흔들기 해석의 부품과, 맞닿거나 겹치거나 가까운 부품의 쌍. 찾기는 조작 contact_find가 한다. 접촉의 종류는 케이스 파일의 [[contact]]에 있다.
 
 import { isAssemblyShape } from './conditions.js';
 import { call } from './operations.js';
@@ -17,7 +17,7 @@ export class ContactParts {
 
   get isOpen() {
     const { solver } = this.app.case;
-    return solver === 'solid3d_contact' || (solver === 'solid3d_harmonic' && isAssemblyShape(this.app.shape));
+    return solver === 'solid3d_contact' || (['solid3d_harmonic', 'solid3d_modal'].includes(solver) && isAssemblyShape(this.app.shape));
   }
 
   // 형상이나 요소 크기가 바뀌었을 때만 다시 찾는다. 요소 크기가 찾는 거리를 정한다.
