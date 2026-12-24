@@ -4,18 +4,28 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-24, 312p PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-24, 312q PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 254/285, Battery 16/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical이고
-  benchmark 칸이 빈 행 (31개).
-- 마지막 묶음 312p (docs/reports/312p-electrical-fuel-cell-electrolyzer.md): Fuel Cell (`FuelCell`, Simplified·Detailed),
+- Electrical 256/285, Battery 16/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical이고
+  benchmark 칸이 빈 행 (29개).
+- 마지막 묶음 312q (docs/reports/312q-electrical-dc-dc-converter-thyristor.md): DC-DC Converter (`RegulatedDCDCConverter`,
+  Simscape 22사례 4.4e-9), Thyristor (`Thyristor`: 기본 = SPICE BJT 2개 등가 회로 합성, 표 방식 = 모드 부품). 식은 PC 측정
+  docs/problems/312q-pc-probe.md. 공통 고침 PR 332 뒤 기본 방식 3사례도 맞음 (BDF rtol 1e-8; 1e-9이면
+  게이트 계단 뒤 "BDF step size too small"). 열린 일: th_eq_block 역방향 누설 3e-9 A 차이 (원인 모름).
+  주의: Simscape 반도체 블록 V_t 상수는 k = 1.3806503e-23, q = 1.602176e-19 (SPICE 상수와 다름, I_s가 7e-4 달라짐).
+  배운 것: 합성 부품은 겹칠 수 없어 SPICE 트랜지스터 합성을 `ee_flatten_transistor!`로 펼친다. 전류원에 바로 이은
+  지수 다이오드는 내부 미지수를 전류로 두고 역함수를 쓴다 (전압으로 두면 기울기 1e-14 S라 특이).
+- PC 312r 측정 끝 (PC 브랜치 claude/project-thread-pv715d 커밋 8b346d0d, PR #331에 같이 있음): Magnetic Core (JA, 데이터시트
+  값은 Br/Bm, Hm/Hc 대응표, 블록이 최적화), Stepper Motor Driver, Unipolar Stepper Driver, Dynamic Load (DC, 단상).
+  식: docs/problems/312r-pc-probe.md (그 커밋). PC 권고: 데이터시트 JA는 Nuri가 Br·Hc·Bm·Hm에 직접 맞춤, 단상 부하 첫 주기는
+  시작 추정 전압으로 창을 채움 (둘 다 Simscape와 조금 다름 → 문서화).
+- 다음 작업 312r: 위 블록. 그 커밋을 cherry-pick해 시작한다.
+- 앞 묶음 312p (docs/reports/312p-electrical-fuel-cell-electrolyzer.md): Fuel Cell (`FuelCell`, Simplified·Detailed),
   Electrolyzer (`Electrolyzer`, 상수·동적 pH). 식은 PC 측정 docs/problems/312p-pc-probe.md. Simscape 22사례 8.1e-6 이하.
   배운 것: 직렬 이상 다이오드는 Fischer–Burmeister 식 (min 꼴은 i = 0 근처에서 특이), 부품 온도 상태가 H 포트 온도를
   정하면 `momentum_states`로 알린다 (안 하면 온도원 연결 시 "singular"/"inconsistent dependent states").
   전해조는 Simscape처럼 전력을 보존하지 않는다 (문서에 적음). MathWorks 표 값 (물 밀도)은 공개 NIST 값으로 바꿨다.
-- 다음 작업 312q 후보: 아래 "그다음 후보" 블록 (H-Bridge Unsmoothed, Average-Value VSC 단상 등), Thyristor, LDMOS
-  (LDMOS·RC Servo는 문서 식이 없어 PC 탐침 먼저).
 - 앞 묶음 312o (docs/reports/312o-electrical-gate-multiplexer-node-arrays.md): Gate Multiplexer 5종 (`GateMultiplexer`,
   출력 = 변환기 게이트 입력 순서, 같은 NetworkBlock의 입력에 되먹임), Array of Electrical Nodes와 Battery 연결자 2종
   (`NodeArrayConnector`, 원소 단락). PC 측정 docs/problems/312o-pc-probe.md: 벡터 원소 k = 소자 k, Electrical 기준 포트는
@@ -405,6 +415,7 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 312l DC Cable (물리 이론) | 1 | 주 모드·도착 시각 2 % 안, 심선 전류 다름 | 기준해 1.3e-7 |
 | 312m AC Cable (Three-Phase) | 1 | 11사례 1.1e-7 (g 단자 전류 제외) | 기준해 7.4e-8 |
 | 312p Fuel Cell, Electrolyzer | 2 | 22사례 8.1e-6 (PC 측정 식) | 문서 식 1e-9 |
+| 312q DC-DC Converter, Thyristor | 2 | DC-DC 22사례 4.4e-9, 표 방식 10사례 3e-6, 기본 방식 일부 다름 | PC 측정 식 |
 | Battery, Battery (Table-Based) (batt_lib/Cells): batt_lib에 파일이 없어 ee_lib 302b·310j 구현을 가리킴 | 2 | 302b, 310j | 대기 |
 | Floating Reference, Open Circuit (ee_lib/Connectors & References): MathWorks 문서상 Foundation 블록과 같은 블록이라 055a 구현을 가리킴 | 2 | 055a | 대기 |
 
