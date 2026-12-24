@@ -40,7 +40,7 @@ function add_component_entry!(grouped, cache::SourceCache, documentation, type::
     values = component_values(cache, type, part)
     # 새 부품 하나가 처음 값으로 만들어지지 않아도 화면은 켜져야 한다. 그 부품만 목록에서 뺀다. 시험이 빠진 부품을 찾는다.
     shape = try
-        block_shape(initial_table(type, part.model, values); kind="component")
+        measured_shape(type, initial_table(type, part.model, values))
     catch exception
         if !isa(exception, ArgumentError)
             rethrow()
@@ -102,13 +102,30 @@ set_module_compile(target::Module, level::Int) = ccall(:jl_set_module_compile, C
 `NuriNetwork`의 함수를 기계어로 번역하지 않고 해석해서 `work()`를 부른다. 부품마다 한 번만 만드는 일에서는
 생성자를 번역하는 시간이 거의 전부이므로, 미리 컴파일하는 시간이 절반 아래로 준다. 끝나면 되돌린다.
 """
-function with_interpreted_components(work)
-    set_module_compile(NuriNetwork, COMPILE_MINIMUM)
+with_interpreted_components(work) = with_compile_level(work, COMPILE_MINIMUM, COMPILE_DEFAULT)
+
+function with_compile_level(work, level::Int, level_after::Int)
+    set_module_compile(NuriNetwork, level)
     try
         return work()
     finally
-        set_module_compile(NuriNetwork, COMPILE_DEFAULT)
+        set_module_compile(NuriNetwork, level_after)
     end
+end
+
+# 만들 때 계산을 많이 하는 부품의 이름 앞부분. 해석하면 번역할 때보다 약 20배 느리다 (열교환기 4개에 4분).
+const HEAVY_COMPONENTS = ("system_level_",)
+# 부품 하나를 만드는 데 이보다 오래 걸리면 알린다. 화면이 켜지는 시간이 그만큼 늘기 때문이다.
+const SLOW_COMPONENT_S = 10.0
+
+function measured_shape(type::String, params)
+    started = time()
+    shape = any(prefix -> startswith(type, prefix), HEAVY_COMPONENTS) ?
+            with_compile_level(() -> block_shape(params; kind="component"), COMPILE_DEFAULT, COMPILE_MINIMUM) : block_shape(params; kind="component")
+    if time() - started > SLOW_COMPONENT_S
+        @warn "$(type) 블록을 목록에 넣는 데 $(round(time() - started; digits=1))초 걸림. block_catalog.jl의 HEAVY_COMPONENTS에 더하면 빨라질 수 있다"
+    end
+    return shape
 end
 
 const BLOCK_CATALOG = with_interpreted_components(compute_block_catalog)
