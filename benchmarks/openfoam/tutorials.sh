@@ -141,6 +141,15 @@ prepare_polymer() {
     echo '#remove (functions)' >> "$WORK/$1/system/controlDict"
 }
 
+# prepare_weir <새 폴더> <칸을 나누는 수> <끝 시각>: 둑을 넘는 물. Nuri의 자유 수면에는 난류 모형이 없으므로 모형을 끈다.
+# 튜토리얼의 중심 차분은 모형을 끄면 발산한다. 그래서 대류를 2차 상류 차분으로 바꾼다.
+prepare_weir() {
+    prepare $WEIR "$1" "$2" "$3" 2
+    cp -r "$WORK/$1/0.orig" "$WORK/$1/0"
+    sed -i -E 's/simulationType\s+RAS;/simulationType laminar;/' "$WORK/$1/constant/turbulenceProperties"
+    sed -i 's/div(rhoPhi,U)  Gauss linear;/div(rhoPhi,U)  Gauss linearUpwind grad(U);/' "$WORK/$1/system/fvSchemes"
+}
+
 # solve <폴더> <풀이 프로그램>
 solve() {
     cd "$WORK/$1"
@@ -176,6 +185,7 @@ MIXER=incompressible/pimpleFoam/laminar/mixerVesselAMI2D
 POLYMER=incompressible/pimpleFoam/laminar/planarPoiseuille
 HEATER=heatTransfer/chtMultiRegionFoam/multiRegionHeater
 POROUS=incompressible/pisoFoam/laminar/porousBlockage
+WEIR=multiphase/interFoam/RAS/weirOverflow
 prepare $CAVITY/cavity cavity 1 0.5 0.5
 prepare $CAVITY/cavity cavity_x4 4 0.5 0.5
 prepare $CAVITY/cavityClipped cavity_clipped 1 0.6 0.6
@@ -242,6 +252,12 @@ for name in $MIXERS; do julia --startup-file=no "$TOOLS/export_mixer.jl" "$WORK/
 prepare_polymer planar_poiseuille
 (solve planar_poiseuille pimpleFoam)
 julia --startup-file=no "$TOOLS/export_center_speed.jl" "$WORK/planar_poiseuille" "$OUTPUT/planar_poiseuille.csv"
+
+prepare_weir weir_overflow 1 60
+prepare_weir weir_overflow_x2 2 40
+for name in weir_overflow weir_overflow_x2; do (solve $name interFoam) & done
+for job in $(jobs -p); do wait "$job"; done
+for name in weir_overflow weir_overflow_x2; do julia --startup-file=no "$TOOLS/export_weir.jl" "$WORK/$name" "$OUTPUT/$name.csv"; done
 
 prepare_heater multi_region_heater "30 10 10"
 prepare_heater multi_region_heater_5mm "40 16 20"

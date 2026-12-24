@@ -18,7 +18,7 @@ size = [18.0, 10.0, 20.0]
 stl = "examples/openfoam_tutorials/weir.stl"
 
 [boundary]
-x_min = {type = "liquid_inflow", flow_rate = 112.5, level = 20.0}
+x_min = {type = "liquid_inflow", flow_rate = 112.5, follow_surface = true}
 x_max = "open"
 y_min = "slip"
 y_max = "slip"

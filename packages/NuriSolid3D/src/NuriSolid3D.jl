@@ -31,6 +31,9 @@ export NonlinearityAssessment, assess_geometric_nonlinearity, linear_kinematics_
 export HarmonicResult, solve_harmonic, vibration_at, largest_vibration_stress, overloaded_contact_share
 export ShakingStress, StressPair, CombinedStress, equivalent_amplitude
 export HarmonicCaseResult, run_solid3d_harmonic_case, solid3d_harmonic_summary
+export SpectralMoments, CycleSpread, cycle_spread, cycle_density, mean_over_cycles, peak_rate, harmful_stress
+export AccelerationSpectrum, density_at, rms_acceleration, RandomResponse, solve_random, random_response, rms_displacements, RandomStress
+export RandomStressCheck, RandomPlace, RandomCaseResult, run_solid3d_random_case, solid3d_random_summary
 export SolidAssembly, with_loads, with_load_stress, SolidPart, ContactPatch, ContactPair, find_contact, contact_area, ContactSummary, ContactSolution, solve_contact
 export MovingContact, moving_contact, solve_moving_contact
 export BoltSection, bolt_section, ContactHistory, solve_contact_history
@@ -38,7 +41,7 @@ export ContactCaseResult, run_solid3d_contact_case, solid3d_contact_summary, Tou
 export geometric_stiffness, BucklingResult, linear_buckling, buckling_reason
 export StaticResult, solve_static
 export YieldCurve, solve_plastic, largest_plastic_strain
-export ModalResult, solve_modes, assemble_mass, ModalCaseResult, run_solid3d_modal_case, solid3d_modal_summary
+export ModalResult, RotatingModes, whirl_direction, solve_modes, assemble_mass, ModalCaseResult, run_solid3d_modal_case, solid3d_modal_summary
 export automatic_element_size, solid_problem_from_params, solid_goal_from_table, run_solid3d_static_case, solid3d_summary
 export write_solid_vtk
 export SolidGoal, RegionAverageDisplacement, RegionStressPNorm, SolidGoalEvaluation, evaluate_solid_goal
@@ -80,6 +83,7 @@ include("cut_ties.jl")
 include("moving_contact.jl")
 include("bolt.jl")
 include("assembly.jl")
+include("rotating_modes.jl")
 include("modal.jl")
 include("harmonic.jl")
 include("heat_case.jl")
@@ -94,6 +98,10 @@ include("combined_stress.jl")
 include("vibration_stress.jl")
 include("assembly_vibration_stress.jl")
 include("harmonic_case.jl")
+include("random_cycles.jl")
+include("random_vibration.jl")
+include("random_stress_check.jl")
+include("random_case.jl")
 include("precompile_workload.jl")
 
 end

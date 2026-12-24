@@ -323,8 +323,14 @@ function nearest_source(mesh::SolidMesh, candidates, point::Point3)
     end
 end
 
+# 요소마다의 표면 점 (`surface_reference_points`). 아직 찾지 않은 요소는 `nothing`이다. 같은 격자에서 여러 번 볼 때 함께 쓴다.
+const ElementSurfacePoints = Vector{Union{Nothing, Vector{NTuple{3, Float64}}}}
+no_surface_points(mesh::SolidMesh) = ElementSurfacePoints(nothing, length(mesh.active_elements))
+
 # `stress_at(요소 위치, 모양 함수 기울기, 기준 좌표)`가 돌려주는 응력 크기의 요소별 최대값.
-function element_stress_peaks(problem::SolidProblem, stress_at, exclusion::Union{Nothing, StressExclusion})
+# `surface_points`는 앞에서 찾은 표면 점이다. 새로 찾은 점을 여기에 넣는다. `smallest_fraction`: 뺀 영역이 있을 때, 최대값의 이 비율보다 작은 요소는 0으로 둔다.
+function element_stress_peaks(problem::SolidProblem, stress_at, exclusion::Union{Nothing, StressExclusion};
+                              surface_points::ElementSurfacePoints=no_surface_points(problem.mesh), smallest_fraction::Real=REFINED_STRESS_FRACTION)
     mesh = problem.mesh
     corners = [(x, y, z) for z in (-1.0, 0.0, 1.0) for y in (-1.0, 0.0, 1.0) for x in (-1.0, 0.0, 1.0)]
     sources = stress_source_elements(mesh)
@@ -361,7 +367,7 @@ function element_stress_peaks(problem::SolidProblem, stress_at, exclusion::Union
         Threads.@threads :greedy for position in eachindex(peaks)
             bounds[position] = max(peaks[position][1], corner_peak(position, mesh.active_elements[position]))
         end
-        return peaks_outside(problem, exclusion, bounds, rule_stress, reference_stress)
+        return peaks_outside(problem, exclusion, bounds, rule_stress, reference_stress, surface_points, smallest_fraction)
     end
     threshold = SURFACE_SEARCH_FRACTION * maximum(first, peaks)
     Threads.@threads :greedy for position in eachindex(peaks)
@@ -369,7 +375,7 @@ function element_stress_peaks(problem::SolidProblem, stress_at, exclusion::Union
         if is_touching(mesh, element) || corner_peak(position, element) < threshold
             continue
         end
-        for reference in surface_reference_points(mesh, element)
+        for reference in find_surface_points!(surface_points, mesh, position)
             value = reference_stress(position, element, reference)
             if value > peaks[position][1]
                 peaks[position] = (value, reference_to_physical(mesh, element, reference))
@@ -379,22 +385,30 @@ function element_stress_peaks(problem::SolidProblem, stress_at, exclusion::Union
     return peaks
 end
 
+function find_surface_points!(surface_points::ElementSurfacePoints, mesh, position)
+    found = surface_points[position]
+    if found === nothing
+        found = surface_reference_points(mesh, mesh.active_elements[position])
+        surface_points[position] = found
+    end
+    return found
+end
+
 # 뺀 영역 밖의 요소별 최대 응력. 뺀 영역 검사가 오래 걸리므로 응력이 큰 요소부터, 큰 점부터 본다.
-function peaks_outside(problem, exclusion, bounds, rule_stress, reference_stress)
+function peaks_outside(problem, exclusion, bounds, rule_stress, reference_stress, surface_points, smallest_fraction)
     mesh = problem.mesh
     peaks = [(0.0, reference_to_physical(mesh, element, (0.0, 0.0, 0.0))) for element in mesh.active_elements]
     largest = 0.0
     order = sortperm(bounds; rev=true)
     # 표면 점 찾기가 가장 오래 걸리므로 다음 요소 몇 개를 스레드로 미리 찾는다. 스레드가 하나면 필요한 요소만 본다.
     batch_size = Threads.nthreads() == 1 ? 1 : 4 * Threads.nthreads()
-    surface_points = Vector{Vector{NTuple{3, Float64}}}(undef, length(order))
     for (index, position) in enumerate(order)
-        if bounds[position] < REFINED_STRESS_FRACTION * largest
+        if bounds[position] < smallest_fraction * largest
             break
         end
         if (index - 1) % batch_size == 0
-            Threads.@threads :greedy for next in index:min(index + batch_size - 1, length(order))
-                surface_points[next] = surface_reference_points(mesh, mesh.active_elements[order[next]])
+            Threads.@threads :greedy for next in order[index:min(index + batch_size - 1, length(order))]
+                find_surface_points!(surface_points, mesh, next)
             end
         end
         element = mesh.active_elements[position]
@@ -404,7 +418,7 @@ function peaks_outside(problem, exclusion, bounds, rule_stress, reference_stress
         rule = problem.rules[position]
         samples = [(rule_stress(position, point), rule.reference_points[point])
                    for point in eachindex(rule.weights_m3) if rule.is_physical[point]]
-        for reference in surface_points[index]
+        for reference in surface_points[position]
             push!(samples, (reference_stress(position, element, reference), reference))
         end
         for (value, reference) in sort!(samples; by=first, rev=true)
