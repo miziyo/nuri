@@ -142,6 +142,22 @@ register_network_component!("system_level_heat_exchanger_ma_ma", SystemLevelHeat
 register_network_component!("system_level_heat_exchanger_tl_ma", SystemLevelHeatExchangerTLMA,
     identity_case_mapping(SYSTEM_LEVEL_MA_CASE_KEYWORDS); symbol_keywords=(:flow_arrangement,))
 
+# 508e System-Level 2상 열교환기 (2P-2P, Condenser Evaporator 2P-TL, 2P-G, 2P-MA). 물성은 R-134a 기본 (케이스 파일은 매질을 바꾸지 않는다).
+const SYSTEM_LEVEL_2P_SYMBOL_KEYWORDS = (:flow_arrangement, :outlet_spec_1, :inlet_spec_1, :inlet_spec_2,
+    :pressure_spec_1, :pressure_spec_2)
+register_network_component!("system_level_heat_exchanger_2p_2p", SystemLevelHeatExchanger2P2P,
+    identity_case_mapping(Tuple(sort(collect(SYSTEM_LEVEL_2P2P_KEYWORDS))));
+    symbol_keywords=SYSTEM_LEVEL_2P_SYMBOL_KEYWORDS)
+register_network_component!("system_level_condenser_evaporator_2p_tl", SystemLevelCondenserEvaporator2PTL,
+    identity_case_mapping(Tuple(sort(collect(SYSTEM_LEVEL_2PTL_KEYWORDS))));
+    symbol_keywords=(:flow_arrangement, :outlet_spec_1, :inlet_spec_1, :pressure_spec_1))
+register_network_component!("system_level_condenser_evaporator_2p_g", SystemLevelCondenserEvaporator2PG,
+    identity_case_mapping(Tuple(sort(collect(SYSTEM_LEVEL_2PG_KEYWORDS))));
+    symbol_keywords=(:flow_arrangement, :outlet_spec_1, :inlet_spec_1, :pressure_spec_1))
+register_network_component!("system_level_condenser_evaporator_2p_ma", SystemLevelCondenserEvaporator2PMA,
+    identity_case_mapping(Tuple(sort(collect(SYSTEM_LEVEL_2PMA_KEYWORDS))));
+    symbol_keywords=(:flow_arrangement, :outlet_spec_1, :inlet_spec_1, :pressure_spec_1))
+
 # 508c 판 열교환기 (TL-TL): 판 키워드 + 쪽 키워드 (side_1_…, side_2_…).
 const PLATE_CASE_KEYWORDS = (:flow_arrangement, :plate_count, :plate_length_m, :plate_width_m, :plate_spacing_m,
     :corrugation, :enlargement_factor, :chevron_angle_deg, :depth_pitch_ratio, :plate_resistance,
