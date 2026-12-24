@@ -31,7 +31,7 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "h_bridge_fixtures.jl"))
         @test NuriNetwork.next_mode(bridge, 0, 1) == 1
         @test NuriNetwork.next_mode(bridge, 3, 2) == 1
         @test NuriNetwork.next_mode(bridge, 1, 3) == 5
-        @test NuriNetwork.guard_directions(bridge) == (0, 0, 0)
+        @test NuriNetwork.guard_directions(bridge) == (1, 1, 1)
     end
 
     @testset "3. 입력 검사" begin

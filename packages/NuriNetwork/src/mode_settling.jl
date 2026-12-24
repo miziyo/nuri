@@ -15,11 +15,13 @@ function settle_network_modes!(work, block, x, u, t, probe=nothing; reset=false)
     saved_guards = probe === nothing ? nothing : similar(work.guard_values)
     saved_z = probe === nothing ? nothing : similar(work.z)
     try
-        for round in 1:(2 * length(block.components) + 2)
+        # 한 회차에 모드 하나를 바꾼다. 감시 함수마다 모드가 바뀌는 부품 (HBridge)이 있어 감시 함수의 수도 센다.
+        for round in 1:(2 * max(length(block.components), length(block.directions)) + 2)
             solve_network!(work, block, x, u, t)
             visit_groups!(guards!, (work.guard_values,), block.groups, p, work.modes)
             changed = settle_one_mode!(work, block, p, probe, saved_guards, saved_z, reset)
             if !changed
+                work.settled_time_s = t
                 return nothing
             end
         end
@@ -44,7 +46,8 @@ function settle_one_mode!(work, block, p, probe, saved_guards, saved_z, reset=fa
         mode = work.modes[i]
         for (local_guard, guard) in enumerate(view.guards)
             guard_value = work.guard_values[guard]
-            use_probe = guard_value == 0 && probe !== nothing
+            # `threshold_guard`는 켜짐의 0을 가장 작은 양수로 바꾼다. 그 값도 0으로 본다.
+            use_probe = abs(guard_value) <= nextfloat(0.0) && probe !== nothing
             if use_probe && probe_point === nothing
                 probe_point = solve_mode_probe!(saved_guards, saved_z, work, block, p, probe)
             end

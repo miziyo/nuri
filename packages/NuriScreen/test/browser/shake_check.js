@@ -59,6 +59,16 @@ async function main() {
         return shaking.missing({ case: { data: { fixed: [{}], analysis: { frequency_range: [1, 2] }, ...data } } }).length > 0;
       }, data);
       assert.deepEqual([await isAsked({ body: { gravity: [0, 0, 9.8] } }), await isAsked({ body: { gravity: [0, 0, 9.8], steady: true } }), await isAsked({ load: [{ steady: true }] }), await isAsked({ load: [{}] })], [false, true, true, false]);
+      // 재질을 바꾸면 앞 재질의 피로 값이 남지 않는다. 티타늄은 재질 묶음이 없다.
+      const material = conditions.getByLabel('재질', { exact: true });
+      await material.selectOption('S235');
+      await written((data) => data.material?.fatigue_group === 'steel');
+      if (!await conditions.getByLabel('시험한 피로 강도').isVisible()) await conditions.getByText('값 보기와 고치기').click();
+      await conditions.getByLabel('시험한 피로 강도').fill('150');
+      await page.keyboard.press('Enter');
+      await written((data) => data.material.fatigue_strength === 150e6);
+      await material.selectOption('Ti-6Al-4V');
+      await written((data) => data.material.tensile_strength === 895e6 && data.material.fatigue_group === undefined && data.material.fatigue_strength === undefined);
       await conditions.getByLabel('재질', { exact: true }).selectOption('S355');
       await written((data) => data.material?.density > 7000);
       if (!await conditions.getByLabel('영률').isVisible()) await conditions.getByText('값 보기와 고치기').click();
@@ -111,13 +121,33 @@ async function main() {
     });
     await step('감쇠비를 가정했으면 절반일 때도 견뎌야 만족한다', async () => {
       const verdict = results.locator('.verdict'), factor = results.getByLabel('안전 기준');
-      await verdict.getByText('기준을 만족합니다').waitFor();
-      await results.getByText('피로는 따로 확인하십시오').waitFor();
-      for (const [value, text] of [['4', '판정하지 못합니다'], ['8', '기준보다 약합니다']]) {
+      await verdict.getByText('판정하지 못합니다').waitFor();
+      await results.getByText('감쇠비가 가정한 값이라 판정하지 않습니다').waitFor(); // 감쇠비가 절반이면 피로의 여유가 1.3배다.
+      for (const [value, text] of [['1.2', '기준을 만족합니다'], ['8', '기준보다 약합니다']]) {
         await factor.fill(value);
         await page.keyboard.press('Enter');
         await verdict.getByText(text).waitFor();
       }
+    });
+    await step('오래 흔들려도 견디는지 피로로 판정한다. 다시 풀지 않는다', async () => {
+      const verdict = results.locator('.verdict'), run = await page.evaluate(() => window.nuri.result.shown.run_id);
+      const type = async (label, value) => { await results.getByLabel(label).fill(value); await page.keyboard.press('Enter'); };
+      const margin = async () => (await operation('result_read', { run_id: run })).judgement.fatigue.safety_factor;
+      await type('안전 기준', '2.6');
+      await verdict.getByText('기준보다 약합니다').waitFor(); // 항복의 여유는 5.3배인데 피로의 여유가 2.54배다.
+      await results.getByText('안전 기준을 지키며 흔들 수 있는 시간은').waitFor();
+      const rough = await margin();
+      await picture('shake-fatigue');
+      await type('흔드는 시간', '0.01');
+      await written((data) => data.criteria.shaking_time === 36);
+      await results.getByText('36초').waitFor();
+      assert.ok(await margin() > 1.5 * rough);
+      await type('흔드는 시간', '');
+      await written((data) => data.criteria.shaking_time === undefined);
+      await conditions.getByLabel('부품의 표면').selectOption({ label: '갈아서 다듬음 (Rz 12.5 µm)' });
+      await written((data) => data.material.surface_roughness === 12.5e-6);
+      assert.ok(await margin() > 1.05 * rough);
+      assert.equal(await page.evaluate(() => window.nuri.result.shown.is_current), true);
     });
     await step('흔드는 힘을 주면 가장 큰 변위가 CalculiX와 같다', async () => {
       await results.getByRole('button', { name: '조건', exact: true }).click();
