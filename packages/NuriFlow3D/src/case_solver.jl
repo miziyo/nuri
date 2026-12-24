@@ -88,7 +88,7 @@ end
 비정상 힘 기록 (`history`, 정상 해석이면 `nothing`), 온도 (`heat`: `HeatSolution`, 풀지 않았으면 `nothing`).
 """
 struct FlowCaseResult
-    simulation::Union{FlowSimulation, OctreeFlowSimulation, FreeSurfaceSimulation, AbstractInternalFlow, CompressibleSimulation}
+    simulation::Union{FlowSimulation, OctreeFlowSimulation, FreeSurfaceSimulation, AbstractInternalFlow, CompressibleSimulation, ZoneFlow}
     decisions::NuriCore.DecisionLog
     run_status::NamedTuple
     report::Vector{Pair{String, Float64}}
@@ -133,6 +133,7 @@ end
   `disturbance` (K: 처음 온도에 넣는 작은 흔들림. 아래에서 데우는 층은 흔들림이 있어야 돌기 시작한다). 모두 "auto"를 쓸 수 있다.
 - `[[heat]]` (선택): 상자 면의 일부에만 주는 열 조건. `side` ("x_min", …), `lower`, `upper` (네모의 두 모서리 m), `name`, `temperature` (K) 또는 `heat_flux` (W/m²).
 - `[gas]` (선택): 이상 기체의 압축성 유동 (충격파)으로 푼다. 이때 쓰는 표는 `run_flow3d_compressible`에 있다.
+- `[[zone]]` (선택): 물, 공기, 고체처럼 맞닿은 여러 구역의 흐름과 열전달로 푼다. 이때 쓰는 표는 `run_flow3d_zones`에 있다.
 - `[free_surface]` (선택): 물과 공기의 자유 수면 유동으로 푼다. 이때 쓰는 표는 `run_flow3d_free_surface`에 있다.
 - `[viscosity_model]` (선택): 변형 속도 γ에 따라 변하는 점성. `type` = "cross", "carreau" (`zero_shear`, `infinite_shear` (m²/s), `time_constant` (s), `exponent`),
   "power_law" (`consistency`, `exponent`, `minimum`, `maximum`), "herschel_bulkley" (`zero_shear`, `yield_stress` (m²/s²), `consistency`, `exponent`).
@@ -147,6 +148,8 @@ end
 - `[motion]` (선택): 몸의 정해진 운동 (`RigidMotion`). `center` (기본: 몸 상자 중심), `velocity`, `amplitude`,
   `frequency_hz`, `angular_velocity`.
 - `[geometry]` (선택): 몸 (`NuriGeometry.shape_from_table`).
+- `[fixed_geometry]` (선택): `[motion]`으로 움직이는 몸과 함께 있는 멈춘 몸 (통의 벽, 방해판). 표는 `[geometry]`와 같다.
+  두 몸이 겹치면 안 된다. 균일 격자에서만 푼다.
 - `[grid]`: `type` ("uniform" 기본, "octree": `run_flow3d_octree`), `cell_size` (m 또는 "auto").
 - `[time]`: `mode` ("steady": 정상까지, "transient": `end_time`까지 힘을 기록, "auto": 정상),
   `cfl`, `end_time` (s), `steady_tolerance`, `scheme` ("quick", "central", "auto"),
@@ -168,6 +171,12 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
             throw(ArgumentError("initial_field is not available for compressible flow"))
         end
         return run_flow3d_compressible(params; base_directory=base_directory, log=log, monitor=monitor)
+    end
+    if haskey(params, "zone")
+        if initial_field !== nothing
+            throw(ArgumentError("initial_field is not available for flow with [[zone]]"))
+        end
+        return run_flow3d_zones(params; base_directory=base_directory, log=log, monitor=monitor)
     end
     if haskey(params, "free_surface")
         reject_box_materials(params, "free surface flow")
@@ -216,6 +225,10 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
     end
     shape = haskey(params, "geometry") ? shape_from_table(params["geometry"]; base_directory=base_directory, log=log) : nothing
     motion = haskey(params, "motion") ? motion_from_table(params["motion"], shape) : nothing
+    fixed_shape = haskey(params, "fixed_geometry") ? shape_from_table(params["fixed_geometry"]; base_directory=base_directory, log=log) : nothing
+    if fixed_shape !== nothing && motion === nothing
+        throw(ArgumentError("[fixed_geometry] needs a moving body ([motion]); without a motion, put the shape in [geometry]"))
+    end
 
     grid_table = get(params, "grid", Dict{String, Any}())
     h_target = NuriCore.decide_setting!(log, grid_table, "cell_size"; name="grid.cell_size") do
@@ -325,7 +338,7 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
     simulation = FlowSimulation(grid, boundaries; nu=nu, density=density, shape=shape, scheme=scheme,
                                 cfl=Float64(cfl), reference_velocity=reference_velocity,
                                 initial_velocity=initial_velocity, motion=motion, heat=heat,
-                                viscosity_model=viscosity_model, porous_zones=porous_zones)
+                                viscosity_model=viscosity_model, porous_zones=porous_zones, fixed_shape=fixed_shape)
     report_table = get(params, "report", Dict{String, Any}())
     recorder = nothing
     if mode == "steady"
@@ -340,6 +353,7 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
             box_lower, box_upper = force_box(simulation, shape, motion, report_table, Float64(end_time))
             if get(report_table, "force_method", "control_volume") == "control_volume"
                 check_force_box(porous_zones, box_lower, box_upper)
+                check_fixed_body(simulation, box_lower, box_upper)
             end
             record_surface = get(report_table, "force_method", "control_volume") == "surface"
             recorder = TransientForceRecorder(simulation, box_lower, box_upper; record_surface=record_surface)
@@ -385,18 +399,15 @@ function motion_from_table(table::AbstractDict, shape)
         angular_velocity=Float64.(get(table, "angular_velocity", [0.0, 0.0, 0.0])))
 end
 
-# 몸 위 점의 가장 큰 속력 (m/s): |U₀| + 2π f |A| + |Ω| r_max. r_max는 회전 중심에서 몸 상자 모서리까지.
+# 몸 위 점의 가장 큰 속력 (m/s): |U₀| + 2π f |A| + |Ω| r_max. r_max는 회전축에서 몸 상자의 가장 먼 모서리까지.
 function largest_body_speed(motion::RigidMotion, shape)
     translation = sqrt(sum(motion.velocity[a]^2 for a in 1:3))
     oscillation = 2 * pi * motion.frequency_hz * sqrt(sum(motion.amplitude[a]^2 for a in 1:3))
-    box = bounding_box(shape)
-    radius = 0.0
-    for corner in CartesianIndices((1:2, 1:2, 1:2))
-        point = ntuple(a -> corner[a] == 1 ? box.lo[a] : box.hi[a], 3)
-        radius = max(radius, sqrt(sum((point[a] - motion.center[a])^2 for a in 1:3)))
+    if !is_turning(motion)
+        return translation + oscillation
     end
-    rate = sqrt(sum(motion.angular_velocity[a]^2 for a in 1:3))
-    return translation + oscillation + rate * radius
+    radius, _, _ = turning_extent(motion, bounding_box(shape))
+    return translation + oscillation + sqrt(sum(abs2, motion.angular_velocity)) * radius
 end
 
 # 힘 상자: 몸 상자 (움직이면 end_time까지 지나는 영역)를 `force_box_margin` 칸만큼 넓히고 영역 경계에서 자른다.
@@ -409,25 +420,45 @@ function force_box(simulation::FlowSimulation, shape, motion, table::AbstractDic
     return (box_lower, box_upper)
 end
 
+# 멈춘 몸이 힘 상자에 걸치면 그 몸이 받는 힘이 섞인다.
+function check_fixed_body(simulation::FlowSimulation, box_lower, box_upper)
+    simulation.fixed === nothing && return nothing
+    grid = simulation.grid
+    for cell in interior_cells(grid)
+        point = cell_center(grid, cell)
+        inside = all(a -> box_lower[a] < point[a] < box_upper[a], 1:3)
+        if inside && signed_distance(simulation.fixed.shape, point) < 0
+            throw(ArgumentError("[fixed_geometry] reaches into the box used for the body force; reduce report.force_box_margin or use report.force_method = \"surface\""))
+        end
+    end
+    return nothing
+end
+
 """
     write_force_history(path, recorder, simulation, table)
 
 비정상 힘 기록을 CSV로 쓴다: `time_s, force_x_N, force_y_N, force_z_N` (검사 체적, tⁿ⁺¹ᐟ²).
-기준 면적과 속도가 있으면 계수 `c_x, c_y, c_z`도 쓴다.
+기준 면적과 속도가 있으면 계수 `c_x, c_y, c_z`도 쓴다. 몸이 돌면 회전축 둘레의 모멘트 `torque_N_m`도 쓴다 (`body_torque`).
 """
 function write_force_history(path::AbstractString, recorder, simulation, table::AbstractDict)
     dynamic = dynamic_force_scale(simulation, table)
     open(path, "w") do io
-        if dynamic === nothing
-            println(io, "time_s,force_x_N,force_y_N,force_z_N")
-        else
-            println(io, "time_s,force_x_N,force_y_N,force_z_N,c_x,c_y,c_z")
+        header = "time_s,force_x_N,force_y_N,force_z_N"
+        if dynamic !== nothing
+            header *= ",c_x,c_y,c_z"
         end
+        if !isempty(recorder.torques)
+            header *= ",torque_N_m"
+        end
+        println(io, header)
         for n in eachindex(recorder.times)
             force = recorder.forces[n]
             line = @sprintf("%.8g,%.8g,%.8g,%.8g", recorder.times[n], force[1], force[2], force[3])
             if dynamic !== nothing
                 line *= @sprintf(",%.8g,%.8g,%.8g", force[1] / dynamic, force[2] / dynamic, force[3] / dynamic)
+            end
+            if !isempty(recorder.torques)
+                line *= @sprintf(",%.8g", recorder.torques[n])
             end
             println(io, line)
         end
@@ -521,6 +552,7 @@ function build_report(simulation::FlowSimulation, shape, table::AbstractDict; re
     end
     if recorder !== nothing && !isempty(recorder.times)
         push_transient_report!(report, recorder, table, dynamic, method, statistics_start)
+        push_torque_report!(report, recorder, statistics_start)
     end
     current_shape = shape
     if shape !== nothing && simulation.motion !== nothing
@@ -570,6 +602,15 @@ function push_transient_report!(report, recorder, table::AbstractDict, dynamic, 
             end
         end
     end
+    return report
+end
+
+# 도는 몸이 유체에서 받는 모멘트 (회전축 둘레): 마지막 값과 statistics_start 뒤의 평균. 몸을 돌리는 데 드는 모멘트는 부호가 반대다.
+function push_torque_report!(report, recorder, statistics_start::Float64)
+    isempty(recorder.torques) && return report
+    window_start = statistics_start < recorder.times[end] ? statistics_start : -Inf
+    push!(report, "torque_N_m" => recorder.torques[end])
+    push!(report, "torque_N_m_mean" => oscillation_statistics(recorder.times, recorder.torques; start_time=window_start).mean)
     return report
 end
 

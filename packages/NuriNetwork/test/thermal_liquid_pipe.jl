@@ -59,11 +59,11 @@ const THERMAL_LIQUID_PIPE_EXAMPLE = joinpath(REPO, "examples", "system", "therma
         @test_throws ArgumentError PipeTL(; roughness_m=0)
         @test_throws ArgumentError PipeTL(; laminar_reynolds=3000, turbulent_reynolds=2500)
         @test_throws ArgumentError PipeTL(; laminar_nusselt=0)
-        @test_throws ArgumentError PipeTL(; dynamic_compressibility=false)
+        @test_throws ArgumentError PipeTL(; dynamic_compressibility=1)
         @test_throws ArgumentError TranslationalMechanicalConverterTL(; interface_area_m2=0)
         @test_throws ArgumentError TranslationalMechanicalConverterTL(; dead_volume_m3=0)
         @test_throws ArgumentError TranslationalMechanicalConverterTL(; orientation=:negative, initial_displacement_m=0.01)
-        @test_throws ArgumentError TranslationalMechanicalConverterTL(; dynamic_compressibility=false)
+        @test_throws ArgumentError TranslationalMechanicalConverterTL(; dynamic_compressibility=1)
         @test_throws ArgumentError TranslationalMechanicalConverterTL(; environment_spec=:vacuum)
         @test_throws ArgumentError RotationalMechanicalConverterTL(; area_m2=0)
         @test_throws ArgumentError RotationalMechanicalConverterTL(; rotation_spec=:velocity)
@@ -252,6 +252,7 @@ const THERMAL_LIQUID_PIPE_EXAMPLE = joinpath(REPO, "examples", "system", "therma
             area = 1e-4
             Dh = 0.0113
             dynamic_compressibility = false
+            inertia = true
 
             [[connection]]"""
             write(case_path, replace(text, "[[connection]]" => pipe_component; count=1))

@@ -1,0 +1,46 @@
+# OpenFOAM 튜토리얼 incompressible/pimpleFoam/RAS/TJunction: 한 변 20 mm의 정사각 단면 관이 T자로 갈라지는 난류.
+# 튜토리얼은 유입 전압력을 1초 동안 10에서 40 m²/s²로 올린 뒤 1.5초까지 푼다. 여기서는 그 뒤의 정상 흐름을 바로 푼다.
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/t_junction.toml
+[case]
+name = "t_junction"
+solver = "flow3d"
+
+[fluid]
+viscosity = 1e-5        # m²/s
+
+[geometry]
+step = "examples/openfoam_tutorials/shapes/t_junction.step"
+
+# 큰 통에서 들어오는 자리: 전압력 p + U²/2를 준다.
+[[port]]
+name = "inlet"
+faces = ["inlet.side.left"]
+type = "pressure"
+total_pressure = 40.0
+
+[[port]]
+name = "outlet1"
+faces = ["branch.side.bottom"]
+type = "pressure"
+pressure = 10.0
+
+[[port]]
+name = "outlet2"
+faces = ["branch.side.top"]
+type = "pressure"
+pressure = 0.0
+
+# 절반만 푼다.
+[symmetry]
+faces = ["inlet.start", "branch.start"]
+
+[turbulence]
+intensity = 0.05
+mixing_length = 0.01
+
+[grid]
+cell_size = 0.002
+
+# 멈춘 유체를 전압력으로 빠르게 하므로, 유량이 일정해지는 데 약 0.3초가 걸린다. 그 뒤에도 갈라지는 자리의 흐름이 조금 흔들린다.
+[time]
+end_time = 0.3

@@ -426,6 +426,33 @@ OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정
 - 재질에 선팽창 계수가 있어야 한다. 표의 재질이면 화면이 저절로 적는다. 직접 적은 재질이면 값을 적으라고 알린다.
 - 표의 선팽창 계수는 20~100 °C의 값이다. 온도가 훨씬 높으면 계수가 커진다.
 
+## 금속의 영구 변형 (소성)
+
+응력이 항복 강도를 넘으면 금속은 영구히 휘거나 늘어난다. 구조 해석의 "영구 변형"에서 그 뒤의 변형을 푼다.
+
+1. "항복한 뒤의 재질"을 고른다.
+2. "하중을 주는 차례"를 고른다.
+3. 푼다. 요소의 크기가 자동이면 몇 분 걸린다.
+
+| 항복한 뒤의 재질 | 뜻 |
+|---|---|
+| 항복하면 더 버티지 못함 | 응력이 거의 늘지 않는다 (기울기는 영률의 1/10000). 안전한 쪽이다. EN 1993-1-5 C.6 |
+| 항복한 뒤 조금씩 단단해짐 | 기울기가 영률의 1/100이다. 영구 변형률 5%까지다. EN 1993-1-5 C.6 |
+| 직접 적은 시험 값 | 영구 변형률 (%)과 진응력 (MPa)의 표. 엑셀에서 두 칸을 붙여 넣는다 |
+
+| 하중을 주는 차례 | 결과 |
+|---|---|
+| 정한 하중을 줌 | 하중을 받고 있을 때의 변위와 응력. 여유는 판정하지 않는다 |
+| 하중을 준 뒤 없앰 | 하중을 없앤 뒤에 남는 변위와 응력 |
+| 하중을 키워서 줌 | 하중을 안전 기준의 배수 (처음 값 1.5)로 키웠을 때의 값. 안전한지 판정한다 |
+
+- 판정: 하중을 안전 기준만큼 키워도 버티고, 영구 변형률이 허용값보다 작으면 만족한다. 허용값의 처음 값은 5%다 (EN 1993-1-5 C.8의 추천값). "결과" 패널에서 고친다. 금속이 잘 늘어나지 않으면 줄인다. 좌굴하는 하중 배수가 안전 기준보다 작아도 약하다고 판정한다.
+- 부품이 버티지 못하면 정한 하중의 몇 배까지 버텼는지 알린다.
+- 3D에서 "영구 변형률"과 "단면의 영구 변형률"을 색으로 본다. 0보다 큰 곳이 항복한 곳이다.
+- 작은 특징을 지우는 설정과 함께 쓰지 못한다. 부품이 여럿인 접촉 해석과 흔들기 해석에서는 아직 풀지 못한다.
+- 압력의 방향은 면이 기울어도 처음 방향 그대로다. 많이 휘는 부품에서는 면과 함께 도는 압력과 답이 다르다.
+- 되풀이하는 하중에는 쓰지 않는다. 당긴 뒤 누를 때 더 일찍 항복하는 효과가 없다.
+
 ## 1D 회로 만들기
 
 1. "부품" 패널에 이름을 적고 "새 1D 회로"를 누른다. `cases/<이름>.toml`이 생긴다. 있는 1D 케이스를 눌러 열어도 된다. 자리가 없는 케이스는 저절로 늘어놓는다.
@@ -486,6 +513,7 @@ OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정
 - `web/conditions.js`: 고정, 하중, 열 조건이 어느 면인지, 3D의 색과 이름표가 무엇인지 정한다.
 - `web/analyses.js`: 조건 패널이 만들고 고치는 해석의 목록. 해석마다 파일 하나 (`structure_conditions.js`, `heat_conditions.js`)가 재질의 칸, 꼭 정할 것 (`missing`), 조건의 칸 (`sections`)을 준다. 카드와 숫자 칸은 `condition_cards.js`를 함께 쓴다.
 - `web/contacts.js`: 맞닿은 부품의 목록과 케이스의 `[[contact]]`, `[[part]]`를 잇는다. 조건 패널의 칸은 `web/contact_conditions.js` (접촉)와 `web/heat_assembly_conditions.js` (열전도)에 있다.
+- `web/yielding.js`: 금속의 영구 변형. 항복 곡선 (`material.plastic_stress`, `plastic_strain`)과 하중의 차례 (`analysis.load_factors`).
 - `web/part_materials.js`: 부품마다의 재질. `web/temperature_change.js`: 구조 해석의 온도 변화 (`[temperature]`).
 - `web/built_file.js`: 고치면 STEP을 다시 만드는 파일. `web/model.js` (CAD 모델)와 `web/assembly.js` (조립품)가 물려받는다. 형상 엔진의 오류를 한국어로 바꾸는 표도 여기에 있다.
 - `web/model.js`: 연 CAD 모델. 칸은 `feature_describe`의 `kind`로 정한다 (`web/panels/feature.js`의 `FIELDS`). 새 작업은 칸을 따로 만들지 않아도 나온다.
@@ -498,4 +526,4 @@ OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정
 - `web/small_features.js`: 작은 특징을 지우는 설정, 지운 것의 목록, 되살리기. 되살린 특징은 케이스의 `[[protect]]` (이름 `되살린 특징 N`)다.
 - `web/look/theme.css`: 색과 글자의 처음 값. 다른 파일에는 색을 적지 않는다.
 
-시험: `packages/NuriScreen/test/runtests.jl`. 브라우저 시험은 Playwright가 있는 곳에서 `node packages/NuriScreen/test/browser/screen_check.js`로 돌린다. 조건 시험은 같은 폴더의 `conditions_check.js`, 구조의 풀이와 결과 시험은 `results_check.js` (1~2분), 열전도는 `heat_check.js` (1~2분), 시간에 따른 온도는 `heat_time_check.js` (1~2분), 조립품의 열전도와 열응력은 `heat_assembly_check.js` (약 3분), 진동은 `vibration_check.js` (1~2분), 관 속 흐름은 `flow_check.js`, `flow_time_check.js` (2~3분), 작은 특징은 `features_check.js` (1~2분)다. 1D 회로는 `diagram_check.js` (약 1분)다. CAD 화면은 `model_check.js`, `sketch_check.js`, 새 모델의 차례와 작업 이력은 `history_check.js`, 다른 CAD의 연습 부품을 마우스로 만드는 시험은 `tutorial_check.js`다 (`NURI_CAD_PYTHON` 필요). CAD 모델에서 해석으로 가는 흐름은 `model_analysis_check.js` (약 1분), 속 공간 뽑기는 `inner_space_check.js` (약 1분)다.
+시험: `packages/NuriScreen/test/runtests.jl`. 브라우저 시험은 Playwright가 있는 곳에서 `node packages/NuriScreen/test/browser/screen_check.js`로 돌린다. 조건 시험은 같은 폴더의 `conditions_check.js`, 구조의 풀이와 결과 시험은 `results_check.js` (1~2분), 금속의 영구 변형은 `yielding_check.js` (약 5분), 열전도는 `heat_check.js` (1~2분), 시간에 따른 온도는 `heat_time_check.js` (1~2분), 조립품의 열전도와 열응력은 `heat_assembly_check.js` (약 3분), 진동은 `vibration_check.js` (1~2분), 관 속 흐름은 `flow_check.js`, `flow_time_check.js` (2~3분), 작은 특징은 `features_check.js` (1~2분)다. 1D 회로는 `diagram_check.js` (약 1분)다. CAD 화면은 `model_check.js`, `sketch_check.js`, 새 모델의 차례와 작업 이력은 `history_check.js`, 다른 CAD의 연습 부품을 마우스로 만드는 시험은 `tutorial_check.js`다 (`NURI_CAD_PYTHON` 필요). CAD 모델에서 해석으로 가는 흐름은 `model_analysis_check.js` (약 1분), 속 공간 뽑기는 `inner_space_check.js` (약 1분)다.

@@ -93,12 +93,44 @@ PYTHON
     (cd "$WORK/$1" && m4 system/blockMeshDict.m4 > system/blockMeshDict)
 }
 
+# prepare_mixer <새 폴더> <칸을 나눈 수>
+prepare_mixer() {
+    cp -r "$WORK/examples/$MIXER" "$WORK/$1"
+    perl -0pi -e "s/define\((Nr|Ni|NR|Na), (\\d+)\)/'define(' . \$1 . ', ' . \$2 * $2 . ')'/ge" "$WORK/$1/system/blockMeshDict.m4"
+    echo '#remove (functions)' >> "$WORK/$1/system/controlDict"
+    (cd "$WORK/$1" && m4 system/blockMeshDict.m4 > system/blockMeshDict)
+}
+
 # prepare_capillary <새 폴더> <너비의 칸 수>
 prepare_capillary() {
     cp -r "$WORK/examples/$CAPILLARY" "$WORK/$1"
     sed -i "s/(20 400 1)/($2 $((20 * $2)) 1)/" "$WORK/$1/system/blockMeshDict"
     sed -i 's/^writeInterval .*/writeInterval 0.01;/' "$WORK/$1/system/controlDict"
     echo '#remove (functions)' >> "$WORK/$1/system/controlDict"
+}
+
+# prepare_heater <새 폴더> "<x y z 칸 수>" [대류 식, 기본: 튜토리얼의 upwind]
+# 튜토리얼의 칸 (30 10 10)은 영역의 경계를 칸 중심으로 골라 의도한 상자와 어긋난다. (40 16 20)이면 한 변이 5 mm이고 경계가 정확히 맞는다.
+prepare_heater() {
+    cp -r "$WORK/examples/$HEATER" "$WORK/$1"
+    sed -i "s/(30 10 10)/($2)/" "$WORK/$1/system/blockMeshDict"
+    echo '#remove (functions)' >> "$WORK/$1/system/controlDict"
+    if [ -n "${3:-}" ]; then
+        for region in bottomWater topAir; do
+            sed -i -E "s/(div\(phi,(U|h)\)) .*/\1 Gauss $3 grad(\2);/" "$WORK/$1/system/$region/fvSchemes"
+        done
+    fi
+}
+
+solve_heater() {
+    cd "$WORK/$1"
+    blockMesh > log.blockMesh 2>&1
+    topoSet > log.topoSet 2>&1
+    cp -r 0.orig 0
+    splitMeshRegions -cellZones -overwrite > log.split 2>&1
+    for region in heater leftSolid rightSolid; do rm -f 0/$region/{nut,alphat,epsilon,k,U,p_rgh}; done
+    for region in bottomWater topAir heater leftSolid rightSolid; do changeDictionary -region $region > log.change.$region 2>&1; done
+    chtMultiRegionFoam > log.solver 2>&1
 }
 
 # solve <폴더> <풀이 프로그램>
@@ -132,6 +164,8 @@ FLANGE=basic/laplacianFoam/flange
 SHOCKS=compressible/rhoCentralFoam
 SLOSHING=multiphase/interFoam/laminar/sloshingTank2D
 CAPILLARY=multiphase/interFoam/laminar/capillaryRise
+MIXER=incompressible/pimpleFoam/laminar/mixerVesselAMI2D
+HEATER=heatTransfer/chtMultiRegionFoam/multiRegionHeater
 POROUS=incompressible/pisoFoam/laminar/porousBlockage
 prepare $CAVITY/cavity cavity 1 0.5 0.5
 prepare $CAVITY/cavity cavity_x4 4 0.5 0.5
@@ -187,6 +221,23 @@ WATER="sloshing_tank sloshing_tank_x2 sloshing_tank_x2_small_step capillary_rise
 for name in $WATER; do (solve $name interFoam) & done
 for job in $(jobs -p); do wait "$job"; done
 for name in $WATER; do julia --startup-file=no "$TOOLS/export_liquid_center.jl" "$WORK/$name" "$OUTPUT/$name.csv"; done
+
+prepare_mixer mixer_vessel 1
+prepare_mixer mixer_vessel_x2 2
+prepare_mixer mixer_vessel_x4 4
+MIXERS="mixer_vessel mixer_vessel_x2 mixer_vessel_x4"
+for name in $MIXERS; do (solve $name pimpleFoam) & done
+for job in $(jobs -p); do wait "$job"; done
+for name in $MIXERS; do julia --startup-file=no "$TOOLS/export_mixer.jl" "$WORK/$name" "$OUTPUT/$name.csv" "$OUTPUT/${name}_history.csv"; done
+
+prepare_heater multi_region_heater "30 10 10"
+prepare_heater multi_region_heater_5mm "40 16 20"
+prepare_heater multi_region_heater_5mm_linear "40 16 20" linearUpwind
+HEATERS="multi_region_heater multi_region_heater_5mm multi_region_heater_5mm_linear"
+for name in $HEATERS; do (solve_heater $name) & done
+for job in $(jobs -p); do wait "$job"; done
+for name in $HEATERS; do julia --startup-file=no "$TOOLS/export_regions.jl" "$WORK/$name" "$OUTPUT/${name}_history.csv" "$WORK/$name.csv"; done
+cp "$WORK/multi_region_heater_5mm.csv" "$OUTPUT/"
 
 for name in shock_tube oblique_shock oblique_shock_x2 forward_step forward_step_x2 wedge wedge_x2; do (solve $name rhoCentralFoam) & done
 for job in $(jobs -p); do wait "$job"; done

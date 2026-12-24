@@ -4,23 +4,38 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-24, 312y PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-25, 312z·313a·313b PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 268/285, Battery 16/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical이고
-  benchmark 칸이 빈 행 (17개: FEM 5, Magnetic Rotor, 작동기 4, Motor & Drive, Hybrid Excitation
-  PMSM, Rotating Air Gap, Simplified Generator, Average-Value VSC, Environment Parameters).
-- 마지막 묶음 312y (docs/reports/312y-electrical-spice-nigbt.md): SPICE NIGBT (`SpiceNIGBT`, spice_nigbt.jl, Hefner 모델,
+- Electrical 277/285, Battery 16/16 끝. 남은 블록 8개: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical이고
+  benchmark 칸이 빈 행 (FEM-Parameterized 6종: Induction Machine Squirrel Cage·Wound Rotor, Linear·Rotary Actuator, PMSM,
+  Synchronous Machine; Motor & Drive (System Level); Environment Parameters).
+- 마지막 묶음 312z·313a·313b (한 PR, 세 갈래를 동시에 만들어 합침). 식은 PC 측정 docs/problems/312z-pc-probe.md, 기록 40개.
+  - 312z (docs/reports/312z-electrical-vsc-generator-hesm.md): 단상 Average-Value VSC (`AverageValueVoltageSourceConverter`,
+    한 주기 이동 평균 직류 전류), Simplified Generator (`SimplifiedGenerator`), Hybrid Excitation PMSM (`HybridExcitationPMSM`),
+    3상 VSC에 크기·각 입력과 손실 표 방식 추가. Simscape: 단상 로컬 풀이기 기록 8.2e-3 (기록 자체 오차 1~2 %), 가변 간격
+    5e-6, 발전기 1.9e-6, HESM 1.5e-7. 결정: Simscape 단상 변조파 방식은 a로 나간 전류가 b로 돌아오지 않아 KCL을 어긴다 →
+    Nuri는 b로 돌아오는 물리 모델, b 접지 사례만 비교 (DC·AC Cable g 단자와 같은 원칙). 남은 일: 3상 펄스 막힘 (이상 정류기,
+    av_blocked·av_rectifier 기록, 설계안은 보고서), 발전기 직렬 RL 방식, HESM 표 방식.
+  - 313a (docs/reports/313a-electrical-generic-piezo-actuators.md): Generic Rotary·Linear Actuator (`GenericRotaryActuator`,
+    `GenericLinearActuator`, PWM 문턱 V_r/2를 감시 함수 모드로), Piezo Linear·Rotary Actuator (`PiezoLinearActuator`,
+    `PiezoRotaryActuator`, V = 0 정확히일 때만 마찰 모드). Simscape 18사례 모두 맞음 (전류 3.3e-12 A).
+  - 313b (docs/reports/313b-electrical-rotating-air-gap-magnetic-rotor.md): Rotating Air Gap (`RotatingAirGap`), Magnetic Rotor
+    (`MagneticRotor`, 치마다 자기 포트 한 쌍). Simscape 5사례 자속 6.8e-16 Wb, 토크 5.1e-12 N·m. θ는 C축 각 − R축 각.
+  - 배운 것: 관성 상태가 있는 축을 이상 각속도 입력 원천에 바로 달면 "dependent states driven by inputs" → 시험 회로는 큰
+    감쇠기 (1e8 N·m·s/rad)로 잇거나 시간 함수 원천 (`RampAcrossSource`, generic_actuator_fixtures.jl)을 쓴다.
+    여러 블록을 동시에 만들 때는 git worktree 3개 (/tmp/wt*)에 갈래를 나누고 index.jl·inventory 충돌은 양쪽 줄을 다 남긴다.
+- **다음 작업 313c**: 남은 8블록. FEM-Parameterized 6종은 표 (자속 쇄교 ψ(i, θ), 토크 표)로 주는 기계라 공통 틀 하나로
+  묶을 수 있다 (PC 측정으로 표 축 순서·보간·부호 확인부터). Motor & Drive (System Level)는 효율 맵 기반 행동 모델 (PC 측정).
+  Environment Parameters는 SPICE 블록이 온도·GMIN을 생성 때 상수로 접어 넣으므로 공통 domain_parameters가 필요하다
+  (공통 파일 변경 → 코디네이터와 상의).
+  미룬 것: IGBT 열 포트 형태와 `:vcesat_eg` V_th 규칙, 2차원 표 V_CE 밖 규칙, LDMOS 열린 두 가지, NIGBT 온도 의존,
+  3상 VSC 펄스 막힘.
+- 앞 묶음 312y (docs/reports/312y-electrical-spice-nigbt.md): SPICE NIGBT (`SpiceNIGBT`, spice_nigbt.jl, Hefner 모델,
   PC 측정 4절). Simscape 8사례 1.5e-4 이하 (정적, 600 V 증배, 저항·유도 스위칭, TAU 2 µs). 증배 전류가 들어가는 곳
   ((M−1)(I_mos + I_css), B → E)은 sn_high 기록에서 찾았다. 배운 것: (1) 베이스 전하 Q를 상태로 두면 Q ≈ 0에서 V_ebd 로그가
   특이해 BDF가 실패 → 상태는 접합 전압 y (P₀ = n_i²/N_B (e^(y/φ_T) − 1)), ∂Q/∂y에 최소 1 pF. (2) Simscape는 시작 때 Q를
   전도 상태로 맞춘다 (게이트가 꺼져 있어도) → `initial_charge_C`에 기록 t = 0의 Q를 넣어 비교.
-- **다음 작업 312z**: 남은 17블록은 모두 문서 식이 부족하다 → PC 측정 요청부터 (아래 "남은 선택지"와 블록 목록).
-  후보 순서: Average-Value VSC (변환기 평균 모델, 기존 311x 3상 VSC 재사용 가능), Simplified Generator, Hybrid Excitation
-  PMSM, Rotating Air Gap·Magnetic Rotor, 작동기 4, FEM 5, Motor & Drive, Environment Parameters (공통 domain_parameters 필요).
-  미룬 것: IGBT 열 포트 형태 (기록 ig_heat는 `:vcesat_eg`라 V_th(T) 규칙을 알아야 비교 가능), IGBT `:vcesat_eg` V_th 규칙,
-  2차원 표 V_CE 밖 규칙, LDMOS 열린 두 가지 (V_DS 0 드레인 전류, 문턱 근처 V_sat 평활), NIGBT 온도 의존 (PC에 더 측정을
-  요청할 수 있다).
 - 앞 묶음 312x (docs/reports/312x-electrical-ldmos.md): N-Channel, P-Channel LDMOS FET (`LDMOSFET`, ldmos.jl, 표면
   전위 모델, PC 측정 3절). Simscape 14사례: 정적 i_D 3.1e-3, i_G 6.2e-3, 스위칭·역회복 4.3e-2. 드리프트 산화막 전하는 PC 식
   (V_DS ≈ 0만)을 넘어 Simscape i_G 기록에서 찾았다 (두 끝 평균, 바디 기준 정공 반전). 열린 것: ln_charge0 드레인 전류 4e-5 A

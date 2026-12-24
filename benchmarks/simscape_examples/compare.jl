@@ -1,0 +1,136 @@
+# 케이스를 풀고 정답 CSV와 견준다.
+
+struct Reference
+    names::Vector{String}
+    times::Vector{Float64}
+    values::Matrix{Float64}
+end
+
+function read_reference(path)
+    text = chopprefix(read(path, String), "\ufeff")
+    data, header = readdlm(IOBuffer(text), ',', Float64, '\n'; header=true, quotes=true)
+    return Reference(String.(vec(header))[2:end], data[:, 1], data[:, 2:end])
+end
+
+struct ColumnError
+    name::String
+    maximum::Float64    # 가장 큰 차이 (그 열의 단위)
+    scale::Float64      # 나눈 크기: 그 열의 변화 폭, 너무 작으면 같은 단위 열의 가장 큰 폭의 1e-6배
+    smooth::Float64     # 사건 순간의 점을 뺀 가장 큰 차이
+    events::Int         # 뺀 점의 수
+end
+
+relative(error::ColumnError) = error.maximum / error.scale
+smooth_relative(error::ColumnError) = error.smooth / error.scale
+
+const EVENT_TOLERANCE = 1e-4
+const REFERENCE_TOLERANCE = 1e-9
+const MAXIMUM_EVENT_SHARE = 0.05
+
+# 값이 뛰는 순간에는 두 풀이가 뛰기 앞과 뒤의 값을 적을 수 있다. 차이가 큰 점이 시작 순간이거나, 정답의 앞뒤 값 사이에
+# 있거나, 앞뒤 점이 모두 맞는 외딴 한 점이면 사건의 점으로 본다. 그런 점이 전체의 5%를 넘으면 사건이 아니라 차이로 본다.
+function event_points(values, expected, scale)
+    points = Int[]
+    wrong = abs.(values .- expected) .> EVENT_TOLERANCE * scale
+    for i in eachindex(expected)
+        if wrong[i]
+            isolated = !any(@view wrong[max(i - 1, 1):i-1]) && !any(@view wrong[i+1:min(i + 1, end)])
+            low, high = extrema(@view expected[max(i - 1, 1):min(i + 1, end)])
+            margin = EVENT_TOLERANCE * scale
+            if i == 1 || isolated || low - margin <= values[i] <= high + margin
+                push!(points, i)
+            end
+        end
+    end
+    return length(points) <= MAXIMUM_EVENT_SHARE * length(expected) ? points : Int[]
+end
+
+last_unit(name) = String(last(split(name, '|')))
+
+function column_scales(reference)
+    spans = Dict{String, Float64}()
+    ranges = [maximum(column) - minimum(column) for column in eachcol(reference.values)]
+    sizes = [maximum(abs, column) for column in eachcol(reference.values)]
+    for (name, range) in zip(reference.names, ranges)
+        spans[last_unit(name)] = max(get(spans, last_unit(name), 0.0), range)
+    end
+    # 변하지 않는 열은 크기로 나눈다. 정답의 허용 오차가 1e-9이므로 값의 1e-9배보다 작은 차이는 견줄 수 없다.
+    # 그래서 나누는 크기를 값의 1e-9/1e-4배 이상으로 둔다.
+    resolution = REFERENCE_TOLERANCE / EVENT_TOLERANCE
+    return [max(range, 1e-6 * spans[last_unit(name)], range > 1e-9 * size ? resolution * size : size, 1e-12)
+        for (name, range, size) in zip(reference.names, ranges, sizes)]
+end
+
+function compare_columns(reference, result, probes)
+    scales = column_scales(reference)
+    errors = ColumnError[]
+    for (index, name) in enumerate(reference.names)
+        if !haskey(probes, name)
+            continue
+        end
+        source = only(probes[name])
+        colon = findlast(':', source)
+        block, port = source[1:prevind(source, colon)], parse(Int, source[colon+1:end])
+        values = result.outputs[block][port, :]
+        expected = reference.values[:, index]
+        differences = abs.(values .- expected)
+        points = event_points(values, expected, scales[index])
+        smooth = maximum(differences[setdiff(eachindex(differences), points)])
+        push!(errors, ColumnError(name, maximum(differences), scales[index], smooth, length(points)))
+    end
+    return sort!(errors; by=smooth_relative, rev=true)
+end
+
+const INPUT_FILTER_SHARE = 1e-6
+
+# 신호를 받고 모드가 없는 원천에 입력 필터를 넣는다.
+function filter_inputs!(case, warnings, time_constant_s)
+    for block in case["block"], component in get(block, "component", [])
+        if (contains(component["type"], r"source|actuator") || startswith(component["name"], "signal ")) && !isempty(NuriDiagram.block_shape(component; kind="component").inputs)
+            component["input_filter"] = time_constant_s
+        end
+    end
+    push!(warnings, "입력이 정하는 상태가 있어 원천에 시간 상수 $time_constant_s s의 입력 필터를 넣음")
+    return nothing
+end
+
+# 변수의 크기가 기본 절대 허용 오차 1e-8보다 작은 예제. 전기화학 전지의 물질량은 1e-10 mol까지 줄어든다.
+const SMALL_QUANTITY_TOLERANCES = Dict("BatteryCellWithCustomElectrochemicalDomain" => 1e-11)
+
+"""
+    run_example(folder; relative_tolerance=1e-8, absolute_tolerance=1e-8) -> NamedTuple
+
+예제 폴더 하나를 옮기고 풀어 견준다. `errors`는 상대 차이가 큰 차례의 열이다.
+"""
+function run_example(folder; relative_tolerance=1e-8, absolute_tolerance=nothing, case_path=nothing, inline_signals=false)
+    netlist = read_netlist(folder)
+    absolute_tolerance = something(absolute_tolerance, get(SMALL_QUANTITY_TOLERANCES, netlist.model, 1e-8))
+    reference = read_reference(joinpath(folder, "$(netlist.model).ref.csv"))
+    builder = build_case(netlist, reference.names, reference.values[1, :]; inline_signals)
+    maximum_step = something(tryparse(Float64, netlist.settings["MaxStep"]), Inf)
+    case = case_dictionary(builder; t_end=reference.times[end] - reference.times[1], n_steps=length(reference.times) - 1,
+        relative_tolerance, absolute_tolerance, maximum_step)
+    if any(block -> startswith(get(block.parameters, "DoDC", "off"), "on"), values(netlist.blocks))
+        case["simulation"]["steady_start"] = true
+    end
+    path = something(case_path, tempname() * ".toml")
+    open(io -> TOML.print(io, case), path, "w")
+    started = time()
+    result = try
+        NuriCore.run_case(NuriCore.load_case(path))
+    catch error
+        if !builder.inline_signals && contains(sprint(showerror, error), "algebraic loop")
+            # 회로에서 나온 신호가 신호 블록을 지나 같은 회로로 돌아온다. 신호까지 회로망 안에서 한 번에 푼다.
+            return run_example(folder; relative_tolerance, absolute_tolerance, case_path, inline_signals=true)
+        elseif !isa(error, ArgumentError) || !contains(error.msg, "set input_filter")
+            rethrow()
+        end
+        # Simscape는 입력 신호를 식으로 미분하지만 Nuri는 필터가 필요하다. 짧은 필터를 넣어 다시 푼다.
+        filter_inputs!(case, builder.warnings, INPUT_FILTER_SHARE * case["simulation"]["t_end"])
+        open(io -> TOML.print(io, case), path, "w")
+        NuriCore.run_case(NuriCore.load_case(path))
+    end
+    seconds = time() - started
+    return (; model=netlist.model, warnings=builder.warnings, errors=compare_columns(reference, result, builder.probes),
+        columns=length(reference.names), seconds, result)
+end

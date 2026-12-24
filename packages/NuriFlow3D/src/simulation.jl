@@ -16,6 +16,8 @@
 - `heat`: 온도와 부력 (`BoxHeat`). 온도를 풀지 않으면 `nothing`
 - `viscosity`: 변하는 점성 (`BoxViscosity`). `nothing`이면 점성은 `nu`로 일정하다
 - `porosity`: 다공질 구역 (`BoxPorosity`). 없으면 `nothing`
+- `fixed`: 움직이는 몸과 함께 있는 멈춘 몸 (`FixedBody`). 없으면 `nothing`
+- `exchange`: 도는 몸이 유체에 준 충격량 (`BodyExchange`, 모멘트를 잰다). 돌지 않으면 `nothing`
 """
 mutable struct FlowSimulation{S <: ConvectionScheme}
     grid::StaggeredGrid
@@ -47,16 +49,19 @@ mutable struct FlowSimulation{S <: ConvectionScheme}
     heat::Union{Nothing, BoxHeat}
     viscosity::Union{Nothing, BoxViscosity}
     porosity::Union{Nothing, BoxPorosity}
+    fixed::Union{Nothing, FixedBody}
+    exchange::Union{Nothing, BodyExchange}
 end
 
 """
     FlowSimulation(grid, boundaries; nu, density=1.0, shape=nothing, scheme=QuickScheme(),
                    cfl=0.5, reference_velocity=1.0, initial_velocity=(0, 0, 0), poisson_tolerance=nothing, heat=nothing,
-                   viscosity_model=nothing, porous_zones=PorousZone[])
+                   viscosity_model=nothing, porous_zones=PorousZone[], fixed_shape=nothing)
 
 해석 상태를 만든다. `initial_velocity`는 상수 튜플이거나 함수 `x -> (u₁, u₂, u₃)`이다.
 `shape`가 있으면 BDIM 계수를 재고 압력 방정식 계수 L = μ₀를 쓴다.
 `motion` (`RigidMotion`)이 있으면 몸이 정해진 운동을 한다: 단계마다 몸 근처 계수와 몸 속도 V를 다시 잰다.
+`fixed_shape`는 움직이는 몸과 함께 있는 멈춘 몸이다 (통의 벽, 방해판). 두 몸이 겹치면 안 된다.
 `heat` (`BoxHeat`)가 있으면 온도와 부력을 함께 푼다.
 `viscosity_model` (`ViscosityModel`)이 있으면 점성은 변형 속도에 따라 변한다. `porous_zones`는 다공질 구역 (`PorousZone`)의 목록이다.
 `poisson_tolerance`의 기본값은 1e-6 U_ref (h·∇·u의 최댓값 한계)이다. 점성 때문에 시간 간격이 짧으면 그만큼 더 줄인다 (`stage_tolerance`).
@@ -65,7 +70,7 @@ function FlowSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries; nu::R
                         shape=nothing, scheme::ConvectionScheme=QuickScheme(), cfl::Real=0.5,
                         reference_velocity::Real=1.0, initial_velocity=(0.0, 0.0, 0.0),
                         poisson_tolerance=nothing, epsilon_m=nothing, motion=nothing, heat=nothing,
-                        viscosity_model=nothing, porous_zones=PorousZone[])
+                        viscosity_model=nothing, porous_zones=PorousZone[], fixed_shape=nothing)
     if nu <= 0
         throw(ArgumentError("kinematic viscosity nu must be positive, got $(nu)"))
     end
@@ -76,13 +81,22 @@ function FlowSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries; nu::R
     if motion !== nothing && shape === nothing
         throw(ArgumentError("a body motion needs a shape"))
     end
+    if fixed_shape !== nothing && motion === nothing
+        throw(ArgumentError("a fixed shape needs a moving body; without a motion, join it to the shape"))
+    end
     epsilon = epsilon_m === nothing ? grid.h : epsilon_m
     body_now = motion === nothing ? shape : MovingShape(shape, motion, 0.0)
     body = shape === nothing ? empty_body(grid) : measure_body(grid, body_now; epsilon_m=epsilon)
     region = CartesianIndices((1:0, 1:0, 1:0))
+    fixed = nothing
     if motion !== nothing
         # 처음 위치의 몸 속도 V(x, 0)를 채운다 (μ₀, μ₁은 같은 값으로 다시 잰다).
-        region = update_moving_body!(body, grid, body_now, region)
+        # 멈춘 몸이 있으면 그 계수를 모든 칸에 먼저 놓는다.
+        if fixed_shape !== nothing
+            fixed = FixedBody(grid, fixed_shape; epsilon_m=epsilon)
+            region = CartesianIndices(array_size(grid))
+        end
+        region = update_moving_body!(body, grid, body_now, region, fixed)
     end
     u = vector_field(grid)
     set_initial_velocity!(u, grid, initial_velocity)
@@ -94,7 +108,8 @@ function FlowSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries; nu::R
         poisson, 0.0, 0, Float64(cfl), Float64(reference_velocity), tolerance, 0.0, 0,
         shape, motion, region, heat,
         viscosity_model === nothing ? nothing : BoxViscosity(grid, viscosity_model),
-        isempty(porous_zones) ? nothing : BoxPorosity(grid, porous_zones))
+        isempty(porous_zones) ? nothing : BoxPorosity(grid, porous_zones), fixed,
+        is_turning(motion) ? BodyExchange(grid) : nothing)
     apply_velocity_bc!(simulation.u, grid, boundaries, 0.0)
     apply_bdim!(simulation.u, simulation.u, body, grid, simulation.scratch)
     project!(simulation, simulation.potential_predictor)
@@ -206,6 +221,7 @@ function step!(simulation::FlowSimulation; dt::Real=stable_time_step(simulation)
     simulation.last_poisson_iterations = 0
     tolerance = stage_tolerance(simulation, dt)
     simulation.u_start .= simulation.u
+    start_exchange!(simulation.exchange)
     if simulation.motion !== nothing
         move_body!(simulation, next_time)
     end
@@ -220,6 +236,7 @@ function step!(simulation::FlowSimulation; dt::Real=stable_time_step(simulation)
     finish_stage!(simulation, next_time)
     simulation.potential_predictor .= simulation.pressure .* dt
     project!(simulation, simulation.potential_predictor; tolerance=tolerance)
+    exchange_pressure!(simulation.exchange, simulation, simulation.potential_predictor, 0.5)
     apply_tangential_bc!(simulation.u, grid, simulation.boundaries, next_time)
 
     # 2. 보정: u = (u* + B(u⁰ + dt r(u*))) / 2. B는 경계 조건 + BDIM이다.
@@ -232,11 +249,12 @@ function step!(simulation::FlowSimulation; dt::Real=stable_time_step(simulation)
     correct_heat!(simulation.heat, simulation, dt)
     @. corrected = simulation.u_start + dt * corrected
     apply_velocity_bc!(corrected, grid, simulation.boundaries, next_time)
-    apply_bdim!(corrected, corrected, simulation.body, grid, simulation.scratch)
+    apply_exchanged_bdim!(simulation, corrected, 0.5)
     @. simulation.u = 0.5 * (simulation.u + corrected)
     apply_velocity_bc!(simulation.u, grid, simulation.boundaries, next_time)
     simulation.potential_corrector .= simulation.pressure .* (dt / 2)
     project!(simulation, simulation.potential_corrector; tolerance=tolerance)
+    exchange_pressure!(simulation.exchange, simulation, simulation.potential_corrector, 1.0)
     apply_tangential_bc!(simulation.u, grid, simulation.boundaries, next_time)
     @. simulation.pressure = simulation.potential_corrector * 2 / dt
     fill_pressure_ghosts!(simulation.pressure, grid)
@@ -255,14 +273,14 @@ end
 """
 function move_body!(simulation::FlowSimulation, t::Real)
     moving = MovingShape(simulation.shape, simulation.motion, Float64(t))
-    simulation.body_region = update_moving_body!(simulation.body, simulation.grid, moving, simulation.body_region)
+    simulation.body_region = update_moving_body!(simulation.body, simulation.grid, moving, simulation.body_region, simulation.fixed)
     update_coefficients!(simulation.poisson, simulation.body.fluid_fraction)
     return simulation
 end
 
 function finish_stage!(simulation::FlowSimulation, time::Real)
     apply_velocity_bc!(simulation.u, simulation.grid, simulation.boundaries, time)
-    apply_bdim!(simulation.u, simulation.u, simulation.body, simulation.grid, simulation.scratch)
+    apply_exchanged_bdim!(simulation, simulation.u, 0.5)
     return simulation
 end
 

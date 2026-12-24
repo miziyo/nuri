@@ -9,10 +9,11 @@ const GRID_KEYS = Set(["type", "cell_size", "cells_across", "buffer_cells", "flo
 const AUTO_INTERNAL_STEADY_TOLERANCE = 1e-4
 # 둥근 관에서 난류가 생기기 시작하는 레이놀즈 수
 const PIPE_TRANSITION_REYNOLDS = 2300.0
-const PORT_KEYS = Set(["name", "faces", "type", "velocity", "flow_rate", "profile", "pressure", "time_profile", "temperature"])
+const PORT_KEYS = Set(["name", "faces", "type", "velocity", "flow_rate", "profile", "pressure", "total_pressure", "time_profile", "temperature"])
 const FORCE_KEYS = Set(["name", "faces", "center"])
 const TURBULENCE_MODEL = "realizable_k_epsilon"
-const TURBULENCE_KEYS = Set(["model", "intensity"])
+const TURBULENCE_KEYS = Set(["model", "intensity", "mixing_length"])
+const SYMMETRY_KEYS = Set(["faces"])
 # 벽 법칙에서 로그 층이 시작하는 y⁺
 const LOG_LAYER_START = 30.0
 # 맥동 흐름의 한 주기에 쓰는 가장 적은 시간 단계 수
@@ -42,12 +43,14 @@ const SLIDING_WALL_KEYS = Set(["faces", "velocity", "angular_velocity", "center"
 - `[geometry]`: 유체가 차지하는 형상 (STEP 또는 STL). 면 번호는 `nuri.jl faces <파일>`로 본다.
 - `[[port]]`: 유체가 드나드는 면. `faces` (번호나 이름 목록), `name` (기본 port1, port2, …),
   `type = "inflow"` (`velocity`: 평균 속도 m/s, 또는 `flow_rate`: m³/s; `profile`: "auto", "developed", "uniform"),
-  `type = "pressure"` 또는 `"outflow"` (`pressure`: Pa, 기본 0). 포트 면은 축에 비스듬해도 된다.
+  `type = "pressure"` 또는 `"outflow"` (`pressure`: Pa, 기본 0. 큰 통에서 들어오는 자리이면 그 대신 `total_pressure`: 전압력 p + ρU²/2). 포트 면은 축에 비스듬해도 된다.
   `time_profile` (선택): 속도, 유량, 압력에 곱하는 시간의 함수 g(t).
   `{type = "sine", frequency_hz, amplitude, mean = 1}`이면 g = mean + amplitude sin(2π f t),
   `{type = "table", times, factors, repeat = false}`이면 표의 값 사이를 직선으로 잇는다.
 - `[[wall]]` (선택): 미끄러지는 벽. `faces`와 `velocity` (m/s), 또는 `angular_velocity` (rad/s)와 `center` (m).
   표에 없는 면은 모두 멈춘 벽이다.
+- `[symmetry]` (선택): `faces`. 흐름이 거울처럼 대칭인 면이고 마찰이 없다. 축에 수직이고 형상의 상자 끝에 있어야 한다. 온도와 벽 힘은 아직 함께 구할 수 없다.
+  얇은 판의 앞면과 뒷면을 모두 적으면 2D 흐름을 푼다. 두께에 칸이 하나만 있어도 되므로, 두께를 칸 크기쯤으로 만들면 빠르다.
 - `[[heat]]` (선택): 벽의 열 조건. `faces`, `name` (기본 heat1, heat2, …), `kind = "temperature"` (`temperature`: K),
   `"heat_flux"` (`flux`: W/m², 유체로 들어가면 양수), `"convection"` (`h`: W/(m² K), `ambient`: K). 표에 없는 벽은 단열이다.
   이 표가 있으면 정상 흐름의 온도를 푼다. 유체가 들어오는 `[[port]]`에는 `temperature` (K)를 준다. 온도는 흐름을 바꾸지 않는다.
@@ -58,7 +61,8 @@ const SLIDING_WALL_KEYS = Set(["faces", "velocity", "angular_velocity", "center"
 - `[time]`: `mode` ("auto", "steady", "transient"), `cfl`, `scheme`, `end_time` (s), `steady_tolerance`.
   "auto"는 `time_profile`이 있으면 "transient", 없으면 "steady"다.
   "steady"의 중간 상태는 실제 시간의 흐름이 아니다. 앞의 상태들을 섞어 정상 해로 건너뛴다 (`run_until_steady!`).
-- `[turbulence]` (선택): `model` ("auto", "realizable_k_epsilon", "none"), `intensity` (고른 속도로 들어오는 포트의 난류 세기).
+- `[turbulence]` (선택): `model` ("auto", "realizable_k_epsilon", "none"), `intensity` (고른 속도로 들어오는 포트의 난류 세기),
+  `mixing_length` (그 포트의 섞임 길이 m, 기본은 수력 지름의 0.07배).
   "auto"는 레이놀즈 수가 $(round(Int, PIPE_TRANSITION_REYNOLDS))보다 크면 난류 모형을 켠다. 지금은 균일 격자의 정상 흐름에서만 쓸 수 있고, 온도와 함께 쓸 수 없다.
 - `[report]` (선택): `[[report.probes]]` (`name`, `point`), `[[report.pressure_differences]]` (`name`, `first`, `second`),
   `[[report.forces]]` (`name`, `faces`: 벽 면 목록, 기본 모든 벽, `center`: 토크를 재는 점, 기본 원점).
@@ -84,7 +88,8 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
     settings = (nu=nu, density=density, scheme=scheme, cfl=Float64(cfl),
                 reference_velocity=reference_velocity, reference_length=length_scale)
     if octree === nothing
-        simulation = InternalFlowSimulation(region, Float64(cell_size); turbulence=turbulence.model, turbulence_intensity=turbulence.intensity, settings...)
+        simulation = InternalFlowSimulation(region, Float64(cell_size); turbulence=turbulence.model, turbulence_intensity=turbulence.intensity,
+                                            turbulence_length=turbulence.mixing_length, settings...)
         push!(log, NuriCore.SettingDecision("grid.dims", simulation.grid.dims, :auto,
             "형상의 상자를 두 칸 넘게 넓혀 덮음. 유체가 지나는 면 $(sum(length, simulation.cuts.faces))개"))
     else
@@ -158,7 +163,11 @@ function plan_internal_flow(params::AbstractDict; base_directory::AbstractString
     end
     shape = shape_from_table(params["geometry"]; base_directory=base_directory, log=log)
     catalog = boundary_faces(shape)
-    ports = FlowPort[port_from_table(catalog, entry, index, nu, density, log; adjustable=adjustable_inflow) for (index, entry) in enumerate(get(params, "port", Any[]))]
+    symmetry_faces = symmetry_from_table(catalog, get(params, "symmetry", nothing), log)
+    if !isempty(symmetry_faces) && (solves_heat(params) || !isempty(get(get(params, "report", Dict()), "forces", Any[])))
+        throw(ArgumentError("[symmetry] cannot be used with [[heat]] or [[report.forces]] yet"))
+    end
+    ports = FlowPort[port_from_table(catalog, entry, index, nu, density, log; adjustable=adjustable_inflow, symmetry_faces=symmetry_faces) for (index, entry) in enumerate(get(params, "port", Any[]))]
     if !allunique(port.name for port in ports)
         throw(ArgumentError("port names must be different, got $([port.name for port in ports])"))
     end
@@ -167,7 +176,10 @@ function plan_internal_flow(params::AbstractDict; base_directory::AbstractString
     end
     walls = SlidingWall[sliding_wall_from_table(catalog, entry, index, log) for (index, entry) in enumerate(get(params, "wall", Any[]))]
     extent = box_extent(bounding_box(shape))
-    length_scale = isempty(ports) ? minimum(extent) : minimum(hydraulic_diameter, ports)
+    region = FluidRegion(catalog, ports, walls, symmetry_faces)
+    # 대칭면에 수직인 두께는 흐름을 정하지 않는다.
+    flow_axes = setdiff(1:3, [plane.axis for plane in region.symmetry])
+    length_scale = isempty(ports) ? minimum(extent[axis] for axis in (isempty(flow_axes) ? (1:3) : flow_axes)) : minimum(hydraulic_diameter, ports)
     reference_velocity = internal_reference_velocity(catalog, ports, walls, length_scale, maximum(extent), nu)
     if reference_velocity == 0
         throw(ArgumentError("nothing drives the flow: give an inflow, a pressure difference between ports or a moving wall"))
@@ -189,15 +201,23 @@ function plan_internal_flow(params::AbstractDict; base_directory::AbstractString
     grid_type = internal_grid_type(grid_table, length_scale, extent, log; port_cells=port_cells)
     if turbulence.model
         ports = [turbulent_port(port, entry, nu, log) for (port, entry) in zip(ports, get(params, "port", Any[]))]
+        region = FluidRegion(catalog, ports, walls, symmetry_faces)
     end
-    region = FluidRegion(catalog, ports, walls)
     if grid_type == "octree"
+        if !isempty(symmetry_faces)
+            throw(ArgumentError("[symmetry] cannot be used with grid.type = \"octree\" yet; use \"uniform\""))
+        end
+        if any(port -> port.is_total_pressure, ports)
+            throw(ArgumentError("total_pressure cannot be used with grid.type = \"octree\" yet; use \"uniform\""))
+        end
         octree = octree_from_table(region, grid_table, length_scale, extent, port_cells, log)
         cell_size = octree.cell_size
     else
         octree = nothing
         cell_size = NuriCore.decide_setting!(log, grid_table, "cell_size"; name="grid.cell_size") do
-            automatic_internal_cell_size(length_scale, extent, !isempty(ports), port_cells)
+            size, reason = automatic_internal_cell_size(length_scale, extent, !isempty(ports), port_cells)
+            fitted = symmetric_cell_size(region, size)
+            fitted == size ? (size, reason) : (fitted, "$(reason). 대칭면 사이를 정수 개의 칸으로 나누려고 $(round(size; sigdigits=4)) m에서 줄임")
         end
     end
 
@@ -308,7 +328,7 @@ end
 `[[port]]` 표 하나를 포트로 바꾸고, 고른 면과 유입 모양을 판단 기록에 남긴다.
 """
 function port_from_table(catalog::FaceCatalog, entry::AbstractDict, index::Integer, nu::Real, density::Real,
-                         log::NuriCore.DecisionLog; adjustable::Bool=false)
+                         log::NuriCore.DecisionLog; adjustable::Bool=false, symmetry_faces=Int[])
     name = String(get(entry, "name", "port$(index)"))
     label = "port $(repr(name))"
     check_entry_keys(entry, PORT_KEYS, label)
@@ -318,12 +338,17 @@ function port_from_table(catalog::FaceCatalog, entry::AbstractDict, index::Integ
         if any(key -> haskey(entry, key), ("velocity", "flow_rate", "profile"))
             throw(ArgumentError("$(label): velocity, flow_rate and profile need type = \"inflow\""))
         end
-        port = FlowPort(name, catalog, entry["faces"]; pressure=Float64(get(entry, "pressure", 0.0)) / density, time_factor=time_factor)
+        is_total = haskey(entry, "total_pressure")
+        if is_total && haskey(entry, "pressure")
+            throw(ArgumentError("$(label): give either pressure or total_pressure, not both"))
+        end
+        pressure = Float64(get(entry, is_total ? "total_pressure" : "pressure", 0.0)) / density
+        port = FlowPort(name, catalog, entry["faces"]; pressure=pressure, is_total_pressure=is_total, time_factor=time_factor, symmetry_faces=symmetry_faces)
     elseif kind == "inflow"
-        if haskey(entry, "pressure") || haskey(entry, "velocity") == haskey(entry, "flow_rate")
+        if haskey(entry, "pressure") || haskey(entry, "total_pressure") || haskey(entry, "velocity") == haskey(entry, "flow_rate")
             throw(ArgumentError("$(label): an inflow needs either velocity (m/s) or flow_rate (m^3/s); for a given pressure use type = \"pressure\""))
         end
-        area = FlowPort(name, catalog, entry["faces"]; velocity=1.0)
+        area = FlowPort(name, catalog, entry["faces"]; velocity=1.0, symmetry_faces=symmetry_faces)
         value = haskey(entry, "velocity") ? entry["velocity"] : entry["flow_rate"]
         if !isa(value, Real) || value <= 0
             throw(ArgumentError("$(label): velocity and flow_rate are one positive number (mean value, into the fluid), got $(repr(value))"))
@@ -344,7 +369,7 @@ function port_from_table(catalog::FaceCatalog, entry::AbstractDict, index::Integ
             end
             port = adjustable_port(name, catalog, entry["faces"]; velocity=velocity, profile=Symbol(profile))
         else
-            port = FlowPort(name, catalog, entry["faces"]; velocity=velocity, profile=Symbol(profile), time_factor=time_factor)
+            port = FlowPort(name, catalog, entry["faces"]; velocity=velocity, profile=Symbol(profile), time_factor=time_factor, symmetry_faces=symmetry_faces)
         end
     else
         throw(ArgumentError("$(label): unknown type $(repr(kind)); available: inflow, pressure, outflow"))
@@ -416,6 +441,17 @@ function sliding_wall_from_table(catalog::FaceCatalog, entry::AbstractDict, inde
     return wall
 end
 
+# 대칭면의 번호 목록
+function symmetry_from_table(catalog::FaceCatalog, table, log::NuriCore.DecisionLog)
+    if table === nothing
+        return Int[]
+    end
+    check_entry_keys(table, SYMMETRY_KEYS, "[symmetry]")
+    numbers = NuriGeometry.face_numbers(catalog, table["faces"])
+    push!(log, NuriCore.SettingDecision("symmetry.faces", table["faces"], :user, faces_text(catalog, numbers)))
+    return numbers
+end
+
 """
     internal_reference_velocity(catalog, ports, walls, length_scale, longest, nu) -> Float64
 
@@ -460,18 +496,22 @@ function turbulence_obstacle(; circuit::Bool, transient::Bool, octree::Bool)
 end
 
 """
-    turbulence_from_table(table, reynolds, obstacle, log) -> (model, intensity)
+    turbulence_from_table(table, reynolds, obstacle, log) -> (model, intensity, mixing_length)
 
 `[turbulence]` 표를 읽어 난류 모형을 켤지 (`model`, Bool) 정하고 까닭을 판단 기록에 남긴다.
 """
 function turbulence_from_table(table::AbstractDict, reynolds::Real, obstacle, log::NuriCore.DecisionLog)
     unknown = sort([key for key in keys(table) if key ∉ TURBULENCE_KEYS])
     if !isempty(unknown)
-        throw(ArgumentError("[turbulence] has unknown keys $(join(unknown, ", ")); available: intensity, model"))
+        throw(ArgumentError("[turbulence] has unknown keys $(join(unknown, ", ")); available: intensity, mixing_length, model"))
     end
     intensity = get(table, "intensity", nothing)
     if intensity !== nothing && !(isa(intensity, Real) && 0 < intensity < 1)
         throw(ArgumentError("turbulence.intensity must be between 0 and 1, got $(repr(intensity))"))
+    end
+    mixing_length = get(table, "mixing_length", nothing)
+    if mixing_length !== nothing && !(isa(mixing_length, Real) && mixing_length > 0)
+        throw(ArgumentError("turbulence.mixing_length must be a positive length in m, got $(repr(mixing_length))"))
     end
     rounded = round(reynolds; sigdigits=3)
     limit = round(Int, PIPE_TRANSITION_REYNOLDS)
@@ -494,7 +534,8 @@ function turbulence_from_table(table::AbstractDict, reynolds::Real, obstacle, lo
         push!(log, NuriCore.SettingDecision("flow.reynolds_number", rounded, :auto,
             "주의: 관에서 난류가 생기는 $(limit)보다 크다. 난류 모형을 껐으므로 압력 강하를 믿기 어렵다"))
     end
-    return (model=model == TURBULENCE_MODEL, intensity=intensity === nothing ? nothing : Float64(intensity))
+    return (model=model == TURBULENCE_MODEL, intensity=intensity === nothing ? nothing : Float64(intensity),
+            mixing_length=mixing_length === nothing ? nothing : Float64(mixing_length))
 end
 
 # 난류 모형을 쓰면 난류의 발달한 속도를 알 수 있다. 사용자가 유입 모양을 적지 않은 포트는 고른 속도 대신 그것을 준다.
@@ -523,11 +564,11 @@ function wall_layer_decision(simulation::InternalFlowSimulation)
     return NuriCore.SettingDecision("turbulence.wall_y_plus", rounded, :auto, text)
 end
 
-# 단면이 날카롭게 바뀌면 흐름이 벽에서 떨어지는 자리가 칸 크기에 크게 달라진다. 관-통-관의 압력 강하가 OpenFOAM과 10 % 넘게 달랐다 (보고서 137).
+# 단면이 날카롭게 바뀌면 흐름이 벽에서 떨어지는 자리가 칸 크기에 크게 달라진다. 관-통-관의 압력 강하가 칸에 따라 OpenFOAM보다 2~10 % 작다 (보고서 137c).
 function warn_sudden_expansion!(log::NuriCore.DecisionLog, simulation::InternalFlowSimulation)
     if has_sudden_expansion(simulation)
         push!(log, NuriCore.SettingDecision("turbulence.sudden_expansion", true, :auto,
-            "주의: 단면이 날카롭게 바뀌는 자리가 있다. 난류가 통으로 나오는 제트에서는 압력 강하가 16~26 % 작게 나올 수 있다. 관만 있는 형상은 6 % 안에서 맞다"))
+            "주의: 단면이 날카롭게 바뀌는 자리가 있다. 난류가 통으로 나오는 제트에서는 압력 강하가 약 10 % 작게 나올 수 있다. 곧은 관은 6 % 안에서 맞다"))
     end
     return log
 end

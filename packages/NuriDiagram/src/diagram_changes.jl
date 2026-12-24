@@ -463,7 +463,7 @@ end
 # ---- 풀이 설정 ----
 
 const SIMULATION_KEYS = ["method", "t_end", "n_steps", "relative_tolerance", "absolute_tolerance", "order", "variable_order",
-                         "maximum_step", "auto_scale_absolute_tolerance"]
+                         "maximum_step", "auto_scale_absolute_tolerance", "steady_start"]
 
 # 고정 간격 방법은 오차 설정을 읽지 않고, 차수는 bdf와 ndf만 읽는다. 남아 있으면 풀이가 거절한다.
 function unused_simulation_keys(method)

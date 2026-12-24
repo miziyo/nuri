@@ -1,0 +1,31 @@
+# OpenFOAM 튜토리얼 incompressible/simpleFoam/backwardFacingStep2D: 뒤로 꺼진 계단을 지나는 난류, 계단 높이의 Re 3.6만 (2D).
+# 실험 (Driver와 Seegmiller 1985): 흐름이 계단 뒤 6.26 ± 0.1 H에서 바닥에 다시 붙는다.
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/backward_step.toml
+[case]
+name = "backward_step"
+solver = "flow3d"
+
+[fluid]
+viscosity = 1.56e-5     # m²/s
+
+[geometry]
+step = "examples/openfoam_tutorials/shapes/backward_step.step"
+
+[[port]]
+name = "inlet"
+faces = ["flow.side.inlet"]
+type = "inflow"
+velocity = 44.2
+profile = "uniform"
+
+[[port]]
+name = "outlet"
+faces = ["flow.side.outlet"]
+type = "pressure"
+
+# 앞면과 뒷면이 대칭면이면 2D 흐름이다.
+[symmetry]
+faces = ["flow.start", "flow.end"]
+
+[grid]
+cell_size = 0.0015875  # 계단 높이에 칸 8개. 두께에는 칸 하나

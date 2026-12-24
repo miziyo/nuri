@@ -1,0 +1,26 @@
+# Simscape 공식 예제의 넷리스트를 Nuri 케이스로 옮겨 풀고 Simscape 결과와 견준다.
+module SimscapeExamples
+
+using DelimitedFiles
+using LinearAlgebra
+using Statistics: median
+
+using NuriCore
+using NuriDiagram
+using NuriNetwork
+using NuriSystem
+using TOML
+
+include("expressions.jl")
+include("netlist.jl")
+include("component_blocks.jl")
+include("ssc_syntax.jl")
+using .SscSyntax
+include("ssc_component.jl")
+include("custom_blocks.jl")
+include("convert.jl")
+include("initial_positions.jl")
+include("simulink_blocks.jl")
+include("compare.jl")
+
+end

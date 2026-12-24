@@ -1,7 +1,8 @@
 # 195. OpenFOAM 튜토리얼을 Nuri로 풀어 OpenFOAM 1912의 결과와 비교한다. 오래 걸려서 run.jl에 넣지 않는다.
-# 쓰임: julia --project=. benchmarks/long_openfoam_tutorials.jl [cavity] [benard] [dam] [obstacle] [waves] [sloshing] [capillary] [floating] [flange] [shocks] [viscosity] [porous]   (인수가 없으면 모두, 약 25분)
+# 쓰임: julia --project=. benchmarks/long_openfoam_tutorials.jl [cavity] [benard] [dam] [obstacle] [waves] [sloshing] [capillary] [mixer] [floating] [flange] [shocks] [viscosity] [porous] [heater]   (인수가 없으면 모두, 약 45분)
 # 기준은 튜토리얼의 칸을 2~4배로 나눈 OpenFOAM 풀이다. 튜토리얼 그대로의 거친 풀이와의 차이도 적는다.
 using NuriFlow3D
+using NuriGeometry: signed_distance
 using NuriHeat3D
 using Printf
 using Test
@@ -9,7 +10,7 @@ using Test
 include("openfoam_tutorial_fixtures.jl")
 using .OpenFOAMTutorialFixtures: read_cells, solve_flange, solve_tutorial, velocity_difference, liquid_difference, block_difference, liquid_front_x, oscillation, wave_shape, gas_difference, shock_tube_exact, interpolate
 
-const SELECTED = isempty(ARGS) ? ["cavity", "benard", "dam", "obstacle", "waves", "sloshing", "capillary", "floating", "flange", "shocks", "viscosity", "porous"] : ARGS
+const SELECTED = isempty(ARGS) ? ["cavity", "benard", "dam", "obstacle", "waves", "sloshing", "capillary", "mixer", "floating", "flange", "shocks", "viscosity", "porous", "heater"] : ARGS
 
 # 뚜껑 양 끝에서는 뚜껑과 벽의 속도가 달라 해가 무한히 가파르다. 두 모서리에서 0.01 m 안은 빼고 잰다.
 away_from_lid_corners(cell) = min(hypot(cell.x, cell.y - 0.1), hypot(cell.x - 0.1, cell.y - 0.1)) > 0.01
@@ -339,6 +340,97 @@ function compare_porous()
     end
 end
 
+const MIXER_BAND = 0.004
+
+# 반지름 4 mm 띠마다 넓이, 도는 방향 속도의 합, 속력의 합 (몸 밖의 칸만).
+function add_mixer_bands!(bands, simulation)
+    moving = MovingShape(simulation.shape, simulation.motion, simulation.time)
+    grid = simulation.grid
+    for i in 2:(grid.dims[1] + 1), j in 2:(grid.dims[2] + 1)
+        x, y, z = NuriFlow3D.cell_center(grid, CartesianIndex(i, j, 2))
+        if min(signed_distance(moving, (x, y, z)), signed_distance(simulation.fixed.shape, (x, y, z))) < 0
+            continue
+        end
+        velocity = velocity_at(simulation, (x, y, z))
+        radius = hypot(x, y)
+        band = floor(Int, radius / MIXER_BAND) + 1
+        bands[band, 1] += 1
+        bands[band, 2] += (x * velocity[2] - y * velocity[1]) / radius
+        bands[band, 3] += hypot(velocity[1], velocity[2])
+    end
+    return bands
+end
+
+# 날개 뒤의 소용돌이는 두 OpenFOAM 풀이끼리도 같은 시각에 다른 자리에 있다. 그래서 1~5초의 평균을 비교한다.
+# 차이는 칸 크기에 비례해 준다 (칸 2 mm에서 12 %, 1.625 mm에서 10 %).
+function compare_mixer()
+    @testset "도는 혼합기 (pimpleFoam mixerVesselAMI2D)" begin
+        bands = zeros(25, 3)
+        monitor(simulation, _) = simulation.time >= 1.0 && add_mixer_bands!(bands, simulation)
+        elapsed = @elapsed result = solve_tutorial("mixer_vessel"; monitor=monitor)
+        torque = Dict(result.report)["torque_N_m_mean"] / 0.00325   # 깊이 1 m마다
+        for (name, limited) in (("mixer_vessel_x4", true), ("mixer_vessel_x2", false), ("mixer_vessel", false))
+            profile = read_cells(name)
+            areas = [bands[round(Int, row.radius / MIXER_BAND + 0.5), :] for row in profile]
+            differences = map(((2, :around), (3, :speed))) do (column, key)
+                reference = [row[key] for row in profile]
+                found = [area[column] / area[1] for area in areas]
+                sqrt(sum(row.radius * d^2 for (row, d) in zip(profile, found .- reference)) / sum(row.radius * r^2 for (row, r) in zip(profile, reference)))
+            end
+            history = [row for row in read_cells(name * "_history") if row.time >= 1]
+            reference_torque = sum(row.torque for row in history) / length(history)
+            @printf("OPENFOAM %s around=%.4f speed=%.4f torque nuri=%.4g openfoam=%.4g wall=%.0fs\n", name, differences..., torque, reference_torque, elapsed)
+            if limited
+                @test maximum(differences) <= 0.10
+            end
+        end
+    end
+end
+
+const HEATER_ZONES = ["water", "air", "heater", "left_solid", "right_solid"]   # 기준 CSV의 영역 번호 차례
+const HEATER_COLUMNS = (:bottomWater, :topAir, :heater, :leftSolid, :rightSolid)
+
+# 같은 칸 (5 mm)끼리 비교한다. 온도 차이는 히터의 온도 차이 200 K로, 속도 차이는 기준 속도의 제곱 평균으로 나눈다.
+function compare_heater()
+    @testset "물, 공기, 고체의 열전달 (chtMultiRegionFoam multiRegionHeater)" begin
+        elapsed = @elapsed result = solve_tutorial("multi_region_heater")
+        flow, history = result.simulation, result.history
+        for (name, limited) in (("multi_region_heater_5mm", true), ("multi_region_heater_5mm_linear", false), ("multi_region_heater", false))
+            rows = read_cells(name * "_history")
+            largest = 0.0
+            for row in rows, (n, column) in enumerate(HEATER_COLUMNS)
+                largest = max(largest, abs(interpolate(history.times, history.temperatures[n, :], row.time) - row[column]))
+            end
+            @printf("OPENFOAM %s largest mean temperature difference %.3f K, at %.0f s:", name, largest, rows[end].time)
+            for (n, column) in enumerate(HEATER_COLUMNS)
+                @printf(" %s %.2f/%.2f", HEATER_ZONES[n], history.temperatures[n, end], rows[end][column])
+            end
+            println()
+            if limited
+                @test largest <= 1.0
+            end
+        end
+        cells = read_cells("multi_region_heater_5mm")
+        for (number, name) in enumerate(HEATER_ZONES)
+            inside = [cell for cell in cells if cell.region == number]
+            places = [NuriFlow3D.cell_of_point(flow.grid, (cell.x, cell.y, cell.z)) for cell in inside]
+            @test all(place -> flow.zone[place] == number, places)
+            difference = [flow.temperature[place] - cell.T for (place, cell) in zip(places, inside)]
+            deviation = sqrt(sum(abs2, difference) / length(inside))
+            @printf("OPENFOAM multi_region_heater_5mm %s temperature rms %.3f K max %.2f K", name, deviation, maximum(abs, difference))
+            @test deviation <= 0.02 * 200
+            if NuriFlow3D.is_fluid(flow.materials[number])
+                change = sum(sum(abs2, NuriFlow3D.cell_velocity(flow, place) .- (cell.U_x, cell.U_y, cell.U_z)) for (place, cell) in zip(places, inside))
+                velocity = sqrt(change / sum(cell.U_x^2 + cell.U_y^2 + cell.U_z^2 for cell in inside))
+                @printf(" velocity %.4f", velocity)
+                @test velocity <= 0.15
+            end
+            println()
+        end
+        @printf("OPENFOAM multi_region_heater wall=%.0fs\n", elapsed)
+    end
+end
+
 @testset "195. OpenFOAM 튜토리얼" begin
     if "cavity" in SELECTED
         compare_cavity()
@@ -361,6 +453,9 @@ end
     if "capillary" in SELECTED
         compare_capillary()
     end
+    if "mixer" in SELECTED
+        compare_mixer()
+    end
     if "floating" in SELECTED
         compare_floating()
     end
@@ -375,5 +470,8 @@ end
     end
     if "porous" in SELECTED
         compare_porous()
+    end
+    if "heater" in SELECTED
+        compare_heater()
     end
 end

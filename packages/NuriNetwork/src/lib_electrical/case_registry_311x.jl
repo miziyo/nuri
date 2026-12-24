@@ -9,8 +9,9 @@ register_network_component!("h_bridge", HBridge, NamedTuple{EE_H_BRIDGE_KEYS}(EE
     symbol_keywords=(:simulation, :freewheeling, :regenerative_braking))
 
 const EE_AVERAGE_VSC_KEYS = (:losses, :fixed_loss_W, :switching_coefficient, :conduction_coefficient_V,
-    :conduction_coefficient_Ohm, :neutral_conductance_S)
+    :conduction_coefficient_Ohm, :neutral_conductance_S, :input, :rated_frequency_Hz, :loss_table_W,
+    :loss_table_currents_A, :nominal_dc_voltage_V)
 
 register_network_component!("average_value_voltage_source_converter_three_phase",
     AverageValueVoltageSourceConverterThreePhase, NamedTuple{EE_AVERAGE_VSC_KEYS}(EE_AVERAGE_VSC_KEYS);
-    symbol_keywords=(:losses,))
+    symbol_keywords=(:losses, :input))

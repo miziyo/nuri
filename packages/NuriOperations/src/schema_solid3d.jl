@@ -114,7 +114,7 @@ solid_goal_key() = table("goal", [
 ], "특징을 지울 때 지킬 관심 값"; selector="type",
     variants=["displacement" => variant("direction"), "stress_pnorm" => variant(; optional=["exponent"])])
 
-solid_criteria_key() = table("criteria", [number("safety_factor", "", "항복 강도가 최대 응력의 몇 배여야 하는지"; default=1.5, positive=true)], "결과를 판정하는 기준. 풀이에는 쓰지 않는다")
+solid_criteria_key(more...) = table("criteria", [number("safety_factor", "", "항복 강도가 최대 응력의 몇 배여야 하는지"; default=1.5, positive=true); more...], "결과를 판정하는 기준. 풀이에는 쓰지 않는다")
 
 on_off_key(name, text; default="auto") = choice(name, ["auto", "off", "on"], text; default=default)
 
@@ -178,7 +178,7 @@ function register_solid_schemas!()
             number("max_buckling_load_factor", "", "이보다 큰 좌굴 하중 계수는 찾지 않는다"; default=NuriSolid3D.BUCKLING_SEARCH_LIMIT, positive=true);
             penalty_key()
         ], "해석 방법"),
-        solid_criteria_key(), solid_goal_key(), defeaturing_key(), protect_key(), output,
+        solid_criteria_key(number("plastic_strain", "", "소성을 풀었을 때 넘으면 안 되는 소성 변형률"; default=DEFAULT_PLASTIC_LIMIT, positive=true)), solid_goal_key(), defeaturing_key(), protect_key(), output,
     ]
     modal_keys = [
         geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), shared_material_key(; density_required=true), solid_mesh_key(),

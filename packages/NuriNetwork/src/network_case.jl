@@ -34,6 +34,8 @@ const WORM_GEAR_KEYS = (;
 )
 
 const NETWORK_COMPONENT_TYPES = (
+    equation_component=(EquationComponent, (ports=:ports, parameters=:parameters, states=:states, variables=:variables,
+        definitions=:definitions, flows=:flows, inputs=:inputs, outputs=:outputs, starts=:starts, equations=:equations)),
     resistor=(Resistor, (R=:resistance_Ohm,)),
     capacitor=(Capacitor, (c=:capacitance_F, r=:series_resistance_Ohm, g=:parallel_conductance_S, vc=:initial_voltage_V)),
     inductor=(Inductor, (l=:inductance_H, r=:series_resistance_Ohm, g=:parallel_conductance_S, i_L=:initial_current_A)),
@@ -62,7 +64,7 @@ const NETWORK_COMPONENT_TYPES = (
     memristor=(Memristor, (Ra=:resistance_a_Ohm, Rb=:resistance_b_Ohm, Q0=:transition_charge_C,
         x0=:initial_fraction, pwindow=:window_exponent)),
     mutual_inductor=(MutualInductor, (L1=:L1_H, L2=:L2_H, k=:coupling,
-        i1=:initial_current_1_A, i2=:initial_current_2_A)),
+        i1=:initial_current_1_A, i2=:initial_current_2_A, perfectCoupling=:perfect_coupling)),
     thermal_resistor=(ElectricalThermalResistor, (R0=:nominal_resistance_Ohm, T0=:reference_temperature_K,
         alpha=:temperature_coefficient_1_K, thermalMassParameterization=:parameterization,
         tc=:time_constant_s, K_d=:dissipation_factor_W_K, mass=:mass_kg,
@@ -189,18 +191,21 @@ const NETWORK_COMPONENT_TYPES = (
     pipe_tl=(PipeTL, (length=:length_m, area=:area_m2, Dh=:hydraulic_diameter_m, length_add=:added_length_m,
         roughness=:roughness_m, Re_lam=:laminar_reynolds, Re_tur=:turbulent_reynolds, shape_factor=:shape_factor,
         Nu_lam=:laminar_nusselt, dynamic_compressibility=:dynamic_compressibility, inertia=:fluid_inertia,
-        p0=:initial_pressure_Pa, T0=:initial_temperature_K, mdot0=:initial_mass_flow_kg_s)),
+        p0=:initial_pressure_Pa, T0=:initial_temperature_K, mdot0=:initial_mass_flow_kg_s,
+        p_nominal=:nominal_pressure_Pa, T_nominal=:nominal_temperature_K)),
     external_part_tl=(ExternalPartTL, (pressure_drop=:pressure_drop_Pa, resistance=:resistance_Pa_s_kg, mass_flow=:mass_flow_kg_s,
         heat=:heat_W, heat_slope=:heat_slope_W_K, inlet_temperature=:inlet_temperature_K, volume=:volume_m3, area=:area_m2,
         p0=:initial_pressure_Pa, T0=:initial_temperature_K)),
     translational_mechanical_converter_tl=(TranslationalMechanicalConverterTL, (interface_area=:interface_area_m2,
         dead_volume=:dead_volume_m3, mech_orientation=:orientation, displacement_spec=:displacement_spec,
         x0=:initial_displacement_m, environment_spec=:environment_spec, environment_pressure=:environment_pressure_Pa,
-        dynamic_compressibility=:dynamic_compressibility, p0=:initial_pressure_Pa, T0=:initial_temperature_K)),
+        dynamic_compressibility=:dynamic_compressibility, p0=:initial_pressure_Pa, T0=:initial_temperature_K,
+        p_nominal=:nominal_pressure_Pa, T_nominal=:nominal_temperature_K)),
     rotational_mechanical_converter_tl=(RotationalMechanicalConverterTL, (volume_displacement=:volume_displacement_m3_rad,
         dead_volume=:dead_volume_m3, area=:area_m2, mech_orientation=:orientation, rotation_spec=:rotation_spec,
         theta0=:initial_angle_rad, environment_spec=:environment_spec, environment_pressure=:environment_pressure_Pa,
-        dynamic_compressibility=:dynamic_compressibility, p0=:initial_pressure_Pa, T0=:initial_temperature_K)),
+        dynamic_compressibility=:dynamic_compressibility, p0=:initial_pressure_Pa, T0=:initial_temperature_K,
+        p_nominal=:nominal_pressure_Pa, T_nominal=:nominal_temperature_K)),
     gas_properties_g=(GasPropertiesG, (R=:gas_constant_J_kgK, Z=:compressibility_factor, T_ref=:reference_temperature_K,
         h_ref=:reference_enthalpy_J_kg, cp_ref=:specific_heat_J_kgK, mu_ref=:dynamic_viscosity_Pa_s,
         k_ref=:thermal_conductivity_W_mK, T_min=:minimum_temperature_K, T_max=:maximum_temperature_K,
@@ -363,7 +368,8 @@ const NETWORK_COMPONENT_TYPES = (
         laminar_fraction=:laminar_fraction)),
     local_restriction_2p=(LocalRestriction2P, (restriction_type=:restriction_type,
         restriction_area=:restriction_area_m2, min_area=:minimum_area_m2, max_area=:maximum_area_m2,
-        area=:area_m2, Cd=:discharge_coefficient, B_lam=:laminar_pressure_ratio)),
+        area=:area_m2, Cd=:discharge_coefficient, B_lam=:laminar_pressure_ratio,
+        pressure_loss_model=:pressure_loss_model)),
     constant_volume_chamber_2p=(ConstantVolumeChamber2P, (volume=:volume_m3, num_ports=:port_count,
         area_A=:area_A_m2, area_B=:area_B_m2, area_C=:area_C_m2, area_D=:area_D_m2, energy_spec=:energy_spec,
         p_init=:initial_pressure_Pa, T_init=:initial_temperature_K, x_init=:initial_quality,
@@ -453,7 +459,7 @@ const NETWORK_COMPONENT_TYPES = (
     rotational_friction_ab=(RotationalFrictionAB, (
         normal_force=:normal_force_N, radius=:radius_m, breakaway_coefficient=:breakaway_coefficient,
         breakaway_velocity=:breakaway_velocity_rad_s, coulomb_coefficient=:coulomb_coefficient,
-        viscous_coefficient=:viscous_coefficient_N_m_s_rad)),
+        viscous_coefficient=:viscous_coefficient_N_m_s_rad, normal_force_spec=:normal_force_spec)),
     inertia_with_friction_ab=(InertiaWithFrictionAB, (
         inertia=:inertia_kg_m2, w=:initial_velocity_rad_s, normal_force=:normal_force_N, radius=:radius_m,
         breakaway_coefficient=:breakaway_coefficient, breakaway_velocity=:breakaway_velocity_rad_s,
@@ -461,7 +467,7 @@ const NETWORK_COMPONENT_TYPES = (
     translational_friction_pb=(TranslationalFrictionPB, (
         normal_force=:normal_force_N, breakaway_coefficient=:breakaway_coefficient,
         breakaway_velocity=:breakaway_velocity_m_s, coulomb_coefficient=:coulomb_coefficient,
-        viscous_coefficient=:viscous_coefficient_N_s_m)),
+        viscous_coefficient=:viscous_coefficient_N_s_m, normal_force_spec=:normal_force_spec)),
     mass_with_friction_pb=(MassWithFrictionPB, (
         mass=:mass_kg, v=:initial_velocity_m_s, normal_force=:external_normal_force_N,
         breakaway_coefficient=:breakaway_coefficient, breakaway_velocity=:breakaway_velocity_m_s,
@@ -998,7 +1004,8 @@ function network_component_from_params(params)
         elseif keyword in (:orientation, :output_direction, :parameterization, :rack_direction,
                 :conductivity_type, :geometry, :coefficient_type, :direction, :initial_state, :shift_linkage,
                 :interpolation, :spacing, :thread_direction, :driveshaft_location, :bulk_modulus_model, :pressure_spec,
-                :cross_section_geometry, :restriction_type, :source_type, :flow_type, :pressure_measure, :sensor_type,
+                :cross_section_geometry, :restriction_type, :pressure_loss_model, :source_type, :flow_type,
+                :pressure_measure, :sensor_type,
                 :displacement_spec, :rotation_spec, :environment_spec, :laminar_spec, :chamber_specification,
                 :wall_type, :cross_section, :power_spec, :volumetric_flow_conditions, :temperature_spec,
                 :humidity_spec, :trace_gas_spec, :enthalpy_reference, :measurement_basis, :moisture_trace_gas_source,
@@ -1024,6 +1031,18 @@ function network_component_from_params(params)
     return component
 end
 
+# input_filter [s]는 입력이 있는 모든 부품에 줄 수 있는 키다. 주면 입력을 1차 필터에 통과시킨다.
+function filtered_component_from_params(params)
+    if !haskey(params, "input_filter")
+        return network_component_from_params(params)
+    end
+    component = network_component_from_params(filter(entry -> first(entry) != "input_filter", params))
+    if !isa(component, Component)
+        throw(ArgumentError("input_filter does not support composite components"))
+    end
+    return FilteredInputs(component, params["input_filter"])
+end
+
 function physical_network_from_params(params)
     validate_case_keys(params, (:name, :type, :component, :linear_solver))
     linear_solver = get(params, "linear_solver", "auto")
@@ -1043,7 +1062,7 @@ function physical_network_from_params(params)
             if !all(node -> node isa String, nodes)
                 throw(ArgumentError("nodes must contain names"))
             end
-            component = network_component_from_params(component_params)
+            component = filtered_component_from_params(component_params)
             add_component!(network, name, component, nodes...)
         catch error
             if error isa ArgumentError
