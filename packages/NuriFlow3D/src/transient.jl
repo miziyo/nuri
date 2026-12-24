@@ -67,7 +67,9 @@ M_box = ρ ∫_box u dV는 상자 안 (몸 안 포함) 운동량이고, ρ V_b s
 
 `shape`가 있으면 표면 적분 힘 (`surface_force`)도 tⁿ⁺¹에서 함께 기록한다.
 
-필드: `times`, `forces` (검사 체적, N), `surface_times`, `surface_forces` (N).
+몸이 돌면 (`angular_velocity`) 회전축 둘레의 모멘트 (`body_torque`)도 기록한다.
+
+필드: `times`, `forces` (검사 체적, N), `surface_times`, `surface_forces` (N), `torques` (N m, `times`와 같은 시각).
 """
 mutable struct TransientForceRecorder
     lower_index::Vector{Int}
@@ -77,6 +79,7 @@ mutable struct TransientForceRecorder
     forces::Vector{NTuple{3, Float64}}
     surface_times::Vector{Float64}
     surface_forces::Vector{NTuple{3, Float64}}
+    torques::Vector{Float64}
     previous_time::Float64
     previous_momentum::NTuple{3, Float64}
     previous_transport::NTuple{3, Float64}
@@ -92,7 +95,7 @@ function TransientForceRecorder(simulation, lower, upper; record_surface::Bool=t
     momentum = box_momentum(simulation, lower_index, upper_index)
     transport, _ = control_volume_flux_force(simulation, lower_index, upper_index)
     return TransientForceRecorder(lower_index, upper_index, record_surface,
-        Float64[], NTuple{3, Float64}[], Float64[], NTuple{3, Float64}[],
+        Float64[], NTuple{3, Float64}[], Float64[], NTuple{3, Float64}[], Float64[],
         simulation.time, momentum, transport)
 end
 
@@ -125,6 +128,9 @@ function record_force!(recorder::TransientForceRecorder, simulation)
         pressure_part, viscous_part, _ = surface_force(simulation, shape)
         push!(recorder.surface_times, simulation.time)
         push!(recorder.surface_forces, ntuple(a -> pressure_part[a] + viscous_part[a], 3))
+    end
+    if is_turning(simulation.motion)
+        push!(recorder.torques, body_torque(simulation))
     end
     recorder.previous_time = simulation.time
     recorder.previous_momentum = momentum

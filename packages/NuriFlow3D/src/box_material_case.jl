@@ -66,9 +66,9 @@ function porous_zones_from_tables(params::AbstractDict)
     return (zones, names)
 end
 
-# 변하는 점성과 다공질 구역은 상자 유동의 균일 격자에서만 푼다.
+# 변하는 점성, 다공질 구역, 움직이는 몸과 함께 있는 멈춘 몸은 상자 유동의 균일 격자에서만 푼다.
 function reject_box_materials(params::AbstractDict, where_text)
-    for name in ("viscosity_model", "porous")
+    for name in ("viscosity_model", "porous", "fixed_geometry")
         if haskey(params, name)
             throw(ArgumentError("[$(name)] is not available for $(where_text); it needs a box flow with grid.type = \"uniform\""))
         end
