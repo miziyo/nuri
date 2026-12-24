@@ -173,6 +173,31 @@ end
         end
     end
 
+    @testset "3-1. 임계 압력을 넘는 표" begin
+        # 마지막 압력 열을 임계 압력 위로 보고 액체와 증기의 경계를 하나로 합친 표.
+        tables = water_two_phase_raw_tables()
+        pressures_Pa = tables.pressures_Pa
+        vapor_energy = copy(tables.saturated_vapor_energy_J_kg)
+        vapor_energy[end] = tables.saturated_liquid_energy_J_kg[end]
+        vapor_volume = copy(tables.specific_volume_vapor_m3_kg)
+        vapor_volume[1, end] = tables.specific_volume_liquid_m3_kg[end, end]
+        critical_pressure_Pa = (pressures_Pa[end-1] + pressures_Pa[end]) / 2
+        supercritical = TwoPhaseFluid(; critical_pressure_Pa, saturated_vapor_energy_J_kg=vapor_energy,
+            specific_volume_vapor_m3_kg=vapor_volume)
+        p = pressures_Pa[end]
+        @test supercritical.density_energy_mixture[1, end] ≈ supercritical.density_energy_liquid[end, end]
+        @test supercritical.density_energy_mixture[end, end] ≈ supercritical.density_energy_vapor[1, end]
+        for unorm in (-0.5, 0.5, 1.5)
+            @test all(isfinite, two_phase_density_slopes(supercritical, unorm, p))
+        end
+        # 임계 압력 위에서는 경계를 지나도 비체적이 이어진다.
+        boundary = vapor_energy[end]
+        below, above = (NuriNetwork.two_phase_volume_at(supercritical, boundary + shift, p) for shift in (-1.0, 1.0))
+        @test below ≈ above rtol = 1e-3
+        # 경계가 둘이면 거부한다.
+        @test_throws ArgumentError TwoPhaseFluid(; critical_pressure_Pa)
+    end
+
     @testset "4. 정규화 내부 에너지와 시작 에너지" begin
         p = 2e5
         u_liquid, u_vapor = NuriNetwork.two_phase_saturation_energies(fluid, p)
@@ -229,6 +254,24 @@ end
         @test_throws ArgumentError add_component!(network, "cap", Cap2P(), "a#U")
     end
 
+    @testset "5-1. 검사 체적 압력 손실 모델" begin
+        # 액체에서는 비체적이 거의 일정하므로 ṁ = C_d S_R/(1 − r) √(2 ρ Δp)다 (r = S_R/S).
+        network = PhysicalNetwork()
+        add_component!(network, "inlet", Reservoir2P(; pressure_spec=:specified, reservoir_pressure_Pa=5e5,
+            reservoir_temperature_K=300), "a")
+        add_component!(network, "flow", FlowRateSensor2P(), "a", "b")
+        add_component!(network, "restriction", LocalRestriction2P(; restriction_type=:fixed, restriction_area_m2=2e-4,
+            area_m2=1e-3, discharge_coefficient=0.7, pressure_loss_model=:control_volume), "b", "c")
+        add_component!(network, "outlet", Reservoir2P(; pressure_spec=:specified, reservoir_pressure_Pa=4e5,
+            reservoir_temperature_K=300), "c")
+        block = NetworkBlock(network)
+        system = BlockSystem()
+        add_block!(system, "net", block)
+        mass_flow_kg_s = simulate(system, DormandPrince(); t_end=1.0, n_steps=1).outputs["net"][1, end]
+        @test mass_flow_kg_s ≈ 0.7 * 2e-4 / (1 - 0.2) * sqrt(2 * 996.6 * 1e5) rtol = 2e-3
+        @test_throws ArgumentError LocalRestriction2P(; pressure_loss_model=:orifice)
+    end
+
     @testset "6. 부품 야코비안" begin
         # 두 포트 (p, u)×2. 내부 미지수 (ṁ, Φ_A, Φ_B, ht_I). 앞 방향과 뒤 방향, 액체–혼합물과 증기.
         forward = [5e5, 5e5, 2e5, 8e5]
@@ -246,6 +289,11 @@ end
         for (ports, flow) in ((forward, 0.01), (backward, -0.01), (vapor, 0.004))
             internals = [flow, flow * 6e5, -flow * 6e5, 6e5]
             @test isempty(gas_component_mismatches(restriction, ports, internals; inputs=[1.2e-5]))
+        end
+        control_volume = LocalRestriction2P(; maximum_area_m2=2e-4, area_m2=1e-3, pressure_loss_model=:control_volume)
+        for (ports, flow, density) in ((forward, 0.01, 700.0), (backward, -0.01, 600.0), (vapor, 0.004, 1.4))
+            internals = [flow, flow * 6e5, -flow * 6e5, 6e5, 1.001 * ports[2], 1.001 * ports[4], ports[2], density, 60.0]
+            @test isempty(gas_component_mismatches(control_volume, ports, internals; inputs=[1.2e-4]))
         end
         # 저장조 (지정 압력, 과열), 두 방향.
         reservoir = Reservoir2P(; pressure_spec=:specified, reservoir_pressure_Pa=3e5, energy_spec=:superheating,

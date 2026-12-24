@@ -14,6 +14,10 @@ using TOML
 include("expressions.jl")
 include("netlist.jl")
 include("component_blocks.jl")
+include("ssc_syntax.jl")
+using .SscSyntax
+include("ssc_component.jl")
+include("custom_blocks.jl")
 include("convert.jl")
 include("initial_positions.jl")
 include("simulink_blocks.jl")

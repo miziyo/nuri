@@ -60,7 +60,8 @@ function run_system_case(case::NuriCore.Case)
     system = system_from_case(case)
     simulation = case.params["simulation"]
     method = simulation_method(simulation)
-    return simulate(system, method; t_end=simulation["t_end"], n_steps=simulation["n_steps"])
+    return simulate(system, method; t_end=simulation["t_end"], n_steps=simulation["n_steps"],
+        steady_start=boolean_option(simulation, "steady_start"))
 end
 
 function simulation_method(simulation)
@@ -99,11 +100,13 @@ function simulation_method(simulation)
     return methods[key]
 end
 
-# [simulation]의 auto_scale_absolute_tolerance (TOML 논리값, 기본 false)를 읽는다.
-function auto_scale_option(simulation)
-    value = get(simulation, "auto_scale_absolute_tolerance", false)
+auto_scale_option(simulation) = boolean_option(simulation, "auto_scale_absolute_tolerance")
+
+# [simulation]의 논리값 키를 읽는다. 기본값은 false다.
+function boolean_option(simulation, key)
+    value = get(simulation, key, false)
     if !isa(value, Bool)
-        throw(ArgumentError("simulation key auto_scale_absolute_tolerance must be true or false"))
+        throw(ArgumentError("simulation key $key must be true or false"))
     end
     return value
 end

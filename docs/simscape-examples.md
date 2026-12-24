@@ -11,21 +11,30 @@
   정답은 Simscape를 엄격한 허용 오차 (대개 1e-9)로 푼 값 401개 시각이다.
 - 값이 뛰는 순간에는 두 툴이 뛰기 앞과 뒤의 값을 적을 수 있다. 그런 점은 빼고 수를 "뺀 사건 점"에 적는다 (열마다 가장 많은 수).
 - MathWorks의 모델, 회로 자료, 정답 값은 저장소에 두지 않는다. 옮기는 도구는 `benchmarks/simscape_examples/`에 있다.
+- 차이를 나누는 크기는 그 열의 변화 폭이다. 변화 폭이 값에 견주어 아주 작으면 값의 1e-5배로 나눈다. 정답을 푼 허용 오차가 1e-9라서
+  그보다 작은 차이는 뜻이 없기 때문이다.
+- 예제가 직접 만든 `.ssc` 부품은 파일을 읽어 Nuri의 식 부품 (`equation_component`)으로 옮긴다. 이런 예제에서는 신호 블록, 센서,
+  조절 원천도 Simscape 라이브러리의 `.ssc` 식으로 옮긴다. 그래서 이 예제들은 Nuri의 식 부품과 풀이를 검증하고, Nuri의 센서와
+  신호 블록은 검증하지 않는다. 라이브러리의 `.ssc` 폴더를 환경 변수 `SIMSCAPE_LIBRARY`로 주어야 한다. 저장소에는 없다.
+- 보고서: `docs/reports/223-simscape-examples.md`, `docs/reports/228-simscape-custom-components.md`.
 
 | 상태 | 수 |
 |---|---|
-| 맞음 | 62 |
-| 풀리지만 다름 | 11 |
-| 아직 풀지 못함 | 55 |
+| 맞음 | 85 |
+| 풀리지만 다름 | 7 |
+| 아직 풀지 못함 | 36 |
 
 ## 맞음
 
 | 예제 | 가장 큰 차이 | 견준 열 | 뺀 사건 점 |
 |---|---|---|---|
 | Ball on a Slope (`BallOnSlope`) | 1.7e-07 | 27/52 |  |
+| Battery Cell with Custom Electrochemical Domain (`BatteryCellWithCustomElectrochemicalDomain`) | 9.3e-07 | 40/46 |  |
 | Calculating Pi Using Colliding Masses (`CalculatingPiUsingCollidingMasses`) | 1.9e-08 | 8/40 |  |
 | Cascaded RC Circuit in Simulink and Simscape (`CascadedRCCircuitInSimulinkAndSimscape`) | 2.4e-07 | 10/34 |  |
 | Cavitation Cycle (`CavitationCycle`) | 2.2e-05 | 10/46 |  |
+| Cavitation in Two-Phase Fluid (`CavitationInTwoPhaseFluid`) | 2.3e-05 | 28/89 |  |
+|  (`ClosedLoopCompressibility`) | 6.1e-06 | 22/63 |  |
 | A Comparison of the Mutual Inductor and Ideal Transformer Library Blocks (`CompareCircuits`) | 2.4e-07 | 58/198 |  |
 | Gravity and Friction in the Position-Based Translational Domain (`ConfiguringGravityFrictionHorizontalRail`) | 5.6e-07 | 4/21 |  |
 | Gravity and Friction in the Position-Based Translational Domain (`ConfiguringGravityFrictionInclinedPlane`) | 6.1e-09 | 4/21 |  |
@@ -33,22 +42,27 @@
 | Hard Stops in the Position-Based Translational Domain (`ConfiguringHardStopsBallBouncingBetweenWalls`) | 4.2e-05 | 36/67 |  |
 | Hard Stops in the Position-Based Translational Domain (`ConfiguringHardStopsBallBouncingOnGround`) | 8.0e-05 | 16/37 | 7 |
 | Hard Stops in the Position-Based Translational Domain (`ConfiguringHardStopsCableBetweenMasses`) | 1.3e-05 | 31/58 | 1 |
+| Cooling Plate with Channels (`CoolingPlateWithChannels`) | 1.7e-06 | 12/44 |  |
 | Discrete-Time PWM Voltage Source (`DiscreteTimePWMVoltageSource`) | 9.9e-13 | 9/56 |  |
 | Double Mass-Spring-Damper in Simulink and Simscape (`DoubleMassSpringDamperInSimulinkAndSimscape`) | 8.6e-07 | 10/43 |  |
 | Electrical Transformer (`ElectricalTransformer`) | 1.1e-06 | 26/78 |  |
 | Entrained Air Effects (`EntrainedAirEffects`) | 3.3e-05 | 11/51 |  |
-| Fanno Flow Gas Pipe Validation (`FannoFlowGasPipeValidation`) | 5.2e-06 | 30/67 |  |
-| Fanno Flow Gas Pipe Validation (`FannoFlowGasPipeValidationSegmented`) | 2.7e-05 | 54/147 |  |
+| Fanno Flow Gas Pipe Validation (`FannoFlowGasPipeValidation`) | 1.6e-06 | 30/67 |  |
+| Fanno Flow Gas Pipe Validation (`FannoFlowGasPipeValidationSegmented`) | 1.2e-06 | 54/147 |  |
 | Op-Amp Circuit - Noninverting Amplifier (`FiniteGainOpAmp`) | 1.5e-12 | 13/46 |  |
+| Fluid Vaporization in Pipe (`FluidVaporizationInPipe`) | 3.9e-05 | 22/60 |  |
 | Full-Wave Bridge Rectifier (`FullWaveBridgeRectifier`) | 4.9e-08 | 16/49 |  |
 | Heat Conduction Through Iron Rod (`HeatConductionThroughInsulatedIronRod`) | 5.2e-13 | 6/16 |  |
 | Heat Conduction Through Iron Rod (`HeatConductionThroughIronRodLumped`) | 1.0e-06 | 16/31 |  |
 | Heat Conduction Through Iron Rod (`HeatConductionThroughIronRodSegmented`) | 9.4e-07 | 80/163 |  |
 | Heat Conduction Through Iron Rod (`HeatConvectionFromIronRod`) | 2.3e-12 | 7/13 |  |
-| Heat Sink Using PS State-Space Block (`HeatSinkUsingPSStateSpaceBlock`) | 9.3e-05 | 20/123 |  |
+| Heat Sink Using PS State-Space Block (`HeatSinkUsingPSStateSpaceBlock`) | 3.5e-07 | 20/123 |  |
 | Hydraulic Actuator with Analog Position Controller (`HydraulicActuatorWithAnalogControl`) | 8.8e-07 | 10/46 |  |
+| Hydraulic Actuator with Analog Position Controller (`HydraulicActuatorWithAnalogControlH`) | 1.1e-06 | 10/46 |  |
 | Hydraulic Actuator with Analog Position Controller and Dashboard Blocks (`HydraulicActuatorWithAnalogControlWithDashboard`) | 1.3e-06 | 12/54 |  |
+| Hydraulic Actuator with Analog Position Controller and Dashboard Blocks (`HydraulicActuatorWithAnalogControlWithDashboardH`) | 3.7e-06 | 12/52 |  |
 | Hydraulic Actuator Configured for HIL Testing (`HydraulicActuatorWithDigitalPositionController`) | 6.7e-05 | 23/113 |  |
+| Hydraulic Actuator Configured for HIL Testing (`HydraulicActuatorWithDigitalPositionControllerH`) | 6.6e-05 | 18/85 |  |
 | Interpreting Angle in the Angle-Based Rotational Domain (`InterpretingAngleFreeDiscs`) | 1.1e-11 | 20/32 |  |
 | Interpreting Angle in the Angle-Based Rotational Domain (`InterpretingAnglePendulum`) | 3.1e-07 | 14/31 |  |
 | Force Flow in the Position-Based Translational Domain (`InterpretingForceFlowActuation`) | 1.0e-06 | 22/66 |  |
@@ -57,7 +71,14 @@
 | Force Flow in the Position-Based Translational Domain (`InterpretingForceFlowSprings`) | 1.0e-06 | 16/64 |  |
 | Interpreting Torque in the Angle-Based Rotational Domain (`InterpretingTorqueInertias`) | 1.3e-06 | 12/25 |  |
 | Interpreting Torque in the Angle-Based Rotational Domain (`InterpretingTorqueSprings`) | 1.0e-06 | 16/64 |  |
+| Lead-Acid Battery (`LeadAcidBattery`) | 1.3e-05 | 63/85 |  |
+| Lead-Acid Battery with Dashboard Blocks (`LeadAcidBatteryWithDashboardBlocks`) | 1.3e-05 | 63/85 |  |
 | Linkage Mechanism (`LinkageMechanism`) | 9.4e-07 | 21/84 |  |
+| Lithium Battery Cell - One RC-Branch Equivalent Circuit (`LithiumBatteryCellOneRCBranchEquivalentCircuit`) | 3.2e-05 | 59/73 |  |
+| Lithium Battery Cell - Two RC-Branch Equivalent Circuit (`LithiumBatteryCellTwoRCBranchEquivalentCircuit`) | 1.2e-05 | 75/93 |  |
+| Lithium-Ion Battery Pack with Fault (`LithiumIonBatteryPackWithFault`) | 3.1e-06 | 52/58 |  |
+| Lithium-Ion Battery Pack with Fault Using Arrays (`LithiumIonBatteryPackWithFaultUsingArrays`) | 8.0e-07 | 7/72 |  |
+| Lithium Pack Thermal Runaway (`LithiumPackThermalRunaway`) | 5.1e-07 | 26/115 |  |
 | Mask Workspace Variable in Variant Connector Block (`MaskWorkspaceVariableInVariantConnectorBlock`) | 0.0e+00 | 7/20 |  |
 | Mass-Spring-Damper in Simulink and Simscape (`MassSpringDamperInSimulinkAndSimscape`) | 8.2e-07 | 6/22 |  |
 | Mass-Spring-Damper with Controller (`MassSpringDamperWithController`) | 6.4e-08 | 5/25 |  |
@@ -65,22 +86,30 @@
 | Mechanical System with Translational Friction (`MechanicalSystemWithTranslationalFriction`) | 2.2e-07 | 9/42 |  |
 | Mechanical System with Translational Hard Stop (`MechanicalSystemWithTranslationalHardStop`) | 9.1e-07 | 12/50 |  |
 | Motor Thermal Circuit (`MotorThermalCircuit`) | 5.9e-06 | 35/89 |  |
-| `MyResistorModel` | 3.3e-13 | 7/25 |  |
+|  (`MyResistorModel`) | 3.3e-13 | 7/25 |  |
+|  (`NonlinearBipolarTransistor`) | 1.9e-06 | 62/119 |  |
 | Nonlinear Electromechanical Circuit with Partitioning Solver (`NonlinearElectromechanicalCircuitWithPartitioningSolver`) | 1.0e-06 | 11/41 |  |
 | Manage Block Data Sets with JSON Files (`OpAmpCircuitInvertingAmplifier`) | 2.4e-13 | 12/33 |  |
 | Manage Block Data Sets with JSON Files (`OpAmpCircuitNoninvertingAmplifier`) | 2.1e-12 | 12/33 |  |
 | Operating Point RLC Transient Response (`OperatingPointRLCTransientResponse`) | 5.3e-07 | 10/37 |  |
-| `PermanentMagnetDCMotor` | 1.8e-07 | 12/47 |  |
+| Optimal Pipeline Geometry for Heated Oil Transportation (`OptimalPipelineGeometryForHeatedOilTransportation`) | 3.4e-06 | 26/82 |  |
+| Model Oscillation Sensor Using Permanent Magnet Block (`OscillationSensor`) | 1.1e-05 | 23/89 |  |
+|  (`PermanentMagnetDCMotor`) | 1.8e-07 | 12/47 |  |
+| Pneumatic Motor Circuit (`PneumaticMotorCircuit`) | 9.3e-06 | 12/50 |  |
 | RC Circuit in Simulink and Simscape (`RCCircuitInSimulinkAndSimscape`) | 2.0e-07 | 7/23 |  |
 | Reduce Zero Crossings (`ReduceZeroCrossings`) | 0.0e+00 | 13/46 |  |
+|  (`RefrigerantChargeProperties`) | 6.9e-13 | 6/17 |  |
 | Rope Pull In the Position-Based Translational Domain (`RopePull`) | 1.0e-06 | 83/169 |  |
 | Shunt Motor (`ShuntMotor`) | 1.8e-07 | 16/78 |  |
 | Simple Mechanical System (`SimpleMechanicalSystem`) | 1.2e-06 | 23/73 |  |
+| Simscape Functions (`SimscapeFunctions`) | 8.2e-13 | 20/20 |  |
 | Small-Signal Bipolar Transistor (`SmallSignalBipolarTransistor`) | 5.8e-06 | 10/51 |  |
 | Solenoid with Magnetic Blocks (`SolenoidWithMagneticBlocks`) | 7.1e-05 | 19/71 |  |
 | Spring-Loaded Clutch (`SpringLoadedClutch`) | 2.6e-05 | 75/126 |  |
 | Heat Conduction Through Iron Rod (`ThermalMassIronRod`) | 1.6e-10 | 4/11 |  |
-| `VanDerPolOscillatorWithOperatingPoint` | 6.0e-05 | 11/40 |  |
+| Transmission Line (`TransmissionLine`) | 1.9e-06 | 4/205 |  |
+| Ultracapacitor Energy Storage with Custom Component (`UltracapacitorEnergyStorageWithCustomComponent`) | 1.9e-07 | 13/28 |  |
+|  (`VanDerPolOscillatorWithOperatingPoint`) | 6.0e-05 | 11/40 |  |
 | Variant Bounded Region in Electrical Circuit (`VariantBoundedRegionInElectricalCircuit`) | 6.2e-14 | 10/31 |  |
 | Variant Connector Block with Simscape Bus Block (`VariantConnectorBlockWithSimscapeBusBlock`) | 0.0e+00 | 6/26 |  |
 | Variant Leaf Region in Mechanical System (`VariantLeafRegionInMechanicalSystem`) | 1.1e-07 | 10/43 |  |
@@ -89,14 +118,10 @@
 
 | 예제 | 가장 큰 차이 | 원인 |
 |---|---|---|
-| Manage Block Data Sets with JSON Files (`BandLimitedOpAmp`) | 3.6e-01 | 정상 상태에서 시작 (DoDC) |
+| Manage Block Data Sets with JSON Files (`BandLimitedOpAmp`) | 3.6e-01 | Simscape는 교류의 주기 정상 상태에서 시작함. Nuri는 0에서 시작함 |
 | Hard Stops in the Position-Based Translational Domain (`ConfiguringHardStopsPreloadedSpring`) | 1.0e+00 | 시작 힘의 평형 (질량의 f = 0 목표)을 풀지 않음 |
-| Hydraulic Actuator with Analog Position Controller (`HydraulicActuatorWithAnalogControlH`) | 4.7e-02 | 원인 확인 전 (옛 Hydraulic 블록. 새 블록을 쓴 같은 예제 3개는 맞음) |
-| Hydraulic Actuator with Analog Position Controller and Dashboard Blocks (`HydraulicActuatorWithAnalogControlWithDashboardH`) | 4.7e-02 | 원인 확인 전 (옛 Hydraulic 블록. 새 블록을 쓴 같은 예제 3개는 맞음) |
-| Hydraulic Actuator Configured for HIL Testing (`HydraulicActuatorWithDigitalPositionControllerH`) | 6.4e-02 | 원인 확인 전 (옛 Hydraulic 블록. 새 블록을 쓴 같은 예제 3개는 맞음) |
 | Interpreting Angle in the Angle-Based Rotational Domain (`InterpretingAngleDiscsOnCompliantShaft`) | 1.1e+00 | 시작 토크 목표 (관성의 t = 10 N·m)를 풀지 않음 |
 | Manage Block Data Sets with JSON Files (`OpAmpCircuitDifferentiator`) | 7.0e+00 | 커패시터의 직렬 저항 1e-6 Ω이 상태의 작은 오차를 출력에서 키움 |
-| Model Oscillation Sensor Using Permanent Magnet Block (`OscillationSensor`) | 1.7e+05 | 정상 상태에서 시작 (DoDC) |
 | Permanent Magnet Attached to Iron Wall (`PermanentMagnetOnWall`) | 9.2e-01 | 불안정한 평형에서 벗어나는 순간이 약 0.06초 다름. 자라는 비율은 같음 |
 | Pipe Flow with Entrained Water Droplets (`PipeFlowWithEntrainedWaterDroplets`) | 8.6e-02 | 공기에 떠다니는 물방울 |
 | Model a Simple Dehumidifier (`SimpleDehumidifier`) | 1.2e+00 | 공기에 떠다니는 물방울 |
@@ -105,21 +130,25 @@
 
 | 필요한 것 | 예제 | 수 |
 |---|---|---|
-| 예제가 직접 만든 .ssc 부품을 쓴다 | `ActuationCircuitWithCustomPneumaticComponents`, `BatteryCellWithCustomElectrochemicalDomain`, `BraytonCycleGasTurbineWithCustomComponents`, `CoolingPlateWithChannels`, `EngineCoolingSystem`, `LeadAcidBattery`, `LeadAcidBatteryWithDashboardBlocks`, `LithiumBatteryCellOneRCBranchEquivalentCircuit`, `LithiumBatteryCellTwoRCBranchEquivalentCircuit`, `LithiumIonBatteryPackWithFault`, `LithiumIonBatteryPackWithFaultUsingArrays`, `LithiumPackThermalRunaway`, `MassOnCartUsingAnIdealHardStop`, `PEMElectrolysisSystem`, `PendulumInCartesianAndPolarCoordinates`, `PneumaticMotorCircuit`, `SimpleMotorArmatureWindingFault`, `SimscapeFunctions`, `TransmissionLine`, `UltracapacitorEnergyStorageWithCustomComponent`, `VariableTransportDelay` | 21 |
 | 습공기의 미량 기체와 습기 원천 포트 | `AircraftEnvironmentalControlSystem`, `MedicalVentilatorWithLungModel`, `OxygenConcentrator`, `VehicleHVACSystem` | 4 |
-| 임계 압력을 넘는 2상 유체 물성표 | `CavitationInTwoPhaseFluid`, `FluidVaporizationInPipe`, `RefrigerantChargeProperties`, `TwoPhaseFluidRefrigeration` | 4 |
-| 시작 순간의 대수식 풀이 (Newton)가 수렴하지 않음 | `BuildingVentilation`, `ChokedFlowInGasOrifice`, `WaterHammerEffect` | 3 |
-| 압축성을 끈 열액체 관과 변환기 | `ClosedLoopCompressibility`, `OptimalPipelineGeometryForHeatedOilTransportation`, `PEMFuelCellSystem` | 3 |
-| 회로와 신호 블록을 도는 대수 고리의 수렴 | `CompressorMapWithScatteredLookup`, `HydraulicFluidWarmingDueToLosses`, `Solenoid` | 3 |
+| 시작 순간의 대수식 풀이 (Newton)가 수렴하지 않거나 특이함 | `BuildingVentilation`, `ChokedFlowInGasOrifice`, `EngineCoolingSystem`, `WaterHammerEffect` | 4 |
+| 제약이 대수 미지수에 달린 종속 상태 | `ActuationCircuitWithCustomPneumaticComponents`, `Camshaft` | 2 |
 | S-R 플립플롭 (Simulink Extras)을 옮기지 않음 | `CircuitBreaker`, `CircuitBreakerWithProbeBlock` | 2 |
-| 80초 안에 끝나지 않음 (원인 확인 전) | `GammaStirlingEngine`, `PneumaticActuatorWithHumidity` | 2 |
+| 회로와 신호 블록을 도는 대수 고리의 수렴 | `CompressorMapWithScatteredLookup`, `Solenoid` | 2 |
+| 200초 안에 끝나지 않음 (원인 확인 전) | `GammaStirlingEngine`, `PneumaticActuatorWithHumidity` | 2 |
 | Unit Delay를 옮기지 않음 | `HydraulicActuatorConfiguredForHILTesting`, `HydraulicActuatorConfiguredForHILTestingH` | 2 |
-| 정상 상태에서 시작 (DoDC)과 물리 신호로 만든 대수 고리 | `NonlinearBipolarTransistor`, `NonlinearInductor` | 2 |
+| 제약이 상태에 비선형인 종속 상태 (직교 좌표의 진자, 질량 없는 마디의 접촉) | `InterfacingRotationalAndTranslationalCarOnSlope`, `PendulumInCartesianAndPolarCoordinates` | 2 |
+| 습공기 포트와 습기·미량 기체 포트가 있는 자체 부품 | `PEMElectrolysisSystem`, `PEMFuelCellSystem` | 2 |
 | 회로 식이 특이해짐 (원인 확인 전) | `PartitionAModelUsingANetworkCouplerBlock`, `PneumaticActuationCircuit` | 2 |
 | 신호 사건 블록을 옮기지 않음 | `AsynchronousPWMVoltageSource` | 1 |
 | 풀이 도중 오류 (원인 확인 전) | `BoilingWaterin2PDomain` | 1 |
-| 입력이 모는 캠: 제약이 대수 미지수에 달린 종속 상태 | `Camshaft` | 1 |
+| 실제 기체의 물성표 (Nuri의 기체는 이상 기체만 있음) | `BraytonCycleGasTurbineWithCustomComponents` | 1 |
 | 길이 액추에이터의 시작 길이를 옮기지 않음 | `ConfiguringAngleDependentBrakeIrregularity` | 1 |
 | 되돌림이 있는 온도 조절기 (Stateflow)를 옮기지 않음 | `HouseHeatingSystem` | 1 |
-| 질량 없는 마디가 부드러운 접촉에 닿을 때의 비선형 종속 상태 | `InterfacingRotationalAndTranslationalCarOnSlope` | 1 |
+| 회로와 신호 블록을 도는 대수 고리. 열액체 물성의 열거 번호를 다 알지 못해 함께 풀지 못함 | `HydraulicFluidWarmingDueToLosses` | 1 |
+| 자체 부품의 모드 차트 (modechart) | `MassOnCartUsingAnIdealHardStop` | 1 |
+| 신호와 회로를 함께 풀 때 정상 상태의 풀이가 수렴하지 않음 | `NonlinearInductor` | 1 |
 | 예제가 고른 MOSFET 포트 구성 | `ParameterizedMOSFET` | 1 |
+| 본문을 읽을 수 없는 Simscape Electrical·Battery 부품 | `SimpleMotorArmatureWindingFault` | 1 |
+| Relay를 옮기지 않음 | `TwoPhaseFluidRefrigeration` | 1 |
+| 자체 부품의 시간 지연 (delay) | `VariableTransportDelay` | 1 |

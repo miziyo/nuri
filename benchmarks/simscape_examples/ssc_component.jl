@@ -1,0 +1,1133 @@
+# .ssc 부품을 Nuri의 식 부품 (equation_component)으로 옮긴다.
+#
+# 매개변수로 정해지는 부분은 바로 계산하고, 풀이 때 변하는 부분은 식의 글 (SscText)로 남긴다. 그래서 켜지지 않은 갈래와
+# 반복문은 옮길 때 사라진다. 하위 부품이 있는 부품은 하위 부품마다 식 부품 하나가 되고, 연결은 마디를 합친다.
+
+# PS Math Function의 함수 번호.
+const MATH_CHOICES = ["sin", "cos", "exp", "log", "pow10", "log10", "square", "sqrt", "reciprocal", "tanh", "pow"]
+
+"풀이 때 값이 정해지는 식의 글이다. 한 이름이면 괄호 없이 쓴다."
+struct SscText
+    text::String
+end
+
+"부품의 연결 자리. `id`는 전체에서 하나뿐인 마디 이름, `name`은 부품 안의 이름, `domain`은 분야 (신호는 `signal`)다."
+struct SscTerminal
+    id::String
+    name::String
+    domain::Any
+    drives::Bool
+end
+
+# 처음 쓸 때 계산하는 값 (순서 없이 적은 매개변수와 중간 값).
+mutable struct SscLazy
+    expression::Any
+    environment::Any
+    pick::Int           # 여러 결과 가운데 몇째인지 (0이면 전부)
+    kind::Symbol        # :parameter 또는 :definition
+    name::String
+    value::Any
+    busy::Bool
+end
+
+struct SscEnvironment
+    names::Dict{String, Any}
+    outer::Union{Nothing, SscEnvironment}
+    instance::Any
+end
+
+"""
+    SscDomain(name, ports, variables, flows, parameters)
+
+분야 하나. `ports`는 (꼬리, 식 부품의 포트 종류), `variables`와 `flows`는 변수 이름 => 포트 이름 뒤에 붙일 글이다.
+"""
+struct SscDomain
+    name::String
+    ports::Vector{Tuple{String, String}}
+    variables::Dict{String, String}
+    flows::Dict{String, String}
+    parameters::Dict{String, Any}
+end
+
+mutable struct SscInstance
+    path::String
+    library::Any
+    environment::SscEnvironment
+    terminals::Vector{SscTerminal}
+    sides::Dict{String, String}
+    starts::Dict{String, Float64}
+    signal_starts::Dict{String, Float64}
+    states::Set{String}
+    definitions::Dict{String, String}
+    tables::Dict{String, Any}
+    flows::Dict{String, Vector{String}}
+    equations::Vector{String}
+    counter::Int
+    children::Vector{SscInstance}
+    passed::Set{String}         # 하위 부품이 값을 정하는 출력 포트
+    targets::Set{String}        # 시작값을 꼭 지키는 변수 (priority.high)
+end
+
+"`.ssc` 파일을 찾는 폴더들과 읽은 파일의 기억, 합칠 마디 짝의 목록이다."
+struct SscLibrary
+    folders::Vector{String}
+    files::Dict{String, Union{Nothing, SscFile}}
+    domains::Dict{String, SscDomain}
+    joins::Vector{Tuple{String, String}}
+    domain_values::Dict{Tuple{String, String}, Any}     # (분야 이름, 매개변수 이름) => 물성 블록이 준 값
+end
+
+SscLibrary(folders) = SscLibrary(folders, Dict(), Dict(), [], Dict())
+
+function find_file(library, name)
+    return get!(library.files, name) do
+        parts = split(name, '.')
+        relative = joinpath(["+" .* parts[1:end-1]; parts[end] * ".ssc"]...)
+        for folder in library.folders
+            path = joinpath(folder, relative)
+            if isfile(path)
+                return read_ssc(read(path, String))
+            end
+        end
+        return nothing
+    end
+end
+
+# ---- 값의 계산 ----
+
+is_symbolic(value) = value isa SscText || (value isa AbstractArray && any(item -> item isa SscText, value))
+wrap(text) = occursin(r"^[\w.]+$|^\w+\([^()]*\)$", text) ? text : "($text)"
+value_text(value::SscText) = wrap(value.text)
+value_text(value::Real) = value < 0 ? "($(Float64(value)))" : string(Float64(value))
+value_text(value) = throw(ArgumentError(".ssc: 식에 넣을 수 없는 값 $(typeof(value))"))
+
+const SSC_OPERATORS = Dict{String, Any}("+" => +, "-" => -, "*" => *, "/" => /, "^" => ^, "<" => <, "<=" => <=, ">" => >,
+    ">=" => >=, "==" => ==, "~=" => !=, "&" => (a, b) -> a != 0 && b != 0, "|" => (a, b) -> a != 0 || b != 0)
+const SSC_OPERATOR_TEXT = Dict("~=" => "!=", "&" => "&&", "|" => "||")
+
+function combine_values(operator, a, b)
+    if a isa UnknownChoice || b isa UnknownChoice
+        unknown = a isa UnknownChoice ? a : b
+        throw(ArgumentError(".ssc: 열거 값 $(unknown.number)의 이름을 모릅니다 (기본값 $(unknown.default))"))
+    elseif a isa AbstractString || b isa AbstractString
+        same = lowercase(string(a)) == lowercase(string(b))
+        return operator == "==" ? same : !same
+    elseif !isa(a, SscText) && !isa(b, SscText)
+        return SSC_OPERATORS[operator](a, b)
+    end
+    if operator in ("+", "-") && b isa Real && b == 0
+        return a
+    elseif operator == "+" && a isa Real && a == 0
+        return b
+    elseif operator == "*" && any(value -> value isa Real && value == 0, (a, b))
+        return 0.0
+    elseif operator in ("*", "/") && b isa Real && b == 1
+        return a
+    elseif operator == "*" && a isa Real && a == 1
+        return b
+    elseif operator == "/" && a isa Real && a == 0
+        return 0.0
+    end
+    return SscText("$(value_text(a)) $(get(SSC_OPERATOR_TEXT, operator, operator)) $(value_text(b))")
+end
+
+function combine_arrays(operator, a, b)
+    elementwise = startswith(operator, '.')
+    operator = chopprefix(operator, ".")
+    if a isa AbstractArray && b isa AbstractArray
+        if operator == "*" && !elementwise && length(a) > 1 && length(b) > 1
+            return a * b
+        end
+        return simplify(combine_values.(operator, a, b))
+    elseif a isa AbstractArray
+        return simplify(map(item -> combine_values(operator, item, b), a))
+    elseif b isa AbstractArray
+        return simplify(map(item -> combine_values(operator, a, item), b))
+    end
+    return combine_values(operator, a, b)
+end
+
+simplify(value) = value
+simplify(value::AbstractArray) = length(value) == 1 ? only(value) : value
+
+function choose_value(condition, yes, no)
+    if !isa(condition, SscText)
+        return condition != 0 ? yes : no
+    elseif yes isa Tuple
+        return ntuple(k -> choose_value(condition, yes[k], no[k]), length(yes))
+    elseif yes isa AbstractArray
+        return choose_value.(Ref(condition), yes, no)
+    elseif yes == no
+        return yes
+    end
+    return SscText("$(value_text(condition)) ? $(value_text(yes)) : $(value_text(no))")
+end
+
+function lookup_name(environment, name)
+    scope = environment
+    while scope !== nothing
+        if haskey(scope.names, name)
+            return scope.names[name]
+        end
+        scope = scope.outer
+    end
+    return nothing
+end
+
+function force_value(lazy::SscLazy)
+    if lazy.value !== nothing
+        return lazy.value
+    elseif lazy.busy
+        throw(ArgumentError(".ssc: $(lazy.name)이 자기 자신을 씁니다"))
+    end
+    lazy.busy = true
+    value = evaluate_node(lazy.expression, lazy.environment)
+    if lazy.pick > 0
+        value = value[lazy.pick]
+    end
+    if lazy.kind == :definition
+        value = name_definition!(lazy.environment.instance, lazy.name, value)
+    end
+    lazy.busy = false
+    lazy.value = value
+    return value
+end
+force_value(value) = value
+
+# 긴 식은 중간 값으로 이름을 붙여 글이 불어나지 않게 한다.
+name_definition!(instance, name, value) = value
+function name_definition!(instance, name, value::SscText)
+    if occursin(r"^[\w.]+$", value.text)
+        return value
+    end
+    instance.counter += 1
+    label = "d$(instance.counter)_$name"
+    instance.definitions[label] = value.text
+    return SscText(label)
+end
+name_definition!(instance, name, value::AbstractArray) = map(item -> name_definition!(instance, name, item), value)
+
+"식의 마디를 계산한다: 수, 배열, 논리값, 글 (열거 이름), SscText, 연결 자리, 하위 부품 가운데 하나다."
+function evaluate_node(expression::SscNode, environment)
+    kind, args = expression.kind, expression.args
+    if kind == :number || kind == :string
+        return args[1]
+    elseif kind in (:name, :field)
+        return read_value(evaluate_reference(expression, environment), environment)
+    elseif kind == :binary
+        return combine_arrays(args[1], evaluate_node(args[2], environment), evaluate_node(args[3], environment))
+    elseif kind == :unary
+        value = evaluate_node(args[2], environment)
+        if args[1] == "-"
+            return combine_arrays("*", -1.0, value)
+        elseif args[1] == "~"
+            return value isa SscText ? SscText("!$(value_text(value))") : value == 0
+        end
+        return value
+    elseif kind == :transpose
+        value = evaluate_node(args[1], environment)
+        return value isa AbstractArray ? permutedims(value) : value
+    elseif kind == :range
+        last_value = evaluate_node(args[3], environment)
+        if args[2].kind == :range
+            first_value, step_value = (evaluate_node(part, environment) for part in args[2].args[2:3])
+            return reshape(collect(Any, first_value:step_value:last_value), 1, :)
+        end
+        return reshape(collect(Any, evaluate_node(args[2], environment):last_value), 1, :)
+    elseif kind == :matrix
+        return evaluate_matrix(args, environment)
+    elseif kind == :braces
+        return evaluate_braces(args, environment)
+    elseif kind == :choose
+        return evaluate_choice(args, environment)
+    elseif kind == :pick
+        return force_value(args[1])
+    elseif kind == :list
+        return Tuple(evaluate_node(argument, environment) for argument in args)
+    elseif kind == :index
+        return evaluate_call(expression, environment)
+    end
+    throw(ArgumentError(".ssc: 계산할 수 없는 식 $kind"))
+end
+
+as_matrix(value) = value isa AbstractMatrix ? value : value isa AbstractVector ? reshape(value, :, 1) : fill(value, 1, 1)
+
+function evaluate_matrix(rows, environment)
+    if isempty(rows)
+        return zeros(0, 0)
+    end
+    lines = [reduce(hcat, [as_matrix(evaluate_node(item, environment)) for item in row]) for row in rows]
+    whole = reduce(vcat, lines)
+    return length(whole) == 1 ? only(whole) : whole
+end
+
+# {값, '단위'}는 SI 값이다. {value = {값, '단위'}, priority = …}는 값만 읽는다.
+function evaluate_braces(parts, environment)
+    named = Dict(part.args[1].args[1] => part.args[2] for part in parts if part.kind == :named)
+    if haskey(named, "value")
+        return evaluate_node(named["value"], environment)
+    end
+    value = evaluate_node(parts[1], environment)
+    if length(parts) < 2
+        return value
+    end
+    unit = evaluate_node(parts[2], environment)
+    offset = is_symbolic(value) ? 0.0 : get(AFFINE_UNITS, unit, 0.0)
+    return combine_arrays("+", combine_arrays("*", value, unit_factor(unit)), offset)
+end
+
+function evaluate_choice(args, environment)
+    if length(args) == 1
+        return evaluate_node(args[1], environment)
+    end
+    condition = evaluate_node(args[1], environment)
+    if !isa(condition, SscText)
+        return condition != 0 ? evaluate_node(args[2], environment) : evaluate_choice(args[3:end], environment)
+    end
+    return choose_value(condition, evaluate_node(args[2], environment), evaluate_choice(args[3:end], environment))
+end
+
+# 이름과 `.`이 가리키는 것. 값으로 바꾸기 전의 연결 자리나 하위 부품일 수 있다.
+function evaluate_reference(expression, environment)
+    if expression.kind == :name
+        name = expression.args[1]
+        found = lookup_name(environment, name)
+        if found !== nothing
+            return force_value(found)
+        elseif name == "time"
+            return SscText("t")
+        elseif name in ("true", "false")
+            return name == "true"
+        elseif name in ("pi", "inf", "Inf")
+            return name == "pi" ? Float64(pi) : Inf
+        end
+        return SscPath(name)
+    elseif expression.kind == :field
+        return field_value(evaluate_reference(expression.args[1], environment), expression.args[2], environment)
+    elseif expression.kind == :index
+        base = evaluate_reference(expression.args[1], environment)
+        if base isa AbstractArray
+            return index_array(base, expression.args[2:end], environment)
+        elseif length(expression.args) == 2 && !isa(base, SscPath) &&
+                evaluate_node(expression.args[2], environment) == 1
+            return base
+        end
+    end
+    return evaluate_node(expression, environment)
+end
+
+"아직 뜻을 모르는 점 이름 (파일, 열거, 함수)."
+struct SscPath
+    text::String
+end
+
+function read_value(value, environment)
+    if value isa SscTerminal
+        return terminal_signal(environment.instance, value)
+    elseif value isa AbstractArray
+        return map(item -> read_value(item, environment), value)
+    elseif value isa SscPath
+        if contains(value.text, ".enum.") || !isempty(findall('.', value.text))
+            return String(last(split(value.text, '.')))
+        end
+        return value.text   # interpolation = linear 같은 선택 이름
+    end
+    return value
+end
+
+function field_value(base, name, environment)
+    if base isa SscPath
+        return SscPath("$(base.text).$name")
+    elseif base isa AbstractArray
+        return map(item -> field_value(item, name, environment), base)
+    elseif base isa SscTerminal
+        return terminal_field(environment.instance, base, name)
+    elseif base isa SscInstance
+        found = get(base.environment.names, name, nothing)
+        if found === nothing
+            throw(ArgumentError(".ssc: $(base.path)에 $(name)이 없습니다"))
+        end
+        value = force_value(found)
+        return is_symbolic(value) ? import_value!(environment.instance, base, name, value) : value
+    end
+    throw(ArgumentError(".ssc: '.$name'을 읽을 수 없습니다"))
+end
+
+port_label(name) = name in ("t", "pi", "der", "lookup", "end", "in", "for", "if", "do") ? name * "_" : name
+
+# 연결 자리의 위치량이나 분야 매개변수.
+function terminal_field(instance, terminal, name)
+    domain = terminal.domain
+    if haskey(domain.variables, name)
+        return SscText(port_label(terminal.name) * domain.variables[name])
+    end
+    if haskey(instance.library.domain_values, (domain.name, name))
+        return force_value(instance.library.domain_values[(domain.name, name)])
+    elseif haskey(domain.parameters, name)
+        return force_value(domain.parameters[name])
+    end
+    throw(ArgumentError(".ssc: 분야 $(domain.name)에 $(name)이 없습니다"))
+end
+
+# 자기 신호 포트는 이름으로, 하위 부품의 신호 포트는 같은 마디에 이은 새 입력으로 읽는다.
+function terminal_signal(instance, terminal)
+    if terminal.domain != "signal"
+        return terminal
+    end
+    known = findfirst(own -> own.id == terminal.id, instance.terminals)
+    if known !== nothing
+        return SscText(port_label(instance.terminals[known].name))
+    end
+    label = "seen_$(length(instance.terminals) + 1)"
+    # 하위 부품의 이어지지 않은 입력을 식에 쓰면 바깥 부품이 그 값을 정한다.
+    drives = !terminal.drives && !any(pair -> terminal.id in pair, instance.library.joins)
+    push!(instance.terminals, SscTerminal(terminal.id, label, "signal", drives))
+    return SscText(label)
+end
+
+# 하위 부품의 변수는 하위 부품에 신호 출력을 더해 가져온다.
+function import_value!(instance, child, name, value)
+    if value isa AbstractArray
+        return map(enumerate(value)) do (k, item)
+            import_value!(instance, child, "$(name)_$k", item)
+        end
+    end
+    id = "$(child.path)@shown_$name"
+    if !any(terminal -> terminal.id == id, child.terminals)
+        push!(child.terminals, SscTerminal(id, "shown_$name", "signal", true))
+        push!(child.equations, "shown_$name == $(value_text(value))")
+    end
+    return SscTerminal(id, "shown_$name", "signal", true)
+end
+
+function index_array(values, arguments, environment)
+    indices = map(enumerate(arguments)) do (axis, argument)
+        if argument.kind == :all
+            return Colon()
+        end
+        # `end`는 그 자리의 마지막 번호다.
+        last_index = Float64(length(arguments) == 1 ? length(values) : size(values, axis))
+        scope = SscEnvironment(Dict{String, Any}("end" => last_index), environment, environment.instance)
+        index = evaluate_node(argument, scope)
+        return index isa AbstractArray ? vec(Int.(index)) : Int(index)
+    end
+    if length(indices) == 1 && !isa(indices[1], Int) && size(values, 1) == 1 && !isa(indices[1], Colon)
+        return values[1:1, indices[1]]
+    elseif length(indices) == 2 && indices[1] isa Int && !isa(indices[2], Int)
+        return as_matrix(values)[indices[1]:indices[1], indices[2]]
+    end
+    return values[indices...]
+end
+
+# ---- 함수 ----
+
+const SSC_MATH = Dict{String, Any}("sqrt" => sqrt, "exp" => exp, "log" => log, "log10" => log10, "sin" => sin, "cos" => cos,
+    "tan" => tan, "asin" => asin, "acos" => acos, "atan" => atan, "sinh" => sinh, "cosh" => cosh, "tanh" => tanh,
+    "abs" => abs, "sign" => sign, "floor" => floor, "ceil" => ceil)
+const SSC_COMPARISONS = Dict("ge" => ">=", "gt" => ">", "le" => "<=", "lt" => "<", "eq" => "==", "ne" => "~=", "and" => "&",
+    "or" => "|", "power" => "^", "times" => "*", "plus" => "+", "minus" => "-", "rdivide" => "/")
+
+function map_symbolic(name, value)
+    if value isa AbstractArray
+        return map(item -> map_symbolic(name, item), value)
+    end
+    return value isa SscText ? SscText("$name($(value.text))") : SSC_MATH[name](value)
+end
+
+function evaluate_call(expression, environment)
+    base = expression.args[1]
+    arguments = expression.args[2:end]
+    target = evaluate_reference(base, environment)
+    if target isa AbstractArray
+        return read_value(index_array(target, arguments, environment), environment)
+    elseif !isa(target, SscPath)
+        return read_value(evaluate_reference(expression, environment), environment)
+    end
+    name = target.text
+    if name == "der"
+        return derivative_text!(environment.instance, evaluate_node(arguments[1], environment))
+    elseif name == "tablelookup"
+        return lookup_text!(environment.instance, arguments, environment)
+    elseif name == "value"
+        unit = evaluate_node(arguments[2], environment)
+        value = evaluate_node(arguments[1], environment)
+        return combine_arrays("/", combine_arrays("-", value, get(AFFINE_UNITS, unit, 0.0)), unit_factor(unit))
+    end
+    values = Any[evaluate_node(argument, environment) for argument in arguments if argument.kind != :named]
+    if name == "simscape.library.thermal_liquid.invalidBoundaryReplace"
+        return checked_property_table(values...)
+    elseif name == "HVAC.computeUA"
+        return cross_flow_conductance(values...)
+    elseif haskey(SSC_MATH, name)
+        return map_symbolic(name, values[1])
+    elseif haskey(SSC_COMPARISONS, name)
+        return combine_arrays(SSC_COMPARISONS[name], values...)
+    end
+    builtin = builtin_function(name, values)
+    return builtin === nothing ? call_function(name, values, environment) : builtin
+end
+
+# 유효 범위 밖의 점을 다시 채우는 Simscape 내장 함수. 모든 점이 유효하면 표를 그대로 돌려준다.
+function checked_property_table(table, T, p, T_min, T_max, p_min, p_max, validity)
+    if any(<=(0), validity) || minimum(T) < T_min || maximum(T) > T_max || minimum(p) < p_min || maximum(p) > p_max
+        throw(ArgumentError(".ssc: 유효하지 않은 점이 있는 물성표는 옮기지 않습니다"))
+    end
+    return table
+end
+
+# 서로 섞이지 않는 직교류 열교환기의 UA: 열량과 입구 온도에서 효율-NTU 식을 거꾸로 푼다 (예제가 .m 함수로 부른다).
+function cross_flow_conductance(heat_flow, first_capacity, second_capacity, first_temperature, second_temperature)
+    smaller, larger = minmax(abs(first_capacity), abs(second_capacity))
+    ratio = smaller / larger
+    target = min(abs(heat_flow) / (smaller * abs(first_temperature - second_temperature)), 0.999)
+    effectiveness(units) = 1 - exp(units^0.22 / ratio * (exp(-ratio * units^0.78) - 1))
+    low, high = 0.0, 1e4
+    while high - low > 1e-15 * high
+        middle = (low + high) / 2
+        if middle in (low, high)
+            break
+        elseif effectiveness(middle) < target
+            low = middle
+        else
+            high = middle
+        end
+    end
+    return smaller * high
+end
+
+function builtin_function(name, values)
+    first_value = values[1]
+    if name in ("min", "max") && length(values) == 2
+        a, b = values
+        return a isa SscText || b isa SscText ? SscText("$name($(value_text(a)), $(value_text(b)))") :
+            broadcast(name == "min" ? min : max, a, b)
+    elseif name in ("min", "max", "sum", "prod")
+        operation = Dict("min" => minimum, "max" => maximum, "sum" => sum, "prod" => prod)[name]
+        if is_symbolic(first_value) && name == "sum"
+            return foldl((a, b) -> combine_values("+", a, b), first_value)
+        end
+        return operation(first_value)
+    elseif name in ("all", "any")
+        return name == "all" ? all(!=(0), first_value) : any(!=(0), first_value)
+    elseif name in ("length", "numel")
+        return Float64(length(as_matrix(first_value)))
+    elseif name == "size"
+        return Float64(size(as_matrix(first_value), Int(values[2])))
+    elseif name in ("ones", "zeros")
+        value = name == "ones" ? 1.0 : 0.0
+        return simplify(fill(value, Int(first_value), Int(get(values, 2, first_value))))
+    elseif name == "repmat"
+        return repeat(as_matrix(first_value), Int(values[2]), Int(values[3]))
+    elseif name in ("diff", "cumsum")
+        # 차례 차이와 누적 합은 벡터의 방향이나 주어진 축을 따른다.
+        table = Float64.(as_matrix(first_value))
+        axis = length(values) > (name == "diff" ? 2 : 1) ? Int(values[end]) : size(table, 1) == 1 ? 2 : 1
+        return name == "diff" ? diff(table; dims=axis) : cumsum(table; dims=axis)
+    elseif name == "mod"
+        return mod(first_value, values[2])
+    elseif name == "not"
+        return first_value isa SscText ? SscText("!$(value_text(first_value))") : first_value == 0
+    elseif name in ("double", "int32", "logical", "convert", "integerround")
+        return first_value
+    elseif name == "atan2"
+        return any(is_symbolic, values) ? SscText("atan2($(value_text(values[1])), $(value_text(values[2])))") :
+            atan(values...)
+    end
+    return nothing
+end
+
+function call_function(name, values, environment)
+    instance = environment.instance
+    file = nothing
+    local_functions = lookup_name(environment, "#functions")
+    if local_functions !== nothing
+        position = findfirst(item -> item.name == name, local_functions)
+        file = position === nothing ? nothing : local_functions[position]
+    end
+    file = something(file, find_file(instance.library, name), Some(nothing))
+    if file === nothing || file.kind != "function"
+        throw(ArgumentError(".ssc: 함수 $(name)을 찾지 못했습니다"))
+    end
+    # 파일 안의 함수는 같은 파일의 다른 함수를 부를 수 있다.
+    functions = isempty(file.functions) ? something(local_functions, []) : file.functions
+    inner = SscEnvironment(Dict{String, Any}("#functions" => functions), nothing, instance)
+    for (argument, value) in zip(file.header, values)
+        inner.names[argument] = value
+    end
+    for section in file.sections, item in section.items
+        declare_lazy!(inner, item, :definition)
+    end
+    results = [force_value(inner.names[result]) for result in file.results]
+    return length(results) == 1 ? results[1] : Tuple(results)
+end
+
+function derivative_text!(instance, value)
+    if value isa AbstractArray
+        return map(item -> derivative_text!(instance, item), value)
+    elseif value isa Real
+        return 0.0
+    elseif !haskey(instance.starts, value.text)
+        throw(ArgumentError(".ssc: 변수가 아닌 식 $(value.text)의 미분은 옮기지 않습니다"))
+    end
+    push!(instance.states, value.text)
+    return SscText("der($(value.text))")
+end
+
+function lookup_text!(instance, arguments, environment)
+    options = Dict(argument.args[1].args[1] => evaluate_node(argument.args[2], environment)
+        for argument in arguments if argument.kind == :named)
+    if get(options, "interpolation", "linear") != "linear"
+        throw(ArgumentError(".ssc: 부드러운 표 보간은 옮기지 않습니다"))
+    end
+    values = [evaluate_node(argument, environment) for argument in arguments if argument.kind != :named]
+    axes_count = (length(values) - 1) ÷ 2
+    names = map(values[1:axes_count+1]) do table
+        label = findfirst(==(table), instance.tables)
+        if label === nothing
+            label = "table$(length(instance.tables) + 1)"
+            instance.tables[label] = table
+        end
+        label
+    end
+    queries = values[axes_count+2:end]
+    if !any(is_symbolic, queries) && length(as_matrix(queries[1])) == 1
+        table = NuriNetwork.LookupTable([vec(Float64.(grid)) for grid in values[1:axes_count]],
+            axes_count == 1 ? vec(Float64.(values[2])) : Float64.(values[axes_count+1]),
+            Symbol(get(options, "extrapolation", "linear")))
+        return first(NuriNetwork.table_value(table, Tuple(Float64.(queries))))
+    end
+    return SscText("lookup($(join([names; value_text.(queries)], ", ")), \"$(get(options, "extrapolation", "linear"))\")")
+end
+
+# ---- 부품 만들기 ----
+
+function declare_lazy!(environment, item::SscDeclaration, kind)
+    target = item.target
+    if target.kind == :matrix
+        whole = SscLazy(item.value, environment, 0, :parameter, "", nothing, false)
+        for (k, entry) in enumerate(reduce(vcat, target.args))
+            name = entry.args[1]
+            environment.names[name] = SscLazy(node(:pick, whole), environment, k, kind, name, nothing, false)
+        end
+        return nothing
+    end
+    name = target.args[1]
+    environment.names[name] = SscLazy(item.value, environment, 0, kind, name, nothing, false)
+    return nothing
+end
+
+# 분야 파일에 적힌 매개변수의 기본값. 물성 블록이 값을 주지 않은 것 (단위 등)에 쓴다.
+function domain_defaults(library, name)
+    parameters = Dict{String, Any}()
+    file = find_file(library, name)
+    if file !== nothing
+        environment = SscEnvironment(parameters, nothing, nothing)
+        for section in file.sections, item in section.items
+            section.kind == "parameters" && declare_lazy!(environment, item, :parameter)
+        end
+    end
+    return parameters
+end
+
+function domain_of(library, name)
+    return get!(library.domains, name) do
+        for (path, kind) in ("foundation.electrical.electrical" => "electrical", "foundation.thermal.thermal" => "thermal",
+                "foundation.mechanical.rotational.rotational" => "rotational", "foundation.gas.gas" => "gas",
+                "foundation.mechanical.translational.translational" => "translational",
+                "foundation.magnetic.magnetic" => "magnetic", "foundation.thermal_liquid.thermal_liquid" => "thermal_liquid",
+                "foundation.two_phase_fluid.two_phase_fluid" => "two_phase")
+            if name == path
+                rows = NuriNetwork.EQUATION_PORT_KINDS[kind]
+                return SscDomain(kind, [("", kind)], Dict(row[2] => "." * row[2] for row in rows),
+                    Dict(row[3] => "." * row[3] for row in rows), domain_defaults(library, name))
+            end
+        end
+        file = find_file(library, name)
+        if file === nothing || file.kind != "domain"
+            throw(ArgumentError(".ssc: 분야 $(name)을 찾지 못했습니다"))
+        end
+        across, through, parameters = String[], String[], Dict{String, Any}()
+        environment = SscEnvironment(parameters, nothing, nothing)
+        for section in file.sections, item in section.items
+            if section.kind == "variables"
+                push!(contains(section.attributes, "Balancing=true") ? through : across, item.target.args[1])
+            elseif section.kind == "parameters"
+                declare_lazy!(environment, item, :parameter)
+            end
+        end
+        label = replace(name, "." => "_")
+        return SscDomain(name, [("_$variable", "custom $(label)_$variable") for variable in across],
+            Dict(variable => "_$variable.e" for variable in across),
+            Dict(flow => "_$variable.q" for (flow, variable) in zip(through, across)), parameters)
+    end
+end
+
+# 부품에 줄 값: 이름 => 값, `이름.priority` 같은 키는 시작값의 뜻만 바꾼다.
+function build_instance(library, file, path, overrides)
+    environment = SscEnvironment(Dict{String, Any}("#functions" => file.functions, "#imports" => file.imports), nothing, Ref{Any}())
+    instance = SscInstance(path, library, environment, [], Dict(), Dict(), Dict(), Set(), Dict(), Dict(), Dict(), [], 0, [], Set(), Set())
+    environment = SscEnvironment(environment.names, nothing, instance)
+    instance.environment = environment
+    collect_sections!(instance, file, environment, overrides)
+    return instance
+end
+
+function collect_sections!(instance, file, environment, overrides)
+    if !isempty(file.base)
+        base = find_file(instance.library, file.base)
+        if base === nothing
+            throw(ArgumentError(".ssc: 바탕 부품 $(file.base)을 찾지 못했습니다"))
+        end
+        collect_sections!(instance, base, environment, overrides)
+    end
+    # 선언을 모두 읽은 뒤 연결과 식을 읽는다.
+    later = Tuple{SscSection, SscEnvironment}[]
+    # 포트의 개수처럼 뒤에 적은 매개변수를 쓰는 선언이 있어 매개변수를 먼저 읽는다.
+    walk_sections!(instance, file.sections, environment, overrides, nothing)
+    walk_sections!(instance, file.sections, environment, overrides, later)
+    order = Dict("branches" => 1, "connections" => 2, "equations" => 3)
+    for (section, scope) in sort!(later; by=entry -> order[first(entry).kind])
+        if section.kind == "branches"
+            foreach(item -> add_branch!(instance, item, scope), section.items)
+        elseif section.kind == "connections"
+            foreach(item -> add_connection!(instance, item, scope), section.items)
+        else
+            foreach(pair -> add_equation!(instance, pair...), statement_equations(instance, section.items, scope))
+        end
+    end
+    return nothing
+end
+
+function walk_sections!(instance, sections, environment, overrides, later)
+    for section in sections
+        kind = section.kind
+        if later === nothing && kind ∉ ("if", "parameters", "intermediates")
+            continue
+        elseif later !== nothing && kind in ("parameters", "intermediates")
+            continue
+        elseif kind == "for"
+            for index in evaluate_node(section.items[1], environment)
+                scope = SscEnvironment(Dict{String, Any}(section.attributes => Float64(index)), environment, instance)
+                walk_sections!(instance, section.items[2], scope, overrides, later)
+            end
+        elseif kind == "if"
+            items = section.items
+            position = 1
+            while position < length(items) && evaluate_node(items[position], environment) == 0
+                position += 2
+            end
+            if position <= length(items)
+                walk_sections!(instance, items[position < length(items) ? position + 1 : position], environment, overrides, later)
+            end
+        elseif kind in ("branches", "connections", "equations")
+            push!(later, (section, environment))
+        elseif kind == "annotations"
+            read_sides!(instance, section.items[1])
+        elseif kind in SSC_DECLARATIONS
+            foreach(item -> declare_member!(instance, kind, item, environment, overrides), section.items)
+        else
+            throw(ArgumentError(".ssc: '$kind' 절은 옮기지 않습니다"))
+        end
+    end
+    return nothing
+end
+
+# annotations의 `[a, b] : Side = left`.
+function read_sides!(instance, tokens)
+    for position in eachindex(tokens)
+        if tokens[position].text == "Side" && position + 2 <= length(tokens)
+            back = position - 2
+            while back >= 1 && tokens[back].text != ";" && tokens[back].kind != :newline
+                if tokens[back].kind == :name
+                    instance.sides[tokens[back].text] = lowercase(tokens[position + 2].text)
+                end
+                back -= 1
+            end
+        end
+    end
+    return nothing
+end
+
+label_side(label) = (found = match(r":\s*(left|right|top|bottom)\s*$"i, label)) === nothing ? "" : lowercase(found[1])
+
+function declare_member!(instance, kind, item, environment, overrides)
+    target = item.target
+    name = target.kind == :index ? target.args[1].args[1] : target.kind == :matrix ? "" : target.args[1]
+    names = instance.environment.names
+    if kind == "parameters"
+        if haskey(overrides, name)
+            names[name] = named_choice(item.value, overrides[name])
+        else
+            declare_lazy!(instance.environment, item, :parameter)
+        end
+    elseif kind == "intermediates"
+        declare_lazy!(instance.environment, item, :definition)
+    elseif kind == "nodes"
+        path = evaluate_node_type(item.value, environment)
+        names[name] = map_value(path) do suffix, type
+            terminal = SscTerminal("$(instance.path)@$name$suffix", name * suffix, domain_of(instance.library, type), false)
+            push!(instance.terminals, terminal)
+            terminal
+        end
+        instance.sides[name] = get(instance.sides, name, label_side(item.label))
+    elseif kind in ("inputs", "outputs")
+        start = item.value === nothing ? 0.0 : evaluate_node(item.value, environment)
+        names[name] = map_value(start) do suffix, value
+            terminal = SscTerminal("$(instance.path)@$name$suffix", name * suffix, "signal", kind == "outputs")
+            if value isa Real && value != 0
+                instance.signal_starts[port_label(name * suffix)] = Float64(value)
+            end
+            push!(instance.terminals, terminal)
+            terminal
+        end
+        side = label_side(item.label)
+        instance.sides[name] = get(instance.sides, name, isempty(side) && kind == "outputs" ? "right" : side)
+    elseif kind == "variables"
+        value = haskey(overrides, name) ? overrides[name] : haskey(overrides, "$name.value") ? overrides["$name.value"] :
+            evaluate_node(item.value, instance.environment)
+        fixed = haskey(overrides, "$name.value") || has_high_priority(item.value)
+        names[name] = map_value(force_value(value)) do suffix, start
+            label = port_label(name) * suffix
+            fixed && push!(instance.targets, label)
+            instance.starts[label] = Float64(start)
+            SscText(label)
+        end
+    elseif kind == "components"
+        declare_child!(instance, item, name, environment)
+    end
+    return nothing
+end
+
+function has_high_priority(expression)
+    return expression.kind == :braces && any(expression.args) do part
+        part.kind == :named && part.args[1].args[1] == "priority" && part.args[2].args[end] == "high"
+    end
+end
+
+# 넷리스트가 열거 값을 번호로 적었으면 이름으로 바꾼다.
+const ENUM_NAMES = Dict("math_function" => MATH_CHOICES, "interpolation" => ["linear", "smooth"],
+    "extrapolation" => ["linear", "nearest", "error"], "gas_spec" => ["perfect_gas", "semiperfect_gas", "real_gas"], "T_range_G" => ["from_props", "min_max"],
+    "pT_region_G" => ["from_props", "min_max", "validity_matrix"], "pT_region_TL" => ["min_max", "validity_matrix"],
+    "table_dimensions_TL" => ["two_dimensional", "one_dimensional"],
+    "trace_gas_model" => ["none", "track_fraction", "track_properties"])
+
+"번호의 뜻을 모르는 열거 값. 견주어 보려고 하면 멈춘다. 그냥 두면 틀린 갈래의 식을 조용히 고른다."
+struct UnknownChoice
+    default::String
+    number::Float64
+end
+
+named_choice(expression, value) = value
+function named_choice(expression, value::Real)
+    if expression.kind == :field && expression.args[1].kind == :field && expression.args[1].args[1].args[end] == "enum"
+        choices = get(ENUM_NAMES, expression.args[1].args[2], nothing)
+        number = endswith(expression.args[1].args[2], "_TL") ? value + 1 : value    # 열액체의 열거는 0부터 센다.
+        return choices === nothing || number ∉ eachindex(choices) ? UnknownChoice(expression.args[2], value) : choices[Int(number)]
+    end
+    return value
+end
+
+# 배열이면 원소마다 `_번호`를 붙여 만든다.
+function map_value(make, value)
+    if value isa AbstractArray && length(value) > 1
+        return reshape(Any[make("_$k", item) for (k, item) in enumerate(value)], size(value))
+    end
+    return make("", value isa AbstractArray ? only(value) : value)
+end
+
+# 분야 이름이나 repmat(분야, 1, n).
+function evaluate_node_type(expression, environment)
+    if expression.kind == :index && expression.args[2].kind == :named
+        # 물성 블록의 마디는 분야의 매개변수 값을 준다.
+        path = evaluate_node_type(expression.args[1], environment)
+        domain = domain_of(environment.instance.library, path).name
+        for argument in expression.args[2:end]
+            environment.instance.library.domain_values[(domain, argument.args[1].args[1])] =
+                SscLazy(argument.args[2], environment, 0, :parameter, argument.args[1].args[1], nothing, false)
+        end
+        return path
+    elseif expression.kind == :index
+        counts = [Int(evaluate_node(argument, environment)) for argument in expression.args[3:end]]
+        return fill(evaluate_node_type(expression.args[2], environment), counts...)
+    end
+    return resolve_path(evaluate_reference(expression, environment).text, environment)
+end
+
+# import로 줄인 이름을 원래 경로로 되돌린다.
+function resolve_path(name, environment)
+    for path in something(lookup_name(environment, "#imports"), String[])
+        if endswith(path, ".*")
+            candidate = chopsuffix(path, "*") * name
+            if find_file(environment.instance.library, candidate) !== nothing
+                return candidate
+            end
+        elseif endswith(path, "." * name)
+            return path
+        end
+    end
+    return name
+end
+
+function declare_child!(instance, item, name, environment)
+    call = item.value
+    type, arguments = call.kind == :index ? (call.args[1], call.args[2:end]) : (call, [])
+    path = resolve_path(evaluate_reference(type, environment).text, environment)
+    file = find_file(instance.library, path)
+    if file === nothing
+        throw(ArgumentError(".ssc: 하위 부품 $(path)을 찾지 못했습니다"))
+    end
+    overrides = Dict{String, Any}()
+    for argument in arguments
+        target = argument.args[1]
+        if target.kind == :field
+            key = "$(target.args[1].args[1]).$(target.args[2])"
+            if target.args[2] == "value"
+                overrides[key] = evaluate_node(argument.args[2], environment)
+            end
+        else
+            overrides[target.args[1]] = evaluate_node(argument.args[2], environment)
+        end
+    end
+    names = instance.environment.names
+    if item.target.kind == :index
+        index = Int(evaluate_node(item.target.args[2], environment))
+        child = build_instance(instance.library, file, "$(instance.path)/$name$index", overrides)
+        list = get!(() -> Matrix{Any}(undef, 1, 0), names, name)
+        names[name] = index > size(list, 2) ? hcat(list, reshape(Any[child], 1, 1)) : list
+    else
+        child = build_instance(instance.library, file, "$(instance.path)/$name", overrides)
+        names[name] = child
+    end
+    push!(instance.children, child)
+    return nothing
+end
+
+function add_branch!(instance, item, environment)
+    variable, from, to = item
+    texts = as_matrix(evaluate_node(variable, environment))
+    for (ending, sign) in ((from, ""), (to, "-"))
+        if ending === nothing
+            continue
+        end
+        terminals = as_matrix(evaluate_reference(ending.args[1], environment))
+        for (terminal, text) in zip(terminals, texts)
+            flow = port_label(terminal.name) * terminal.domain.flows[ending.args[2]]
+            push!(get!(instance.flows, flow, String[]), sign * value_text(text))
+        end
+    end
+    return nothing
+end
+
+function add_connection!(instance, statement, environment)
+    kind, call = statement
+    if kind != :call || call.kind != :index || call.args[1].args[1] != "connect"
+        throw(ArgumentError(".ssc: 연결 절에서 connect만 읽습니다"))
+    end
+    ends = map(call.args[2:end]) do argument
+        argument.kind == :all ? nothing : vec(as_matrix(evaluate_connection(argument, environment)))
+    end
+    count = maximum(length(list) for list in ends if list !== nothing)
+    for k in 1:count
+        joined = [length(list) == 1 ? list[1] : list[k] for list in ends if list !== nothing]
+        for terminal in joined
+            if any(own -> own.id == terminal.id && own.drives, instance.terminals)
+                push!(instance.passed, terminal.id)
+            end
+        end
+        suffixes = joined[1].domain == "signal" ? [""] : first.(joined[1].domain.ports)
+        for suffix in suffixes
+            ids = [terminal.id * suffix for terminal in joined]
+            any(isnothing, ends) && push!(ids, "ground")
+            foreach(other -> push!(instance.library.joins, (ids[1], other)), ids[2:end])
+        end
+    end
+    return nothing
+end
+
+function evaluate_connection(argument, environment)
+    if argument.kind == :matrix
+        return reduce(vcat, [reduce(hcat, [as_matrix(evaluate_connection(item, environment)) for item in row]) for row in argument.args])
+    end
+    return evaluate_reference(argument, environment)
+end
+
+# 문장들을 (왼쪽, 오른쪽) 값의 목록으로 펼친다. 조건이 풀이 때 정해지면 갈래의 식을 하나로 합친다.
+function statement_equations(instance, statements, environment)
+    equations = Tuple{Any, Any}[]
+    for statement in statements
+        kind = statement[1]
+        if kind == :equation
+            pass_start!(statement[2], statement[3], environment)
+            pass_start!(statement[3], statement[2], environment)
+            left = as_matrix(evaluate_node(statement[2], environment))
+            right = as_matrix(evaluate_node(statement[3], environment))
+            for k in 1:max(length(left), length(right))
+                push!(equations, (left[min(k, end)], right[min(k, end)]))
+            end
+        elseif kind == :let
+            scope = SscEnvironment(Dict{String, Any}(), environment, instance)
+            foreach(item -> declare_lazy!(scope, item, :definition), statement[2])
+            append!(equations, statement_equations(instance, statement[3], scope))
+        elseif kind == :if
+            append!(equations, branch_equations(instance, statement[2], environment))
+        end
+    end
+    return equations
+end
+
+# `하위 부품.변수 == 변수`이고 변수의 시작값이 꼭 지킬 값이면 하위 부품도 그 값에서 시작한다.
+function pass_start!(inner, own, environment)
+    instance = environment.instance
+    if inner.kind != :field || own.kind != :name || own.args[1] ∉ instance.targets
+        return nothing
+    end
+    child = evaluate_reference(inner.args[1], environment)
+    if child isa SscInstance && haskey(child.starts, inner.args[2])
+        child.starts[inner.args[2]] = instance.starts[own.args[1]]
+    end
+    return nothing
+end
+
+function branch_equations(instance, items, environment)
+    if isempty(items)
+        return Tuple{Any, Any}[]
+    elseif length(items) == 1
+        return statement_equations(instance, items[1], environment)
+    end
+    condition = evaluate_node(items[1], environment)
+    if !isa(condition, SscText)
+        return condition != 0 ? statement_equations(instance, items[2], environment) :
+            branch_equations(instance, items[3:end], environment)
+    end
+    yes = statement_equations(instance, items[2], environment)
+    no = branch_equations(instance, items[3:end], environment)
+    if length(yes) != length(no)
+        if isempty(yes) || isempty(no)
+            return Tuple{Any, Any}[]    # 갈래에 assert만 있다.
+        end
+        throw(ArgumentError(".ssc: 갈래마다 식의 수가 다릅니다"))
+    end
+    return [(choose_value(condition, combine_values("-", a...), combine_values("-", b...)), 0.0) for (a, b) in zip(yes, no)]
+end
+
+function add_equation!(instance, left, right)
+    push!(instance.equations, "$(value_text(left)) == $(value_text(right))")
+    return nothing
+end
+
+# ---- 식 부품의 케이스 ----
+
+"""
+    instance_parts(instance) -> Vector{SscPart}
+
+부품과 하위 부품을 식 부품의 케이스 값으로 바꾼다. 마디 id는 `nodes`의 순서와 같다.
+"""
+function instance_parts(instance)
+    parts = SscPart[]
+    foreach(child -> append!(parts, instance_parts(child)), instance.children)
+    if !isempty(instance.equations) || !isempty(instance.flows)
+        push!(parts, own_part(instance))
+    end
+    # 하위 부품의 변수를 정하는 식이 바깥 부품에 있으면 둘의 식 수가 따로는 맞지 않는다. 맞지 않는 것끼리 하나로 합친다.
+    balanced = is_balanced.(parts)
+    if count(!, balanced) < 2
+        return parts
+    end
+    return [parts[balanced]; merge_parts(instance.path, parts[.!balanced])]
+end
+
+"식 부품 하나: 경로, 케이스 값, 마디 id들, 출력 이름들."
+struct SscPart
+    path::String
+    params::Dict{String, Any}
+    nodes::Vector{String}
+    names::Vector{String}
+end
+
+function is_balanced(part)
+    driven = count(endswith(": signal_out"), part.params["ports"])
+    return length(part.params["states"]) + length(part.params["variables"]) + driven == length(part.params["equations"])
+end
+
+const PART_TABLES = ("states", "variables", "starts", "definitions", "flows", "parameters")
+
+# 부품들의 이름 앞에 번호를 붙여 한 부품으로 모은다. 마지막 부품 (바깥)의 이름은 그대로 둔다.
+function merge_parts(path, parts)
+    params = Dict{String, Any}("type" => "equation_component", "ports" => String[], "equations" => String[],
+        "outputs" => Dict{String, String}(), (key => Dict{String, Any}() for key in PART_TABLES)...)
+    nodes = String[]
+    for (k, part) in enumerate(parts)
+        prefix = part.path == path ? "" : "part$(k)_"
+        ports = part.params["ports"]
+        labels = Set([first.(split.(ports, ": ")); [name for key in PART_TABLES if key != "flows" && key != "starts"
+            for name in keys(part.params[key])]])
+        rename(text) = isempty(prefix) ? text : replace(text, r"(?<![\w.])[A-Za-z_]\w*" => name -> name in labels ? prefix * name : name)
+        append!(params["ports"], rename.(ports))
+        append!(params["equations"], rename.(part.params["equations"]))
+        append!(nodes, part.nodes)
+        for key in PART_TABLES, (name, value) in part.params[key]
+            params[key][rename(name)] = value isa AbstractString ? rename(value) : value
+        end
+        inside = part.path == path ? "" : replace(chopprefix(part.path, path * "/"), "/" => ".") * "."
+        for (name, text) in part.params["outputs"]
+            params["outputs"][inside * name] = rename(text)
+        end
+    end
+    return SscPart(path, params, nodes, sort!(collect(keys(params["outputs"]))))
+end
+
+const FLOW_GUESS_KG_S = 1e-3
+
+function own_part(instance)
+    ports, nodes = String[], String[]
+    outputs = Dict{String, String}()
+    for terminal in instance.terminals
+        name = port_label(terminal.name)
+        if terminal.domain == "signal"
+            push!(ports, "$name: $(terminal.drives && terminal.id ∉ instance.passed ? "signal_out" : "signal_in")")
+            push!(nodes, terminal.id)
+            outputs[terminal.name] = name
+            continue
+        end
+        for (suffix, kind) in terminal.domain.ports
+            push!(ports, "$name$suffix: $kind")
+            push!(nodes, terminal.id * suffix)
+        end
+        for (variable, ending) in terminal.domain.variables
+            outputs["$(terminal.name).$variable"] = name * ending
+        end
+    end
+    # 압력 차가 유량 × |유량|에 비례하면 유량 0에서 기울기가 없다. 대수 미지수인 유량은 작은 값에서 풀이를 시작한다.
+    variables = Dict(name => start == 0 && startswith(name, "mdot") ? FLOW_GUESS_KG_S : start
+        for (name, start) in instance.starts if name ∉ instance.states)
+    foreach(name -> outputs[chopsuffix(name, "_")] = name, keys(instance.starts))
+    for (name, value) in instance.environment.names
+        # 식에 쓴 중간 값도 정답과 견줄 수 있게 내보낸다.
+        if value isa SscLazy && value.kind == :definition && value.value isa SscText
+            outputs[name] = value.value.text
+        end
+    end
+    params = Dict{String, Any}("type" => "equation_component", "ports" => ports, "equations" => instance.equations,
+        "states" => Dict(name => instance.starts[name] for name in instance.states), "variables" => variables,
+        "starts" => instance.signal_starts,
+        "definitions" => instance.definitions, "flows" => Dict(flow => replace(join(texts, " + "), "+ -" => "- ")
+            for (flow, texts) in instance.flows),
+        "parameters" => Dict(name => case_table(table) for (name, table) in instance.tables), "outputs" => outputs)
+    return SscPart(instance.path, params, nodes, sort!(collect(keys(outputs))))
+end
+
+case_table(table) = size(table, 1) == 1 || size(table, 2) == 1 ? Float64.(vec(table)) :
+    [Float64.(table[row, :]) for row in axes(table, 1)]
+
+"포트를 Simscape의 L, R 차례로 늘어놓는다. 왼쪽과 위는 L, 오른쪽과 아래는 R이다."
+function ordered_terminals(instance)
+    base_name(terminal) = haskey(instance.sides, terminal.name) ? terminal.name : replace(terminal.name, r"_\d+$" => "")
+    names = unique(base_name.(instance.terminals))
+    filter!(name -> haskey(instance.sides, name), names)
+    side(name) = instance.sides[name] in ("right", "bottom") ? "R" : "L"
+    grouped = Pair{String, Vector{SscTerminal}}[]
+    for label in ("L", "R"), (k, name) in enumerate(filter(name -> side(name) == label, names))
+        push!(grouped, "$label$k" => filter(terminal -> base_name(terminal) == name, instance.terminals))
+    end
+    return grouped
+end

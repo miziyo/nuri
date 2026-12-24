@@ -96,6 +96,14 @@ F = 0을 처음 풀 때 내부 대수 미지수의 시작값을 반환한다. �
 initial_internals(component::Component) = zeros(component_internals(component))
 
 """
+    initial_across(component)
+
+F = 0을 처음 풀 때 포트 위치량의 시작값을 포트 순서로 반환한다. `nothing`인 포트는 분야의 공칭값에서 시작한다.
+한 절점에 시작값이 여럿이면 먼저 더한 부품의 값을 쓴다. 기본값은 빈 튜플 (모두 공칭값)이다.
+"""
+initial_across(::Component) = ()
+
+"""
     component_inputs(component)
 
 부품 식 F(z;x,u,t) = 0에 사용하는 입력 u의 개수를 반환한다.
