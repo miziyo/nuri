@@ -1,0 +1,31 @@
+# 시간에 따라 변하는 열 예제: 알루미늄 판의 구멍 벽에 열을 20초 주고 20초 쉬기를 되풀이한다. 나머지 표면은 천천히 더워지는 바람 (h = 200 W/m²K)으로 식는다.
+# 실행: julia --project=. bin/nuri.jl run examples/heat3d/plate_hole_on_off.toml
+[case]
+name = "plate_hole_on_off"
+solver = "heat3d_transient"
+
+[geometry]
+step = "examples/step/plate_hole.step"
+
+[material]
+conductivity = 200.0
+density = 2700.0
+specific_heat = 900.0
+
+[time]
+initial_temperature = 293.15
+end_time = 120.0
+
+# 열은 flux에 factors를 곱한다. 같은 시각을 두 번 적으면 그때 갑자기 바뀐다. 되풀이하는 표는 시각 0에서 시작하고 처음 값으로 끝난다.
+[[boundary]]
+kind = "heat_flux"
+flux = 100000.0
+time_profile = { type = "table", times = [0.0, 20.0, 20.0, 40.0, 40.0], factors = [1.0, 1.0, 0.0, 0.0, 1.0], repeat = true }
+region = { type = "cylinder", center = [-0.02, 0.005, 0.0], axis = [0.0, 0.0, 1.0], radius = 0.0081, length = 0.02 }
+
+# 온도는 ambient 대신 values (K)를 적는다.
+[[boundary]]
+kind = "convection"
+h = 200.0
+time_profile = { type = "table", times = [0.0, 120.0], values = [293.15, 303.15] }
+region = { type = "box", center = [0.0, 0.0, 0.0], size = [1.0, 1.0, 1.0] }

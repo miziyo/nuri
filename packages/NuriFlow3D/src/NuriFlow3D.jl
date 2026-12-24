@@ -3,6 +3,7 @@
 module NuriFlow3D
 
 import NuriCore
+using NuriCore: ConstantSignal, SineSignal, TableSignal, AdjustableFactor, is_steady_signal, signal_period, factor_range, signal_from_table
 using NuriGeometry
 import NuriGeometry: add3, sub3, scale3, norm3, dot3, cross3
 import NuriGrid3D
@@ -62,7 +63,6 @@ include("octree_mesh.jl")
 include("octree_poisson.jl")
 include("octree_flow.jl")
 include("octree_forces.jl")
-include("internal_signals.jl")
 include("internal_flow.jl")
 include("steady_acceleration.jl")
 include("internal_slanted_port.jl")
