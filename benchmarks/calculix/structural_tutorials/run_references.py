@@ -527,6 +527,42 @@ def thermomech_bimetal(work, scale):
 
 
 @case
+def plastic_plate_with_hole(work, scale):
+    # 판의 폭과 두께의 절반. 한 끝을 고정하고 다른 끝을 130 MPa로 당긴다. 육면체 (C3D20R)로 푼다. 2차 사면체는 소성에서 뻣뻣하다.
+    count = round(16 / scale)
+    point = lambda x, y: occ.addPoint(x, y, 0)
+    center = point(0, 0)
+    ring = [point(50 * math.cos(angle), 50 * math.sin(angle)) for angle in np.linspace(0, math.pi, 5)]
+    square = [point(*place) for place in ((100, 0), (100, 100), (0, 100), (-100, 100), (-100, 0))]
+    ends = [point(*place) for place in ((200, 0), (200, 100), (-200, 100), (-200, 0))]
+    arcs = [occ.addCircleArc(ring[k], center, ring[k + 1]) for k in range(4)]
+    sides = [occ.addLine(square[k], square[k + 1]) for k in range(4)]
+    spokes = [occ.addLine(ring[k], square[k]) for k in range(5)]
+    right = [occ.addLine(*pair) for pair in ((square[0], ends[0]), (ends[0], ends[1]), (ends[1], square[1]))]
+    left = [occ.addLine(*pair) for pair in ((square[3], ends[2]), (ends[2], ends[3]), (ends[3], square[4]))]
+    loops = [[spokes[k], sides[k], spokes[k + 1], arcs[k]] for k in range(4)] + [right + [sides[0]], left + [sides[3]]]
+    faces = [occ.addPlaneSurface([occ.addCurveLoop(loop)]) for loop in loops]
+    occ.synchronize()
+    for curve in arcs + sides + spokes + [right[1], left[1]]:
+        gmsh.model.mesh.setTransfiniteCurve(curve, count + 1, "Progression", 1.05 if curve in spokes else 1.0)
+    for curve in (right[0], right[2], left[0], left[2]):
+        gmsh.model.mesh.setTransfiniteCurve(curve, count // 2 + 1)
+    for face in faces:
+        gmsh.model.mesh.setTransfiniteSurface(face)
+        gmsh.model.mesh.setRecombine(2, face)
+    occ.extrude([(2, face) for face in faces], 0, 0, 5, [1], recombine=True)
+    occ.synchronize()
+    model = CcxModel(210e9, 0.3)
+    for axis, normal in ((Y, 2), (Z, 3)):
+        model.fix(model.pick(on(axis, 0)), (normal,))
+    model.fix(model.pick(on(X, -200)), (1, 2, 3))
+    model.add_force(flat(X, 200), (130e6 * 0.1 * 0.005, 0, 0))
+    # 하중 단계가 0.1이면 변위가 3%, 0.05이면 2% 크다.
+    fields = model.solve_plastic(work, [(240e6, 0.0), (270e6, 0.025)], step=0.01)
+    return points(model, fields, end=((200, 50, 0), ("ux",)), top=((0, 100, 0), ("uy",)), hole=((0, 50, 0), ("uy",)), ligament=((0, 75, 0), ("xx",)))
+
+
+@case
 def five_material_beam(work, scale):
     boxes = [occ.addBox(20 * k, 0, 0, 20, 10, 10) for k in range(5)]
     occ.fragment([(3, boxes[0])], [(3, tag) for tag in boxes[1:]])

@@ -204,3 +204,24 @@ end
         @test values["max_displacement"] ≈ 1e8 / 200e9 * hypot(0.1, 0.3 * 0.01, 0.3 * 0.01) rtol=2e-5
     end
 end
+
+@testset "소성의 결과" begin
+    params = TOML.parse(SOLID_CASE)
+    params["fixed"] = [Dict{String, Any}("face" => "$(axis)_min", "components" => [axis]) for axis in ("x", "y", "z")]
+    params["load"] = [Dict{String, Any}("face" => "x_max", "pressure" => -255e6)]
+    merge!(params["material"], Dict{String, Any}("plastic_stress" => [240e6, 270e6], "plastic_strain" => [0.0, 0.025]))
+    params["analysis"] = Dict{String, Any}("load_factors" => [1.0, 0.0], "load_steps" => 5, "geometric_nonlinearity" => "off", "buckling_check" => "off")
+    delete!(params, "output")
+    errors_of(table) = check_case_text(EXAMPLES, sprint(TOML.print, table))["errors"]
+    @test isempty(errors_of(params))
+    @test !isempty(errors_of(merge(params, Dict("material" => delete!(copy(params["material"]), "plastic_stress")))))
+    mktempdir() do folder
+        path = joinpath(folder, "pull.toml")
+        open(io -> TOML.print(io, params), path, "w")
+        case = NuriCore.load_case(path)
+        values = Dict(entry["name"] => entry["value"] for entry in result_record(case, NuriCore.run_case(case))["quantities"])
+        # 하중을 없앤 뒤: 소성 변형률 (255 − 240) / 1200이 남고 응력은 없다.
+        @test values["max_plastic_strain"] ≈ 0.0125 rtol = 1e-3
+        @test values["max_von_mises"] < 1e6
+    end
+end

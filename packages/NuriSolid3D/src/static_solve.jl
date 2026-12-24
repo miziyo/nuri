@@ -18,6 +18,7 @@ end
 `load_steps`와 `newton_iterations`는 큰 변형 풀이의 하중 증분 수와 전체 뉴턴 반복 수 (선형이면 1, 1).
 
 볼트면 조인 자리마다 `tightenings`가 있고, `u`는 조인 길이가 들지 않은 탄성 변위다. 응력은 `u`로 재고, 눈에 보이는 변위는 `u`에 `tightening_motion`을 더한 것이다.
+소성 해석이면 `history`에 단계마다의 변위가 있다 (`PlasticHistory`). 탄성이면 `nothing`이다.
 """
 struct SolidSolution
     problem::SolidProblem
@@ -26,9 +27,11 @@ struct SolidSolution
     load_steps::Int
     newton_iterations::Int
     tightenings::Vector{BoltTightening}
+    history::Any
 end
 
-SolidSolution(problem, u, nonlinear, load_steps, newton_iterations) = SolidSolution(problem, u, nonlinear, load_steps, newton_iterations, BoltTightening[])
+SolidSolution(problem, u, nonlinear, load_steps, newton_iterations, tightenings=BoltTightening[]) =
+    SolidSolution(problem, u, nonlinear, load_steps, newton_iterations, tightenings, nothing)
 
 # 볼트를 조이면서 점 x의 재료가 통째로 옮겨진 만큼.
 function tightening_motion(tightenings::Vector{BoltTightening}, x)
@@ -270,12 +273,9 @@ const SURFACE_SEARCH_FRACTION = 0.5
 """
 function element_stress_peaks(solution::SolidSolution, exclusion::Union{Nothing, StressExclusion}=nothing)
     problem = solution.problem
-    displacements = [element_displacement_matrix(solution.u, dofs) for dofs in problem.element_dofs]
-    # 열 압력은 등방이라 선형의 von Mises 응력을 바꾸지 않는다.
-    has_heat = solution.nonlinear && problem.temperature_rise !== nothing
-    thermal_at(position, reference) = has_heat ? thermal_pressure_at(problem, reference_to_physical(problem.mesh, problem.mesh.active_elements[position], reference)) : 0.0
-    stress_at(position, gradients, reference) = von_mises_stress(cauchy_stress(problem.material,
-        displacement_gradient(displacements[position], gradients), solution.nonlinear, thermal_at(position, reference)))
+    read_stress = stress_reader(solution)
+    stress_at(position, gradients, reference) =
+        von_mises_stress(read_stress(position, gradients, reference_to_physical(problem.mesh, problem.mesh.active_elements[position], reference))[1])
     return element_stress_peaks(problem, stress_at, exclusion)
 end
 
