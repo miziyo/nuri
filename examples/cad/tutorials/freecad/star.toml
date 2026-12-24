@@ -1,0 +1,46 @@
+# 튜토리얼: FreeCAD PartDesign_tutorial. https://wiki.freecad.org/PartDesign_tutorial
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/freecad/star.toml
+
+[model]
+name = "star"
+
+[parameters]
+arm = "30 mm"
+outer = "8 mm"
+inner = "11 mm"
+# 안쪽 호의 중심까지의 거리. 두 팔의 둥근 끝에 함께 접한다.
+reach = "arm * cos(36) + sqrt((outer + inner) * (outer + inner) - arm * arm * sin(36) * sin(36))"
+
+# 윤곽은 앞 튜토리얼 (Basic_Sketcher_Tutorial)에서 그린 팔 다섯 개의 모양이다. 가운데 구멍은 이 튜토리얼의 그림에 없다.
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+distance = "5 mm"
+lines = [
+  { id = "tip1", to = ["(arm * cos(90) * inner + reach * cos(126) * outer) / (inner + outer)", "(arm * sin(90) * inner + reach * sin(126) * outer) / (inner + outer)"], through = ["(arm + outer) * cos(90)", "(arm + outer) * sin(90)"] },
+  { id = "valley1", to = ["(arm * cos(162) * inner + reach * cos(126) * outer) / (inner + outer)", "(arm * sin(162) * inner + reach * sin(126) * outer) / (inner + outer)"], through = ["(reach - inner) * cos(126)", "(reach - inner) * sin(126)"] },
+  { id = "tip2", to = ["(arm * cos(162) * inner + reach * cos(198) * outer) / (inner + outer)", "(arm * sin(162) * inner + reach * sin(198) * outer) / (inner + outer)"], through = ["(arm + outer) * cos(162)", "(arm + outer) * sin(162)"] },
+  { id = "valley2", to = ["(arm * cos(234) * inner + reach * cos(198) * outer) / (inner + outer)", "(arm * sin(234) * inner + reach * sin(198) * outer) / (inner + outer)"], through = ["(reach - inner) * cos(198)", "(reach - inner) * sin(198)"] },
+  { id = "tip3", to = ["(arm * cos(234) * inner + reach * cos(270) * outer) / (inner + outer)", "(arm * sin(234) * inner + reach * sin(270) * outer) / (inner + outer)"], through = ["(arm + outer) * cos(234)", "(arm + outer) * sin(234)"] },
+  { id = "valley3", to = ["(arm * cos(306) * inner + reach * cos(270) * outer) / (inner + outer)", "(arm * sin(306) * inner + reach * sin(270) * outer) / (inner + outer)"], through = ["(reach - inner) * cos(270)", "(reach - inner) * sin(270)"] },
+  { id = "tip4", to = ["(arm * cos(306) * inner + reach * cos(342) * outer) / (inner + outer)", "(arm * sin(306) * inner + reach * sin(342) * outer) / (inner + outer)"], through = ["(arm + outer) * cos(306)", "(arm + outer) * sin(306)"] },
+  { id = "valley4", to = ["(arm * cos(378) * inner + reach * cos(342) * outer) / (inner + outer)", "(arm * sin(378) * inner + reach * sin(342) * outer) / (inner + outer)"], through = ["(reach - inner) * cos(342)", "(reach - inner) * sin(342)"] },
+  { id = "tip5", to = ["(arm * cos(378) * inner + reach * cos(414) * outer) / (inner + outer)", "(arm * sin(378) * inner + reach * sin(414) * outer) / (inner + outer)"], through = ["(arm + outer) * cos(378)", "(arm + outer) * sin(378)"] },
+  { id = "valley5", to = ["(arm * cos(450) * inner + reach * cos(414) * outer) / (inner + outer)", "(arm * sin(450) * inner + reach * sin(414) * outer) / (inner + outer)"], through = ["(reach - inner) * cos(414)", "(reach - inner) * sin(414)"] },
+]
+
+[[feature]]
+id = "hole"
+type = "hole"
+face = "body.end"
+at = [[0, "arm"], [0, "arm - 10 mm"]]
+diameter = "6 mm"
+
+[[feature]]
+id = "around"
+type = "pattern"
+features = ["hole"]
+axis = "z"
+count = 5
+angle = 72

@@ -1,0 +1,36 @@
+# 튜토리얼: FreeCAD PartDesign_tutorial. https://wiki.freecad.org/PartDesign_tutorial
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/freecad/handle.toml
+
+[model]
+name = "handle"
+
+# 드라이버의 손잡이: 윤곽을 축 둘레로 돌리고, 육각 구멍을 끝까지 뚫는다.
+[[feature]]
+id = "grip"
+type = "revolve"
+plane = "xy"
+axis = "x"
+angle = 360
+lines = [
+  { id = "end", to = [0, "8 mm"] },
+  { id = "neck", to = ["80 mm", "15 mm"] },
+  { id = "flare", to = ["90 mm", "20 mm"] },
+  { id = "body", to = ["130 mm", "20 mm"] },
+  { id = "tip", to = ["150 mm", 0], through = ["130 mm + 20 mm * cos(45)", "20 mm * sin(45)"] },
+  { id = "axis", to = [0, 0] },
+]
+
+[[feature]]
+id = "hex"
+type = "extrude"
+operation = "cut"
+plane = "yz"
+distance = "through"
+lines = [
+  { id = "s1", to = ["5 mm * cos(60)", "5 mm * sin(60)"] },
+  { id = "s2", to = ["5 mm * cos(120)", "5 mm * sin(120)"] },
+  { id = "s3", to = ["-5 mm", 0] },
+  { id = "s4", to = ["5 mm * cos(240)", "5 mm * sin(240)"] },
+  { id = "s5", to = ["5 mm * cos(300)", "5 mm * sin(300)"] },
+  { id = "s6", to = ["5 mm", 0] },
+]

@@ -1,0 +1,69 @@
+# 튜토리얼: FreeCAD Tutorial_KinematicAssembly. https://wiki.freecad.org/Tutorial_KinematicAssembly
+# 만들기: julia --project=. bin/nuri.jl assembly build examples/cad/tutorials/freecad/slider_crank/assembly.toml
+
+[assembly]
+name = "slider_crank"
+
+[parameters]
+# 크랭크의 각도 (도). 이 값을 바꾸면 막대가 미끄러진다.
+crank_angle = "60"
+
+[[part]]
+id = "base"
+file = "examples/cad/tutorials/freecad/slider_crank/base.toml"
+fixed = true
+
+[[part]]
+id = "slider"
+file = "examples/cad/tutorials/freecad/slider_crank/slider.toml"
+at = [0, 0, "30 mm"]
+
+[[part]]
+id = "crank"
+file = "examples/cad/tutorials/freecad/slider_crank/crank.toml"
+at = ["50 mm", 0, "30 mm"]
+turn = [0, 0, "crank_angle"]
+
+[[part]]
+id = "rod"
+file = "examples/cad/tutorials/freecad/slider_crank/rod.toml"
+at = [0, 0, "40 mm"]
+
+# 미끄러지며 도는 이음: 중심선만 맞춘다.
+[[mate]]
+id = "slide"
+type = "coaxial"
+faces = ["base/slot.side.round", "slider/shaft.side.round"]
+
+# 도는 이음 (경첩): 중심선과 높이를 맞춘다.
+[[mate]]
+id = "crank_axis"
+type = "coaxial"
+faces = ["base/pin.side.round", "crank/hole.1.wall"]
+
+[[mate]]
+id = "crank_height"
+type = "flush"
+faces = ["base/pin.end", "crank/body.end"]
+
+[[mate]]
+id = "rod_axis"
+type = "coaxial"
+faces = ["slider/pin.side.round", "rod/hole.1.wall"]
+
+[[mate]]
+id = "rod_height"
+type = "flush"
+faces = ["slider/pin.end", "rod/body.end"]
+
+[[mate]]
+id = "crank_pin"
+type = "coaxial"
+faces = ["crank/pin.side.round", "rod/hole.2.wall"]
+
+# 움직이는 각도. 크랭크의 옆면은 크랭크의 방향에서 acos((12 - 8) / 20)도 돌아가 있다.
+[[mate]]
+id = "driver"
+type = "angle"
+faces = ["base/plate.side.right", "crank/body.side.left"]
+angle = "crank_angle + acos(4 / 20)"
