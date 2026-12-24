@@ -85,7 +85,7 @@ Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 
 | 튜토리얼 | 차이 | 원인 |
 |---|---|---|
-| `simpleFoam/turbulentFlatPlate` | 평판의 마찰 계수가 13~25 % 크다 (한계 10 %) | 얇은 경계층에 든 칸이 적다. 칸을 절반으로 줄이면 뒤쪽의 차이가 절반쯤 된다 ([보고서](reports/137d-circuit-turbulence-and-boundary-layers.md)) |
+| `simpleFoam/turbulentFlatPlate` | 평판의 마찰 계수가 6~21 % 크다 (한계 10 %). 정상 판정도 받지 못한다 | 얇은 경계층에 든 칸이 적다. 칸을 절반으로 줄이면 뒤쪽의 차이가 절반쯤 된다 ([보고서](reports/137d-circuit-turbulence-and-boundary-layers.md)) |
 | `simpleFoam/squareBend` (180° 꺾인 관) | 압력 강하가 35 % 작다 (한계 10 %) | 매끈하게 굽은 벽에서 흐름이 늦게 떨어진다. 이 자리는 벽 옆 칸의 크기에 민감하다. OpenFOAM도 칸에 따라 값이 12 % 넘게 오르내린다 (2D 시험) |
 
 ## 안 됨 (기능이 빠짐)
