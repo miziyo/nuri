@@ -152,7 +152,7 @@ nuri.jl ui edit --undo
 ## 케이스 검사
 
 - 잡는 것: 모르는 키 (맞는 이름을 알려 준다), 빠진 키, 함께 쓸 수 없는 키, 값의 종류·개수·범위, 고를 수 없는 값, 없는 형상 파일, 없는 면 번호와 이름.
-- 키 표가 있는 솔버: `solid3d_static`, `solid3d_modal`, `solid3d_harmonic`, `solid3d_contact`, `heat3d_steady`, `heat3d_transient`, `flow3d`. 다른 솔버는 `keys_checked`가 `false`다. 틀린 키를 솔버가 조용히 무시할 수 있다.
+- 키 표가 있는 솔버: `solid3d_static`, `solid3d_modal`, `solid3d_harmonic`, `solid3d_random`, `solid3d_contact`, `heat3d_steady`, `heat3d_transient`, `flow3d`. 다른 솔버는 `keys_checked`가 `false`다. 틀린 키를 솔버가 조용히 무시할 수 있다.
 - 검사를 통과해도 풀이가 실패할 수 있다. 예를 들어 고정이 모자란 구조는 풀이를 시작한 뒤에 안다.
 
 ## 풀이

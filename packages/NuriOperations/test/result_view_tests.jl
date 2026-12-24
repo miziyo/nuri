@@ -132,6 +132,18 @@ faces = [COLD]"""
     # 구한 것보다 높은 진동수는 판정하지 않는다. 구하지 않은 모드가 가까이 있을 수 있다.
     high = judge(params("avoid_frequency" => 1000.0), stored())
     @test high["verdict"] == "unknown" && any(occursin("mode_count", reason) for reason in high["reasons"])
+
+    # 도는 부품은 서 있는 사람이 보는 진동수로 판정한다. 1초에 50번 돌면 함께 돌며 본 5 Hz가 55 Hz로 보인다.
+    turning = Dict("quantities" => [modes(5.0, 105.0, 300.0); record("name" => "turns", "value" => 50.0);
+                                    [record("name" => "standing_frequency_$(mode)", "value" => value) for (mode, value) in enumerate((55.0, 55.0, 250.0))]],
+                   "checks" => checks("ok"))
+    near = judge(params("avoid_frequency" => 50.0), turning)
+    @test near["verdict"] == "fail" && near["nearest_mode"] == 1 && near["distance"] ≈ (5 - 0.55) / 50
+    @test judge(params("avoid_frequency" => 100.0), turning)["verdict"] == "ok"
+    # 구한 모드는 300 Hz까지다. 서 있는 사람에게 250 Hz로 보이는 모드가 더 있을 수 있다.
+    @test judge(params("avoid_frequency" => 220.0, "frequency_margin" => 0.1), turning)["verdict"] == "ok"
+    @test judge(params("avoid_frequency" => 230.0, "frequency_margin" => 0.05), turning)["verdict"] == "ok"
+    @test judge(params("avoid_frequency" => 400.0), turning)["verdict"] == "unknown"
 end
 
 @testset "흔들리는 하중의 판정" begin

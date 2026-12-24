@@ -4,6 +4,7 @@ import { call } from '../operations.js';
 import { facts, make, refill, short } from '../dom.js';
 import { AXES, isInternalFlow, KELVIN, LITER_PER_MINUTE, temperatureText, timeText } from '../conditions.js';
 import { TimeCurves } from '../time_curves.js';
+import { STANDARD_GRAVITY } from '../random_shaking.js';
 import { numberInput, oldShapeNote } from '../condition_cards.js';
 import { featureLabels, featureList } from '../small_features.js';
 import { missingOf } from '../analyses.js';
@@ -15,10 +16,11 @@ const QUANTITY_TEXTS = { max_von_mises: '최대 응력 (von Mises)', max_displac
   max_plastic_strain: '최대 영구 변형률', mass: '질량', rigid_mode_count: '고정이 없어 통째로 움직이는 방향의 수',
   max_temperature: '가장 높은 온도', min_temperature: '가장 낮은 온도', max_temperature_time: '가장 높은 온도가 나온 때', end_max_temperature: '끝날 때 가장 높은 온도', end_min_temperature: '끝날 때 가장 낮은 온도', heat_source: '부품 안에서 나는 열',
   max_displacement_frequency: '변위가 가장 큰 진동수', max_von_mises_frequency: '응력이 가장 큰 진동수', steady_max_displacement: '일정한 하중의 최대 변위', steady_max_von_mises: '일정한 하중의 최대 응력', combined_max_von_mises: '일정한 하중과 흔들림을 합친 최대 응력',
+  max_peak_von_mises: '일정한 응력 + 흔들리는 응력의 3σ, 최대', max_rms_von_mises: '흔들리는 응력의 1σ, 최대', peak_point_steady_von_mises: '그 자리의 일정한 응력', max_rms_displacement: '변위의 1σ, 최대', peaks_per_second: '1초에 나오는 응력의 봉우리', base_rms_acceleration: '바닥 가속도의 1σ',
   max_contact_pressure: '최대 접촉 압력', max_pressure_drop: '가장 큰 압력 강하', max_pressure_drop_time: '압력 강하가 가장 큰 때', max_speed: '가장 빠른 속도', max_speed_time: '속도가 가장 빠른 때' };
 // 접촉 해석에서 부품이나 맞닿은 쌍마다 나오는 값: <부품>_<값>, <부품>-<부품>_<값>.
 const PART_TEXTS = { max_von_mises: '최대 응력', combined_max_von_mises: '일정한 하중과 흔들림을 합친 최대 응력', max_displacement: '최대 변위', contact_force: '미는 힘', contact_area: '눌린 넓이', mean_pressure: '평균 접촉 압력', max_pressure: '최대 접촉 압력', max_tension: '당기는 응력',
-  slipping_area: '미끄러진 넓이', max_slip: '가장 많이 미끄러진 길이', bolt_force: '볼트의 축력', bolt_shortening: '볼트를 조인 길이' };
+  slipping_area: '미끄러진 넓이', max_slip: '가장 많이 미끄러진 길이', bolt_force: '볼트의 축력', rms_displacement: '변위의 1σ', rms_acceleration: '가속도의 1σ', bolt_shortening: '볼트를 조인 길이' };
 const PART_NAME = new RegExp(`^(.+?)_(${Object.keys(PART_TEXTS).join('|')})$`);
 const UNITS = { 'm²': ['mm²', 1e-6], m: ['mm', 1e-3], Pa: ['MPa', 1e6], 'm³/s': ['L/min', LITER_PER_MINUTE] };
 // 표면의 값을 3D에 그릴 수 있는 솔버: 처음에 보일 값이 앞에 온다.
@@ -29,11 +31,14 @@ const YIELDED_STRESS = [['영구 변형률', 'plastic_strain'], ...STRESS, ['단
 // 일정한 하중을 받으며 흔들릴 때. 항복은 합친 응력으로 판정한다.
 const LOADED_STRESS = [['합친 응력', 'combined_von_mises'], ['흔들리는 응력', 'von_mises'], ['변위', 'displacement'],
   ['단면의 합친 응력', 'combined_von_mises_inside'], ['단면의 흔들리는 응력', 'von_mises_inside'], ['단면의 변위', 'displacement_inside']];
-const FIELDS_OF = { solid3d_static: STRESS, solid3d_harmonic: STRESS,
+// 불규칙한 진동. 항복은 3σ를 더한 응력으로 판정한다.
+const RANDOM = [['응력 (3σ)', 'peak_von_mises'], ['흔들리는 응력 (1σ)', 'rms_von_mises'], ['변위 (1σ)', 'rms_displacement'],
+  ['단면의 응력 (3σ)', 'peak_von_mises_inside'], ['단면의 흔들리는 응력 (1σ)', 'rms_von_mises_inside'], ['단면의 변위 (1σ)', 'rms_displacement_inside']];
+const FIELDS_OF = { solid3d_static: STRESS, solid3d_harmonic: STRESS, solid3d_random: RANDOM,
   solid3d_contact: [...STRESS, ['접촉 압력', 'contact_pressure']], heat3d_steady: TEMPERATURE, heat3d_transient: TEMPERATURE,
   flow3d: [['단면의 속도', 'speed'], ['단면의 압력', 'pressure'], ['벽의 압력', 'wall_pressure']] };
 // 솔버의 결과를 읽을 때 함께 읽을 목록.
-const SERIES_OF = { solid3d_modal: ['x', 'y', 'z'].map((axis) => `effective_mass_fraction_${axis}`), heat3d_transient: ['max_temperature', 'min_temperature'], solid3d_harmonic: ['max_displacement', 'peak_point_von_mises'] };
+const SERIES_OF = { solid3d_modal: ['x', 'y', 'z'].map((axis) => `effective_mass_fraction_${axis}`), heat3d_transient: ['max_temperature', 'min_temperature'], solid3d_harmonic: ['max_displacement', 'peak_point_von_mises'], solid3d_random: ['base_acceleration_density', 'peak_point_von_mises_density'] };
 const PLAY_MS = 120; // 시간을 움직여 볼 때 한 시각을 보이는 시간
 const SMALL_SHARE = 0.1; // 유효 질량이 이보다 작으면 그 방향으로 흔들어도 잘 떨리지 않는다.
 const POLL_MS = 1000;
@@ -70,6 +75,8 @@ function valueText({ name, value: found, unit }) {
   const value = Array.isArray(found) ? Math.hypot(...found) : found; // 힘은 크기만 보인다.
   if (unit === 's' && typeof value === 'number') return timeText(value);
   if (unit === 'K' && typeof value === 'number') return temperatureText(value);
+  if (name.endsWith('rms_acceleration')) return `${short(value / STANDARD_GRAVITY, 3)} g`;
+  if (unit === '1/s') return `${short(value, 3)}번`;
   // 유체의 압력은 재질의 응력보다 훨씬 작다.
   const [shown, scale] = unit === 'Pa' && Math.abs(value) < 1e4 ? ['Pa', 1] : UNITS[unit] ?? [unit, 1];
   return typeof value === 'number' ? `${short(value / scale)}${shown ? ` ${shown}` : ''}` : String(value);
@@ -80,7 +87,7 @@ export function show(body, app) {
   let status = null;  // 가장 최근 실행의 상태 (도는 중이거나 실패함)
   let result = null;  // 가장 최근에 끝난 실행의 result_read
   let picked = new Set(), pickedRun = null; // 3D에 이름표를 보일 작은 특징
-  const curves = new TimeCurves(), responses = new TimeCurves({ name: '진동수', unit: 'Hz' });
+  const curves = new TimeCurves(), responses = new TimeCurves({ name: '진동수', unit: 'Hz' }), densities = new TimeCurves({ name: '진동수', unit: 'Hz', isLog: true });
   let playing = null; // 시간을 움직이는 타이머
   let turn = 0, path = '', isStarting = false, showsWhenDone = null;
 
@@ -141,6 +148,7 @@ export function show(body, app) {
     }
   }
 
+  const isRandom = () => file.solver === 'solid3d_random';
   const isVibration = () => file.solver === 'solid3d_modal';
   const canDraw = () => (file.solver in FIELDS_OF && (file.solver !== 'flow3d' || isInternalFlow(app))) || (isVibration() && modes().length > 0);
   const hasCombined = () => result.quantities.some(({ name }) => name === 'combined_max_von_mises');
@@ -190,7 +198,7 @@ export function show(body, app) {
     return make('div', { className: 'group' }, make('p', { className: `verdict ${judgement.verdict}` }, VERDICT_TEXTS[judgement.verdict]),
       judgement.parts ? facts(judgement.parts.map((part) => [part.name, partVerdictText(part)])) : null,
       judgement.safety_factor === null ? null : make('p', {}, `여유 ${short(judgement.safety_factor, 3)}배 (항복 강도 / 최대 응력)`),
-      judgement.fatigue?.safety_factor ? make('p', {}, `피로의 여유 ${short(judgement.fatigue.safety_factor, 3)}배 (견디는 응력 / ${judgement.fatigue.mean_Pa > 0 ? '흔들리는 응력' : '최대 응력'})`) : null,
+      judgement.fatigue?.safety_factor ? make('p', {}, `피로의 여유 ${short(judgement.fatigue.safety_factor, 3)}배 (${isRandom() ? '응력을 이만큼 키워도 흔드는 시간을 견딤' : `견디는 응력 / ${judgement.fatigue.mean_Pa > 0 ? '흔들리는 응력' : '최대 응력'}`})`) : null,
       make('div', { className: 'row keep' }, make('span', { className: 'grow' }, '안전 기준 (이 배수 이상이어야 함)'), required),
       judgement.plastic_limit ? drawPlasticLimit(judgement) : null,
       judgement.fatigue ? drawShakingTime(judgement.fatigue) : null,
@@ -209,11 +217,11 @@ export function show(body, app) {
     return [{ ok: '만족', fail: '약함', unknown: '판정 못 함' }[verdict], ...margins].join(', ');
   }
 
-  // 흔들기: 흔드는 시간이 짧으면 더 큰 응력도 견딘다. 비우면 끝없이 견뎌야 한다.
+  // 흔들기: 흔드는 시간이 짧으면 더 큰 응력도 견딘다. 비우면 끝없이 견뎌야 한다. 불규칙한 진동은 시간을 적어야 판정한다.
   function drawShakingTime({ shaking_time_s: time }) {
     const save = (value) => (value === null ? file.edit({ remove: 'criteria.shaking_time' }) : value > 0 ? file.edit({ set: 'criteria.shaking_time', value }) : app.notice('흔드는 시간은 0보다 커야 합니다.', true));
-    return make('div', { className: 'row keep' }, make('span', { className: 'grow' }, '흔드는 시간 (시간, 비우면 끝없이)'),
-      numberInput('흔드는 시간', time ?? undefined, { scale: 3600, min: 0, placeholder: '끝없이', disabled: !result.is_current }, save));
+    return make('div', { className: 'row keep' }, make('span', { className: 'grow' }, isRandom() ? '흔드는 시간 (시간)' : '흔드는 시간 (시간, 비우면 끝없이)'),
+      numberInput('흔드는 시간', time ?? undefined, { scale: 3600, min: 0, placeholder: isRandom() ? '적으면 판정' : '끝없이', disabled: !result.is_current }, save));
   }
 
   // 열전도: 가장 높은 온도를 허용 온도와 견준다. 허용 온도를 적지 않으면 판정하지 않는다.
@@ -278,8 +286,8 @@ export function show(body, app) {
     const swing = view.isShown && view.isMoving ? make('button', { type: 'button', onclick: () => { view.swing(!view.isSwinging); draw(); } }, view.isSwinging ? '멈추기' : '움직이기') : null;
     return make('div', { className: 'group' }, make('h3', {}, '3D에 보이기'), make('div', { className: 'row' }, choice('조건', null), ...fields().map(([text, name]) => choice(text, name))),
       view.isShown && view.canSwell ? make('div', { className: 'row' }, swing, shown, slider, real) : null,
-      view.isShown && view.isMoving ? weak('움직임은 보기 좋게 느리게 보입니다. 실제로는 이 진동수로 떨립니다.') : null,
-      file.data.base && file.solver === 'solid3d_harmonic' ? weak('변위는 흔들리는 바닥에서 잰 값입니다.') : null, ...(view.isShown && view.isSection ? drawSection() : []));
+      view.isShown && view.isMoving ? weak(isRandom() ? '가장 크게 흔들리는 모양으로 움직입니다. 실제로는 크기가 불규칙하게 바뀌고, 드물게 1σ의 3배까지 움직입니다.' : '움직임은 보기 좋게 느리게 보입니다. 실제로는 이 진동수로 떨립니다.') : null,
+      file.data.base && (isRandom() || file.solver === 'solid3d_harmonic') ? weak('변위는 흔들리는 바닥에서 잰 값입니다.') : null, ...(view.isShown && view.isSection ? drawSection() : []));
   }
 
   // 시간을 움직여 본다. 끝까지 가면 멈춘다.
@@ -344,6 +352,15 @@ export function show(body, app) {
     return make('div', { className: 'group' }, make('h3', {}, '흔드는 진동수마다'), responses.element);
   }
 
+  // 불규칙한 진동: 바닥의 세기와, 응력이 가장 큰 자리의 응력의 세기. 두 축이 모두 로그다.
+  function drawDensities() {
+    const names = { base_acceleration_density: ['바닥의 세기', 'g²/Hz', STANDARD_GRAVITY ** 2], peak_point_von_mises_density: ['최대 응력이 나는 자리의 응력의 세기', 'MPa²/Hz', 1e12] };
+    const lines = isRandom() ? (result.series ?? []).filter(({ name }) => name in names) : [];
+    if (!lines.length) return null;
+    densities.show(lines.map(({ name, values, along_values: at }) => { const [text, unit, scale] = names[name]; return { name: text, unit, times: at, values: values.map((value) => value / scale) }; }));
+    return make('div', { className: 'group' }, make('h3', {}, '진동수마다의 세기'), densities.element, weak('응력의 봉우리가 높은 진동수가 부품을 가장 많이 흔듭니다. 그 진동수를 피하게 부품을 단단하게 하면 응력이 줄어듭니다.'));
+  }
+
   // 3D에서 누른 점마다의 값.
   function drawPoints() {
     if (!view.isShown) return null;
@@ -389,7 +406,7 @@ export function show(body, app) {
     showFeatures();
     if (!file.data) return refill(body, weak('해석을 만들거나 열면 여기서 풀고 결과를 봅니다.'));
     refill(body, drawRun(), result && !result.is_current ? make('p', { className: 'warning' }, '아래는 조건을 고치기 전의 결과입니다. 다시 푸십시오.') : null,
-      ...(result ? [drawJudgement(), isVibration() ? drawModes() : null, drawValues(), drawView(), drawTime(), drawResponse(), pointGroup = drawPoints(), featureList(app, result, picked, draw), drawTrust()] : []));
+      ...(result ? [drawJudgement(), isVibration() ? drawModes() : null, drawValues(), drawView(), drawTime(), drawResponse(), drawDensities(), pointGroup = drawPoints(), featureList(app, result, picked, draw), drawTrust()] : []));
   }
 
   app.on('case', read);

@@ -14,9 +14,15 @@ write_solid_vtk(path::AbstractString, solution::SolidSolution) =
     write_solid_vtk(path, result::ModalResult) -> path
 
 고유 진동 모드를 점 자료 `mode_1`, `mode_2`, …로 쓴다 (가장 큰 크기가 1). 조립품이면 부품마다 `이름_1.vtk`, `이름_2.vtk`, …를 쓴다.
+도는 물체면 허수부를 `mode_1_imaginary`, …로 함께 쓴다. 움직임은 `mode_1` cos(ωt) − `mode_1_imaginary` sin(ωt)다.
 """
-write_solid_vtk(path::AbstractString, result::ModalResult) =
-    write_system_vectors(path, result.problem, "Nuri solid3d_modal", ["mode_$(mode)" => result.modes[:, mode] for mode in axes(result.modes, 2)])
+function write_solid_vtk(path::AbstractString, result::ModalResult)
+    fields = ["mode_$(mode)" => result.modes[:, mode] for mode in axes(result.modes, 2)]
+    if result.rotating !== nothing
+        append!(fields, ["mode_$(mode)_imaginary" => result.rotating.quadrature_modes[:, mode] for mode in axes(result.modes, 2)])
+    end
+    return write_system_vectors(path, result.problem, "Nuri solid3d_modal", fields)
+end
 
 """
     write_solid_vtk(path, result::HarmonicResult, frequency_hz) -> path

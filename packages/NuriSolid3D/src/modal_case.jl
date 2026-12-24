@@ -24,6 +24,8 @@ const LOAD_STRESS_VALUES = ("auto", "on", "off")
 `[[part]]`, `[[contact]]`, `[[bolt]]` 가운데 하나라도 있거나 STEP에 입체가 여럿이면 조립품으로 보고 부품을 이어서 푼다 (`run_solid3d_contact_case`의 부품, 접촉, 볼트 설정).
 떨어질 수 있는 접촉이 있으면 하중을 받은 정적 해에서 밀고 있는 자리만 잇는다 (`SolidAssembly`).
 
+`[body]`에 `rotation_speed`가 있으면 원심 연화와 코리올리 힘까지 넣어 푼다 (`rotating_matrices`. 부품 하나만). 고정한 면도 물체와 함께 돈다고 본다.
+
 `[analysis]`:
 - `mode_count`: 구할 진동수의 수 (기본 6).
 - `load_factors`: 조립품에서 하중에 차례로 곱할 값 (기본 `[1.0]`). 마지막 값의 상태에서 밀고 있는 자리를 잇는다.
@@ -42,11 +44,12 @@ function run_solid3d_modal_case(case::NuriCore.Case)
         throw(ArgumentError("solid3d_modal does not support [defeaturing] or stress_refinement"))
     end
     analysis = get(params, "analysis", Dict{String, Any}())
-    reject_rotation(params)
+    rotation = rotation_from_table(get(params, "body", Dict{String, Any}()))
     mode_count = get(analysis, "mode_count", 6)
     tolerance = Float64(get(analysis, "frequency_tolerance", 0.01))
     max_dofs = get(mesh_table, "max_dofs", 300_000)
     if is_assembly_case(params)
+        reject_rotation(params, "an assembly")
         assembly = assembly_case!(log, params, max_dofs)
         uses_load_stress = wants_assembly_load_stress!(log, params, analysis)
         modal, step_log, change = solve_with_size_check(sizes_m -> assembly_modes(assembly, sizes_m, analysis, mode_count, uses_load_stress), frequency_change,
@@ -76,7 +79,7 @@ function run_solid3d_modal_case(case::NuriCore.Case)
             state = solve_static(problem; geometric_nonlinearity=get(analysis, "geometric_nonlinearity", "auto"),
                                  tolerance=get(analysis, "nonlinearity_tolerance", 0.01), buckling_check="off", log=step_log).solution
         end
-        return solve_modes(problem; mode_count=mode_count, loaded_state=state), step_log
+        return solve_modes(problem; mode_count=mode_count, loaded_state=state, rotation=rotation), step_log
     end
 
     modal, step_log, change = solve_with_size_check(sizes_m -> modes_with(only(sizes_m)), frequency_change, modal -> dof_count(modal.problem),
@@ -99,10 +102,10 @@ function modal_case_result(log, params, modal, change, tolerance, is_auto_size)
     return ModalCaseResult(modal, change, log)
 end
 
-# 도는 물체의 진동에는 원심력이 만든 응력 말고도 원심 연화와 코리올리 힘이 들어간다. 아직 넣지 않았으므로 틀린 답을 내지 않게 막는다.
-function reject_rotation(params::AbstractDict)
+# 도는 물체의 진동에는 원심력이 만든 응력 말고도 원심 연화와 코리올리 힘이 들어간다. 부품 하나의 고유 진동에만 넣었으므로 나머지는 막는다.
+function reject_rotation(params::AbstractDict, what::AbstractString)
     if get(get(params, "body", Dict{String, Any}()), "rotation_speed", 0.0) != 0
-        throw(ArgumentError("vibration of a rotating body (rotation_speed) is not supported yet"))
+        throw(ArgumentError("rotation_speed is not supported for the vibration of $(what); only solid3d_modal with one part supports it"))
     end
 end
 
@@ -229,7 +232,7 @@ end
 # 면의 하중, 무게, 온도 변화, 정해진 변위 가운데 하나라도 있는지.
 function has_any_load(params::AbstractDict)
     gravity = get(get(params, "body", Dict{String, Any}()), "gravity", [0.0, 0.0, 0.0])
-    return !isempty(get(params, "load", Any[])) || any(!=(0), gravity) || has_temperature(params) ||
+    return !isempty(get(params, "load", Any[])) || any(!=(0), gravity) || rotation_from_table(get(params, "body", Dict{String, Any}())) !== nothing || has_temperature(params) ||
            any(entry -> any(!=(0), get(entry, "displacement", [0.0, 0.0, 0.0])), get(params, "fixed", Any[]))
 end
 
@@ -254,10 +257,11 @@ function wants_load_stress!(log::NuriCore.DecisionLog, params::AbstractDict, ana
     return choice == "on"
 end
 
-# 같은 순서의 진동수끼리 비교한 가장 큰 상대 변화.
+# 같은 순서의 진동수끼리 비교한 가장 큰 상대 변화. 도는 좌표의 진동수는 임계 속도에서 0이 되므로, 도는 빠르기보다 작으면 도는 빠르기에 견준다.
 function frequency_change(coarse::ModalResult, fine::ModalResult)
     shared = 1:min(length(coarse.frequencies_hz), length(fine.frequencies_hz))
-    return maximum(k -> abs(coarse.frequencies_hz[k] / fine.frequencies_hz[k] - 1), shared; init=0.0)
+    turns_hz = fine.rotating === nothing ? 0.0 : abs(fine.rotating.speed_rad_s) / (2 * pi)
+    return maximum(k -> abs(coarse.frequencies_hz[k] - fine.frequencies_hz[k]) / max(fine.frequencies_hz[k], turns_hz), shared; init=0.0)
 end
 
 function record_modal_decisions!(log, modal::ModalResult, change, tolerance, is_auto_size, has_supports)
@@ -267,7 +271,32 @@ function record_modal_decisions!(log, modal::ModalResult, change, tolerance, is_
                  "고정이 없는 물체의 이동과 회전. 진동수 목록에서 뺌"
         push!(log, NuriCore.SettingDecision("result.rigid_modes", modal.rigid_mode_count, :auto, reason))
     end
+    if modal.rotating !== nothing
+        record_rotating_decisions!(log, modal.rotating)
+    end
     return log
+end
+
+function record_rotating_decisions!(log, rotating::RotatingModes)
+    push!(log, NuriCore.SettingDecision("analysis.rotating_frame", rotating.speed_rad_s, :auto,
+        "물체와 함께 도는 좌표에서 원심 연화와 코리올리 힘을 넣어 풂. 고정한 면도 함께 돈다고 봄"))
+    growing = findall(>(0), rotating.growth_rates_1_s)
+    if !isempty(growing)
+        push!(log, NuriCore.SettingDecision("result.unstable_modes", length(growing), :auto,
+            "경고: 이 빠르기에서 진동이 저절로 커지는 모드가 있음 (모드 $(join(growing, ", "))). 축에 수직인 두 방향의 강성이 다르면 임계 속도 근처에서 생김"))
+    end
+    return log
+end
+
+rotating_text(::Nothing, frequency_hz, mode) = ""
+
+# 도는 물체의 모드에 덧붙이는 글: 서 있는 사람이 보는 진동수, 물결 수, 커지는 빠르기.
+function rotating_text(rotating::RotatingModes, frequency_hz, mode)
+    text = ", standing frame $(round(rotating.standing_frequencies_hz[mode]; sigdigits=6)) Hz, " *
+           "waves $(rotating.wave_numbers[mode]) ($(solid_percent_text(rotating.wave_shares[mode])))"
+    text *= (" backward", "", " forward")[whirl_direction(rotating, frequency_hz, mode) + 2]
+    growth = rotating.growth_rates_1_s[mode]
+    return growth == 0 ? text : text * ", growth rate $(round(growth; sigdigits=3)) 1/s"
 end
 
 # 0.1%보다 작은 비율은 0으로 보인다.
@@ -282,11 +311,11 @@ function solid3d_modal_summary(result::ModalCaseResult)
     modal = result.modal
     lines = String[
         mesh_text(modal.problem) * ", mass: $(round(modal.mass_kg; sigdigits=6)) kg",
-        "Natural frequencies (유효 질량 비율: 그 방향으로 흔들 때 모드가 맡는 질량):",
+        (modal.rotating === nothing ? "Natural frequencies" : "Natural frequencies in the rotating frame") * " (유효 질량 비율: 그 방향으로 흔들 때 모드가 맡는 질량):",
     ]
     for (mode, frequency_hz) in enumerate(modal.frequencies_hz)
         shares = [mass_share_text(modal.effective_mass_fraction[mode, axis]) for axis in 1:3]
-        push!(lines, "  $(mode): $(round(frequency_hz; sigdigits=6)) Hz (x $(shares[1]), y $(shares[2]), z $(shares[3]))")
+        push!(lines, "  $(mode): $(round(frequency_hz; sigdigits=6)) Hz (x $(shares[1]), y $(shares[2]), z $(shares[3]))$(rotating_text(modal.rotating, frequency_hz, mode))")
     end
     push!(lines, "Rigid body modes: $(modal.rigid_mode_count)", "Decisions:", NuriCore.decision_report(result.decisions))
     return join(lines, "\n")

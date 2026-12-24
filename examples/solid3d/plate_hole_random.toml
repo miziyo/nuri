@@ -1,0 +1,38 @@
+# 예제: 구멍 뚫린 STEP 강철 판의 왼쪽 면을 고정한 채 위아래로 불규칙하게 흔든다. 끝에 30 N의 일정한 힘이 걸려 있다.
+# 바닥 가속도의 세기는 20~2000 Hz에서 평평하다 (0.02 g²/Hz, 1σ 6.3 g). 첫 고유 진동수 (약 789 Hz)가 범위 안에 있다.
+# 실행: julia --project=. bin/nuri.jl run examples/solid3d/plate_hole_random.toml
+[case]
+name = "plate_hole_random"
+solver = "solid3d_random"
+
+[geometry]
+step = "examples/step/plate_hole.step"
+
+[material]
+youngs_modulus = 200e9   # 강철 (Pa)
+poisson_ratio = 0.3
+density = 7800.0         # kg/m³
+
+[mesh]
+element_size = "auto"
+
+[[fixed]]
+faces = [1]              # x = −0.05
+
+[[load]]
+faces = [6]              # x = 0.05 (고정하지 않은 끝)
+force = [0.0, 0.0, -30.0]   # 늘 걸려 있는 힘 (N)
+
+[base]
+direction = [0.0, 0.0, 1.0]
+acceleration_spectrum = [[20.0, 1.92341], [2000.0, 1.92341]]   # 진동수 (Hz), 세기 ((m/s²)²/Hz)
+
+[[point]]
+name = "tip"
+position = [0.05, 0.0, 0.0]       # 고정하지 않은 끝의 가운데
+
+[analysis]
+damping_ratio = 0.02
+
+[criteria]
+shaking_time = 3600.0    # 흔드는 시간 (s)

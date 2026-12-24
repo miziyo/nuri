@@ -1,5 +1,5 @@
 # 구조 해석 툴의 기본 예제 (examples/structural_tutorials)를 풀어 CalculiX의 값 (benchmarks/calculix/structural_tutorials/references.toml)과 견주는 틀.
-# 점의 변위와 응력은 그 예제의 같은 종류 가운데 가장 큰 값에, 진동수와 좌굴 하중 계수는 자기 값에 견준 차이를 잰다.
+# 점의 변위와 응력은 그 예제의 같은 종류 가운데 가장 큰 값에, 진동수와 좌굴 하중 계수는 자기 값에 견준 차이를 잰다 (도는 물체는 `compare_result`).
 module StructuralTutorials
 
 using NuriCore
@@ -51,6 +51,7 @@ const TOLERANCES = [
     # 다른 툴의 예제가 아니라 크게 움직이는 접촉의 확인용이다.
     "beam_over_cylinder" => (5e-3, false),
     "loaded_beam_frequency" => (6e-3, true),
+    "rotor" => (4e-3, true),
     "nafems_le1" => (0.02, false),
     "nafems_le10" => (0.02, false),
     "nafems_fv32" => (5e-4, true),
@@ -82,9 +83,12 @@ end
 
 function compare_result(result, reference)
     rows = Tuple{String, Float64, Float64, Float64}[]
+    # 도는 물체의 진동수는 임계 속도에서 0이 되므로, 도는 빠르기보다 작은 값은 도는 빠르기에 견준다.
+    is_rotating = result isa ModalCaseResult && result.modal.rotating !== nothing
+    floor_size = is_rotating ? abs(result.modal.rotating.speed_rad_s) / (2 * pi) : 0.0
     for (key, values) in (("frequencies", tutorial_frequencies(result)), ("load_factors", tutorial_load_factors(result)))
         for (index, expected) in enumerate(get(reference, key, Float64[]))
-            push!(rows, ("$(key)[$(index)]", values[index], expected, abs(values[index] / expected - 1)))
+            push!(rows, ("$(key)[$(index)]", values[index], expected, abs(values[index] - expected) / max(abs(expected), floor_size)))
         end
     end
     points = get(reference, "points", Dict{String, Any}())
