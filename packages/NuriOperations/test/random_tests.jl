@@ -142,3 +142,64 @@ shaking_time = 3600.0
         end
     end
 end
+
+@testset "불규칙하게 흔들리는 조립품의 판정" begin
+    # 부품마다 저마다의 재질로 판정하고, 가장 나쁜 부품의 답을 준다.
+    part(name, rms_pa; change=0.01, is_settled=true) = record("name" => name, "total_change" => change, "fatigue_change" => change, "refinements" => 2, "is_settled" => is_settled,
+        "is_at_excluded_edge" => false, "total_Pa" => 3 * rms_pa, "half_damping_total_Pa" => 3 * sqrt(2) * rms_pa,
+        "places" => [narrow_place(rms_pa)], "half_damping_places" => [narrow_place(sqrt(2) * rms_pa)])
+    stored(parts...) = Dict("quantities" => [], "checks" => [
+        record("name" => "part_stress_convergence", "status" => all(one -> one["is_settled"], parts) ? "ok" : "warning", "text" => "이유", "parts" => collect(parts)),
+        record("name" => "damping", "status" => "ok", "text" => "감쇠"), record("name" => "random_stress", "status" => "ok", "text" => "3σ", "has_steady" => false)])
+    steel = Dict{String, Any}("yield_strength" => 330e6, "tensile_strength" => 470e6, "fatigue_group" => "steel")
+    weak = Dict{String, Any}("yield_strength" => 60e6, "tensile_strength" => 100e6, "fatigue_group" => "steel")
+    params(; bolt=false) = merge(Dict("case" => Dict("solver" => "solid3d_random"), "criteria" => Dict("shaking_time" => 3600.0), "material" => steel,
+        "part" => Any[Dict{String, Any}("name" => "plate"), Dict{String, Any}("name" => "block", "material" => weak)]), bolt ? Dict("bolt" => Any[Dict("part" => "plate", "force" => 1.0)]) : Dict())
+    good = judge(params(), stored(part("plate", 10e6), part("block", 1e6)))
+    @test good["verdict"] == "ok" && [one["verdict"] for one in good["parts"]] == ["ok", "ok"]
+    @test good["parts"][1]["safety_factor"] ≈ 330 / (30 * 1.03) && good["fatigue"]["damage"] > 0
+    bad = judge(params(), stored(part("plate", 10e6), part("block", 15e6)))
+    @test bad["verdict"] == "fail" && bad["part"] == "block" && occursin("block", bad["reasons"][1])
+    # 응력이 정해지지 않은 부품은 약하다고 단정하지 않는다. 볼트의 나사는 모형에 없으므로 견딘다고 하지 않는다.
+    @test judge(params(), stored(part("plate", 10e6), part("block", 15e6; change=0.2, is_settled=false)))["verdict"] == "unknown"
+    @test judge(params(; bolt=true), stored(part("plate", 10e6), part("block", 1e6)))["verdict"] == "unknown"
+end
+
+@testset "불규칙하게 흔들리는 조립품의 결과" begin
+    mktempdir() do folder
+        project = Project(folder)
+        call(name; input...) = call_operation(project, name, Dict{String, Any}(String(key) => value for (key, value) in input))
+        cp(joinpath(REPOSITORY, "examples", "step", "lap_joint.step"), joinpath(folder, "plate.step"))
+        text = replace(RANDOM_PLATE, "face = \"x_min\"" => "part = \"solid #37\"\nfaces = [5]", "element_size = 0.01" => "element_size = 0.005\nstress_refinement = false",
+                       r"\[\[load\]\]\nface.*\nforce.*\n" => "", "direction = [0.0, 0.0, 1.0]" => "direction = [0.0, 1.0, 0.0]", "[0.05, 0.0, 0.0]" => "[0.02, 0.0015, 0.16]")
+        write(joinpath(folder, "a.toml"), text)
+        settings = Dict(entry["path"] => entry for entry in call("case_settings"; path="a.toml")["settings"])
+        @test settings["analysis.load_stress"]["value"] == "off" && occursin("하중이 없음", settings["analysis.load_stress"]["reason"])
+        run_id = call("run_start"; path="a.toml", threads=1)["run_id"]
+        status = wait_for_run(project, run_id)
+        @test status["state"] == "done"
+        result = call("result_read"; run_id=run_id)
+        amounts = Dict(entry["name"] => entry["value"] for entry in result["quantities"])
+        checks = Dict(check["name"] => check for check in result["checks"])
+        names = [part["name"] for part in checks["part_stress_convergence"]["parts"]]
+        @test length(names) == length(result["judgement"]["parts"]) == 2
+        @test maximum(amounts["$(name)_max_peak_von_mises"] for name in names) == amounts["max_peak_von_mises"]
+        @test maximum(amounts["$(name)_max_rms_von_mises"] for name in names) == amounts["max_rms_von_mises"]
+        field = call("result_field"; run_id=run_id)
+        limits = Dict(entry["name"] => entry["limit"] for entry in field["fields"])
+        @test limits["rms_displacement"] == amounts["max_rms_displacement"] && limits["peak_von_mises"] == amounts["max_peak_von_mises"]
+        bytes = read(joinpath(folder, field["data_file"]))
+        function numbers(name, type=Float32)
+            entry = only(filter(entry -> entry["name"] == name, field["arrays"]))
+            return ltoh.(reinterpret(type, bytes[entry["offset"]+1:entry["offset"]+4*entry["length"]]))
+        end
+        # 두 부품의 면 12개가 모두 있다. 맞닿은 자리에서는 두 부품이 같은 쪽으로 함께 움직인다.
+        lower = numbers("vertex_face", UInt32) .<= 6
+        @test sort(unique(numbers("vertex_face", UInt32))) == 1:12
+        z_m, moves = numbers("positions")[3:3:end] .+ field["origin_m"][3], numbers("displacement")[2:3:end]
+        middle(values, is_lower) = (near = (lower .== is_lower) .& (abs.(z_m .- 0.08) .< 0.004); sum(values[near]) / count(near))
+        @test middle(moves, true) ≈ middle(moves, false) rtol = 0.05
+        @test middle(numbers("rms_displacement"), true) ≈ middle(numbers("rms_displacement"), false) rtol = 0.05
+        @test maximum(numbers("rms_displacement")) ≈ limits["rms_displacement"] rtol = 0.02
+    end
+end
