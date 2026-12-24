@@ -9,8 +9,7 @@ using NuriODE: DormandPrince, ODEProblem, solve_ode
 using NuriSystem: BlockSystem, SineWave, add_block!, connect!
 
 export PATH_VALVES_406_MODELS, PATH_VALVES_406_STEPS, PATH_VALVES_406_END_S, PATH_VALVES_406_REFERENCE_LIMITS,
-    build_path_valves_406_system, path_valves_406_reference, path_valves_406_relative_error,
-    simscape_path_valves_406_file
+    build_path_valves_406_system, path_valves_406_reference, path_valves_406_relative_error
 
 const PATH_VALVES_406_MODELS = ("C1", "C2")
 const PATH_VALVES_406_STEPS = 200
@@ -234,13 +233,5 @@ function path_valves_406_relative_error(outputs, reference)
     end
     return worst
 end
-
-"""
-    simscape_path_valves_406_file(name)
-
-Simscape 기록 CSV 경로 (PC에서 만든다). 파일이 없으면 Simscape 비교를 건너뛴다.
-"""
-simscape_path_valves_406_file(name) =
-    joinpath(@__DIR__, "..", "data", "simscape_lib_fluid_valves_pressure_path_valves_406_$name.csv")
 
 end

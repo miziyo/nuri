@@ -11,8 +11,7 @@ using NuriSystem: BlockSystem, SineWave, add_block!, connect!
 
 export FLOW_VALVES_404_MODELS, FLOW_VALVES_404_STEPS, FLOW_VALVES_404_END_S,
     FLOW_VALVES_404_MAXIMUM_STEP_S, FLOW_VALVES_404_REFERENCE_LIMITS,
-    build_flow_valves_404_system, flow_valves_404_reference, flow_valves_404_relative_error,
-    simscape_flow_valves_404_file
+    build_flow_valves_404_system, flow_valves_404_reference, flow_valves_404_relative_error
 
 const FLOW_VALVES_404_MODELS = ("F1", "F2")
 const FLOW_VALVES_404_STEPS = 200
@@ -306,13 +305,5 @@ function flow_valves_404_relative_error(outputs, reference)
     end
     return worst
 end
-
-"""
-    simscape_flow_valves_404_file(name)
-
-Simscape 기록 CSV 경로 (PC에서 만든다). 파일이 없으면 Simscape 비교를 건너뛴다.
-"""
-simscape_flow_valves_404_file(name) =
-    joinpath(@__DIR__, "..", "data", "simscape_lib_fluid_valves_flow_control_valves_404_$name.csv")
 
 end

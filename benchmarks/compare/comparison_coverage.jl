@@ -41,7 +41,8 @@ const RECORDED_ELSEWHERE = Dict(
     "Synchronous Machine GENTPJ" => "simscape_lib_electrical_synchronous_machines_subtransient_J",
     "Loaded-Contact Rotational Friction" => "simscape_clutch_C5",
     "Receiver Accumulator (2P)" => "simscape_lib_fluid_systems_receiver_accumulator_2p_RA",
-    "Proportional Valve Actuator" => "simscape_lib_valve_actuators_PA")
+    "Proportional Valve Actuator" => "simscape_lib_valve_actuators_PA",
+    "Spool Orifice Flow Force (IL)" => "simscape_lib_valve_actuators_FF")
 
 # 두 프로그램의 난수 열이 달라 값을 비교할 수 없는 블록. 벤치마크 파일에는 다른 블록의 기록이 있다.
 const NOT_COMPARABLE = ["Force Noise Source", "Rotational Velocity Noise Source", "Torque Noise Source", "Translational Velocity Noise Source"]
