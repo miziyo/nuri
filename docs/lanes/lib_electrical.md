@@ -4,16 +4,24 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-24, 312n PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-24, 312o PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 246/285, Battery 14/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
-  benchmark 칸이 빈 행 (41개).
-- 마지막 묶음 312n (docs/reports/312n-electrical-overhead-line-frequency-dependent.md): Frequency-Dependent Overhead Line
+- Electrical 252/285, Battery 16/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical이고
+  benchmark 칸이 빈 행 (33개).
+- 마지막 묶음 312o (docs/reports/312o-electrical-gate-multiplexer-node-arrays.md): Gate Multiplexer 5종 (`GateMultiplexer`,
+  출력 = 변환기 게이트 입력 순서, 같은 NetworkBlock의 입력에 되먹임), Array of Electrical Nodes와 Battery 연결자 2종
+  (`NodeArrayConnector`, 원소 단락). PC 측정 docs/problems/312o-pc-probe.md: 벡터 원소 k = 소자 k, Electrical 기준 포트는
+  Simscape가 접지로 단락 (기본 `reference_ports=:grounded`, 물리 방식 `:floating`). Simscape 6펄스 7e-13.
+  열린 문제: 회로망 출력 → 같은 회로망 입력 고리에서 상태가 있으면 기록 점 대수 출력이 틀림
+  (docs/problems/312o-network-self-loop.md, 1D 풀이기 스레드가 고치는 중). 고침이 병합되면 gate_multiplexer 시험 2번
+  Electrical에서 직류 전류 비교를 다시 넣는다.
+- 다음 작업 312p 후보: 아래 "그다음 후보" 블록 (H-Bridge Unsmoothed, Average-Value VSC 단상 등), Thyristor, LDMOS.
+- 앞 묶음 312n (docs/reports/312n-electrical-overhead-line-frequency-dependent.md): Frequency-Dependent Overhead Line
   (Three-Phase)을 물리 이론 (내부 임피던스 Bessel 식, 거울 상, Carson 땅 귀로, 전위 계수)으로 만듦. Z(s)를 실수 s에서
   R₀ + sL∞ + Σ s a_k M_k/(s+a_k) (극 8개, M_k 음의 고유값 자름)로 맞추고 π 사다리 50구간. 기준해 1.4e-7, 이론 모드 1.2e-4
   (s=1e4에서 0.4 %), Simscape 모드 1.3 %, 도착 시각 1.7 %, 60 Hz 부하 실효값 1 % 안 → STILL_DIFFERENT. PC 측정
-  docs/problems/312n-pc-probe.md. 다음 작업 312o 후보: 아래 "그다음 후보" 블록 (H-Bridge Unsmoothed, Average-Value VSC 단상 등).
+  docs/problems/312n-pc-probe.md.
 - 앞 묶음 312m (docs/reports/312m-electrical-ac-cable-three-phase.md): AC Cable (Three-Phase), Simscape 11사례 1.1e-7 이하.
   π 한 구간, M_asa = L_s, R_g 모든 성분 (PC 측정 docs/problems/312m-pc-probe.md). g 단자는 물리 모델 (Simscape는 KCL 위반).
 - 앞 묶음 312l (docs/reports/312l-electrical-dc-cable.md): DC Cable을 물리 이론 (껍질 분할 동축 R·L + 층 용량 + π 사다리
