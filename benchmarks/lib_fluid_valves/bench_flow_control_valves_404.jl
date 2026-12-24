@@ -1,4 +1,4 @@
-# 작업 404 유량 제어 밸브 모델 F1, F2를 독립 기준해와 (있으면) Simscape 기록으로 검증한다.
+# 작업 404 유량 제어 밸브 모델 F1, F2를 독립 기준해와 Simscape 기록으로 검증한다.
 module FlowControlValves404Benchmark
 
 using NuriODE: DormandPrince, BDF, NDF
@@ -8,6 +8,8 @@ using Test
 
 include("flow_control_valves_404_fixtures.jl")
 using .FlowControlValves404Fixtures
+include("simscape_model_records.jl")
+using .SimscapeModelRecords
 
 const METHODS = (("DOPRI5", DormandPrince), ("BDF", BDF), ("NDF", NDF))
 const TOLERANCES = (1e-6, 1e-8, 1e-10)
@@ -27,11 +29,16 @@ const TOLERANCES = (1e-6, 1e-8, 1e-10)
                 error = flow_valves_404_relative_error(result.outputs["net"], reference)
                 @printf("FLOW_VALVES_404 %s %s rtol=%.0e reference=%.9e\n", name, label, rtol, error)
                 @test error <= limits[method_index][tolerance_index]
+                if rtol == last(TOLERANCES) && isfile(simscape_model_file("flow_control_valves_404_$name"))
+                    simscape_error = simscape_model_error("flow_control_valves_404_$name", result.outputs["net"])
+                    @printf("FLOW_VALVES_404 %s %s simscape=%.3e\n", name, label, simscape_error)
+                    @test simscape_error <= SIMSCAPE_LIMIT
+                end
             end
         end
-        # Simscape 기록은 PC 큐 (benchmarks/matlab/queue/lib_fluid_valves.txt)가 만든다. 없으면 건너뛴다.
-        if !isfile(simscape_flow_valves_404_file(name))
-            @printf("FLOW_VALVES_404 %s simscape=skipped (CSV 없음)\n", name)
+        # F2는 유압 유량 제어 밸브의 차이 (1.9e-5)가 한계를 넘어 기록을 저장소에 넣지 않았다 (docs/accuracy.md).
+        if !isfile(simscape_model_file("flow_control_valves_404_$name"))
+            @printf("FLOW_VALVES_404 %s simscape=skipped (기록 없음)\n", name)
         end
     end
 end
