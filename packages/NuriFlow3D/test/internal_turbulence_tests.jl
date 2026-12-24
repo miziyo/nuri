@@ -285,7 +285,7 @@ const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "st
         @test flat.turbulence !== nothing
         @test maximum(abs, flat.u[:, :, :, 1]) > 0.1
         @test maximum(cell -> abs(flat.u[cell, 3]), NuriFlow3D.interior_cells(flat.grid)) < 1e-9
-        for change! in (params -> params["report"] = table("forces" => [table("name" => "all")]),
+        for change! in (params -> params["heat"] = [table("faces" => ["flow.side.top"], "kind" => "temperature", "temperature" => 300.0)],
                         params -> params["grid"] = table("type" => "octree"), params -> params["symmetry"] = table("faces" => [1], "side" => 1))
             params = deepcopy(cavity)
             change!(params)

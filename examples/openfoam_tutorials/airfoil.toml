@@ -1,0 +1,43 @@
+# OpenFOAM 튜토리얼 incompressible/simpleFoam/airFoil2D: 시위 35 m인 날개 둘레의 난류 (2D). 바람 26 m/s, 받음각 8°, Re 9천만.
+# 실행: julia -t 2 --project=. bin/nuri.jl run examples/openfoam_tutorials/airfoil.toml    (약 1시간)
+# 위와 아래의 경계는 날개에서 시위의 3배쯤 떨어진 대칭면이다.
+[case]
+name = "airfoil"
+solver = "flow3d"
+
+[fluid]
+viscosity = 1e-5        # m²/s
+
+[geometry]
+step = "examples/openfoam_tutorials/shapes/airfoil.step"
+
+[[port]]
+name = "inlet"
+faces = ["flow.side.inlet"]
+type = "inflow"
+velocity = 26.003
+profile = "uniform"
+
+[[port]]
+name = "outlet"
+faces = ["flow.side.outlet"]
+type = "pressure"
+
+# 앞면과 뒷면이 대칭면이면 2D 흐름이다.
+[symmetry]
+faces = ["flow.start", "flow.end", "flow.side.top", "flow.side.bottom"]
+
+# 벽이 닿지 않은 포트에서는 난류의 크기를 꼭 적는다. 튜토리얼의 ν_t 0.14 m²/s에 맞춘 값이다.
+[turbulence]
+intensity = 0.01
+mixing_length = 0.80
+
+[grid]
+cell_size = 0.546875    # 시위에 칸 64개. 두께에는 칸 하나
+
+[time]
+end_time = 24.0         # 처음 생긴 소용돌이가 멀리 떠내려가면 양력이 정해진다
+
+# 양력 계수 = lift_force_y_N / (½ · 26.003² · 35.05 · 0.546875)
+[[report.forces]]
+name = "lift"

@@ -1,0 +1,32 @@
+# OpenFOAM 튜토리얼 incompressible/simpleFoam/mixerVessel2D: 방해판이 있는 통에서 날개 네 장이 도는 혼합기의 정상 난류 (2D).
+# 날개를 멈춰 두고 도는 영역의 회전 좌표로 푼다 (MRF). 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/mixer_blades.toml
+[case]
+name = "mixer_blades"
+solver = "flow3d"
+
+[fluid]
+viscosity = 1e-5        # m²/s
+density = 1000.0        # kg/m³. 토크에만 곱한다
+
+[geometry]
+step = "examples/openfoam_tutorials/shapes/mixer_blades.step"
+
+# 앞면과 뒷면이 대칭면이면 2D 흐름이다.
+[symmetry]
+faces = ["tank.start", "tank.end"]
+
+# 이 원 안의 벽 (축과 날개)은 모두 함께 돈다. 1초에 16.7바퀴
+[rotating_zone]
+center = [0.0, 0.0, 0.0]
+angular_velocity = [0.0, 0.0, 104.72]   # rad/s
+radius = 0.06                           # m
+
+[grid]
+cell_size = 0.001       # 두께에는 칸 하나
+
+[[report.forces]]
+name = "tank"
+faces = ["tank.side.round"]
+
+[[report.forces]]
+name = "all"

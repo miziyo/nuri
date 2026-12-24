@@ -2,8 +2,8 @@
 const PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "step", "straight_pipe.step")
 
 # 한 변이 `side`인 정육면체 (`offsets`의 x 위치마다 하나)의 STL. 면 번호는 z_min, z_max, y_min, y_max, x_min, x_max 순서다.
-# `lifts`는 정육면체마다의 y 이동이다. `turn`은 z축으로 돌린 각도 (rad)다.
-function write_cube_stl(path, side; offsets=(0.0,), lifts=zero.(offsets), turn=0.0)
+# `lifts`는 정육면체마다의 y 이동이다. `turn`은 z축으로 돌린 각도 (rad)이고, `depth`는 z 방향 두께다.
+function write_cube_stl(path, side; offsets=(0.0,), lifts=zero.(offsets), turn=0.0, depth=side)
     quads = [((0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 0)), ((0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)),
              ((0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)), ((0, 1, 0), (0, 1, 1), (1, 1, 1), (1, 1, 0)),
              ((0, 0, 0), (0, 0, 1), (0, 1, 1), (0, 1, 0)), ((1, 0, 0), (1, 1, 0), (1, 1, 1), (1, 0, 1))]
@@ -12,7 +12,7 @@ function write_cube_stl(path, side; offsets=(0.0,), lifts=zero.(offsets), turn=0
         for (offset, lift) in zip(offsets, lifts), (a, b, c, d) in quads, triangle in ((a, b, c), (a, c, d))
             println(io, "facet normal 0 0 0\nouter loop")
             for corner in triangle
-                x, y, z = corner .* side
+                x, y, z = corner .* (side, side, depth)
                 println(io, "vertex ", join((x * cos(turn) - y * sin(turn) + offset, x * sin(turn) + y * cos(turn) + lift, z), " "))
             end
             println(io, "endloop\nendfacet")
@@ -65,6 +65,18 @@ end
         @test hydraulic_diameter(plain.region.ports[1]) ≈ 2 * side
         @test run_until_steady!(plain; end_time=100.0).steady
         @test mean_speed(plain) ≈ speed rtol = 0.02
+        # 두 벽이 받는 마찰은 두 포트의 압력 차이와 같다. 두께에 칸이 하나뿐이어도 같은 값이 나온다.
+        @test wall_force(plain, WallForceSampler(plain)).friction[1] ≈ drop * side^2 rtol = 0.03
+        @test_throws ArgumentError WallForceSampler(plain, [1])
+        slab = boundary_faces(read_stl(write_cube_stl(tempname() * ".stl", side; depth=side / 10)))
+        ports = [FlowPort("in", slab, [5]; pressure=drop, symmetry_faces=[1, 2]), FlowPort("out", slab, [6]; pressure=0.0, symmetry_faces=[1, 2])]
+        thin = InternalFlowSimulation(FluidRegion(slab, ports, SlidingWall[], [1, 2]), side / 10; nu=viscosity, reference_velocity=speed, reference_length=side)
+        @test thin.grid.dims[3] == 1
+        run_until_steady!(thin; end_time=100.0)
+        lower = wall_force(thin, WallForceSampler(thin, [3]))
+        @test lower.friction[1] ≈ drop * side^2 / 20 rtol = 0.03
+        # 아래 벽을 미는 압력: 평균 압력 Δp/2
+        @test lower.pressure[2] ≈ -drop / 2 * side^2 / 10 rtol = 0.03
         inside = NuriFlow3D.interior_cells(plain.grid)
         @test maximum(cell -> abs(plain.u[cell, 3]), inside) < 1e-6 * speed
         # 발달한 유입 속도도 대칭면에서 기울기가 0이다. 두 판 사이의 포물선이면 가운데가 평균의 1.5배다.
