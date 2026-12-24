@@ -32,7 +32,7 @@
 - 부품은 부피 (0.02%), 상자의 크기와 자리 (0.02 mm), 입체의 수를 본다. 조립품은 부품마다 겉면의 무게중심을 본다 (0.02 mm).
 - CadQuery "Examples"의 40개 가운데 4개는 build123d의 예제나 다른 모델과 같은 모양이라 따로 만들지 않았다: Plate with Hole (예제 2), Polylines (예제 8), Offsetting wires #1 (예제 25의 1/10 크기), Offsetting wires #2 (`counterbore`).
 - 차이가 0.001%보다 큰 모델은 5개다 (`tagged_prism`, `bearing_holder`, `key_cap`, `until_last`, `braille`).
-- `bearing_holder`는 둥글기를 넣기 전까지 같다 (차이 0.0000%). 둥글기를 넣으면 0.007% 다르다. 까닭은 보고서 228에 있다.
+- `bearing_holder`는 둥글기를 넣기 전까지 같다 (차이 0.0000%). 둥글기를 넣으면 0.007% 다르다. 까닭은 보고서 229에 있다.
 - 작업 223에서 부피를 재는 방법을 고쳤다. OpenCASCADE의 기본 방법은 매끈한 곡면에서 틀린다 (본 것 가운데 최대 0.5%). 기준값도 같은 방법으로 쟀기 때문에 10개를 다시 쟀다. 가장 많이 바뀐 것은 `dust_adapter`다 (39,065.83 → 38,948.73 mm³, −0.3%). Nuri의 자체 STEP 읽기로 잰 부피도 새 값과 맞는다.
 - `tagged_prism`은 기준값 쪽이 틀렸다 (정확한 값 4072.14, 기준 4072.53, Nuri 4072.15 mm³).
 
@@ -64,7 +64,7 @@
 | 겹친 곳만 남기기 | `operation = "common"` | `knob`, `whiffle_ball` |
 | 기울인 면에 비추기 | `mirror`의 `face` | `ex17_mirror_on_face`, `mirror_on_face` |
 
-## 작업 199, 220, 222, 223, 227, 228에서 채운 기능
+## 작업 199, 220, 222, 223, 227, 229에서 채운 기능
 
 작업 197에서 돌아가는 방법으로 만들었던 튜토리얼을 새 기능으로 다시 만들었다. 부피, 크기, 자리는 기준값과 같다.
 
@@ -81,17 +81,17 @@
 | 둥글기까지 되풀이하기 (작업 223) | `pattern`과 `mirror`의 `features`에 `fillet`, `chamfer` | 없다. 손 계산과 비교한 시험이 있다 |
 | 조립품 안의 조립품 (작업 223) | `part`의 `file`에 조립품 | `hinged_box/assembly_nested` |
 | 면의 테두리와 그것을 띄운 선 사이의 띠 (작업 227) | `extrude`의 `band` | `tutor2` |
-| 세 점을 지나는 기준 평면 (작업 228) | `plane`의 `points` | `attachment` |
+| 세 점을 지나는 기준 평면 (작업 229) | `plane`의 `points` | `attachment` |
 
 - 앞의 문서는 둥글기 되풀이가 `lego_brick`에 필요하다고 적었다. 틀린 말이었다. 그 튜토리얼에는 둥글기가 없다.
 
 ## 빠진 기능
 
-지금 알려진 것은 없다. 작업 197, 226, 228에서 찾은 것은 모두 채웠다.
+지금 알려진 것은 없다. 작업 197, 226, 229에서 찾은 것은 모두 채웠다.
 
 ## 아직 만들지 않음
 
-없다. 마지막 다섯 개 (모두 FreeCAD)는 작업 228에서 만들었다. 글과 그림은 FreeCAD의 공식 문서 저장소 (<https://github.com/FreeCAD/FreeCAD-documentation>)에서 읽었다. 위키와 내용이 같고, 내려받을 수 있다.
+없다. 마지막 다섯 개 (모두 FreeCAD)는 작업 229에서 만들었다. 글과 그림은 FreeCAD의 공식 문서 저장소 (<https://github.com/FreeCAD/FreeCAD-documentation>)에서 읽었다. 위키와 내용이 같고, 내려받을 수 있다.
 
 Bearing holder의 두 번째 글 (Part II)은 같은 부품을 다른 순서로 만든다. 따로 만들지 않았다.
 
