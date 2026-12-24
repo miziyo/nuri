@@ -75,13 +75,18 @@ end
 assembly_space(assembly::HeatAssembly, settings) =
     AssemblySpace(assembly, [initial_heat_octree(problem.shape, own) for (problem, own) in zip(assembly.problems, settings)])
 
-# 이어진 부품의 묶음마다 온도의 높이를 정하는 조건이 있어야 한다.
+# 이어진 부품의 묶음마다 온도의 높이를 정하는 조건이 있어야 한다. 같은 공동에서 복사열을 주고받는 부품도 이어진 것이다.
 function check_temperature_level(assembly::HeatAssembly, links::Vector{PartLink})
     group = collect(eachindex(assembly.problems))
     for link in links
         if isfinite(link.resistance_m2K_W)
             group[group .== group[link.a]] .= group[link.b]
         end
+    end
+    cavity_names = [[condition.cavity for condition in problem.boundary_conditions if condition isa CavityRadiationBC] for problem in assembly.problems]
+    for name in unique(reduce(vcat, cavity_names))
+        members = findall(names -> name in names, cavity_names)
+        group[in.(group, Ref(group[members]))] .= group[first(members)]
     end
     for number in unique(group)
         members = findall(==(number), group)

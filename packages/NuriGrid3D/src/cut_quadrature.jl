@@ -108,7 +108,8 @@ function add_cube_if_resolved!(quadrature, region, partitions, corner, h, sub_co
     status, touching_faces, atom_status = cube_status(region, cube_corner, h * sub_size)
     if status == :inside
         add_gauss_cube!(quadrature, sub_corner, sub_size, h)
-        for (atom_id, axis, side) in (with_surface ? touching_faces : ())
+        # 같은 면에 놓인 평면이 여럿이면 하나만 쓴다. `true_boundary_pieces`가 그 자리의 모든 평면을 함께 본다.
+        for (atom_id, axis, side) in (with_surface ? unique(face -> face[2:3], touching_faces) : ())
             # 이 면에 바깥에서 닿은 다른 입체가 있을 수 있으므로 논리식을 줄이지 않는다.
             add_gauss_face!(quadrature, region, region.formula, partitions, atom_id, axis, side,
                             corner, sub_corner, sub_size, h)
@@ -139,6 +140,7 @@ end
 - 평면 원자: 꼭짓점 8개의 값이 모두 < 0이면 안, 모두 ≥ 0이면 밖, 아니면 걸침.
   최댓값이 정확히 0이고 0인 꼭짓점 4개가 한 면을 이루면 "안"으로 보되 그 면을 `touching_faces`에 적는다
   (칸 면과 겹치는 경계. 칸 경계가 형상 경계와 맞는 상자에서 흔하다).
+  반대로 최솟값이 0이고 0인 꼭짓점이 한 면을 이루면 "밖"이지만 그 면도 적는다. 상자를 파낸 자리에서는 이 면이 경계다.
 - 다른 원자: |∇ψ| ≤ 1이므로 ψ(중심) < −(√3/2) a이면 안, > (√3/2) a이면 밖, 아니면 걸침.
 - 논리식: 그리고는 하나라도 밖이면 밖, 모두 안이면 안. 또는는 하나라도 안이면 안, 모두 밖이면 밖. 나머지는 걸침.
 """
@@ -175,19 +177,16 @@ function atom_cube_status!(touching, atom::PlaneAtom, atom_id, cube_corner, cube
     if largest < 0
         return :inside
     end
-    if smallest >= 0
-        return :outside
-    end
-    if largest == 0 && length(zero_offsets) == 4
+    if (largest == 0 || smallest == 0) && length(zero_offsets) == 4
         for axis in 1:3
             if all(offset -> offset[axis] == zero_offsets[1][axis], zero_offsets)
                 side = zero_offsets[1][axis] == 1 ? 1 : -1
                 push!(touching, (atom_id, axis, side))
-                return :touching
+                return largest == 0 ? :touching : :touching_outside
             end
         end
     end
-    return :mixed
+    return smallest >= 0 ? :outside : :mixed
 end
 
 atom_cube_status!(touching, atom::UnusedAtom, atom_id, cube_corner, cube_size) = :inside
@@ -207,15 +206,15 @@ end
 
 function formula_status(formula::FormulaAtom, atom_status)
     status = atom_status[formula.id]
-    # 칸 면에 닿은 평면은 칸 안쪽에서 보면 안이다 (면 적분점은 따로 더한다).
-    return status == :touching ? :inside : status
+    # 칸 면에 닿은 평면은 칸 안쪽에서 보면 안이거나 밖이다 (면 적분점은 따로 더한다).
+    return status == :touching ? :inside : status == :touching_outside ? :outside : status
 end
 
 formula_status(formula::FormulaConstant, atom_status) = formula.value ? :inside : :outside
 
 function formula_status(formula::FormulaSplit, atom_status)
     status = atom_status[formula.id]
-    if status == :outside
+    if status in (:outside, :touching_outside)
         return formula_status(formula.outside_part, atom_status)
     end
     inside_status = formula_status(formula.inside_part, atom_status)
@@ -266,7 +265,8 @@ function add_gauss_face!(quadrature, region, formula, partitions, atom_id, axis,
     face_coordinate = side > 0 ? sub_corner[axis] + sub_size : sub_corner[axis]
     tangent_axes = axis == 1 ? (2, 3) : (axis == 2 ? (1, 3) : (1, 2))
     face_center = ntuple(index -> index == axis ? face_coordinate : sub_corner[index] + sub_size / 2, 3)
-    normal = region.atoms[atom_id].normal
+    # 칸에서 밖으로 향하는 방향. 파낸 자리에서는 원자의 법선과 반대다.
+    normal = ntuple(index -> index == axis ? Float64(side) : 0.0, 3)
     corners = ntuple(4) do number
         first = number == 2 || number == 3 ? sub_size : 0.0
         second = number >= 3 ? sub_size : 0.0
