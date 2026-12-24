@@ -60,7 +60,7 @@ inner_cell(face::PortFace) = face.side > 0 ? face.cell - unit_offset(face.axis) 
 포트에서 `WALL_REACH_CELLS` 칸 바깥에 중심이 있는 칸을 떼어 내고, 그 경계 면을 포트의 면으로 삼는다.
 떼어 낸 칸의 면은 새 `WallCuts`에서 뺀다 (넓이 0).
 """
-function slanted_opening(grid::StaggeredGrid, region::FluidRegion, cuts::WallCuts, port::FlowPort)
+function slanted_opening(grid::StaggeredGrid, region::FluidRegion, cuts::WallCuts, port::FlowPort; wall_profile=nothing)
     h = grid.h
     reach_m = WALL_REACH_CELLS * h
     outside = Set{CartesianIndex{3}}()
@@ -97,7 +97,7 @@ function slanted_opening(grid::StaggeredGrid, region::FluidRegion, cuts::WallCut
     velocity_at_face(cell, d) = 0.0
     if is_inflow(port)
         profile = slanted_inflow(region, port, h, ((face_center(grid, cuts.faces[d][position], d), d, side, cuts.aperture[cuts.faces[d][position], d])
-                                                   for (d, position, side) in candidates))
+                                                   for (d, position, side) in candidates); wall_profile=wall_profile)
         velocity_at_face = (cell, d) -> profile(face_center(grid, cell, d), d)
     end
     faces = map(candidates) do (d, position, side)
@@ -139,12 +139,19 @@ function ghost_donor(grid::StaggeredGrid, port::FlowPort, solved, cell::Cartesia
 end
 
 """
-    slanted_inflow(region, port, h, openings) -> (면 중심, 축) -> 속도
+    slanted_inflow(region, port, h, openings; wall_profile=nothing) -> (면 중심, 축) -> 속도
 
 `openings`는 포트의 칸 면마다 (면 중심, 축, 바깥 방향, 열린 넓이 비율)이다. 단면 위의 속도 모양에 안쪽 법선을 곱한 유입 속도. 포트 면을 지나는 유량이 (평균 속도) × (면의 실제 넓이)와 같게 맞춘다.
+`wall_profile`은 난류에서 발달한 속도의 모양 (벽까지의 거리의 함수)이다.
 """
-function slanted_inflow(region::FluidRegion, port::FlowPort, h::Real, openings)
-    shape_at = port.profile == :uniform ? place -> 1.0 : developed_section(region, port, h / 2)
+function slanted_inflow(region::FluidRegion, port::FlowPort, h::Real, openings; wall_profile=nothing)
+    shape_at = if port.profile == :uniform
+        place -> 1.0
+    elseif wall_profile === nothing
+        developed_section(region, port, h / 2)
+    else
+        place -> wall_profile(max(wall_distance(region, port_point(port, (place[1], place[2], 0.0)), 3 * h), h / 20))
+    end
     inward = scale3(port.frame[3], -1.0)
     raw(center, d) = inward[d] * shape_at(port_coordinates(port, center))
     total = -sum(side * aperture * h^2 * raw(center, d) for (center, d, side, aperture) in openings)
@@ -269,12 +276,14 @@ end
 # 포트 면에서 축 방향 기울기. 바깥 값 `port_value`는 면 위에 있다.
 slanted_slope(face::PortFace, field, port_value::Real, h::Float64) = 2 * face.side * (port_value - field[inner_cell(face)]) / h
 
-function advance_port!(simulation::InternalFlowSimulation, opening::SlantedOpening, result, dt::Real)
-    u, h, nu = simulation.u, simulation.grid.h, simulation.nu
+function advance_port!(simulation::InternalFlowSimulation, opening::SlantedOpening, result, dt::Real, viscosity)
+    u, h = simulation.u, simulation.grid.h
     for face in opening.faces
-        force = open_acceleration(simulation.scheme, u, face.cell, face.axis, h, nu, array_size(simulation.grid), face.open_neighbors, face.diffusion_scale) +
+        nu = wall_viscosity(viscosity, face.cell, face.axis)
+        damping = dt * side_damping(viscosity, face.cell, face.axis, face.diffusion_scale, h)
+        force = open_acceleration(simulation.scheme, u, face.cell, face.axis, h, viscosity, array_size(simulation.grid), face.open_neighbors, face.diffusion_scale) +
                 nu * face.friction_source / h^2 - slanted_slope(face, simulation.pressure, opening.boundary_pressure, h)
-        result[face.cell, face.axis] = (u[face.cell, face.axis] + dt * force) / (1 + dt * nu * face.friction / h^2)
+        result[face.cell, face.axis] = ((1 + damping) * u[face.cell, face.axis] + dt * force) / (1 + damping + dt * nu * face.friction / h^2)
     end
     return result
 end
