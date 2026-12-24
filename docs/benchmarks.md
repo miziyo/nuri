@@ -176,6 +176,16 @@
 | 비스듬한 관 Re 10만 (칸 16개): 같은 값 8 % 안 | 경험식 | 같음 | 식 |
 | 관-통-관 Re 10만 (칸 16개): 전체 압력 강하 10 % 안 | 코드 간 비교 | Ubuntu OpenFOAM 1912 simpleFoam realizableKE, 5° 쐐기 (`benchmarks/openfoam/turbulent_pipe_tank.py`) | 2026-12-23 클라우드에서 계산. 관 지름에 80칸 0.2531, 120칸 0.2516 ρU². 설치본은 층류 관으로 확인 (1.004배) |
 
+### 난류가 필요한 OpenFOAM 튜토리얼 (작업 137c, 2026-12-24)
+
+`benchmarks/long_openfoam_turbulent.jl` (오래 걸려서 `run.jl`에 넣지 않는다). 기준은 모두 Ubuntu OpenFOAM 1912, realizableKE (`benchmarks/openfoam/turbulent_tutorials.sh`).
+
+| 벤치마크 | 종류 | 출처 | 기준값 확인 |
+|---|---|---|---|
+| `pitzDaily`: 속도 차이의 평균이 유입 속도의 5 % 안, 바닥에 다시 붙는 자리와 압력 회복 10 % 안 | 코드 간 비교 | simpleFoam, 고른 칸 0.635 mm | 칸 1.27 mm 풀이와 비교함 |
+| 난류 `cavity`: 속도 차이의 평균이 뚜껑 속도의 5 % 안 | 코드 간 비교 | pisoFoam, 칸 40 x 40, 30초 | 칸 20 x 20 풀이와 2.7 % 차이 |
+| `TJunction`: 관마다의 유량 10 % 안 | 코드 간 비교 | pimpleFoam, 칸 1 mm, 0.28초 평균 | 칸 2 mm 풀이의 유량은 6~10 % 크다 |
+
 ## 3D 내부 유동의 열전달 (작업 125, 2026-12-23)
 
 `benchmarks/bench_flow3d_heat.jl`. 원형 관, 길이 4 D, 층류, 지름에 칸 16개.

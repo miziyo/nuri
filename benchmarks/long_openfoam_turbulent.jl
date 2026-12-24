@@ -1,4 +1,4 @@
-# 196. 난류가 필요한 OpenFOAM 튜토리얼을 Nuri로 풀어 OpenFOAM 1912의 결과와 비교한다. 오래 걸려서 run.jl에 넣지 않는다.
+# 137c. 난류가 필요한 OpenFOAM 튜토리얼을 Nuri로 풀어 OpenFOAM 1912의 결과와 비교한다. 오래 걸려서 run.jl에 넣지 않는다.
 # 쓰임: julia -t 2 --project=. benchmarks/long_openfoam_turbulent.jl [pitz] [cavity] [junction]   (인수가 없으면 모두)
 # 기준은 같은 난류 모형 (realizableKE)을 쓰고 칸을 더 가늘게 나눈 OpenFOAM 풀이다. 만드는 명령: benchmarks/openfoam/turbulent_tutorials.sh
 # 한계는 결과를 보기 전에 정했다: 속도 차이의 평균은 들어오는 (뚜껑의) 속도의 5 %, 길이와 압력과 유량은 10 %.
@@ -79,7 +79,7 @@ end
 
 chosen = isempty(ARGS) ? ["pitz", "cavity", "junction"] : ARGS
 
-@testset "196. 난류가 필요한 OpenFOAM 튜토리얼" begin
+@testset "137c. 난류가 필요한 OpenFOAM 튜토리얼" begin
     if "pitz" in chosen
         compare_pitz()
     end
