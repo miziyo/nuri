@@ -1,0 +1,28 @@
+# NAFEMS FV32
+# 사다리꼴 외팔 막판 (10 m, 5 → 1 m, 두께 50 mm)의 면 안 진동.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/nafems_fv32.toml
+[case]
+name = "nafems_fv32"
+solver = "solid3d_modal"
+
+[geometry]
+step = "examples/structural_tutorials/shapes/nafems_fv32.step"
+
+[material]
+youngs_modulus = 200e9
+poisson_ratio = 0.3
+density = 8000.0
+
+[mesh]
+element_size = 0.25
+
+[[fixed]]
+face = "x_min"
+components = ["x", "y"]
+
+[[fixed]]
+face = "z_min"
+components = ["z"]
+
+[analysis]
+mode_count = 6

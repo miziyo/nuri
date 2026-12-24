@@ -142,7 +142,7 @@
 | 벤치마크 | 종류 | 출처 | 기준값 확인 |
 |---|---|---|---|
 | 압력 풀이기 제조해 φ = cos πx cos πy cos πz, 격자 3개 2차 수렴 (단위 시험) | 해석해 | 작업 104 | 해석해 |
-| Kovasznay 유동 Re 40, h = 1/8, 1/16, 1/32: 관측 차수 ≥ 1.7, 가장 가는 격자 오차 ≤ 0.01 m/s (`bench_flow3d.jl`) | 해석해 | Kovasznay (1948) | 해석해 |
+| Kovasznay 유동 Re 40, h = 1/12, 1/20, 1/32: 관측 차수 ≥ 1.7, 가장 가는 격자 오차 ≤ 0.01 m/s (`bench_flow3d.jl`) | 해석해 | Kovasznay (1948) | 해석해 |
 | 3D 뚜껑 공동 Re 100 (64³)·1000 (32³): 중심선 속도 차이 ≤ 2% U (`long_flow3d_cavity.jl`) | 코드 간 비교 | OpenFOAM 2412 icoFoam, 같은 격자 (Re 1000은 32³) (`benchmarks/openfoam/cavity3d.sh`) | 2026-12-17 클라우드에서 계산 |
 | 구 Re 100: C_D 차이 ≤ 3% (`long_flow3d_sphere.jl`) | 코드 간 비교 + 문헌 | OpenFOAM 2412 snappyHexMesh 같은 영역 (`benchmarks/openfoam/sphere.sh`); Johnson·Patel (1999) C_D = 1.087 (출력만) | 2026-12-17 |
 | DFG 3D-1Z (Re 20): c_D ∈ [6.05, 6.25], Δp ∈ [0.165, 0.175] Pa (`long_flow3d_dfg.jl`) | 표준 | Schäfer·Turek (1996) 표 7; Bayraktar·Mierka·Turek (2012) c_D = 6.18533, Δp = 0.17121 | 2026-12-17 (Hron 강의 자료의 표 7 사본) |
@@ -305,6 +305,18 @@
 | 1.05배로 늘인 막대의 끝 변위, 첫 공진의 0.5~3배, 격자 3개, 최종 ≤ 1e-3 (정적 변위로 나눔), 관측 차수 ≥ 3. 최대 응력 5e-3 (V1) | 해석해 | St. Venant–Kirchhoff 막대의 접선 강성 E(3F² − 1)/2와 모드 급수 | 해석해 |
 | 100 MPa로 누른 STEP 판의 끝 변위, 진동수 4개: 크기 5e-3, 복소 변위 5e-3 (공진에서 2e-2) (V2) | 공개 코드 | CalculiX C3D10 (`benchmarks/calculix/solid3d_harmonic/`) | 클라우드에서 실행함 |
 | 눌러 맞댄 막대의 첫 공진: 크기와 진동수 5e-3. 이음을 넘는 비율: 한계의 0.9배에서 0, 1.1배에서 1 (V3) | 해석해 | 한 덩어리 막대의 모드 급수 | 해석해 |
+
+## 구조 해석 툴의 기본 예제 (작업 196, 2026-12-24)
+
+`benchmarks/bench_solid3d_tutorials.jl` (24개, 약 2분), `benchmarks/long_structural_tutorials.jl` (9개, `run.jl`은 돌리지 않음). 예제마다의 내용과 차이는 `docs/structural-tutorials.md`에 있다. 허용 차이는 `benchmarks/structural_tutorials.jl`의 `TOLERANCES`다.
+
+| 벤치마크 | 종류 | 출처 | 기준값 확인 |
+|---|---|---|---|
+| FreeCAD FEM 예제 28개 케이스, 허용 1e-3 ~ 5e-2 | 공개 코드 | CalculiX C3D10 (`benchmarks/calculix/structural_tutorials/`) | 클라우드에서 실행함 (2.21) |
+| CalculiX 설명서 5.2, 허용 6e-3 | 공개 코드 | 같음 | 클라우드에서 실행함 |
+| 열전도: NAFEMS T2, T3, T4, 상자, 허용 1e-5, 2e-3, 1e-3, 1e-8 (온도 범위에 견줌, `benchmarks/bench_heat3d_tutorials.jl`) | 공개 코드 | CalculiX DC3D8 (`run_heat_references.py`) | 클라우드에서 실행함 |
+| 안팎의 온도가 다른 두꺼운 관: 온도 0.2 K, 원둘레 응력 0.5 % (가장 큰 응력에 견줌), 요소 20, 10, 5 mm에서 오차가 줄어듦 (`benchmarks/bench_solid3d_thermal_stress.jl`) | 해석해 | 두꺼운 관의 열탄성 식 (평면 변형) | 해석해 |
+| NAFEMS LE1, LE10, FV32, FV52, 허용 2e-2, 2e-2, 5e-4, 1e-2 | 공개 코드 | 같음. NAFEMS의 목표값은 문서에만 적음 | 클라우드에서 실행함 |
 
 ## 충돌 해석 (작업 130 ~ 132, 134, 2026-12-23)
 

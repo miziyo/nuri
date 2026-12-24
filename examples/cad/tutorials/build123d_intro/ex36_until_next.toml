@@ -1,0 +1,24 @@
+# 튜토리얼: build123d Introductory Examples 36. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex36_until_next.toml
+
+[model]
+name = "ex36_until_next"
+
+[parameters]
+rad = "6 mm"
+rev = "50 mm"
+
+[[feature]]
+id = "arch"
+type = "revolve"
+plane = "xy"
+circle = { center = [0, "rev"], diameter = "2 * rad" }
+axis = "x"
+angle = 180
+
+[[feature]]
+id = "web"
+type = "extrude"
+plane = "xy"
+distance = "next"
+rectangle = { corner = ["-rad / 2", "-rev / 2"], size = ["rad", "rev"] }

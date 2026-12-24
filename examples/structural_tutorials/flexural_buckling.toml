@@ -1,0 +1,31 @@
+# FreeCAD FEM ccx_buckling_flexuralbuckling
+# 1 × 1.5 × 8 mm 기둥의 한 끝을 고정하고 다른 끝을 21 N으로 누른다. 좌굴 하중 계수를 구한다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/flexural_buckling.toml
+[case]
+name = "flexural_buckling"
+solver = "solid3d_static"
+
+[[geometry.shapes]]
+type = "box"
+center = [0.0005, 0.00075, 0.004]
+size = [0.001, 0.0015, 0.008]
+
+[material]
+youngs_modulus = 210e9
+poisson_ratio = 0.3
+
+[mesh]
+element_size = 0.0005
+
+[[fixed]]
+face = "z_min"
+
+[[load]]
+face = "z_max"
+force = [0.0, 0.0, -21.0]
+
+[analysis]
+geometric_nonlinearity = "off"
+buckling_check = "on"
+buckling_mode_count = 3
+max_buckling_load_factor = 1000.0

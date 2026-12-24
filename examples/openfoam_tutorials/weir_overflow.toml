@@ -1,0 +1,42 @@
+# OpenFOAM 튜토리얼 interFoam/RAS/weirOverflow: 높이 30 m인 둑 위로 물이 넘친다. 폭 1 m마다 75 m³/s가 왼쪽에서 들어온다.
+# 튜토리얼은 k-ε 난류 모형을 쓴다. Nuri는 난류 모형 없이 푼다.
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/weir_overflow.toml
+[case]
+name = "weir_overflow"
+solver = "flow3d"
+
+[domain]
+lower = [-18.0, 0.0, 0.0]
+upper = [90.0, 1.5, 54.0]
+
+[[free_surface.shapes]]
+type = "box"
+center = [-9.0, 0.75, 10.0]
+size = [18.0, 10.0, 20.0]
+
+[geometry]
+stl = "examples/openfoam_tutorials/weir.stl"
+
+[boundary]
+x_min = {type = "liquid_inflow", flow_rate = 112.5, level = 20.0}
+x_max = "open"
+y_min = "slip"
+y_max = "slip"
+
+[time]
+end_time = 60.0
+
+[grid]
+cell_size = 0.75
+
+[[report.gauges]]
+name = "upstream"
+point = [-9.0, 0.75, 0.0]
+
+[[report.gauges]]
+name = "crest"
+point = [7.5, 0.75, 0.0]
+
+[[report.gauges]]
+name = "downstream"
+point = [60.0, 0.75, 0.0]

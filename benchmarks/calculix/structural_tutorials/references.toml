@@ -1,0 +1,196 @@
+# run_references.py가 만든 CalculiX 2.21의 값 (SI 단위). change는 요소를 1.6배 크게 했을 때 값이 바뀐 비율 가운데 가장 큰 것이다.
+
+[box_static]
+change = 2.0e-03
+nodes = 35721
+points.corner = { position = [0.01, 0.01, 0.01], ux = -2.37883e-05, uy = 1.08919e-05, uz = -6.10873e-05 }
+points.middle = { position = [0.005, 0.005, 0.005], mises = 1.06236e+09, xx = -1.03481e+09, zz = -2.07443e+08 }
+
+[box_frequency]
+change = 1.2e-04
+nodes = 8281
+frequencies = [141844, 141847, 191009, 191009, 191012, 194250, 194250, 194257, 220649, 220650]
+
+[cantilever_face_load]
+change = 7.4e-04
+nodes = 8869
+points.end = { position = [8.0, 0.5, 0.5], ux = -2.44292e-15, uz = -0.0880056 }
+points.top = { position = [4.0, 0.5, 1.0], xx = 2.15993e+08, mises = 2.15994e+08 }
+
+[cantilever_node_load]
+change = 8.7e-04
+nodes = 8869
+points.middle = { position = [6.0, 0.5, 0.5], uz = -0.0557248 }
+points.top = { position = [4.0, 0.5, 1.0], xx = 2.15993e+08, mises = 2.15994e+08 }
+
+[cantilever_prescribed]
+change = 7.5e-04
+nodes = 8869
+points.middle = { position = [4.0, 0.5, 0.5], uz = -0.0782749 }
+points.top = { position = [4.0, 0.5, 1.0], xx = 6.13557e+08, mises = 6.13559e+08 }
+
+[cantilever_circle]
+change = 5.1e-03
+nodes = 35257
+points.end = { position = [8.0, 0.0, 0.0], uz = -0.149103 }
+points.top = { position = [4.0, 0.0, 0.5], xx = 3.67325e+08, mises = 3.67356e+08 }
+
+[cantilever_pipe]
+change = 8.3e-04
+nodes = 59453
+points.end = { position = [8.0, 0.45, 0.0], uz = -0.256951 }
+points.top = { position = [4.0, 0.0, 0.5], xx = 6.20849e+08, mises = 6.20809e+08 }
+
+[cantilever_rectangle]
+change = 7.9e-04
+nodes = 11793
+points.end = { position = [8.0, 0.2, 0.625], uz = -0.113751 }
+points.top = { position = [4.0, 0.2, 1.25], xx = 3.45587e+08, mises = 3.45587e+08 }
+
+[selfweight_cantilever]
+change = 1.0e-03
+nodes = 11585
+points.end = { position = [32.0, 0.5, 0.5], uz = -0.579102 }
+points.top = { position = [16.0, 0.5, 1.0], xx = 5.9494e+07 }
+
+[flexural_buckling]
+change = 5.0e-04
+nodes = 12817
+load_factors = [47.9983, 106.083, 392.988]
+
+[plate_buckling]
+change = 3.9e-03
+nodes = 19685
+load_factors = [0.99622, 1.07759, 1.66851]
+
+[lateral_torsional_buckling]
+change = 7.5e-03
+nodes = 27397
+load_factors = [0.984134, 2.4003]
+
+[beam_frequency]
+change = 2.3e-02
+nodes = 5465
+frequencies = [12.661, 35.7927, 50.4702, 112.862, 117.125, 198.439, 244.916, 300.714, 374.268, 376.993]
+
+[clamped_beam_frequency]
+change = 1.5e-03
+nodes = 9613
+frequencies = [642.099, 1098.72, 1574.03, 1645.62, 2519.78]
+
+[rotating_disc]
+change = 2.6e-04
+nodes = 7410
+points.inside = { position = [0.2, 0.0, 0.025], yy = 1.09758e+08, ux = 0.00010456 }
+points.outside = { position = [0.4, 0.0, 0.025], yy = 4.81472e+07, ux = 9.17955e-05 }
+points.middle = { position = [0.27716386, 0.11480503, 0.025], mises = 6.6041e+07 }
+
+[rotating_ring]
+change = 5.5e-03
+nodes = 33201
+points.side = { position = [0.1025, 0.0, 0.005], ux = 2.70233e-05 }
+points.top = { position = [0.0, 0.1025, 0.005], uy = 4.35486e-06 }
+points.stiffener = { position = [0.0, 0.05, 0.005], yy = 1.11169e+07, mises = 1.10943e+07 }
+points.inside = { position = [0.0975, 0.0, 0.005], yy = 3.06128e+07 }
+
+[pipe_pressure]
+change = 5.5e-04
+nodes = 4468
+points.inside = { position = [0.03, 0.0, 0.005], ux = 3.03582e-07, yy = 2.12544e+06, xx = -998533, mises = 2.7634e+06 }
+points.outside = { position = [0.05, 0.0, 0.005], ux = 2.67853e-07, yy = 1.12514e+06 }
+points.middle = { position = [0.028284271, 0.028284271, 0.005], mises = 1.61951e+06 }
+
+[plate_with_hole]
+change = 1.0e-03
+nodes = 6517
+points.hole = { position = [0.0, 0.025, 0.005], xx = 2.32838e+06 }
+points.end = { position = [0.15, 0.0, 0.005], ux = 5.56103e-07 }
+
+[shaft_with_shoulder]
+change = 1.8e-02
+nodes = 27491
+points.fillet = { position = [0.01779814, 0.01779814, 0.053705905], mises = 1.01853e+06, zz = 997741 }
+points.end = { position = [0.0, 0.0, 0.1], uz = 1.89472e-07 }
+
+[ellipse_torsion]
+change = 1.9e-03
+nodes = 23126
+points.side = { position = [0.0, 0.05, 0.5], zx = -2.54529e+06 }
+points.tip = { position = [0.1, 0.0, 0.9], uy = 3.50067e-05 }
+
+[tube_torque]
+change = 2.3e-03
+nodes = 41244
+points.end = { position = [0.005, 0.0, 0.05], uy = 3.33819e-05 }
+points.middle = { position = [0.0045, 0.0, 0.025], yz = 4.85804e+07, mises = 8.41554e+07 }
+
+[hinged_beam_pressure]
+change = 4.6e-04
+nodes = 23742
+points.middle = { position = [0.1, 0.005, 0.01], uz = -0.000986493 }
+points.bottom = { position = [0.1, 0.005, 0.0], xx = 6.00581e+08 }
+points.end = { position = [0.2, 0.005, 0.01], uz = 0.000168372 }
+
+[cone_edge_force]
+change = 3.3e-02
+nodes = 19320
+points.top = { position = [0.0, 1.21, 1.005], uy = 0.00169305, uz = -0.00223652 }
+points.side = { position = [1.21, 0.0, 1.005], ux = -0.000706067, uy = 0.000845031 }
+
+[square_tube_twist]
+change = 1.5e-03
+nodes = 40280
+points.end = { position = [0.15, 0.0, 1.0], uy = 0.000310977 }
+points.wall = { position = [0.1425, 0.0, 0.5], yz = 2.33583e+07, mises = 4.04578e+07 }
+
+[two_material_rod]
+change = 2.1e-03
+nodes = 19512
+points.top = { position = [0.005, 0.005, 0.02], uz = -0.00018518 }
+points.joint = { position = [0.005, 0.005, 0.01], uz = -0.000136322 }
+points.lower = { position = [0.005, 0.005, 0.005], zz = -1.10441e+09, mises = 1.07953e+09 }
+
+[thermomech_bimetal]
+change = 1.1e-03
+nodes = 57155
+points.tip = { position = [0.1, 0.0025, 0.002], ux = -2.63264e-05, uz = 0.00569789 }
+points.copper = { position = [0.05, 0.0025, 0.0], xx = 6.73805e+07 }
+points.invar = { position = [0.05, 0.0025, 0.002], xx = -7.67488e+07 }
+
+[five_material_beam]
+change = 4.6e-03
+nodes = 24251
+points.middle = { position = [0.05, 0.005, 0.005], uz = -0.00103672 }
+points.plastic = { position = [0.03, 0.005, 0.005], uz = -0.000596109, zx = -2.84275e+07 }
+points.concrete = { position = [0.05, 0.005, 0.0], xx = 1.30852e+08 }
+
+[bent_rod_squeeze]
+change = 1.8e-02
+nodes = 30814
+points.bottom = { position = [0.0, -0.0275, 0.0], uy = -0.00155193, xx = 8.04602e+09, mises = 8.20755e+09 }
+points.inside = { position = [0.0, -0.0125, 0.0], uy = -0.00160999, xx = -1.88796e+10 }
+
+[loaded_beam_frequency]
+change = 7.0e-04
+nodes = 12817
+frequencies = [9413.72, 17104.8, 73007.4, 86176]
+
+[nafems_le1]
+change = 8.4e-02
+nodes = 4880
+points.D = { position = [2.0, 0.0, 0.05], yy = 9.25475e+07 }
+
+[nafems_le10]
+change = 2.8e-03
+nodes = 8078
+points.D = { position = [2.0, 0.0, 0.6], yy = -5.40424e+06 }
+
+[nafems_fv32]
+change = 2.1e-05
+nodes = 22113
+frequencies = [44.6177, 130.012, 162.689, 245.988, 379.719, 391.403]
+
+[nafems_fv52]
+change = 1.7e-02
+nodes = 11625
+frequencies = [43.0471, 102.997, 102.997, 152.84, 190.786, 191.788, 193.59]

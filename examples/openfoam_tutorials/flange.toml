@@ -1,0 +1,48 @@
+# OpenFOAM 튜토리얼 laplacianFoam/flange: 플랜지의 비정상 열전도. 확산 계수 4e-5 m²/s, 처음 273 K.
+# 원판의 아래로 향한 고리 (y = −7.5 mm)은 273 K, 가운데 구멍과 그 위의 넓은 구멍은 573 K다. 나머지 면은 단열이다.
+# 형상은 튜토리얼 격자의 겉면이다 (benchmarks/openfoam/flange_mesh.py).
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/flange.toml
+[case]
+name = "flange"
+solver = "heat3d_transient"
+
+[geometry]
+stl = "benchmarks/data/openfoam_tutorials/flange.stl"
+
+[material]
+conductivity = 40.0
+density = 1000.0
+specific_heat = 1000.0
+
+[time]
+initial_temperature = 273.0
+end_time = 3.0
+time_step = 0.05
+save_every = 20
+
+[[boundary]]
+kind = "temperature"
+temperature = 273.0
+region = { type = "box", center = [0.0, -0.0075, -0.01], size = [0.1, 1e-6, 0.1] }
+
+[[boundary]]
+kind = "temperature"
+temperature = 573.0
+region = { type = "cylinder", center = [0.0, 0.0032, -0.00925], axis = [0.0, 1.0, 0.0], radius = 0.0027, length = 0.0065 }
+
+[[boundary]]
+kind = "temperature"
+temperature = 573.0
+region = { type = "cylinder", center = [0.0, 0.0065, -0.00925], axis = [0.0, 1.0, 0.0], radius = 0.00712, length = 1e-6 }
+
+[[boundary]]
+kind = "temperature"
+temperature = 573.0
+region = { type = "cylinder", center = [0.0, 0.01555, -0.00925], axis = [0.0, 1.0, 0.0], radius = 0.0072, length = 0.01391 }
+
+[defeaturing]
+mode = "off"
+
+[mesh]
+surface_level = 3
+interior_level = 3

@@ -80,9 +80,18 @@ end
         square = TOML.parse("""
             points = {a = [0, 0], b = ["40 mm", 0], c = [0, "30 mm"]}
             edges = [{id = "low", from = "a", to = "b"}, {id = "slope", from = "b", to = "c"}, {id = "left", from = "c", to = "a"}]""")
+        # `sketch` 표 없이 간단한 윤곽만 적은 스케치도 그린다.
+        edit("feature_set", "feature" => Dict("id" => "base", "type" => "sketch", "plane" => "xy", "rectangle" => Dict("corner" => [0, 0], "size" => ["4 mm", "3 mm"])))
+        @test read()["sketches"][1]["curves_mm"] == [[[0, 0], [4, 0]], [[4, 0], [4, 3]], [[4, 3], [0, 3]], [[0, 3], [0, 0]]]
         edit("feature_set", "feature" => Dict("id" => "base", "type" => "sketch", "plane" => "xy", "sketch" => square))
         @test read()["sketches"][1]["curves_mm"] == [[[0, 0], [40, 0]], [[40, 0], [0, 30]], [[0, 30], [0, 0]]]
         @test !read()["has_shape"]
+        # 화면은 기준 평면의 자리를 이 값으로 셈한다.
+        edit("feature_set", "feature" => Dict("id" => "lean", "type" => "plane", "plane" => "xy", "offset" => "2 cm", "axis" => "y", "through" => [0, 0, "5 mm"], "angle" => "15 * 2"))
+        plane = only(read()["planes"])
+        @test [plane[name] for name in ("id", "plane", "face", "lift_mm", "axis", "through_mm", "angle_deg")] == ["lean", "xy", "", 20, "y", [0, 0, 5], 30]
+        edit("feature_remove", "id" => "lean")
+        @test isempty(read()["planes"])
         edit("feature_set", "feature" => Dict("id" => "body", "type" => "extrude", "profile" => "base", "distance" => "10 mm"))
         edit("feature_set", "feature" => Dict("id" => "pin", "type" => "hole", "face" => "body.end", "at" => [["5 mm", "5 mm"]], "diameter" => "2 mm"))
         edit("feature_set", "feature" => Dict("id" => "soft", "type" => "fillet", "around" => ["pin.1.wall"], "radius" => "0.5 mm"))
@@ -194,7 +203,7 @@ end
         @test made["check"]["ok"]
         sketch() = deepcopy(call("model_read", "path" => "arm.toml", "data" => true)["data"]["feature"][1]["sketch"])
         solved = call("sketch_solve", "path" => "arm.toml", "sketch" => sketch())
-        @test solved["freedom"] == 0 && isempty(solved["loose_points"]) && solved["outline"]["ok"] && solved["outline"]["hole_count"] == 1
+        @test solved["freedom"] == 0 && isempty(solved["loose_points"]) && solved["outline"]["ok"] && solved["outline"]["hole_count"] == 1 && solved["outline"]["outline_count"] == 1
         @test solved["points_mm"]["right"] ≈ [60, 0] && solved["radii_mm"]["bore"] ≈ 5
 
         # 조건을 치수 이름으로 바꾸고 하나를 뺀 스케치를 넣어도 표가 그대로 남는다.

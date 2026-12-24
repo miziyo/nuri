@@ -87,6 +87,7 @@ element_count(space::Q1Space) = length(space.elements)
 4. 작은 조각 칸 합치기 (AgFEM): θ ≥ 문턱인 요소의 꼭짓점이 아닌 절점은
    `NuriGrid3D.aggregate_small_cells`가 정한 뿌리 요소의 다항식을 연장해 u(x_n) = Σ N_a^{root}(ξ_n) u_a로 묶는다.
    작은 조각의 강성이 0에 가까워 행렬이 나빠지는 것을 막는다.
+   연장한 묶음이 자기에게 돌아오면 (걸린 절점이 작은 조각 칸에 기대고, 그 칸이 다시 그 절점에 기댈 때) 그 절점은 자유로 둔다.
 5. 묶음을 자유 절점에 닿을 때까지 이어 C를 만든다.
 """
 function Q1Space(shape::Shape, tree::Octree; subdivisions::Integer=1, aggregation_threshold::Real=0.25,
@@ -201,8 +202,12 @@ function Q1Space(shape::Shape, tree::Octree; subdivisions::Integer=1, aggregatio
             if supported[number] || haskey(constraints, number)
                 continue
             end
-            constraints[number] = interpolation_weights(element_nodes, corners, sizes, root_element,
-                                                        node_positions[number])
+            weights = interpolation_weights(element_nodes, corners, sizes, root_element, node_positions[number])
+            # 뿌리의 꼭짓점이 이 절점에 걸려 있으면 묶음이 돌고 돈다. 그런 절점은 자유로 둔다.
+            if depends_on(number, weights, constraints)
+                continue
+            end
+            constraints[number] = weights
             extrapolated_count += 1
         end
     end
@@ -256,7 +261,26 @@ function interpolation_weights(element_nodes, corners, sizes, element_number, po
     return weights
 end
 
-# 묶음을 자유 절점까지 펼쳐 C를 만든다. 묶음 사슬은 항상 더 큰 칸이나 뿌리 요소로 가므로 끝난다.
+# 주 절점들의 묶음을 따라가면 절점 `number`에 닿는가.
+function depends_on(number::Int, weights, constraints)
+    waiting = [master for (master, _) in weights]
+    seen = Set(waiting)
+    while !isempty(waiting)
+        node = pop!(waiting)
+        if node == number
+            return true
+        end
+        for (master, _) in get(constraints, node, Tuple{Int, Float64}[])
+            if master ∉ seen
+                push!(seen, master)
+                push!(waiting, master)
+            end
+        end
+    end
+    return false
+end
+
+# 묶음을 자유 절점까지 펼쳐 C를 만든다. 돌고 도는 묶음은 `depends_on`이 미리 막으므로 끝난다.
 function build_constraint_matrix(total_nodes::Int, constraints::Dict{Int, Vector{Tuple{Int, Float64}}})
     free_nodes = [number for number in 1:total_nodes if !haskey(constraints, number)]
     free_position = zeros(Int, total_nodes)

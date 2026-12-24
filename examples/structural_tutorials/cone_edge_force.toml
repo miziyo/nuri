@@ -1,0 +1,35 @@
+# FreeCAD FEM constraint_tie
+# 얇은 원뿔 껍질의 윗변 한 곳을 고정하고 맞은편을 10 kN으로 당긴다. 원본은 1도 틈을 붙임 (tie)으로 이은 것이고, 여기서는 이어진 원뿔이다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/cone_edge_force.toml
+[case]
+name = "cone_edge_force"
+solver = "solid3d_static"
+
+[geometry]
+step = "examples/structural_tutorials/shapes/cone_shell.step"
+
+[material]
+youngs_modulus = 210e9
+poisson_ratio = 0.3
+
+[mesh]
+element_size = 0.06
+
+[[fixed]]
+edge = [[0.0, -1.235, 1.005], [0.0, -1.185, 1.005]]
+
+[[load]]
+edge = [[0.0, 1.185, 1.005], [0.0, 1.235, 1.005]]
+force = [0.0, 10000.0, 0.0]
+
+[analysis]
+geometric_nonlinearity = "off"
+buckling_check = "off"
+
+[[point]]
+name = "top"
+position = [0, 1.21, 1.005]
+
+[[point]]
+name = "side"
+position = [1.21, 0, 1.005]

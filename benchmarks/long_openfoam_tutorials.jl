@@ -1,14 +1,15 @@
 # 195. OpenFOAM 튜토리얼을 Nuri로 풀어 OpenFOAM 1912의 결과와 비교한다. 오래 걸려서 run.jl에 넣지 않는다.
-# 쓰임: julia --project=. benchmarks/long_openfoam_tutorials.jl [cavity] [benard] [dam]   (인수가 없으면 모두, 약 7분)
-# 기준은 튜토리얼의 칸을 3~4배로 나눈 OpenFOAM 풀이다. 튜토리얼 그대로의 거친 풀이와의 차이도 적는다.
+# 쓰임: julia --project=. benchmarks/long_openfoam_tutorials.jl [cavity] [benard] [dam] [obstacle] [waves] [floating] [flange] [shocks] [viscosity] [porous]   (인수가 없으면 모두, 약 25분)
+# 기준은 튜토리얼의 칸을 2~4배로 나눈 OpenFOAM 풀이다. 튜토리얼 그대로의 거친 풀이와의 차이도 적는다.
 using NuriFlow3D
+using NuriHeat3D
 using Printf
 using Test
 
 include("openfoam_tutorial_fixtures.jl")
-using .OpenFOAMTutorialFixtures: read_cells, solve_tutorial, velocity_difference, liquid_difference, liquid_front_x
+using .OpenFOAMTutorialFixtures: read_cells, solve_flange, solve_tutorial, velocity_difference, liquid_difference, block_difference, liquid_front_x, oscillation, wave_shape, gas_difference, shock_tube_exact, interpolate
 
-const SELECTED = isempty(ARGS) ? ["cavity", "benard", "dam"] : ARGS
+const SELECTED = isempty(ARGS) ? ["cavity", "benard", "dam", "obstacle", "waves", "floating", "flange", "shocks", "viscosity", "porous"] : ARGS
 
 # 뚜껑 양 끝에서는 뚜껑과 벽의 속도가 달라 해가 무한히 가파르다. 두 모서리에서 0.01 m 안은 빼고 잰다.
 away_from_lid_corners(cell) = min(hypot(cell.x, cell.y - 0.1), hypot(cell.x - 0.1, cell.y - 0.1)) > 0.01
@@ -93,6 +94,190 @@ function compare_dam()
     end
 end
 
+function compare_obstacle()
+    @testset "장애물이 있는 댐 붕괴 (interFoam damBreakWithObstacle)" begin
+        for (time, limit) in (("0.2", 0.05), ("0.4", 0.10))
+            simulation = solve_tutorial("dam_break_with_obstacle"; time=Dict{String, Any}("end_time" => parse(Float64, time))).simulation
+            difference = block_difference(simulation, read_cells("dam_break_with_obstacle_x2_$(time)"))
+            coarse = block_difference(simulation, read_cells("dam_break_with_obstacle_$(time)"))
+            @printf("OPENFOAM obstacle t=%s fine=%.4f coarse=%.4f\n", time, difference, coarse)
+            @test difference <= limit
+        end
+    end
+end
+
+const WAVE_PLACES = [2.0, 5.0, 7.5, 10.0, 14.0]
+
+function reference_waves(name, guess)
+    rows = read_cells(name)
+    levels = [[row[n + 1] for row in rows] for n in eachindex(WAVE_PLACES)]
+    return wave_shape([row.time for row in rows], levels, WAVE_PLACES, 3.0, guess)
+end
+
+function compare_waves()
+    @testset "규칙파 (interFoam waves stokesI, stokesII)" begin
+        # 한계: 자리마다의 파도 높이 10 %, 파장 3 %
+        for (name, guess) in (("waves_stokes_first", 7.0), ("waves_stokes_second", 5.8))
+            recorder = solve_tutorial(name).history
+            levels = [recorded_column(recorder, "x_$(x)_height_m") for x in WAVE_PLACES]
+            heights, wavelength = wave_shape(recorded_column(recorder, "time_s"), levels, WAVE_PLACES, 3.0, guess)
+            for (label, reference, limited) in (("fine", name * "_x2", true), ("coarse", name, false))
+                reference_heights, reference_length = reference_waves(reference, guess)
+                largest = maximum(abs.(heights ./ reference_heights .- 1))
+                @printf("OPENFOAM %s %s mean height nuri=%.4f openfoam=%.4f largest difference=%.4f wavelength %.3f %.3f\n", name, label,
+                        sum(heights) / 5, sum(reference_heights) / 5, largest, wavelength, reference_length)
+                if limited
+                    @test largest <= 0.10
+                    @test wavelength ≈ reference_length rtol = 0.03
+                end
+            end
+        end
+    end
+end
+
+function compare_floating()
+    @testset "수조에 매인 뜬 몸 (interFoam floatingObject)" begin
+        recorder = solve_tutorial("floating_object").history
+        times = recorded_column(recorder, "time_s")
+        places = recorded_column(recorder, "floating_position_y_m")
+        # OpenFOAM은 회전 방향의 부호를 반대로 적는다.
+        angles = -recorded_column(recorder, "floating_rotation_y_deg")
+        # 한계: 난류 모형을 끈 가는 OpenFOAM과 2초까지 자리 8 mm, 기울기 1.2도. 몸은 약 26 mm, 7도 흔들린다.
+        for (name, judged) in (("floating_object_laminar_x2", true), ("floating_object_laminar", false), ("floating_object_kepsilon", false))
+            rows = [row for row in read_cells(name) if row.time <= 1.99]
+            place = maximum(abs(interpolate(times, places, row.time) - row.y) for row in rows)
+            angle = maximum(abs(interpolate(times, angles, row.time) - row.angle) for row in rows)
+            @printf("OPENFOAM %s largest difference place=%.4f m angle=%.2f deg\n", name, place, angle)
+            if judged
+                @test place <= 0.008
+                @test angle <= 1.2
+            end
+        end
+    end
+end
+
+function compare_flange()
+    @testset "플랜지의 비정상 열전도 (laplacianFoam flange)" begin
+        # 한계: 가는 OpenFOAM과의 온도 차이 (제곱 평균)가 온도 범위 300 K의 3 %
+        for time in ("0.5", "3")
+            fine, coarse = read_cells("flange_fine_$(time)"), read_cells("flange_$(time)")
+            temperatures = solve_flange(parse(Float64, time), [fine; coarse])
+            difference(range, cells) = sqrt(sum(abs2, temperatures[range] .- [cell.T for cell in cells]) / length(cells)) / 300
+            to_fine = difference(1:length(fine), fine)
+            @printf("OPENFOAM flange t=%s fine=%.4f coarse=%.4f\n", time, to_fine, difference(length(fine) .+ (1:length(coarse)), coarse))
+            @test to_fine <= 0.03
+        end
+    end
+end
+
+# 충격파 관의 밀도, 속도, 압력이 정확한 해와 다른 정도 (평균 절댓값). 왼쪽 밀도, 가운데 속도, 왼쪽 압력으로 나눈다.
+function tube_errors(places, states, gas)
+    left, right = (1e5 / (gas.gas_constant * 348.432), 1e5), (1e4 / (gas.gas_constant * 278.746), 1e4)
+    middle_velocity = shock_tube_exact(left, right, gas.heat_capacity_ratio, 1.0)[2]
+    exact = [shock_tube_exact(left, right, gas.heat_capacity_ratio, x / 0.007) for x in places]
+    return ntuple(n -> sum(abs(state[n] - solution[n]) for (state, solution) in zip(states, exact)) / length(places) / (left[1], middle_velocity, 1e5)[n], 3)
+end
+
+function compare_shocks()
+    @testset "충격파 관 (rhoCentralFoam shockTube)" begin
+        simulation = solve_tutorial("shock_tube").simulation
+        cells = read_cells("shock_tube")
+        places = [cell.x for cell in cells]
+        states = [gas_state_at(simulation, (x, 0.05, 0.05)) for x in places]
+        nuri = tube_errors(places, [(state.density, state.velocity[1], state.pressure) for state in states], simulation.gas)
+        openfoam = tube_errors(places, [(cell.rho, cell.U_x, cell.p) for cell in cells], simulation.gas)
+        @printf("OPENFOAM shock_tube error to exact density nuri=%.4f openfoam=%.4f velocity %.4f %.4f pressure %.4f %.4f\n",
+                nuri[1], openfoam[1], nuri[2], openfoam[2], nuri[3], openfoam[3])
+        # 한계 1.5 %: 정확한 해와의 평균 차이
+        @test maximum(nuri) <= 0.015
+    end
+    # 비스듬한 충격파의 θ-β-M 식에서 나온 압력. 점은 예제 파일의 report.probes와 같다.
+    # 쐐기: Mach 5, 15°에서 4.7808. 반사: Mach 2.9, 10.94°에서 2.1395, 이어서 Mach 2.3781, 10.94°에서 4.1076.
+    # 한계: 식과 2 %, 가는 OpenFOAM과의 밀도와 압력 차이는 아래의 값
+    for (name, exact, limit) in (("oblique_shock", ["behind_first_shock" => 2.1395, "behind_second_shock" => 4.1076], 0.03),
+                                 ("wedge", ["behind_shock" => 4.7808], 0.04), ("forward_step", Pair{String, Float64}[], 0.05))
+        @testset "$(name) (rhoCentralFoam)" begin
+            seconds = @elapsed result = solve_tutorial(name)
+            fine, coarse = read_cells(name * "_x2"), read_cells(name)
+            to_fine, to_coarse = gas_difference(result.simulation, fine), gas_difference(result.simulation, coarse)
+            @printf("OPENFOAM %s density fine=%.4f coarse=%.4f pressure fine=%.4f coarse=%.4f wall=%.0fs\n", name,
+                    to_fine.density, to_coarse.density, to_fine.pressure, to_coarse.pressure, seconds)
+            @test to_fine.density <= limit
+            @test to_fine.pressure <= limit
+            report = Dict(result.report)
+            for (probe, pressure) in exact
+                @printf("OPENFOAM %s %s pressure nuri=%.4f exact=%.4f\n", name, probe, report[probe * "_pressure_Pa"], pressure)
+                @test report[probe * "_pressure_Pa"] ≈ pressure rtol = 0.02
+            end
+        end
+    end
+end
+
+mean_of(value, cells) = sum(value, cells) / length(cells)
+
+function compare_viscosity()
+    @testset "변하는 점성 (nonNewtonianIcoFoam offsetCylinder)" begin
+        # 점성이 0.01에서 10 m²/s까지 변한다. 시각 1초에 두 풀이 모두 거의 정상이다.
+        simulation = solve_tutorial("offset_cylinder"; time=Dict{String, Any}("end_time" => 1.0)).simulation
+        middle = simulation.grid.h
+        outside(cell) = hypot(cell.x, cell.y) > 1.2
+        for (name, judged) in (("offset_cylinder_x2", true), ("offset_cylinder", false))
+            cells = read_cells(name)
+            before = [cell for cell in cells if abs(cell.x + 2.5) < 0.4]
+            after = [cell for cell in cells if abs(cell.x - 2.5) < 0.4]
+            drop = mean_of(cell -> cell.p, before) - mean_of(cell -> cell.p, after)
+            pressure(cell) = pressure_at(simulation, (cell.x, cell.y, middle))
+            solved_drop = mean_of(pressure, before) - mean_of(pressure, after)
+            difference = velocity_difference(simulation, cells; keep=outside)
+            @printf("OPENFOAM viscosity %s velocity=%.4f pressure drop nuri=%.1f openfoam=%.1f\n", name, difference, solved_drop, drop)
+            if judged
+                @test difference <= 0.07
+                @test solved_drop ≈ drop rtol = 0.15
+            end
+        end
+    end
+end
+
+# 위아래로 대칭인 흐름이라 그대로 두면 소용돌이가 늦게 자란다. 처음 속도에 작은 흔들림을 넣는다.
+function porous_wake(cells_per_metre; settle=100.0, end_time=150.0)
+    grid = StaggeredGrid((-2.0, -2.0, 0.0), 1 / cells_per_metre, (8 * cells_per_metre, 4 * cells_per_metre, 2))
+    zone = PorousZone((-0.5, -0.5, -1.0), (0.5, 0.5, 1.0), (1000.0, 1000.0, 1000.0))
+    start(x) = (1.0, 0.05 * exp(-(x[1] - 1)^2 - x[2]^2), 0.0)
+    simulation = FlowSimulation(grid, DomainBoundaries((VelocityBC((1.0, 0.0, 0.0)), SlipBC(), SlipBC()), (OutflowBC(), SlipBC(), SlipBC()));
+                                nu=5e-3, porous_zones=[zone], initial_velocity=start, reference_velocity=1.0)
+    times, speeds = Float64[], Float64[]
+    total, duration = zero(simulation.u), 0.0
+    while simulation.time < end_time
+        step!(simulation)
+        if simulation.time > settle
+            push!(times, simulation.time)
+            push!(speeds, velocity_at(simulation, (3.0, 0.0, 1 / cells_per_metre))[2])
+            total .+= simulation.last_dt .* simulation.u
+            duration += simulation.last_dt
+        end
+    end
+    simulation.u .= total ./ duration
+    return (simulation, oscillation(times, speeds)...)
+end
+
+function compare_porous()
+    @testset "다공질 네모 뒤의 소용돌이 (pisoFoam porousBlockage)" begin
+        average, frequency, amplitude = porous_wake(8)
+        for (name, judged) in (("porous_blockage_x3", true), ("porous_blockage", false))
+            history = read_cells(name * "_history")
+            fine_frequency, fine_amplitude = oscillation([entry.time for entry in history], [entry.U_y for entry in history])
+            difference = velocity_difference(average, read_cells(name))
+            @printf("OPENFOAM porous %s mean velocity=%.4f frequency nuri=%.4f openfoam=%.4f amplitude nuri=%.3f openfoam=%.3f\n", name, difference,
+                    frequency, fine_frequency, amplitude, fine_amplitude)
+            if judged
+                @test difference <= 0.05
+                @test frequency ≈ fine_frequency rtol = 0.03
+                @test amplitude ≈ fine_amplitude rtol = 0.12
+            end
+        end
+    end
+end
+
 @testset "195. OpenFOAM 튜토리얼" begin
     if "cavity" in SELECTED
         compare_cavity()
@@ -102,5 +287,26 @@ end
     end
     if "dam" in SELECTED
         compare_dam()
+    end
+    if "obstacle" in SELECTED
+        compare_obstacle()
+    end
+    if "waves" in SELECTED
+        compare_waves()
+    end
+    if "floating" in SELECTED
+        compare_floating()
+    end
+    if "flange" in SELECTED
+        compare_flange()
+    end
+    if "shocks" in SELECTED
+        compare_shocks()
+    end
+    if "viscosity" in SELECTED
+        compare_viscosity()
+    end
+    if "porous" in SELECTED
+        compare_porous()
     end
 end

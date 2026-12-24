@@ -285,6 +285,11 @@ end
     unsettled(mean_pa) = judge(params(), stored(part("plate", 20e6, 80e6), part("block", 1e6, mean_pa; change=0.3)))
     @test unsettled(20e6)["verdict"] == "ok" && unsettled(60e6)["verdict"] == "unknown"
     @test unsettled(20e6)["safety_factor"] ≈ 110 / (21 * 1.9)
+    # 요소를 나눠 수렴했으면 오차를 3%까지 줄여 본다. 한도에서 멈췄으면 마지막 변화의 3배로 본다.
+    with_refinement(is_settled) = record(part("block", 1e6, 44e6; change=0.01).entries..., "refinements" => 3, "is_settled" => is_settled)
+    refined(is_settled) = judge(params(), stored(part("plate", 20e6, 80e6), with_refinement(is_settled)))
+    @test refined(true)["safety_factor"] ≈ 110 / (45 * 1.03) && refined(false)["safety_factor"] ≈ 110 / (45 * 1.05)
+    @test NuriOperations.assembly_stress_error(Dict("refinements" => 2, "is_settled" => false), 0.04) ≈ 0.12
     # 조인 볼트는 나사가 모형에 없어 견딘다고 하지 않는다. 그래도 약하면 약하다고 한다.
     @test judge(params(; bolt=[Dict("part" => "block", "force" => 1.0)]), calm)["verdict"] == "unknown"
     @test judge(params(; bolt=[Dict("part" => "block", "force" => 1.0)]), stored(part("plate", 1e6, 1e6), part("block", 5e6, 100e6)))["verdict"] == "fail"
@@ -360,6 +365,41 @@ frequency_tolerance = 0.05   # 시험 시간을 줄이려고 요소를 크게 �
         again = call("result_read"; run_id=run_id)
         @test again["is_current"] && again["judgement"]["verdict"] == "fail" # 답을 바꾸지 않고 판정만 바꾼다.
     end
+end
+
+@testset "조립품의 진동 모양" begin
+    mktempdir() do folder
+        project = Project(folder)
+        call(name; input...) = call_operation(project, name, Dict{String, Any}(String(key) => value for (key, value) in input))
+        cp(joinpath(REPOSITORY, "examples", "step", "lap_joint.step"), joinpath(folder, "plate.step"))
+        text = replace(SHAKEN_PLATE, "face = \"x_min\"" => "part = \"solid #37\"\nfaces = [5]", "element_size = 0.01" => "element_size = 0.005")
+        write(joinpath(folder, "a.toml"), text)
+        run_id = call("run_start"; path="a.toml", threads=1)["run_id"]
+        @test wait_for_run(project, run_id)["state"] == "done"
+        field = call("result_field"; run_id=run_id)
+        @test [entry["name"] for entry in field["fields"]] == ["mode_1", "mode_2"]
+        bytes = read(joinpath(folder, field["data_file"]))
+        function numbers(name, type=Float32)
+            entry = only(filter(entry -> entry["name"] == name, field["arrays"]))
+            return ltoh.(reinterpret(type, bytes[entry["offset"]+1:entry["offset"]+4*entry["length"]]))
+        end
+        z_m = numbers("positions")[3:3:end] .+ field["origin_m"][3]
+        sizes = [sqrt(sum(abs2, move)) for move in eachcol(reshape(numbers("mode_1"), 3, :))]
+        # 두 부품의 면 12개가 모두 있고, 두 부품의 움직임을 같은 배수로 줄인다. 맞닿은 자리에서는 함께 움직인다.
+        @test sort(unique(numbers("vertex_face", UInt32))) == 1:12
+        @test maximum(sizes) ≈ 1 atol = 1e-6
+        @test maximum(sizes[z_m .< 1e-6]) < 1e-3 && minimum(sizes[z_m .> 0.16 - 1e-6]) > 0.99
+        lower = numbers("vertex_face", UInt32) .<= 6
+        middle(is_lower) = (near = (lower .== is_lower) .& (abs.(z_m .- 0.08) .< 0.004); sum(sizes[near]) / count(near))
+        @test middle(true) ≈ middle(false) rtol = 0.05
+    end
+    # 떨어진 이음과, 빠뜨린 하중의 효과를 알린다.
+    decision(name, value, reason) = NuriCore.SettingDecision(name, value, :auto, reason)
+    checks = NuriOperations.joint_checks([decision("contact.a - b", "open", "경고: 밀지 않음"), decision("contact.b - c", "bonded", "붙임"),
+                                          decision("result.load_stiffening", 0.2, "경고: 큼")])
+    @test [check["name"] for check in checks] == ["joints", "load_stiffening"]
+    @test occursin("a - b", checks[1]["text"]) && !occursin("b - c", checks[1]["text"])
+    @test isempty(NuriOperations.joint_checks([decision("result.load_stiffening", 0.01, "작음")]))
 end
 
 @testset "흔들리는 부품의 표면 값" begin

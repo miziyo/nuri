@@ -84,9 +84,10 @@ export class ModelFile extends BuiltFile {
 
   // 스케치를 3D로 만드는 작업을 시작한다.
   useSketch(type, profile) {
-    // 회전축은 스케치 평면 안에 있어야 한다. 바닥 평면이면 y축, 다른 평면이면 z축에서 시작한다.
-    const plane = this.features.find((feature) => feature.id === profile)?.plane;
-    this.startFeature(type, type === 'revolve' ? { profile, axis: plane === 'xy' ? 'y' : 'z' } : { profile });
+    // 회전축은 스케치 평면 안에 있어야 한다. 바닥 평면이면 y축, 기울인 평면이면 스케치의 세로, 다른 평면이면 z축에서 시작한다.
+    const { plane, face } = this.features.find((feature) => feature.id === profile) ?? {};
+    const isTilted = this.features.some((feature) => feature.id === face && feature.type === 'plane');
+    this.startFeature(type, type === 'revolve' ? { profile, axis: isTilted ? 'up' : plane === 'xy' ? 'y' : 'z' } : { profile });
   }
 
   // 저장한 스케치를 다시 열어 그린다.

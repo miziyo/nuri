@@ -1,0 +1,27 @@
+# 튜토리얼: CadQuery Examples, Moving The Current working point. https://cadquery.readthedocs.io/en/stable/examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/cadquery/moved_center.toml
+
+[model]
+name = "moved_center"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+distance = "0.25 mm"
+circle = { center = [0, 0], diameter = "6 mm" }
+
+[[feature]]
+id = "window"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+distance = "through"
+rectangle = { corner = ["1.25 mm", "-0.25 mm"], size = ["0.5 mm", "0.5 mm"] }
+
+[[feature]]
+id = "bore"
+type = "hole"
+face = "body.end"
+at = [[0, "1.5 mm"]]
+diameter = "0.5 mm"

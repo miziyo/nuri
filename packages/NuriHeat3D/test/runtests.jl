@@ -4,6 +4,7 @@ using NuriCore
 using NuriGeometry
 using NuriHeat3D
 using SparseArrays
+using TOML
 using Test
 
 @testset "NuriHeat3D" begin
@@ -148,6 +149,24 @@ using Test
         @test_throws ArgumentError plan_defeaturing_by_impact!(DecisionLog(), problem, goal, scan; mesh=mesh, tolerance=0.0)
     end
 
+    @testset "돌고 도는 절점 묶음이 생기는 형상 (OpenFOAM flange)" begin
+        # 걸린 절점과 작은 조각 칸의 절점이 서로 기대어 풀이가 멈췄던 형상과 격자다.
+        root = normpath(joinpath(@__DIR__, "..", "..", ".."))
+        params = TOML.parsefile(joinpath(root, "examples", "openfoam_tutorials", "flange.toml"))
+        params["geometry"]["stl"] = joinpath(root, params["geometry"]["stl"])
+        merge!(params["mesh"], Dict("surface_level" => 2, "interior_level" => 2))
+        result = run_heat3d_case(params)
+        @test all(sum(result.space.constraint; dims=2) .≈ 1)
+        # 몸 안의 온도는 준 온도 (273 K와 573 K) 사이다. 온도를 준 면의 가장자리에서만 몇 K 벗어난다. 몸 밖의 절점 값은 뜻이 없다.
+        inside = Float64[]
+        for element in eachindex(result.space.elements)
+            nodal = NuriHeat3D.element_values(result.space, result.temperature_K, element)
+            append!(inside, (sum(q1_shape_values(xi) .* nodal) for xi in result.space.quadratures[element].volume_points))
+        end
+        @test 263 < minimum(inside)
+        @test maximum(inside) < 583
+    end
+
     @testset "케이스 실행 (정상, 자동 설정)" begin
         params = Dict{String, Any}(
             "geometry" => Dict{String, Any}("shapes" => Any[
@@ -183,6 +202,7 @@ include("surface_exchange_test.jl")
 include("temperature_check_test.jl")
 include("time_stepping_test.jl")
 include("time_values_test.jl")
+include("radiation_test.jl")
 
 @testset "온전한 칸의 요소 행렬" begin
     # 변 h, 전도도 k인 칸: K = k h K₁, M = ρc h³ M₁. 적분점에서 바로 더한 값과 같아야 한다.
@@ -197,3 +217,4 @@ include("time_values_test.jl")
     @test unit_stiffness[1, 1] ≈ 1 / 3 rtol=1e-13
     @test sum(unit_mass) ≈ 1 rtol=1e-13
 end
+include("heat_assembly_test.jl")

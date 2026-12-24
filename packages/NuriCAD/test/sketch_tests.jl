@@ -132,7 +132,7 @@ end
     step = plan_model(model).steps[1]
     @test Set(edge["id"] for edge in step["edges"]) == Set(["low", "nose", "up", "tail"])
     @test Set(loop["circle"]["id"] for loop in step["inner"]) == Set(["bore", "pin"])
-    outer, _ = NuriCAD.sketch_loops(sketch, solve_sketch(sketch))
+    outer, _ = only(NuriCAD.sketch_loops(sketch, solve_sketch(sketch)))
     outline = [Tuple(edge["to"]) for edge in outer["edges"]]
     @test sum(NuriCAD.cross2(outline[index], outline[mod1(index + 1, end)]) for index in eachindex(outline)) > 0 # 시계 반대 방향
     changed(from, to) = caught_error(() -> plan_text(model_text(replace(BELT, from => to); parameters=BELT_SIZES)))
@@ -147,13 +147,17 @@ end
     @test changed("[\"bore\", \"pin\"]", "[\"bore\", \"low\"]") == ("bad_value", "$(at).rules.12.of")
     @test changed(", value = \"span\"", "") == ("missing_key", "$(at).rules.8.value")
     @test changed("{ id = \"pin\", center = \"right\", radius = \"2 mm\" }", "{ id = \"pin\", center = \"far\", radius = \"2 mm\" }") == ("no_point", "$(at).circles.2.center")
-    # 옆에 떨어진 윤곽과, 구멍 안의 윤곽
-    beside = ["o" => (0, 0), "p" => (30, 0)]
-    loops(circles) = caught_error(() -> (drawn = sketch_of(beside; circles); NuriCAD.sketch_loops(drawn, solve_sketch(drawn))))[1]
-    @test loops([("one", "o", 10), ("two", "p", 5)]) == "many_outlines"
-    @test loops([("one", "o", 10), ("two", "o", 5), ("three", "o", 2)]) == "many_outlines"
-    @test loops([("one", "o", 10), ("two", "o", 5)]) == "no error"
-    @test loops([]) == "open_profile"
+    # 옆에 떨어진 윤곽과, 구멍 안의 윤곽: 바깥 윤곽마다 [id, 구멍의 id...]
+    beside = ["o" => (0, 0), "p" => (30, 0), "q" => (33, 0)]
+    function loops(circles)
+        drawn = sketch_of(beside; circles)
+        return [[outer["circle"]["id"]; [hole["circle"]["id"] for hole in holes]] for (outer, holes) in NuriCAD.sketch_loops(drawn, solve_sketch(drawn))]
+    end
+    @test loops([("one", "o", 10), ("two", "o", 5)]) == [["one", "two"]]
+    @test loops([("two", "p", 5), ("one", "o", 10)]) == [["one"], ["two"]]
+    @test loops([("one", "o", 10), ("two", "o", 5), ("three", "o", 2)]) == [["one", "two"], ["three"]]
+    @test loops([("one", "o", 12), ("two", "p", 9), ("three", "q", 1), ("four", "o", 3)]) == [["one", "four"], ["two", "three"]]
+    @test caught_error(() -> loops([]))[1] == "open_profile"
 end
 
 @testset "스케치: 각도는 반대 방향을 답으로 삼지 않는다" begin

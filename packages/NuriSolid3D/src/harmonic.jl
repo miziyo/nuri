@@ -38,19 +38,19 @@ const EVEN_FREQUENCY_COUNT = 60
 `base_acceleration_m_s2`는 고정한 자리를 함께 흔드는 가속도의 크기다. 이때 변위는 바닥에 대한 상대 변위다.
 
 구조가 일정한 하중도 받으면 `loaded_state`에 그 하중의 정적 해를 준다 (격자, 재료, 고정이 같은 문제의 해). K는 그 상태의 접선 강성이 되고,
-답은 그 상태에서 더 움직인 몫이다. 조립품은 `loaded_state`를 받지 않는다. 일정한 하중의 접촉 해로 `SolidAssembly`를 만들고 `with_loads`로 흔드는 하중을 준다.
+답은 그 상태에서 더 움직인 몫이다. 조립품은 `loaded_state`를 받지 않는다. 일정한 하중의 접촉 해로 `SolidAssembly`를 만들고 `with_loads`로 흔드는 하중을, `with_load_stress`로 일정한 응력을 준다.
 
 운동 방정식 M ü + C u̇ + K u = F e^{iωt}의 답을 모드로 나눈다 (φ_kᵀ C φ_k = 2 ζ ω_k m_k):
 
     u(ω) = u_s + Σ_k φ_k (p_k / m_k) [1 / (ω_k² − ω² + 2 i ζ ω_k ω) − 1 / ω_k²],   K u_s = F.
 
-`coarse`에 요소를 나누기 전 격자의 응답 (같은 하중과 진동수 범위)을 주면 모드를 처음부터 찾지 않고 그 모드를 고친다 (`refined_modes`). 부품 하나에만 쓴다.
+`coarse`에 요소를 나누기 전 격자의 응답 (같은 하중과 진동수 범위)을 주면 모드를 처음부터 찾지 않고 그 모드를 고친다 (`refined_modes`).
 
 모드는 $(MODE_RANGE_FACTOR) f₂까지 넣는다. 바닥이 흔들리면 F = −M r a (r은 모든 절점이 함께 움직이는 벡터)다.
 """
 function solve_harmonic(problem::SolidSystem, frequency_range_hz; damping_ratio::Real,
                         base_acceleration_m_s2=(0.0, 0.0, 0.0), loaded_state::Union{Nothing, SolidSolution}=nothing,
-                        coarse::Union{Nothing, HarmonicResult{SolidProblem}}=nothing, solver::AbstractLinearSolver=MultifrontalLDLT())
+                        coarse::Union{Nothing, HarmonicResult}=nothing, solver::AbstractLinearSolver=MultifrontalLDLT())
     first_hz, last_hz = Float64.(frequency_range_hz)
     if first_hz < 0 || last_hz <= first_hz
         throw(ArgumentError("frequency range must satisfy 0 <= f1 < f2, got $(frequency_range_hz)"))
@@ -59,7 +59,7 @@ function solve_harmonic(problem::SolidSystem, frequency_range_hz; damping_ratio:
         throw(ArgumentError("damping_ratio must be between 0 and 1, got $(damping_ratio)"))
     end
     # 정해진 변위는 일정한 하중이다. 그것이 만든 상태를 모르면 뜻이 없다.
-    knows_state = loaded_state !== nothing || (problem isa SolidAssembly && has_contact_state(problem))
+    knows_state = loaded_state !== nothing || (problem isa SolidAssembly && (has_contact_state(problem) || problem.loaded_parts !== nothing))
     if !knows_state && any(support -> any(!=(0), support.displacement_m), Iterators.flatten(part.supports for part in system_problems(problem)))
         throw(ArgumentError("a support with a nonzero displacement is a steady load and needs loaded_state; use the base acceleration to shake the supports"))
     end
@@ -280,7 +280,7 @@ function amplitude_stress_peaks(problem::SolidProblem, u::AbstractVector, loaded
                                 exclusion::Union{Nothing, StressExclusion}=nothing)
     displacements = [element_displacement_matrix(u, dofs) for dofs in problem.element_dofs]
     steady = loaded_state === nothing ? nothing : [element_displacement_matrix(loaded_state.u, dofs) for dofs in problem.element_dofs]
-    stress_at(position, gradients) =
+    stress_at(position, gradients, _) =
         amplitude_stress(problem.material, displacement_gradient(displacements[position], gradients),
                          steady === nothing ? nothing : displacement_gradient(steady[position], gradients))
     return element_stress_peaks(problem, stress_at, exclusion)

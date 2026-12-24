@@ -285,6 +285,30 @@ async function main() {
       await picture(page, 'dragged');
       await sketch.getByRole('button', { name: '그리기 취소' }).click();
     });
+    await step('떨어진 윤곽 셋을 한 스케치에 그려 함께 민다', async () => {
+      await panel('files').getByLabel('새 파일의 이름').fill('spots');
+      await panel('files').getByRole('button', { name: '새 CAD 모델' }).click();
+      await panel('model').getByText('빈 모델입니다.').waitFor();
+      fs.appendFileSync(path.join(project, 'spots.toml'), BLOCK);
+      await volume(60 * 40 * 20);
+      await panel('model').locator('[data-feature="body"]').click();
+      await panel('feature').getByLabel('윤곽', { exact: true }).selectOption('sketch');
+      await panel('feature').getByRole('button', { name: '스케치 그리기' }).click();
+      await page.waitForFunction(() => window.nuri.sketch.isOpen);
+      await settled();
+      await tool('원');
+      await click([10, 10], [18, 10], [10, 10], [13, 10], [40, 10], [45, 10], [25, 30], [29, 30]);
+      const { radii, outline } = await state();
+      assert.deepEqual([outline.ok, outline.outline_count, outline.hole_count], [true, 3, 1]);
+      assert.match(await sketch.getByRole('status').innerText(), /닫힌 윤곽 3개, 구멍 1개/);
+      await picture(page, 'spots');
+      await finish();
+      const [ring, bore, ...posts] = Object.values(radii).sort((a, b) => b - a).map((radius) => Math.PI * radius ** 2 * 20);
+      assert.equal(posts.length, 2);
+      // 넓은 것부터: 8, 5, 4, 3 mm. 구멍은 가장 작은 원이다.
+      await volume(ring + bore + posts[0] - posts[1]);
+      await picture(page, 'spots-built');
+    });
     await step('휴대폰에서 손가락으로 그린다', async () => {
       const phone = await open(devices['iPhone 13'], '?file=plate.toml');
       await phone.waitForFunction(() => window.nuri.model.features.length && window.nuri.shape?.shapes.length);

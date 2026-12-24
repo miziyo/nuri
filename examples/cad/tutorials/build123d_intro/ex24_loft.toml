@@ -1,0 +1,37 @@
+# 튜토리얼: build123d Introductory Examples 24. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex24_loft.toml
+
+[model]
+name = "ex24_loft"
+
+[parameters]
+length = "80 mm"
+width = "60 mm"
+thickness = "10 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+offset = "-thickness / 2"
+rectangle = { corner = ["-length / 2", "-length / 2"], size = ["length", "length"] }
+distance = "thickness"
+
+[[feature]]
+id = "foot"
+type = "sketch"
+plane = "xy"
+offset = "-thickness / 2"
+sketch = { points = { c = [0, 0] }, circles = [{ id = "round", center = "c", radius = "2 * length / 3 / 2" }], rules = [{ rule = "fixed", of = ["c"] }, { rule = "diameter", of = ["round"], value = "2 * length / 3" }] }
+
+[[feature]]
+id = "tip"
+type = "sketch"
+plane = "xy"
+offset = "length / 2"
+sketch = { points = { p = ["-length / 12", "-width / 12"], q = ["length / 12", "-width / 12"], r = ["length / 12", "width / 12"], s = ["-length / 12", "width / 12"] }, edges = [{ id = "low", from = "p", to = "q" }, { id = "right", from = "q", to = "r" }, { id = "top", from = "r", to = "s" }, { id = "left", from = "s", to = "p" }], rules = [{ rule = "fixed", of = ["p"] }, { rule = "fixed", of = ["q"] }, { rule = "fixed", of = ["r"] }, { rule = "fixed", of = ["s"] }] }
+
+[[feature]]
+id = "tower"
+type = "loft"
+profiles = ["foot", "tip"]

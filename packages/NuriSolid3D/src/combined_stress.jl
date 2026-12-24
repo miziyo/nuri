@@ -155,7 +155,7 @@ function measured_stress_peaks(result::MeasuredResponse, frequency_hz::Real, exc
     u = vibration_at(result.response, frequency_hz)
     shaking = [element_displacement_matrix(u, dofs) for dofs in problem.element_dofs]
     steady = [element_displacement_matrix(state.u, dofs) for dofs in problem.element_dofs]
-    stress_at(position, gradients) = result.measure(combined_stress(problem.material, state, displacement_gradient(shaking[position], gradients),
+    stress_at(position, gradients, _) = result.measure(combined_stress(problem.material, state, displacement_gradient(shaking[position], gradients),
                                                                     displacement_gradient(steady[position], gradients)))
     return element_stress_peaks(problem, stress_at, exclusion)
 end

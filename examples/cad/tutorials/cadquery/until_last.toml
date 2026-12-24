@@ -1,0 +1,242 @@
+# 튜토리얼: CadQuery Examples, Extruding until a given face #2. https://cadquery.readthedocs.io/en/stable/examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/cadquery/until_last.toml
+
+[model]
+name = "until_last"
+
+[[feature]]
+id = "level1_0"
+type = "plane"
+plane = "xy"
+offset = "0 mm"
+axis = "z"
+through = ["-16 mm", "1 mm", 0]
+angle = 15
+
+[[feature]]
+id = "level1_10"
+type = "plane"
+plane = "xy"
+offset = "10 mm"
+axis = "z"
+through = ["-16 mm", "1 mm", 0]
+angle = 15
+
+[[feature]]
+id = "level1_20"
+type = "plane"
+plane = "xy"
+offset = "20 mm"
+axis = "z"
+through = ["-16 mm", "1 mm", 0]
+angle = 15
+
+[[feature]]
+id = "foot1"
+type = "sketch"
+face = "level1_0"
+rectangle = { corner = ["-16 mm - 2.5 mm", "1 mm - 8 mm"], size = ["5 mm", "16 mm"] }
+
+[[feature]]
+id = "waist1"
+type = "sketch"
+face = "level1_10"
+ellipse = { center = ["-16 mm", "1 mm"], size = ["6 mm", "16 mm"] }
+
+[[feature]]
+id = "roof1"
+type = "sketch"
+face = "level1_20"
+lines = [
+  { id = "right", to = ["-16 mm + 2.5 mm", "1 mm + 7.5 mm"] },
+  { id = "far", to = ["-16 mm - 2.5 mm", "1 mm + 7.5 mm"], through = ["-16 mm", "1 mm + 10 mm"] },
+  { id = "left", to = ["-16 mm - 2.5 mm", "1 mm - 7.5 mm"] },
+  { id = "near", to = ["-16 mm + 2.5 mm", "1 mm - 7.5 mm"], through = ["-16 mm", "1 mm - 10 mm"] },
+]
+
+[[feature]]
+id = "tower1"
+type = "loft"
+smooth = true
+profiles = ["foot1", "waist1", "roof1"]
+
+[[feature]]
+id = "level2_0"
+type = "plane"
+plane = "xy"
+offset = "0 mm"
+
+[[feature]]
+id = "level2_10"
+type = "plane"
+plane = "xy"
+offset = "10 mm"
+
+[[feature]]
+id = "level2_20"
+type = "plane"
+plane = "xy"
+offset = "20 mm"
+
+[[feature]]
+id = "foot2"
+type = "sketch"
+face = "level2_0"
+rectangle = { corner = ["-8 mm - 2.5 mm", "0 mm - 8 mm"], size = ["5 mm", "16 mm"] }
+
+[[feature]]
+id = "waist2"
+type = "sketch"
+face = "level2_10"
+ellipse = { center = ["-8 mm", "0 mm"], size = ["6 mm", "16 mm"] }
+
+[[feature]]
+id = "roof2"
+type = "sketch"
+face = "level2_20"
+lines = [
+  { id = "right", to = ["-8 mm + 2.5 mm", "0 mm + 7.5 mm"] },
+  { id = "far", to = ["-8 mm - 2.5 mm", "0 mm + 7.5 mm"], through = ["-8 mm", "0 mm + 10 mm"] },
+  { id = "left", to = ["-8 mm - 2.5 mm", "0 mm - 7.5 mm"] },
+  { id = "near", to = ["-8 mm + 2.5 mm", "0 mm - 7.5 mm"], through = ["-8 mm", "0 mm - 10 mm"] },
+]
+
+[[feature]]
+id = "tower2"
+type = "loft"
+smooth = true
+profiles = ["foot2", "waist2", "roof2"]
+
+[[feature]]
+id = "level3_0"
+type = "plane"
+plane = "xy"
+offset = "0 mm"
+axis = "z"
+through = ["7 mm", "0.2 mm", 0]
+angle = -8
+
+[[feature]]
+id = "level3_10"
+type = "plane"
+plane = "xy"
+offset = "10 mm"
+axis = "z"
+through = ["7 mm", "0.2 mm", 0]
+angle = -8
+
+[[feature]]
+id = "level3_20"
+type = "plane"
+plane = "xy"
+offset = "20 mm"
+axis = "z"
+through = ["7 mm", "0.2 mm", 0]
+angle = -8
+
+[[feature]]
+id = "foot3"
+type = "sketch"
+face = "level3_0"
+rectangle = { corner = ["7 mm - 2.5 mm", "0.2 mm - 8 mm"], size = ["5 mm", "16 mm"] }
+
+[[feature]]
+id = "waist3"
+type = "sketch"
+face = "level3_10"
+ellipse = { center = ["7 mm", "0.2 mm"], size = ["6 mm", "16 mm"] }
+
+[[feature]]
+id = "roof3"
+type = "sketch"
+face = "level3_20"
+lines = [
+  { id = "right", to = ["7 mm + 2.5 mm", "0.2 mm + 7.5 mm"] },
+  { id = "far", to = ["7 mm - 2.5 mm", "0.2 mm + 7.5 mm"], through = ["7 mm", "0.2 mm + 10 mm"] },
+  { id = "left", to = ["7 mm - 2.5 mm", "0.2 mm - 7.5 mm"] },
+  { id = "near", to = ["7 mm + 2.5 mm", "0.2 mm - 7.5 mm"], through = ["7 mm", "0.2 mm - 10 mm"] },
+]
+
+[[feature]]
+id = "tower3"
+type = "loft"
+smooth = true
+profiles = ["foot3", "waist3", "roof3"]
+
+[[feature]]
+id = "level4_0"
+type = "plane"
+plane = "xy"
+offset = "0 mm"
+axis = "z"
+through = ["17 mm", "-1.2 mm", 0]
+angle = 10
+
+[[feature]]
+id = "level4_10"
+type = "plane"
+plane = "xy"
+offset = "10 mm"
+axis = "z"
+through = ["17 mm", "-1.2 mm", 0]
+angle = 10
+
+[[feature]]
+id = "level4_20"
+type = "plane"
+plane = "xy"
+offset = "20 mm"
+axis = "z"
+through = ["17 mm", "-1.2 mm", 0]
+angle = 10
+
+[[feature]]
+id = "foot4"
+type = "sketch"
+face = "level4_0"
+rectangle = { corner = ["17 mm - 2.5 mm", "-1.2 mm - 8 mm"], size = ["5 mm", "16 mm"] }
+
+[[feature]]
+id = "waist4"
+type = "sketch"
+face = "level4_10"
+ellipse = { center = ["17 mm", "-1.2 mm"], size = ["6 mm", "16 mm"] }
+
+[[feature]]
+id = "roof4"
+type = "sketch"
+face = "level4_20"
+lines = [
+  { id = "right", to = ["17 mm + 2.5 mm", "-1.2 mm + 7.5 mm"] },
+  { id = "far", to = ["17 mm - 2.5 mm", "-1.2 mm + 7.5 mm"], through = ["17 mm", "-1.2 mm + 10 mm"] },
+  { id = "left", to = ["17 mm - 2.5 mm", "-1.2 mm - 7.5 mm"] },
+  { id = "near", to = ["17 mm + 2.5 mm", "-1.2 mm - 7.5 mm"], through = ["17 mm", "-1.2 mm - 10 mm"] },
+]
+
+[[feature]]
+id = "tower4"
+type = "loft"
+smooth = true
+profiles = ["foot4", "waist4", "roof4"]
+
+[[feature]]
+id = "passage"
+type = "extrude"
+operation = "cut"
+plane = "yz"
+distance = "through"
+circle = { center = ["-1.5 mm", "13.5 mm"], diameter = "2 mm" }
+
+[[feature]]
+id = "passages"
+type = "pattern"
+features = ["passage"]
+count = 2
+move = [0, "3 mm", 0]
+
+[[feature]]
+id = "passages_up"
+type = "pattern"
+features = ["passage", "passages"]
+count = 2
+move = [0, 0, "3 mm"]

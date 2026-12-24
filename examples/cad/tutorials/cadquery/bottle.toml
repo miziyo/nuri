@@ -1,0 +1,32 @@
+# 튜토리얼: CadQuery Examples, The Classic OCC Bottle. https://cadquery.readthedocs.io/en/stable/examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/cadquery/bottle.toml
+
+[model]
+name = "bottle"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+distance = "30 mm"
+lines = [
+  { id = "left", to = ["-10 mm", "3 mm"] },
+  { id = "back", to = ["10 mm", "3 mm"], through = [0, "6 mm"] },
+  { id = "right", to = ["10 mm", "-3 mm"] },
+  { id = "front", to = ["-10 mm", "-3 mm"], through = [0, "-6 mm"] },
+]
+
+[[feature]]
+id = "neck"
+type = "extrude"
+face = "body.end"
+distance = "2 mm"
+circle = { center = [0, 0], diameter = "6 mm" }
+
+[[feature]]
+id = "glass"
+type = "shell"
+open = ["neck.end"]
+thickness = "0.3 mm"
+side = "outside"
+corners = "round"

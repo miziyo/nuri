@@ -1,0 +1,40 @@
+# 튜토리얼: CadQuery Assembly tutorial. https://cadquery.readthedocs.io/en/stable/assy.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/door/handle.toml
+
+[model]
+name = "handle"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+direction = "both"
+distance = "4 mm"
+lines = [
+  { id = "low", to = ["20 mm", "-2 mm"] },
+  { id = "low_corner", to = ["22 mm", 0], through = ["21.414214 mm", "-1.414214 mm"] },
+  { id = "front", to = ["22 mm", "50 mm"] },
+  { id = "high_corner", to = ["20 mm", "52 mm"], through = ["21.414214 mm", "51.414214 mm"] },
+  { id = "high", to = [0, "52 mm"] },
+  { id = "foot_high", to = [0, "48 mm"] },
+  { id = "inside_high", to = ["18 mm", "48 mm"] },
+  { id = "inside", to = ["18 mm", "2 mm"] },
+  { id = "inside_low", to = [0, "2 mm"] },
+  { id = "foot_low", to = [0, "-2 mm"] },
+]
+
+[[feature]]
+id = "screw_low"
+type = "extrude"
+operation = "cut"
+plane = "yz"
+distance = "through"
+circle = { center = [0, 0], diameter = "4 mm / 1.5" }
+
+[[feature]]
+id = "screw_high"
+type = "extrude"
+operation = "cut"
+plane = "yz"
+distance = "through"
+circle = { center = ["50 mm", 0], diameter = "4 mm / 1.5" }

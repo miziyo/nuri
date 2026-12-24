@@ -176,6 +176,13 @@ end
         @test all(placed -> NuriGeometry.count_open_edges(placed.solid.mesh.triangles) == 0, model.solids)
     end
 
+    @testset "거꾸로 적힌 면의 경계" begin
+        # 판 80 × 50 × 10 mm에 선 지름 32 mm의 축. 밑동을 두른 둥글기 (3 mm)의 부피는 파푸스 정리로 구한다.
+        solid = read_step(joinpath(STEP_DATA, "boss_fillet.step"); tolerance_m=2e-5)
+        ring = pi * (19^2 - 16^2) * 3 - 2 * pi * (pi * 3^2 / 4) * (19 - 4 * 3 / (3 * pi))
+        @test enclosed_volume(solid) ≈ (80 * 50 * 10 + pi * 16^2 * 22 + ring) * 1e-9 rtol = 1e-3
+    end
+
     @testset "허용 오차와 부피 수렴" begin
         # 모깎기 상자 40 × 30 × 20 mm, r = 3 mm의 정확한 부피
         a, b, c, r = 34e-3, 24e-3, 14e-3, 3e-3
@@ -432,5 +439,17 @@ end
         @test abs(signed_distance(mesh, point)) ≈ nearest atol=1e-15
         @test NuriGeometry.fast_winding_number(mesh, point) ≈ winding_number(mesh, point) atol=0.05
         @test (signed_distance(mesh, point) < 0) == (winding_number(mesh, point) > 0.5)
+    end
+end
+
+@testset "상자 트리의 나누기" begin
+    # 앞쪽 절반이 모두 뒤쪽 절반보다 크지 않아야 상자가 반씩 줄어든다. 같은 값이 많아도 된다.
+    for values in ([mod(sin(12.9898 * k) * 43758.5453, 1.0) for k in 1:5000], [Float64(mod(k * k, 7)) for k in 1:1000], collect(1.0:999.0), [2.0, 1.0])
+        order = collect(eachindex(values))
+        for middle in unique((1, length(values) ÷ 3 + 1, (1 + length(values)) ÷ 2, length(values) - 1))
+            NuriGeometry.put_smaller_first!(order, item -> values[item], 1, length(values), middle)
+            @test sort(order) == eachindex(values)
+            @test maximum(values[order[1:middle]]) <= minimum(values[order[(middle + 1):end]])
+        end
     end
 end

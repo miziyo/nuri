@@ -10,6 +10,7 @@ export OctreeKey, Octree, cell_size, cell_lower_corner, cell_center, leaf_keys, 
 export face_neighbors, refine!, balance!
 export GeometricRefinement, may_be_cut, surface_curvature, is_sharp_edge, build_octree
 export CutCellGrid, cell_volume_fraction, cut_cell_grid, aggregate_small_cells, active_volume, count_states
+export touching_region
 export write_vtk, PreparedGrid3D, prepare_grid3d, run_grid3d_prepare_case, grid3d_summary
 
 include("octree.jl")
@@ -18,6 +19,7 @@ include("cut_cells.jl")
 include("implicit_region.jl")
 include("mesh_region.jl")
 include("cut_quadrature.jl")
+include("touching_region.jl")
 include("vtk.jl")
 include("case_solver.jl")
 

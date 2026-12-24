@@ -41,7 +41,7 @@ end
         params = TOML.parsefile(path)
         missed = String[]
         # 갈래를 고르는 표의 이름은 틀리면 다른 갈래로 검사된다: 오류가 나면 충분하고, 맞는 이름을 알려 주는지는 따로 본다.
-        branch_names = ("free_surface", "port", "wall")
+        branch_names = ("free_surface", "port", "wall", "gas")
         visit_keys(params) do table, name, place
             wrong_name = name * "x"
             table[wrong_name] = pop!(table, name)
@@ -89,6 +89,26 @@ end
         @test "unknown_key" in error_codes(flow * "\n[domain]\nlower = [0, 0, 0]\nupper = [1, 1, 1]\n")
     end
 
+    @testset "부품이 여럿인 열전도와 그 온도로 푸는 열응력" begin
+        heat = example_text("structural_tutorials/thermomech_bimetal_heat.toml")
+        @test isempty(error_codes(heat))
+        @test error_codes(replace(heat, "conductivity = 13.5" => "")) == ["missing_key"]
+        @test isempty(error_codes(replace(heat, "conductivity = 13.5" => "") * "\n[material]\nconductivity = 1.0\n"))
+        @test error_codes(heat * "\n[[contact]]\nparts = [\"copper\"]\n") == ["wrong_length"]
+        @test error_codes(replace(heat, r"(?m)^part = .*$" => ""; count=1)) == ["missing_key"]
+        plain = example_text("heat3d/plate_hole_step.toml")
+        issue = only(check_case_text(EXAMPLES, replace(plain, r"(?m)^conductivity = .*$" => ""))["errors"])
+        @test issue["code"] == "missing_key" && issue["where"] == "material.conductivity"
+
+        stress = example_text("structural_tutorials/thermomech_bimetal.toml")
+        heat_file = "examples/structural_tutorials/thermomech_bimetal_heat.toml"
+        change(file) = replace(stress, heat_file => file)
+        @test isempty(error_codes(stress))
+        @test error_codes(change("examples/없는.toml")) == ["not_found"]
+        @test error_codes(change("../밖.toml")) == ["outside_project"]
+        @test error_codes(change("examples/structural_tutorials/thermomech_bimetal.toml")) == ["bad_value"]
+    end
+
     @testset "키 표가 없는 솔버는 검사하지 못한다고 말한다" begin
         check = check_case_text(EXAMPLES, "[case]\nname = \"x\"\nsolver = \"echo\"\n[anything]\na = 1\n")
         @test check["ok"] && !check["keys_checked"]
@@ -122,9 +142,9 @@ end
 source_files(package, names) = [joinpath(REPOSITORY, "packages", package, "src", name) for name in names]
 
 @testset "솔버가 읽는 키가 키 표에 모두 있다" begin
-    # assembly_faces는 접촉 솔버가 스스로 넣는 값이고, "auto"는 키가 아니라 기본값이다.
-    groups = [(CHECKED_SOLVERS[1:4], source_files("NuriSolid3D", ["case_solver.jl", "modal_case.jl", "harmonic_case.jl", "contact_case.jl"]), ["assembly_faces", "auto"]),
-              (CHECKED_SOLVERS[5:6], source_files("NuriHeat3D", ["case_solver.jl"]), String[]),
+    # assembly_faces와 solved는 솔버가 스스로 넣는 값이고, "auto"는 키가 아니라 기본값이다.
+    groups = [(CHECKED_SOLVERS[1:4], source_files("NuriSolid3D", ["case_solver.jl", "modal_case.jl", "harmonic_case.jl", "contact_case.jl", "heat_case.jl"]), ["assembly_faces", "auto", "solved"]),
+              (CHECKED_SOLVERS[5:6], source_files("NuriHeat3D", ["case_solver.jl", "heat_assembly_case.jl"]), String[]),
               (CHECKED_SOLVERS[7:7], source_files("NuriFlow3D", ["case_solver.jl", "octree_case.jl", "octree_resolution.jl", "internal_flow_case.jl", "internal_heat_case.jl", "free_surface_case.jl"]), String[]),
               (CHECKED_SOLVERS, source_files("NuriGeometry", ["shape_table.jl"]), String[])]
     for (solvers, files, ignored) in groups
