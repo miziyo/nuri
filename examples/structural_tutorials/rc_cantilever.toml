@@ -1,0 +1,50 @@
+# CalculiX 설명서 5.14 (Reinforced concrete cantilever beam)
+# 길이 10 m, 높이와 너비 1 m의 콘크리트 보. 위에서 9 cm 아래에 두께 1 cm의 강판을 넣었다. 왼쪽 끝을 고정하고 자기 무게로 누른다.
+# 콘크리트는 밀 때만 버틴다. 이론값은 고정한 끝에서 강 152.3 MPa, 콘크리트 −7.77 MPa이다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/rc_cantilever.toml
+[case]
+name = "rc_cantilever"
+solver = "thin3d_static"
+
+[geometry]
+points = [[0, 0, 0], [10, 0, 0], [10, 1, 0], [0, 1, 0]]
+
+[[shell]]
+name = "beam"
+faces = [[1, 2, 3, 4]]
+
+# 첫 층이 위 (법선 쪽)다. 푸아송 비 0은 CalculiX의 한쪽으로만 버티는 재료와 같게 둔 값이다.
+[[shell.layer]]
+thickness = 0.09
+behavior = "compression_only"
+material = { youngs_modulus = 14e9, poisson_ratio = 0.0, density = 2350.0 }
+
+[[shell.layer]]
+thickness = 0.01
+material = { youngs_modulus = 210e9, poisson_ratio = 0.3, density = 7800.0 }
+
+[[shell.layer]]
+thickness = 0.9
+behavior = "compression_only"
+material = { youngs_modulus = 14e9, poisson_ratio = 0.0, density = 2350.0 }
+
+[[fixed]]
+edges = [[1, 4]]
+
+[body]
+gravity = [0.0, 0.0, -9.81]
+
+[mesh]
+element_size = 0.3334
+
+[[point]]
+name = "near"
+position = [0.5, 0.5, 0]
+
+[[point]]
+name = "quarter"
+position = [2.5, 0.5, 0]
+
+[[point]]
+name = "far"
+position = [9.5, 0.5, 0]

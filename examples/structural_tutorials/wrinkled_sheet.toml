@@ -1,0 +1,47 @@
+# CalculiX 설명서 5.15 (Wrinkling of a thin sheet)
+# 한 변이 229 mm이고 두께가 0.0762 mm인 막. 왼쪽 변을 고정하고 오른쪽 변을 변을 따라 1 mm 민다. 위와 아래의 변은 자유롭다.
+# 얇은 막은 누르는 힘을 버티지 못하고 주름진다. 주름 하나하나는 보지 않고, 당기는 힘만 버티는 재료로 푼다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/wrinkled_sheet.toml
+[case]
+name = "wrinkled_sheet"
+solver = "thin3d_static"
+
+[geometry]
+points = [[0, 0, 0], [0.229, 0, 0], [0.229, 0.229, 0], [0, 0.229, 0]]
+
+[[shell]]
+name = "sheet"
+faces = [[1, 2, 3, 4]]
+thickness = 0.0762e-3
+behavior = "tension_only"
+
+# 푸아송 비 0은 CalculiX의 한쪽으로만 버티는 재료와 같게 둔 값이다.
+[shell.material]
+youngs_modulus = 3790e6
+poisson_ratio = 0.0
+
+[[fixed]]
+edges = [[1, 4]]
+
+[[fixed]]
+edges = [[2, 3]]
+displacement = [0.0, -1e-3, 0.0]
+
+[[fixed]]
+shells = ["sheet"]
+components = ["z", "rx", "ry"]
+
+[mesh]
+element_size = 0.0105
+
+[[point]]
+name = "middle"
+position = [0.1145, 0.1145, 0]
+
+[[point]]
+name = "low"
+position = [0.1145, 0.052045454545, 0]
+
+[[point]]
+name = "high"
+position = [0.052045454545, 0.156136363636, 0]
