@@ -11,13 +11,16 @@
   benchmark 칸이 빈 행 (29개).
 - 마지막 묶음 312q (docs/reports/312q-electrical-dc-dc-converter-thyristor.md): DC-DC Converter (`RegulatedDCDCConverter`,
   Simscape 22사례 4.4e-9), Thyristor (`Thyristor`: 기본 = SPICE BJT 2개 등가 회로 합성, 표 방식 = 모드 부품). 식은 PC 측정
-  docs/problems/312q-pc-probe.md. 열린 일: (1) 기본 방식 3사례는 NuriODE 시작 걸음 고침 (1D 풀이기 스레드) 뒤
-  bench_thyristor.jl WAITING_CASES에서 빼고 다시 비교, (2) th_eq_block 역방향 누설 3e-9 A 차이 (원인 모름).
+  docs/problems/312q-pc-probe.md. 공통 고침 PR 332 뒤 기본 방식 3사례도 맞음 (BDF rtol 1e-8; 1e-9이면
+  게이트 계단 뒤 "BDF step size too small"). 열린 일: th_eq_block 역방향 누설 3e-9 A 차이 (원인 모름).
   주의: Simscape 반도체 블록 V_t 상수는 k = 1.3806503e-23, q = 1.602176e-19 (SPICE 상수와 다름, I_s가 7e-4 달라짐).
   배운 것: 합성 부품은 겹칠 수 없어 SPICE 트랜지스터 합성을 `ee_flatten_transistor!`로 펼친다. 전류원에 바로 이은
   지수 다이오드는 내부 미지수를 전류로 두고 역함수를 쓴다 (전압으로 두면 기울기 1e-14 S라 특이).
-- PC가 312r 측정 중: Magnetic Core, Stepper Motor Driver 2종, Dynamic Load (docs/problems/312r-pc-probe.md 예정).
-- 다음 작업 312r 후보: PC 측정이 오면 위 4블록. 그 전에는 "그다음 후보" 블록.
+- PC 312r 측정 끝 (PC 브랜치 claude/project-thread-pv715d 커밋 8b346d0d, PR #331에 같이 있음): Magnetic Core (JA, 데이터시트
+  값은 Br/Bm, Hm/Hc 대응표, 블록이 최적화), Stepper Motor Driver, Unipolar Stepper Driver, Dynamic Load (DC, 단상).
+  식: docs/problems/312r-pc-probe.md (그 커밋). PC 권고: 데이터시트 JA는 Nuri가 Br·Hc·Bm·Hm에 직접 맞춤, 단상 부하 첫 주기는
+  시작 추정 전압으로 창을 채움 (둘 다 Simscape와 조금 다름 → 문서화).
+- 다음 작업 312r: 위 블록. 그 커밋을 cherry-pick해 시작한다.
 - 앞 묶음 312p (docs/reports/312p-electrical-fuel-cell-electrolyzer.md): Fuel Cell (`FuelCell`, Simplified·Detailed),
   Electrolyzer (`Electrolyzer`, 상수·동적 pH). 식은 PC 측정 docs/problems/312p-pc-probe.md. Simscape 22사례 8.1e-6 이하.
   배운 것: 직렬 이상 다이오드는 Fischer–Burmeister 식 (min 꼴은 i = 0 근처에서 특이), 부품 온도 상태가 H 포트 온도를

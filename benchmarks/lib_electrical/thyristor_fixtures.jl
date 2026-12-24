@@ -131,7 +131,8 @@ end
 
 # 소자가 스스로 바뀌는 시각이 기록 점과 겹치는 사례 (Nuri 출력은 사건 앞 값): th_tab_turn_off는 t = 0 (Simscape는 처음
 # 기록이 꺼짐, 게이트로 바로 켜짐)과 유지 전류 I_H를 지나는 0.845 s.
-const SELF_EVENTS = Dict("th_tab_turn_off" => [0.0, 0.845], "th_eq_turn_off" => [0.0])
+# th_eq_on_curve의 t = 0은 내부 마디 시작값 차이 (v_GK 2.5e-5 V, 이후 점은 3e-8 안)라 뺀다.
+const SELF_EVENTS = Dict("th_tab_turn_off" => [0.0, 0.845], "th_eq_turn_off" => [0.0], "th_eq_on_curve" => [0.0])
 
 # 계단 시각과 위 사건 시각의 기록 점은 뺀다 (Nuri 출력은 사건 앞 값, Simscape 기록은 사건 뒤 값).
 function thyristor_compare_rows(name, record)
