@@ -82,6 +82,13 @@ element_size = "auto"
                 entry = only(filter(entry -> entry["path"] == "mesh.stress_refinement", call("case_settings"; path="shaken.toml")["settings"]))
                 @test entry["value"] == refines && (refines || occursin("접촉", entry["reason"]))
             end
+            # 일정한 하중의 응력을 강성에 넣는지도 풀기 전에 보인다. 마찰 없는 접촉이 있으면 넣지 못한다.
+            pull = "[[load]]\nfaces = [1]\nforce = [1.0, 0.0, 0.0]\nsteady = true\n"
+            for (text, value, reason) in ((shaken, "off", "하중이 없음"), (shaken * pull, "on", "당기면"), (shaken * contact * pull, "off", "마찰 없는 접촉"))
+                write(joinpath(folder, "shaken.toml"), text)
+                entry = only(filter(entry -> entry["path"] == "analysis.load_stress", call("case_settings"; path="shaken.toml")["settings"]))
+                @test entry["value"] == value && occursin(reason, entry["reason"])
+            end
         end
 
         @testset "고친 기록" begin
