@@ -4,13 +4,29 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-25, 312z·313a·313b PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-25, 313c·313d·313e PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 277/285, Battery 16/16 끝. 남은 블록 8개: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical이고
-  benchmark 칸이 빈 행 (FEM-Parameterized 6종: Induction Machine Squirrel Cage·Wound Rotor, Linear·Rotary Actuator, PMSM,
-  Synchronous Machine; Motor & Drive (System Level); Environment Parameters).
-- 마지막 묶음 312z·313a·313b (한 PR, 세 갈래를 동시에 만들어 합침). 식은 PC 측정 docs/problems/312z-pc-probe.md, 기록 40개.
+- **Electrical 285/285, Battery 16/16 모두 끝.** inventory에서 Simscape Electrical의 benchmark 빈 칸은 0개다.
+- 마지막 묶음 313c·313d·313e (한 PR, 세 갈래). 식은 PC 측정 docs/problems/313c-pc-probe.md, 기록 46개.
+  - 313c (docs/reports/313c-electrical-fem-machines.md): FEM 표 공통 틀 (`fem_tables.jl`, `FEMTable`: 선형·makima 보간,
+    격자점에서 미분 표를 먼저 만들고 보간, Park 규칙 4종), FEM-Parameterized PMSM, Synchronous Machine, Induction Machine
+    (Squirrel Cage, Wound Rotor). Simscape: PMSM 9e-9 (전류원 사례는 기록 전류를 부품 식에 넣어 비교), 동기기 1e-11,
+    유도기 식 비교 8e-8, 회로 풀이 6.9e-3 (기록 자체 오차 1 %). 열린 것: smooth 기록 fp_dq_smooth (t=0 토크부터 표 값과 다름),
+    fi_smooth (자속 4.8e-4 Wb) 원인 모름 → PC에 makima 비교 격자 확인 요청 가능.
+  - 313d (docs/reports/313d-electrical-fem-actuators-motor-drive.md): FEM-Parameterized Linear·Rotary Actuator (smooth는 혼합
+    기울기가 있는 쌍삼차 Hermite, 유체 SHGridSurface 규칙), Motor & Drive (System Level) (`MotorDriveSystemLevel`, Driveline
+    `MotorDrive`와 다른 이름). Simscape 18사례 맞음.
+  - 313e (docs/reports/313e-electrical-environment-parameters.md): Environment Parameters. 공통 `domain_parameters.jl`의 일반 함수에
+    전기 분야 메서드만 더해 같은 연결 묶음의 SPICE Diode·NMOS·Resistor·DC Current Source를 환경 값으로 다시 만든다 (공통
+    파일 변경 없음). SPICE MOS에 SPICE3 온도 보정 (TMEAS) 추가. Simscape 6사례 4.3e-11.
+  - 결정 (스레드가 정함, 사용자에게 알림): 측정 8절의 Simscape 오류로 보이는 세 동작 (등간격 아닌 A상 자속 표, 동기기 계자
+    전압 각도 항, Motor & Drive 손실 표 아래 끝 거울)은 따르지 않고 그 영역은 비교에서 뺐다.
+- **다음 작업**: 새 블록은 없다. 남은 일은 빠진 선택지와 열린 차이다 (아래 "남은 선택지", 각 보고서 "남은 일"):
+  3상 VSC 펄스 막힘, FEM smooth 기록 2개, SPICE DC 전류원 GMIN 기본값 (Simscape는 켜짐, Nuri는 꺼짐), 환경을 받지 않는 SPICE
+  BJT·JFET·NIGBT, IGBT 열 포트와 `:vcesat_eg` V_th 규칙, 2차원 표 V_CE 밖 규칙, LDMOS 열린 두 가지, NIGBT 온도 의존,
+  발전기 직렬 RL, HESM 표 방식, 열 포트 (작동기, Motor & Drive, FEM).
+- 앞 묶음 312z·313a·313b (한 PR, 세 갈래를 동시에 만들어 합침). 식은 PC 측정 docs/problems/312z-pc-probe.md, 기록 40개.
   - 312z (docs/reports/312z-electrical-vsc-generator-hesm.md): 단상 Average-Value VSC (`AverageValueVoltageSourceConverter`,
     한 주기 이동 평균 직류 전류), Simplified Generator (`SimplifiedGenerator`), Hybrid Excitation PMSM (`HybridExcitationPMSM`),
     3상 VSC에 크기·각 입력과 손실 표 방식 추가. Simscape: 단상 로컬 풀이기 기록 8.2e-3 (기록 자체 오차 1~2 %), 가변 간격
@@ -25,12 +41,6 @@
   - 배운 것: 관성 상태가 있는 축을 이상 각속도 입력 원천에 바로 달면 "dependent states driven by inputs" → 시험 회로는 큰
     감쇠기 (1e8 N·m·s/rad)로 잇거나 시간 함수 원천 (`RampAcrossSource`, generic_actuator_fixtures.jl)을 쓴다.
     여러 블록을 동시에 만들 때는 git worktree 3개 (/tmp/wt*)에 갈래를 나누고 index.jl·inventory 충돌은 양쪽 줄을 다 남긴다.
-- **다음 작업 313c**: 남은 8블록. FEM-Parameterized 6종은 표 (자속 쇄교 ψ(i, θ), 토크 표)로 주는 기계라 공통 틀 하나로
-  묶을 수 있다 (PC 측정으로 표 축 순서·보간·부호 확인부터). Motor & Drive (System Level)는 효율 맵 기반 행동 모델 (PC 측정).
-  Environment Parameters는 SPICE 블록이 온도·GMIN을 생성 때 상수로 접어 넣으므로 공통 domain_parameters가 필요하다
-  (공통 파일 변경 → 코디네이터와 상의).
-  미룬 것: IGBT 열 포트 형태와 `:vcesat_eg` V_th 규칙, 2차원 표 V_CE 밖 규칙, LDMOS 열린 두 가지, NIGBT 온도 의존,
-  3상 VSC 펄스 막힘.
 - 앞 묶음 312y (docs/reports/312y-electrical-spice-nigbt.md): SPICE NIGBT (`SpiceNIGBT`, spice_nigbt.jl, Hefner 모델,
   PC 측정 4절). Simscape 8사례 1.5e-4 이하 (정적, 600 V 증배, 저항·유도 스위칭, TAU 2 µs). 증배 전류가 들어가는 곳
   ((M−1)(I_mos + I_css), B → E)은 sn_high 기록에서 찾았다. 배운 것: (1) 베이스 전하 Q를 상태로 두면 Q ≈ 0에서 V_ebd 로그가
