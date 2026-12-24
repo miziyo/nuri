@@ -560,11 +560,11 @@ function wall_layer_decision(simulation::InternalFlowSimulation)
     return NuriCore.SettingDecision("turbulence.wall_y_plus", rounded, :auto, text)
 end
 
-# 단면이 날카롭게 바뀌면 흐름이 벽에서 떨어지는 자리가 칸 크기에 크게 달라진다. 관-통-관의 압력 강하가 OpenFOAM과 10 % 넘게 달랐다 (보고서 137).
+# 단면이 날카롭게 바뀌면 흐름이 벽에서 떨어지는 자리가 칸 크기에 크게 달라진다. 관-통-관의 압력 강하가 칸에 따라 OpenFOAM보다 2~10 % 작다 (보고서 137c).
 function warn_sudden_expansion!(log::NuriCore.DecisionLog, simulation::InternalFlowSimulation)
     if has_sudden_expansion(simulation)
         push!(log, NuriCore.SettingDecision("turbulence.sudden_expansion", true, :auto,
-            "주의: 단면이 날카롭게 바뀌는 자리가 있다. 난류가 통으로 나오는 제트에서는 압력 강하가 16~26 % 작게 나올 수 있다. 관만 있는 형상은 6 % 안에서 맞다"))
+            "주의: 단면이 날카롭게 바뀌는 자리가 있다. 난류가 통으로 나오는 제트에서는 압력 강하가 약 10 % 작게 나올 수 있다. 곧은 관은 6 % 안에서 맞다"))
     end
     return log
 end

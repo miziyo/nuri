@@ -495,9 +495,9 @@ function turbulence_check(result)
     if NuriFlow3D.solves_turbulence(result.simulation)
         is_sudden = NuriFlow3D.has_sudden_expansion(result.simulation)
         is_too_fine = NuriFlow3D.wall_y_plus(result.simulation) < NuriFlow3D.LOG_LAYER_START
-        text = "난류 모형을 켜고 풀었습니다 (레이놀즈 수 $(shown))." *
+        text = "난류 모형을 켜고 풀었습니다 (레이놀즈 수 $(shown)). 급하게 꺾인 관에서는 압력 강하가 실제보다 작게 나올 수 있습니다 (180° 꺾인 관의 비교에서 35%)." *
                (is_too_fine ? " 레이놀즈 수가 낮거나 칸이 너무 가늘어서 벽 법칙이 잘 맞지 않습니다. 압력 강하의 오차가 10%를 넘을 수 있습니다." : "") *
-               (is_sudden ? " 단면이 날카롭게 넓어지는 자리가 있어서 압력 강하가 실제보다 16~26% 작을 수 있습니다." : "")
+               (is_sudden ? " 단면이 날카롭게 넓어지는 자리가 있어서 압력 강하가 실제보다 약 10% 작을 수 있습니다." : "")
         return record("name" => "laminar_flow", "status" => is_sudden || is_too_fine ? "warning" : "ok", "text" => text)
     end
     text = is_laminar ? "층류입니다 (레이놀즈 수 $(shown), 관에서는 $(limit)보다 크면 난류가 생깁니다)." :
