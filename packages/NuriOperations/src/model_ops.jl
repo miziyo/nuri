@@ -190,8 +190,12 @@ end
 function sketch_records(model)
     sketches = filter(feature -> feature["type"] == "sketch", NuriCAD.active_features(model))
     return map(sketches) do feature
-        sketch = NuriCAD.read_sketch(feature["sketch"], model, "feature.$(feature["id"]).sketch")
-        curves = NuriCAD.sketch_curves(sketch, NuriCAD.solve_sketch(sketch))
+        curves = if haskey(feature, "sketch")
+            sketch = NuriCAD.read_sketch(feature["sketch"], model, "feature.$(feature["id"]).sketch")
+            NuriCAD.sketch_curves(sketch, NuriCAD.solve_sketch(sketch))
+        else
+            NuriCAD.outline_curves(NuriCAD.add_profile!(Dict{String, Any}(), feature, model))
+        end
         offset = NuriCAD.length_mm(get(feature, "offset", 0), model, "feature.$(feature["id"]).offset")
         return record("id" => feature["id"], "plane" => get(feature, "plane", ""), "face" => get(feature, "face", ""), "offset_mm" => offset,
                       "curves_mm" => [[collect(point) for point in curve] for curve in curves])

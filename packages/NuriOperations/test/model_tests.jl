@@ -80,6 +80,9 @@ end
         square = TOML.parse("""
             points = {a = [0, 0], b = ["40 mm", 0], c = [0, "30 mm"]}
             edges = [{id = "low", from = "a", to = "b"}, {id = "slope", from = "b", to = "c"}, {id = "left", from = "c", to = "a"}]""")
+        # `sketch` 표 없이 간단한 윤곽만 적은 스케치도 그린다.
+        edit("feature_set", "feature" => Dict("id" => "base", "type" => "sketch", "plane" => "xy", "rectangle" => Dict("corner" => [0, 0], "size" => ["4 mm", "3 mm"])))
+        @test read()["sketches"][1]["curves_mm"] == [[[0, 0], [4, 0]], [[4, 0], [4, 3]], [[4, 3], [0, 3]], [[0, 3], [0, 0]]]
         edit("feature_set", "feature" => Dict("id" => "base", "type" => "sketch", "plane" => "xy", "sketch" => square))
         @test read()["sketches"][1]["curves_mm"] == [[[0, 0], [40, 0]], [[40, 0], [0, 30]], [[0, 30], [0, 0]]]
         @test !read()["has_shape"]

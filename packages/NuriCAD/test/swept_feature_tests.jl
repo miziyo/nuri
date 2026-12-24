@@ -8,8 +8,8 @@ circles = [{id = "skin", center = "o", radius = "4 mm"}, {id = "bore", center = 
 const BENT_ROAD = """
 points = {a = [0, 0], b = [0, "20 mm"], m = ["30 mm", "20 mm"], c = ["30 mm", "50 mm"]}
 edges = [{id = "up", from = "a", to = "b"}, {id = "bend", from = "c", to = "b", center = "m"}]"""
-const COIL = sketch_feature("wire", "plane = \"xz\""; table="points = {o = [\"10 mm\", 0]}\ncircles = [{id = \"skin\", center = \"o\", radius = \"1 mm\"}]") *
-             other_feature("spring", "sweep", "profile = \"wire\"\nhelix = {radius = \"10 mm\", pitch = \"5 mm\", height = \"15 mm\"}")
+const COIL = sketch_feature("wire", "plane = \"xz\""; table="points = {o = [\"10 mm\", 0]}\ncircles = [{id = \"skin\", center = \"o\", radius = \"2 mm\"}]") *
+             other_feature("spring", "sweep", "profile = \"wire\"\nhelix = {radius = \"10 mm\", pitch = \"6 mm\", height = \"6 mm\"}")
 column(keys) = other_feature("body", "extrude", "plane = \"xy\"\nrectangle = {corner = [\"-9 mm\", \"-9 mm\"], size = [\"18 mm\", \"18 mm\"]}\ndistance = \"10 mm\"\n$(keys)")
 const SIDES = "faces = [\"body.side.left\", \"body.side.right\", \"body.side.top\", \"body.side.bottom\"]"
 
@@ -23,6 +23,31 @@ const SIDES = "faces = [\"body.side.left\", \"body.side.right\", \"body.side.top
     @test collect(NuriCAD.curve_point(curve, 0.77 * long)) ≈ [14.39719862, 22.94268062] atol = 1e-7
     short = NuriCAD.SmoothCurve([(0, 0), (10, 5), (15, 0)])
     @test collect(NuriCAD.curve_point(short, short.places[end] / 2)) ≈ [8.35471529, 5.26699295] atol = 1e-7
+end
+
+@testset "화면에 그릴 윤곽" begin
+    function curves(profile)
+        model = NuriCAD.model_from_text(model_text(other_feature("s", "sketch", "plane = \"xy\"\n$(profile)")))
+        return NuriCAD.outline_curves(NuriCAD.add_profile!(Dict{String, Any}(), only(model.features), model))
+    end
+    distances(curve, center) = [hypot((point .- center)...) for point in curve]
+    @test curves("rectangle = {corner = [0, 0], size = [\"3 mm\", \"4 mm\"]}") == [[(0, 0), (3, 0)], [(3, 0), (3, 4)], [(3, 4), (0, 4)], [(0, 4), (0, 0)]]
+    round = only(curves("circle = {center = [\"1 mm\", \"2 mm\"], diameter = \"6 mm\"}"))
+    @test all(distances(round, (1, 2)) .≈ 3)
+    # 원점을 가운데로 하는 반지름 5 mm의 반원 (위쪽을 지난다)과 닫는 선
+    half(top) = curves("lines = [{id = \"arc\", to = [\"-5 mm\", 0], through = [0, \"$(top) mm\"]}, {id = \"close\", to = [\"5 mm\", 0]}]")
+    for top in (5, -5)
+        arc = half(top)[1]
+        @test all(distances(arc, (0, 0)) .≈ 5)
+        @test all(isapprox.(arc[1], (5, 0); atol=1e-12)) && all(isapprox.(arc[end], (-5, 0); atol=1e-12))
+        @test sign(arc[length(arc) ÷ 2][2]) == sign(top)
+    end
+    # 타원의 호: 모든 점이 타원 위에 있다.
+    quarter = curves("lines = [{id = \"arc\", to = [0, \"2 mm\"], ellipse = [0, 0]}, {id = \"a\", to = [0, 0]}, {id = \"b\", to = [\"5 mm\", 0]}]")[1]
+    @test all(point -> isapprox((point[1] / 5)^2 + (point[2] / 2)^2, 1; atol=1e-9), quarter)
+    # 무게가 cos(45°)인 2차 베지에 곡선은 정확한 1/4 원이다.
+    bend = curves("lines = [{id = \"arc\", to = [0, \"5 mm\"], bezier = [[\"5 mm\", \"5 mm\"]], weights = [1, $(cosd(45)), 1]}, {id = \"a\", to = [0, 0]}, {id = \"b\", to = [\"5 mm\", 0]}]")[1]
+    @test all(distances(bend, (0, 0)) .≈ 5)
 end
 
 @testset "길, 평면, 기울기, 글자의 계획과 오류" begin
@@ -66,8 +91,8 @@ if !isempty(get(ENV, "NURI_CAD_PYTHON", ""))
                          other_feature("pipe", "sweep", "profile = \"ring\"\npath = \"road\""))
             @test pipe.volume_mm3 ≈ pi * (4^2 - 3^2) * (20 + 30 * pi / 2) rtol = 1e-7
             @test names(pipe) == ["pipe.end", "pipe.side.bore", "pipe.side.skin", "pipe.start"]
-            # 스프링: 축을 지나는 평면의 단면이 한 바퀴마다 2πR을 돈다. 오르는 것은 부피를 바꾸지 않는다.
-            @test build(COIL).volume_mm3 ≈ pi * 1^2 * 3 * 2 * pi * 10 rtol = 1e-3
+            # 스프링 한 바퀴: 축을 지나는 평면의 단면이 2πR을 돈다. 오르는 것은 부피를 바꾸지 않는다.
+            @test build(COIL).volume_mm3 ≈ pi * 2^2 * 2 * pi * 10 rtol = 1e-3
 
             # 비틀며 민 입체의 부피는 넓이 × 높이 그대로다 (모든 높이의 단면이 같다).
             @test build(column("twist = 45")).volume_mm3 ≈ 18 * 18 * 10 rtol = 1e-4

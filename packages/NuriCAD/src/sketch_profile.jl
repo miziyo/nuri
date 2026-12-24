@@ -239,3 +239,60 @@ function sketch_curves(sketch::Sketch, solved::SolvedSketch)
     end
     return curves
 end
+
+"""
+    outline_curves(step) -> Vector{Vector{NTuple{2, Float64}}}
+
+`sketch` 표 없이 적은 윤곽 (`lines`, `rectangle`, `circle`, `ellipse`)을 그릴 꺾은선 (mm). `step`은 `add_profile!`이 채운 것이다.
+"""
+function outline_curves(step::AbstractDict)
+    around(center, radii) = [Tuple(center .+ radii .* [cospi(2part / ARC_PIECES), sinpi(2part / ARC_PIECES)]) for part in 0:ARC_PIECES]
+    if haskey(step, "circle")
+        circle = step["circle"]
+        return [around(circle["center_mm"], [circle["radius_mm"], circle["radius_mm"]])]
+    elseif haskey(step, "ellipse")
+        return [around(step["ellipse"]["center_mm"], step["ellipse"]["radii_mm"])]
+    end
+    edges = step["edges"]
+    return [edge_curve(edges[mod1(number - 1, length(edges))]["to"], edge) for (number, edge) in enumerate(edges)]
+end
+
+function edge_curve(from, edge)
+    start, stop = Tuple(Float64.(from)), Tuple(Float64.(edge["to"]))
+    parts = range(0, 1; length=ARC_PIECES + 1)
+    if haskey(edge, "through")
+        middle = Tuple(Float64.(edge["through"]))
+        center = circle_center(start, middle, stop)
+        # 지나는 점이 현의 왼쪽에 있으면 시계 방향의 원호다.
+        is_clockwise = turn_of(start, stop, middle) > 0
+        curve = is_clockwise ? [arc_point(stop, start, center, part) for part in parts] : [arc_point(start, stop, center, part) for part in parts]
+        return is_clockwise ? reverse(curve) : curve
+    elseif haskey(edge, "center_mm")
+        center, radii = edge["center_mm"], edge["radii_mm"]
+        first_angle, last_angle = (atan((point[2] - center[2]) / radii[2], (point[1] - center[1]) / radii[1]) for point in (start, stop))
+        turn = rem2pi(last_angle - first_angle, RoundNearest)
+        return [(center[1] + radii[1] * cos(first_angle + part * turn), center[2] + radii[2] * sin(first_angle + part * turn)) for part in parts]
+    elseif haskey(edge, "spline_mm")
+        return curve_points(SmoothCurve([start; Tuple.(edge["spline_mm"]); stop]), CURVE_PIECES)
+    elseif haskey(edge, "bezier_mm")
+        return [bezier_point([start; Tuple.(edge["bezier_mm"]); stop], edge["weights"], part) for part in parts]
+    end
+    return [start, stop]
+end
+
+turn_of(a, b, c) = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1])
+
+function circle_center(a, b, c)
+    p, q = b .- a, c .- a
+    double_area = 2 * (p[1] * q[2] - p[2] * q[1])
+    return a .+ ((q[2] * sum(abs2, p) - p[2] * sum(abs2, q)) / double_area, (p[1] * sum(abs2, q) - q[1] * sum(abs2, p)) / double_area)
+end
+
+# 무게가 있는 베지에 곡선의 점 (드카스텔조)
+function bezier_point(points, weights, part)
+    corners = [(point[1] * weight, point[2] * weight, weight) for (point, weight) in zip(points, weights)]
+    while length(corners) > 1
+        corners = [(1 - part) .* corners[index] .+ part .* corners[index + 1] for index in 1:(length(corners) - 1)]
+    end
+    return (corners[1][1] / corners[1][3], corners[1][2] / corners[1][3])
+end
