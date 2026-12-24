@@ -189,7 +189,7 @@ export function show(body, app) {
       make('div', { className: 'row' }, ...actionsOn(names, names.length > 0 && Boolean(app.face(app.selected[0])?.normal)).map(([text, type, values]) => button(text, () => (type === 'sketch' ? app.guide.place(values) : model.startFeature(type, values))))));
   }
 
-  // 다른 칸을 적는 동안에는 치수 칸을 다시 만들지 않는다. 적던 글이 지워지기 때문이다.
+  // 치수 칸을 고른 동안에는 치수 칸을 다시 만들지 않는다. 고른 자리나 적던 글을 잃기 때문이다.
   let isWaiting = false;
   function draw() {
     if (!question.hidden && model.read?.revision !== askedRevision) closeQuestion(); // 그 사이에 파일이 바뀌었다.
@@ -198,7 +198,7 @@ export function show(body, app) {
     drawFeatures();
     drawActions();
     drawAnalyses();
-    isWaiting = parameters.contains(document.activeElement) && document.activeElement.value !== document.activeElement.defaultValue;
+    isWaiting = parameters.contains(document.activeElement) && document.activeElement.matches('input');
     if (!isWaiting) drawParameters();
   }
 
