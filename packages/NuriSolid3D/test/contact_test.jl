@@ -5,6 +5,8 @@ using Test
 using NuriCore
 using NuriGeometry
 using NuriSolid3D
+using LinearAlgebra
+using SparseArrays
 
 const E = 200e9
 
@@ -131,6 +133,31 @@ end
         end
     end
 
+    @testset "앞의 분해를 다시 쓰는 풀이" begin
+        # 볼트의 조인 길이 하나가 붙은 대칭 행렬. 강성을 조금 바꾸면 앞의 분해로, 많이 바꾸면 새로 분해해서 푼다.
+        count = 200
+        line = spdiagm(0 => fill(2.1, count), 1 => fill(-1.0, count - 1), -1 => fill(-1.0, count - 1))
+        base = kron(line, sparse([2.0 0.5 0.0; 0.5 1.0 0.0; 0.0 0.0 1.0]))
+        size_u = size(base, 1)
+        couplings = reshape([k <= 6 ? -0.1 : 0.0 for k in 1:size_u], :, 1)
+        tangent_with(added) = NuriSolid3D.ContactTangent(base + spdiagm(0 => added), couplings, fill(3.0, 1, 1))
+        full(tangent) = [Matrix(tangent.stiffness) tangent.couplings; transpose(tangent.couplings) tangent.bolt_stiffness]
+        solver = NuriSolid3D.TangentSolver(MultifrontalLDLT(), NuriSolid3D.elimination_plan(MultifrontalLDLT(), base), nothing)
+        rhs = sin.(1:(size_u + 1))
+        is_near = 1:size_u .<= 9
+        for (added, is_new) in ((zeros(size_u), true), (0.5 .* is_near, false), (1e3 .* rand(size_u), true))
+            tangent = tangent_with(added)
+            before = solver.last_factored
+            solution = NuriSolid3D.solve_tangent!(solver, tangent, rhs, true, NuriSolid3D.EXACT_DIRECTION_TOLERANCE)
+            @test (solver.last_factored !== before) == is_new
+            @test solution ≈ full(tangent) \ rhs rtol = 1e-9
+            @test NuriSolid3D.tangent_product(tangent, solution, true) ≈ rhs rtol = 1e-9
+            fixed = NuriSolid3D.solve_tangent!(solver, tangent, rhs, false, NuriSolid3D.EXACT_DIRECTION_TOLERANCE)
+            @test fixed[1:size_u] ≈ Matrix(tangent.stiffness) \ rhs[1:size_u] rtol = 1e-9
+            @test fixed[end] == 0
+        end
+    end
+
     @testset "접촉 찾기의 오류" begin
         near = part("near", Box((0.0, 0.0, 0.0), (0.1, 0.1, 0.1)), 0.05)
         far = part("far", Box((0.3, 0.0, 0.0), (0.1, 0.1, 0.1)), 0.05)
@@ -187,7 +214,14 @@ reasons(result, name) = [decision.reason for decision in result.decisions.decisi
         text = solid3d_contact_summary(result)
         @test occursin("inner", text) && occursin("frictionless", text)
         @test NuriSolid3D.mean_pressure_pa(contact) ≈ mean_pa rtol = 1e-10
-        @test length(result.stress_changes) == 2 && all(change -> 0 <= change < 0.2, result.stress_changes)
+        changes = NuriSolid3D.part_stress_changes(result.stresses)
+        @test length(changes) == 2 && all(change -> 0 <= change < 0.2, changes)
+        # 두 고리의 끝 모서리가 접촉이 끝나는 자리다. 길이가 같으므로 맞닿은 면의 둘레 (반지름 30 mm)에만 있다.
+        edges = [NuriSolid3D.sharp_edges(part.problem.mesh.shape) for part in result.solution.parts]
+        segments = NuriSolid3D.touching_segments(result.solution.parts, edges, 1, 2, 0.004)
+        @test !isempty(segments)
+        @test all(segment -> all(point -> abs(hypot(point[1], point[2]) - 0.03) <= 0.0015, segment), segments)
+        @test all(segment -> NuriSolid3D.norm3(NuriSolid3D.sub3(segment[2], segment[1])) <= 0.001 + 1e-12, segments)
         # 표면의 한 점에서 읽은 압력: 두 부품에서 같고, 맞닿지 않은 바깥 면에는 값이 없다.
         direction = (cosd(45), sind(45), 0.0)
         on_circle(radius_m) = (radius_m * direction[1], radius_m * direction[2], 0.005)
@@ -196,6 +230,36 @@ reasons(result, name) = [decision.reason for decision in result.decisions.decisi
         @test NuriSolid3D.contact_pressure_at(outer, on_circle(0.03), .-direction) ≈ mean_pa rtol = 0.05
         @test NuriSolid3D.contact_pressure_at(outer, on_circle(0.03), direction) === nothing
         @test NuriSolid3D.contact_pressure_at(outer, on_circle(0.045), direction) === nothing
+    end
+
+    @testset "응력이 무한대인 자리를 빼고 재기" begin
+        result = run_solid3d_contact_case(press_fit_case())
+        fine, solid = result.solution.solutions[1], result.solution.parts[1].problem.mesh.shape
+        stress_pa, point = largest_von_mises(fine)
+        exclusion() = StressExclusion(solid, 0.002, SurfaceSelector[], false, NuriSolid3D.ExcludedStress[], NTuple{2, NuriSolid3D.Point3}[],
+                                      Dict{NTuple{3, Int}, Vector{NuriSolid3D.Point3}}())
+        around(point) = [(point, point .+ (0.0, 0.0, 1e-5))]
+        place(point, is_always) = NuriSolid3D.SingularPlace("자리", around(point), nothing, is_always)
+        measured(places) = NuriSolid3D.part_stress(fine, fine, places, exclusion())
+        # 언제나 무한대인 자리는 빼고 다시 잰다. 멀리 있는 자리는 그대로 둔다.
+        excluded = measured([place((1.0, 1.0, 1.0), true), place(point, true)])
+        @test excluded.stress_pa < stress_pa && excluded.stress_pa == excluded.coarse_pa
+        @test NuriSolid3D.norm3(NuriSolid3D.sub3(excluded.point, point)) > 0.002
+        spot = only(excluded.exclusion.spots)
+        @test (spot.stress_pa, spot.point) == (stress_pa, point)
+        # 응력이 정해졌으면 접촉이 끝나는 모서리는 빼지 않는다.
+        kept = measured([place(point, false)])
+        @test kept.stress_pa == stress_pa && isempty(kept.exclusion.spots)
+        # 요소가 큰 해에서만 최대 응력이 그 자리에 있으면, 뺀 값으로 큰 해의 응력을 적는다.
+        raised = SolidSolution(fine.problem, 2 .* fine.u, fine.nonlinear, fine.load_steps, fine.newton_iterations)
+        only_coarse = NuriSolid3D.part_stress(raised, fine, [place(point, false)], exclusion())
+        @test only(only_coarse.exclusion.spots).stress_pa ≈ stress_pa
+        # 남는 곳이 없으면 빼지 않는다.
+        everywhere = NuriSolid3D.SingularPlace("전체", [((-1.0, 0.0, 0.0), (1.0, 0.0, 0.0))], nothing, true)
+        wide = StressExclusion(solid, 1.0, SurfaceSelector[], false, NuriSolid3D.ExcludedStress[], NTuple{2, NuriSolid3D.Point3}[],
+                               Dict{NTuple{3, Int}, Vector{NuriSolid3D.Point3}}())
+        whole = NuriSolid3D.part_stress(fine, fine, [everywhere], wide)
+        @test whole.stress_pa == stress_pa && isempty(whole.exclusion.spots)
     end
 
     @testset "풀기 전에 맞닿은 부품 찾기" begin
