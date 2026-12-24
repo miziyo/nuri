@@ -536,7 +536,9 @@ include("simplified_induction_motor.jl")
 include("synchronous_machine_field_circuit.jl")
 include("machine_measurement.jl")
 include("dc_cable.jl")
+include("ac_cable_three_phase.jl")
 include("case_registry_312k.jl")
 include("case_registry_312l.jl")
+include("case_registry_312m.jl")
 
-export SimplifiedInductionMotor, SynchronousMachineFieldCircuit, MachineMeasurement, DCCable
+export SimplifiedInductionMotor, SynchronousMachineFieldCircuit, MachineMeasurement, DCCable, ACCableThreePhase
