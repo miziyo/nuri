@@ -7,9 +7,9 @@
 
 | 상태 | 수 |
 |---|---|
-| 맞음 | 25 |
-| 풀었지만 맞지 않음 | 1 |
-| 안 됨 (기능이 빠짐) | 15 |
+| 맞음 | 27 |
+| 풀었지만 맞지 않음 | 2 |
+| 안 됨 (기능이 빠짐) | 12 |
 
 ## 맞음
 
@@ -19,6 +19,7 @@
 |---|---|---|---|
 | `chtMultiRegionFoam/multiRegionHeater` | 물길과 공기길 사이의 히터. 고체 세 개, 접촉 열저항, 온도에 따라 변하는 공기의 밀도 | 구역 다섯 개의 평균 온도 0.15 K 안 (100초까지, 온도 차이 200 K). 칸마다의 온도는 물 1.4 K, 나머지 0.3 K 안 (제곱 평균). 같은 칸 (5 mm)의 풀이와의 비교다 | 히터 17.6 K. 튜토리얼의 격자는 히터를 의도보다 가늘게 만든다 |
 | `icoFoam/cavity/cavity` | 뚜껑이 미끄러지는 공동, Re 10 | 속도 1.2 % (뚜껑 양 끝 1 cm는 뺌) | 3.2 % |
+| `icoFoam/elbow` | 입구가 두 개인 굽은 관의 흐름이 멈춘 상태에서 시작함 (층류, 2D) | 10초의 속도 4.0 % (칸 0.125 m). 칸 0.25 m에서 7.1 %, 0.5 m에서 13.3 % | 튜토리얼의 918칸 풀이는 가는 풀이 (58,752칸)와 22 % 다르다. 벤치마크는 `long_openfoam_turbulent.jl elbow` |
 | `icoFoam/cavity/cavityGrade` | 같은 공동, 벽 쪽이 가는 격자 | `cavity`와 같은 문제 | 1.4 % |
 | `icoFoam/cavity/cavityClipped` | 모서리를 막은 공동 | 속도 1.6 % | 3.4 % |
 | `buoyantBoussinesqPimpleFoam/BenardCells` | 아래를 데운 층의 자연 대류 | 열전달 0.3 %, 가장 큰 속도 0.2 % (높이에 칸 32개). 칸 16개에서는 3.4 %, 1.6 % | 거친 풀이의 열전달은 가는 풀이와 9 % 다름 |
@@ -50,6 +51,7 @@ Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 | `simpleFoam/pitzDaily` | 뒤로 꺾인 턱을 지나는 난류 | 속도 2.1 %, 바닥에 다시 붙는 자리 −5 %, 압력 회복 +9.3 % | |
 | `pisoFoam/RAS/cavity` | 뚜껑이 미끄러지는 공동의 난류 | 속도 4.2 % | |
 | `pimpleFoam/RAS/TJunction` | 전압력으로 들어와 둘로 갈라지는 관 | 관마다의 유량 +4.8, +3.4, +5.7 % | 압력을 올린 뒤의 정상 흐름만 비교함 |
+| `simpleFoam/backwardFacingStep2D` | 빠른 바람 속의 뒤로 꺼진 계단 | 속도 2.4 %. 바닥에 다시 붙는 자리는 실험과 −4.4 %. 정상 판정은 받지 못했다 (0.02 %의 작은 흔들림) | 이 튜토리얼과 비교한 OpenFOAM은 튜토리얼의 난류 모형 (kOmegaSST) 그대로다 |
 
 `BenardCells`는 정상 해가 하나가 아니다. OpenFOAM에서는 소용돌이가 12개, Nuri의 자동 설정에서는 13개가 된다.
 위의 비교는 Nuri도 12개로 시작하게 한 것이다.
@@ -83,6 +85,7 @@ Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 
 | 튜토리얼 | 차이 | 원인 |
 |---|---|---|
+| `simpleFoam/turbulentFlatPlate` | 평판의 마찰 계수가 13~25 % 크다 (한계 10 %) | 얇은 경계층에 든 칸이 적다. 칸을 절반으로 줄이면 뒤쪽의 차이가 절반쯤 된다 ([보고서](reports/137d-circuit-turbulence-and-boundary-layers.md)) |
 | `simpleFoam/squareBend` (180° 꺾인 관) | 압력 강하가 35 % 작다 (한계 10 %) | 매끈하게 굽은 벽에서 흐름이 늦게 떨어진다. 이 자리는 벽 옆 칸의 크기에 민감하다. OpenFOAM도 칸에 따라 값이 12 % 넘게 오르내린다 (2D 시험) |
 
 ## 안 됨 (기능이 빠짐)
@@ -92,7 +95,7 @@ Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 | 빠진 기능 | 이 기능이 필요한 튜토리얼 | 수 |
 |---|---|---|
 | 1. 난류와 다공질 저항 함께 풀기 | `porousSimpleFoam/angledDuct`, `straightDuctImplicit` (다공질 저항은 있다) | 2 |
-| 2. 상자 유동의 난류, 난류의 시간 변화, 되풀이 경계 | `pimpleFoam/RAS/pitzDaily`, `simpleFoam/airFoil2D`, `pipeCyclic`. 풀어 볼 수 있는 긴 2D 관로: `backwardFacingStep2D`, `turbulentFlatPlate`, 층류인 `icoFoam/elbow` | 6 |
+| 2. 상자 유동의 난류, 난류의 시간 변화, 되풀이 경계 | `pimpleFoam/RAS/pitzDaily`, `simpleFoam/airFoil2D`, `pipeCyclic` | 3 |
 | 3. 난류와 부력 함께 풀기 | `buoyantBoussinesqSimpleFoam/hotRoom`, `buoyantBoussinesqPimpleFoam/hotRoom`, `buoyantPimpleFoam/hotRoom`, `buoyantSimpleFoam/buoyantCavity`, `circuitBoardCooling` | 5 |
 | 4. 난류, 부력, 복사 함께 풀기 | `buoyantSimpleFoam/hotRadiationRoom` | 1 |
 | 5. 도는 영역의 난류 (도는 몸과 멈춘 몸은 있다) | `simpleFoam/mixerVessel2D` | 1 |
@@ -104,6 +107,7 @@ Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 ```
 apt-get install openfoam
 benchmarks/openfoam/tutorials.sh /tmp/tutorials benchmarks/data/openfoam_tutorials
+benchmarks/openfoam/elbow.sh /tmp/elbow benchmarks/data/openfoam_tutorials
 benchmarks/openfoam/floating_object.sh /tmp/floating <OpenFOAM 2412 conda 환경> benchmarks/data/openfoam_tutorials
 ```
 

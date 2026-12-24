@@ -7,7 +7,7 @@
     start_turbulence!(simulation, intensity, mixing_length) -> simulation
 
 난류 모형을 켠다. `InternalFlowSimulation(...; turbulence=true)`가 부른다.
-k와 ε은 관 유동의 평균쯤에서 시작한다.
+k와 ε은 관 유동의 평균쯤에서 시작한다. 들어오는 흐름에 난류가 거의 없으면 그 값에서 시작한다 (`calm_inlet`).
 """
 function start_turbulence!(simulation, intensity, mixing_length)
     grid, cuts = simulation.grid, simulation.cuts
@@ -54,10 +54,25 @@ function start_turbulence!(simulation, intensity, mixing_length)
     for opening in simulation.openings
         push!(model.inlets, brings_turbulence(opening.port) ? inlet_turbulence(simulation, opening, model) : open_turbulence(simulation, opening))
     end
+    calm = calm_inlet(simulation, model)
+    if calm !== nothing
+        k[distance .> 0] .= calm.k
+        epsilon[distance .> 0] .= calm.epsilon
+    end
     simulation.turbulence = model
     foreach(close_outside!, simulation.openings)
     update_viscosity!(simulation, model)
     return simulation
+end
+
+# 들어오는 난류의 점성이 유체의 점성보다 작으면 (고른 바람 속의 평판 등) 그 (k, ε), 아니면 nothing. 이때 관의 난류에서 시작하면
+# 벽에서 먼 곳에 큰 난류 점성이 오래 남아 흐름이 정상에 늦게 닿는다. 벽 옆의 난류는 벽 마찰이 곧 만든다.
+function calm_inlet(simulation, model::TurbulenceModel)
+    inlets = [(k=k * inlet_speed(simulation, opening)^2, epsilon=epsilon * inlet_speed(simulation, opening)^3)
+              for (opening, entries) in zip(simulation.openings, model.inlets) if brings_turbulence(opening.port)
+              for (_, _, k, epsilon) in entries]
+    is_calm = !isempty(inlets) && all(inlet -> inlet.epsilon > 0 && LOG_LAYER_CMU * inlet.k^2 / inlet.epsilon < simulation.nu, inlets)
+    return is_calm ? inlets[argmax([inlet.k for inlet in inlets])] : nothing
 end
 
 # 속도 면 (cell, d)의 운동량 칸과 e 방향 아래 이웃 칸 사이의 열린 넓이 비율. 두 칸이 같은 값을 쓰므로 주고받는 힘이 같다.

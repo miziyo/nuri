@@ -35,7 +35,8 @@ end
 const SLIDING_WALL_KEYS = Set(["faces", "velocity", "angular_velocity", "center"])
 
 """
-    run_flow3d_internal(params; base_directory=".", log=DecisionLog(), monitor=nothing, solve_heat=solve_fluid_heat, adjustable_inflow=false) -> FlowCaseResult
+    run_flow3d_internal(params; base_directory=".", log=DecisionLog(), monitor=nothing, solve_heat=solve_fluid_heat,
+                        adjustable_inflow=false, inflow_history=false) -> FlowCaseResult
 
 형상 안쪽을 흐르는 유동 (관, 밸브, 매니폴드). 정상 흐름과 시간에 따라 변하는 흐름을 푼다. 표:
 
@@ -76,11 +77,13 @@ const SLIDING_WALL_KEYS = Set(["faces", "velocity", "angular_velocity", "center"
 벽 온도 (`<이름>_temperature_mean_K`, `_min_K`, `_max_K`), 열의 균형 (`heat_balance_W`, 0에 가까워야 한다)을 더한다.
 `solve_heat(simulation, settings)`는 온도를 푸는 함수다 (`HeatSolution`을 돌려준다). 고체와 이어 풀 때 바꾼다.
 `adjustable_inflow`이면 `solve_heat` 안에서 유입 포트의 유량을 `set_port!`으로 바꾸고 흐름을 다시 풀 수 있다. 1D 회로와 이어 풀 때 쓴다.
+`inflow_history`는 그 유량이 시간에 따라 변하는지다. 그때는 난류 모형을 쓸 수 없다.
 다시 풀 때의 한계 (`end_time`, `steady_tolerance`, `cfl`, `monitor`)는 `settings.limits`에, 처음 흐름이 정상에 닿았는지는 `settings.steady`에 있다. 보고값은 마지막 흐름의 값이다.
 """
 function run_flow3d_internal(params::AbstractDict; base_directory::AbstractString=".",
-                             log::NuriCore.DecisionLog=NuriCore.DecisionLog(), monitor=nothing, solve_heat=solve_fluid_heat, adjustable_inflow=false)
-    plan = plan_internal_flow(params; base_directory=base_directory, log=log, adjustable_inflow=adjustable_inflow)
+                             log::NuriCore.DecisionLog=NuriCore.DecisionLog(), monitor=nothing, solve_heat=solve_fluid_heat,
+                             adjustable_inflow=false, inflow_history=false)
+    plan = plan_internal_flow(params; base_directory=base_directory, log=log, adjustable_inflow=adjustable_inflow, inflow_history=inflow_history)
     (; nu, density, catalog, ports, region, length_scale, extent, reference_velocity, turbulence, heat, octree, cell_size, scheme, transient, cfl, schedule) = plan
     grid_table = get(params, "grid", Dict{String, Any}())
     time_table = get(params, "time", Dict{String, Any}())
@@ -148,12 +151,13 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
 end
 
 """
-    plan_internal_flow(params; base_directory=".", log=DecisionLog(), adjustable_inflow=false) -> NamedTuple
+    plan_internal_flow(params; base_directory=".", log=DecisionLog(), adjustable_inflow=false, inflow_history=false) -> NamedTuple
 
 풀기 전에 정하는 것: 포트와 벽, 격자의 종류와 칸 크기, 시간 단계와 끝 시각. 고른 값과 이유를 `log`에 적는다.
 화면은 이 함수로 풀기 전에 자동 설정의 값을 보인다.
 """
-function plan_internal_flow(params::AbstractDict; base_directory::AbstractString=".", log::NuriCore.DecisionLog=NuriCore.DecisionLog(), adjustable_inflow=false)
+function plan_internal_flow(params::AbstractDict; base_directory::AbstractString=".", log::NuriCore.DecisionLog=NuriCore.DecisionLog(),
+                            adjustable_inflow=false, inflow_history=false)
     check_internal_flow_tables(params)
     fluid = params["fluid"]
     nu = Float64(fluid["viscosity"])
@@ -193,7 +197,7 @@ function plan_internal_flow(params::AbstractDict; base_directory::AbstractString
     reynolds = reference_velocity * length_scale / nu
     asked_type = get(grid_table, "type", "auto")
     likely_type = NuriCore.is_auto_value(asked_type) ? automatic_grid_type(grid_table, length_scale, extent, port_cells)[1] : asked_type
-    obstacle = turbulence_obstacle(; circuit=adjustable_inflow, transient=transient, octree=likely_type == "octree")
+    obstacle = turbulence_obstacle(; circuit=inflow_history, transient=transient, octree=likely_type == "octree")
     turbulence = turbulence_from_table(get(params, "turbulence", Dict{String, Any}()), reynolds, obstacle, log)
     if heat !== nothing && !turbulence.model
         port_cells = thermal_cells_across(heat, reference_velocity, length_scale, maximum(extent), nu)
@@ -486,7 +490,7 @@ end
 # 난류 모형을 쓸 수 없는 까닭. 쓸 수 있으면 `nothing`이다.
 function turbulence_obstacle(; circuit::Bool, transient::Bool, octree::Bool)
     if circuit
-        return (reason="1D 회로와 이을 때는", error="a 1D circuit (circuit_part3d)")
+        return (reason="1D 회로의 유량이 시간에 따라 변할 때는", error="a 1D circuit that changes with time (circuit_part3d with [time])")
     elseif transient
         return (reason="시간에 따라 변하는 흐름에서는", error="a flow that changes with time")
     elseif octree
