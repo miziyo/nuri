@@ -10,7 +10,7 @@
 - `sketch`: `plane`과 `offset_mm` 또는 `face`. 이 평면을 뒤의 작업이 `sketch` (id)로 쓴다.
 - `extrude`: `operation` (`"new"`, `"add"`, `"cut"`), `plane`과 `offset_mm` 또는 `face` 또는 `sketch`, `edges` 또는 `circle` 또는 `ellipse`, 구멍이 있으면 `inner` (같은 꼴의 목록),
   면의 테두리를 밀면 이것들 대신 `outline`, `direction`, `distance_mm` (끝까지면 `through = true`), 비틀면 `twist_deg`와 `twist_at_mm`.
-  만나는 데까지 밀면 `through = true`와 `until` (`"next"`나 면 이름). 윤곽을 띄우면 `widen_mm`와 `widen_sharp`.
+  만나는 데까지 밀면 `through = true`와 `until` (`"next"`나 면 이름). 윤곽을 띄우면 `widen_mm`, 테두리의 띠만 쓰면 `band_mm`이고, 둘 다 `sharp_corners`가 함께 있다.
 - `split`: `plane`과 `offset_mm` 또는 `face`, 남길 쪽 `keep`.
 - `plane`: `extrude`와 같은 자리, 띄우는 거리 `lift_mm`, 돌리면 `axis`, `through_mm`, `angle_deg`. 뒤의 작업이 `face`에 이 `id`를 쓴다.
 - `loft`: `operation`, `sections` (스케치마다 `sketch`와 `edges` 또는 `circle`), `smooth`.
@@ -223,19 +223,7 @@ end
 function plan_feature(::Val{:extrude}, feature, model::CadModel, is_first::Bool)
     step = plan_sketch(feature, model, is_first)
     add_reach!(step, feature, model, is_first)
-    if haskey(feature, "widen")
-        corners = get(feature, "widen_corners", "round")
-        if corners ∉ ("round", "sharp")
-            throw(ModelError("bad_value", "widen_corners must be \"round\" or \"sharp\", got $(repr(corners))"; where=place(feature, "widen_corners")))
-        end
-        step["widen_mm"] = length_mm(feature["widen"], model, place(feature, "widen"))
-        step["widen_sharp"] = corners == "sharp"
-        if step["widen_mm"] == 0
-            delete!(step, "widen_mm")
-        end
-    elseif haskey(feature, "widen_corners")
-        throw(ModelError("missing_key", "`widen_corners` needs `widen`"; where=place(feature, "widen")))
-    end
+    add_moved_outline!(step, feature, model)
     twist = plain_number(get(feature, "twist", 0), model, place(feature, "twist"))
     if twist != 0
         if haskey(step, "outline")
@@ -247,6 +235,30 @@ function plan_feature(::Val{:extrude}, feature, model::CadModel, is_first::Bool)
         reject_others(step, place(feature, "twist"))
         step["twist_deg"] = twist
         step["twist_at_mm"] = point_mm(get(feature, "twist_at", [0, 0]), model, place(feature, "twist_at"))
+    end
+    return step
+end
+
+# 윤곽을 띄우거나 (`widen`), 바깥 테두리의 띠만 쓴다 (`band`). `widen`은 0이어도 된다.
+function add_moved_outline!(step, feature, model::CadModel)
+    corners = get(feature, "widen_corners", "round")
+    if corners ∉ ("round", "sharp")
+        throw(ModelError("bad_value", "widen_corners must be \"round\" or \"sharp\", got $(repr(corners))"; where=place(feature, "widen_corners")))
+    end
+    if haskey(feature, "widen_corners") && !haskey(feature, "widen") && !haskey(feature, "band")
+        throw(ModelError("missing_key", "`widen_corners` needs `widen` or `band`"; where=place(feature, "widen")))
+    end
+    widen_mm = haskey(feature, "widen") ? length_mm(feature["widen"], model, place(feature, "widen")) : 0.0
+    if widen_mm != 0
+        step["widen_mm"] = widen_mm
+        step["sharp_corners"] = corners == "sharp"
+    end
+    if haskey(feature, "band")
+        step["band_mm"] = length_mm(feature["band"], model, place(feature, "band"))
+        step["sharp_corners"] = corners == "sharp"
+        if step["band_mm"] == 0
+            throw(ModelError("bad_value", "the band has no width"; where=place(feature, "band")))
+        end
     end
     return step
 end

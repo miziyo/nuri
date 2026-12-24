@@ -1,5 +1,5 @@
 // 다른 CAD의 기본 튜토리얼 (examples/cad/tutorials)을 화면에서 연다. 모든 작업의 칸이 적힌 값을 그대로 돌려주는지 보고,
-// 새 작업 (기준 평면, 길 따라 밀기, 빼기 기울기, 글자, 바깥 껍질, 면 그대로 밀기, 만나는 데까지 밀기, 윤곽 띄우기, 자르기, 모퉁이마다 뚫는 구멍, 둥글기까지 되풀이하기, 식으로 정한 곡선)을 칸으로 만들어 부피를 정답과 비교한다.
+// 새 작업 (기준 평면, 길 따라 밀기, 빼기 기울기, 글자, 바깥 껍질, 면 그대로 밀기, 만나는 데까지 밀기, 윤곽 띄우기, 자르기, 모퉁이마다 뚫는 구멍, 둥글기까지 되풀이하기, 테두리의 띠, 식으로 정한 곡선)을 칸으로 만들어 부피를 정답과 비교한다.
 // OpenCASCADE (NURI_CAD_PYTHON)와 Playwright가 있는 곳에서 손으로 돌린다.
 // 사용: node packages/NuriScreen/test/browser/tool_tutorial_check.js [화면 사진을 둘 폴더]
 
@@ -95,7 +95,7 @@ async function main() {
   for (const name of ['block.toml', 'plain.toml']) fs.writeFileSync(path.join(project, name), BLOCK);
   fs.writeFileSync(path.join(project, 'roof.toml'), BLOCK + ROOF);
   fs.writeFileSync(path.join(project, 'pins.toml'), BLOCK + PINS);
-  for (const name of ['slope.toml', 'copies.toml']) fs.writeFileSync(path.join(project, name), BLOCK);
+  for (const name of ['slope.toml', 'copies.toml', 'band.toml']) fs.writeFileSync(path.join(project, name), BLOCK);
   fs.writeFileSync(path.join(project, 'hill.toml'), '[model]\nname = "hill"\n');
   fs.writeFileSync(path.join(project, 'road.toml'), ROAD);
   fs.writeFileSync(path.join(project, 'smooth.toml'), ROAD.replace('[{ id = "up"', '[{ id = "wave", from = "c", to = "e", via = ["d"] }, { id = "up"'));
@@ -327,6 +327,21 @@ async function main() {
       await picture('4-copy-chamfer');
       await save();
       await volume(holed + 2 * one);
+    });
+
+    await step('면의 테두리를 따라 띠를 판다', async () => {
+      await open('band.toml');
+      await page.evaluate(() => window.nuri.model.build());
+      await volume(block);
+      await pick('body.end');
+      await model.getByRole('button', { name: '면 그대로 밀기' }).click();
+      await field('operation').getByRole('combobox').selectOption('cut');
+      await field('band').getByRole('textbox').fill('4 mm');
+      await field('distance').getByRole('textbox').first().fill('5 mm');
+      await picture('4-band');
+      await save();
+      await volume(block - 5 * (40 * 30 - 32 * 22));
+      await picture('4-band-cut');
     });
 
     await step('식으로 정한 곡선을 칸에 적어 민다', async () => {
