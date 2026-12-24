@@ -105,13 +105,13 @@ async function main() {
     await step('되풀이하는 표는 첫 값과 마지막 값이 함께 바뀐다', async () => {
       await paste('0\t0.01\r\n1\t0.02\r\n2\t0.01\r\n');
       await written((data) => near(data.port[0].time_profile.times, [0, 1, 2]));
-      await conditions.getByLabel(`${label} 되풀이하기`).check();
+      await conditions.getByLabel(`${label} 되풀이하기`).click(); // 답이 와야 켜지므로 check()는 쓰지 않는다.
       await written((data) => data.port[0].time_profile.repeat === true);
       await type(`${label}의 값 1`, 0.015);
       await written((data) => near(data.port[0].time_profile.factors, [0.75, 1, 0.75]));
       await page.locator('#panel-settings').getByText('주기').first().waitFor();
       await picture('flow-time-repeat');
-      await conditions.getByLabel(`${label} 되풀이하기`).uncheck();
+      await conditions.getByLabel(`${label} 되풀이하기`).click();
       await written((data) => !data.port[0].time_profile.repeat);
     });
     await step('나가는 곳의 압력도 바꿨다가 되돌린다', async () => {

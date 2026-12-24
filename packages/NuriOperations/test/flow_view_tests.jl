@@ -102,7 +102,8 @@ end
     end
 end
 
-const CHANGING_PIPE = PIPE_CASE * """
+const CHANGING_PIPE = """
+$(PIPE_CASE)
 [fluid]
 viscosity = 1e-6
 density = 1000.0
@@ -118,10 +119,9 @@ faces = [2]
 type = "pressure"
 pressure = 1.0e6
 [grid]
-cell_size = 1.25e-3
+cell_size = 0.91e-3
 [criteria]
-max_pressure_drop = 1.0
-"""
+max_pressure_drop = 1.0"""
 
 @testset "시간에 따라 변하는 흐름: 가장 큰 값, 시간의 목록, 시각마다의 그림, 판정" begin
     mktempdir() do folder
@@ -159,7 +159,8 @@ max_pressure_drop = 1.0
         @test all(name -> lengths["$(name)_times"] == count * lengths[name], ("speed", "pressure", "wall_pressure"))
         probed = call("result_probe"; run_id=run_id, points=Any[Dict{String, Any}("point_m" => [0.02, 0.0, 0.0])])
         speeds = only(value["history"] for value in probed["points"][1]["values"] if value["name"] == "speed")
-        @test length(speeds) == count && speeds[1] ≈ 1e-3 rtol = 0.06 # 시각 0에는 정상 층류다: 가운데는 평균의 두 배
+        @test length(speeds) == count
+        @test speeds[1] ≈ 1e-3 rtol = 0.06 # 시각 0에는 정상 층류다: 가운데는 평균의 두 배
         @test maximum(speeds) <= amount("max_speed") * 1.001
     end
 end
