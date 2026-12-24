@@ -93,6 +93,14 @@ PYTHON
     (cd "$WORK/$1" && m4 system/blockMeshDict.m4 > system/blockMeshDict)
 }
 
+# prepare_mixer <새 폴더> <칸을 나눈 수>
+prepare_mixer() {
+    cp -r "$WORK/examples/$MIXER" "$WORK/$1"
+    perl -0pi -e "s/define\((Nr|Ni|NR|Na), (\\d+)\)/'define(' . \$1 . ', ' . \$2 * $2 . ')'/ge" "$WORK/$1/system/blockMeshDict.m4"
+    echo '#remove (functions)' >> "$WORK/$1/system/controlDict"
+    (cd "$WORK/$1" && m4 system/blockMeshDict.m4 > system/blockMeshDict)
+}
+
 # prepare_capillary <새 폴더> <너비의 칸 수>
 prepare_capillary() {
     cp -r "$WORK/examples/$CAPILLARY" "$WORK/$1"
@@ -132,6 +140,7 @@ FLANGE=basic/laplacianFoam/flange
 SHOCKS=compressible/rhoCentralFoam
 SLOSHING=multiphase/interFoam/laminar/sloshingTank2D
 CAPILLARY=multiphase/interFoam/laminar/capillaryRise
+MIXER=incompressible/pimpleFoam/laminar/mixerVesselAMI2D
 POROUS=incompressible/pisoFoam/laminar/porousBlockage
 prepare $CAVITY/cavity cavity 1 0.5 0.5
 prepare $CAVITY/cavity cavity_x4 4 0.5 0.5
@@ -187,6 +196,14 @@ WATER="sloshing_tank sloshing_tank_x2 sloshing_tank_x2_small_step capillary_rise
 for name in $WATER; do (solve $name interFoam) & done
 for job in $(jobs -p); do wait "$job"; done
 for name in $WATER; do julia --startup-file=no "$TOOLS/export_liquid_center.jl" "$WORK/$name" "$OUTPUT/$name.csv"; done
+
+prepare_mixer mixer_vessel 1
+prepare_mixer mixer_vessel_x2 2
+prepare_mixer mixer_vessel_x4 4
+MIXERS="mixer_vessel mixer_vessel_x2 mixer_vessel_x4"
+for name in $MIXERS; do (solve $name pimpleFoam) & done
+for job in $(jobs -p); do wait "$job"; done
+for name in $MIXERS; do julia --startup-file=no "$TOOLS/export_mixer.jl" "$WORK/$name" "$OUTPUT/$name.csv" "$OUTPUT/${name}_history.csv"; done
 
 for name in shock_tube oblique_shock oblique_shock_x2 forward_step forward_step_x2 wedge wedge_x2; do (solve $name rhoCentralFoam) & done
 for job in $(jobs -p); do wait "$job"; done
