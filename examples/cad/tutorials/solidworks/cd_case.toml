@@ -1,0 +1,12 @@
+# 튜토리얼: SolidWorks Teacher Guide, CD case. https://www.solidworks.com/sw/docs/2006-2007SWTeacherGuideSample.pdf
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/solidworks/cd_case.toml
+
+[model]
+name = "cd_case"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+distance = "10 mm"
+rectangle = { corner = [0, 0], size = ["142 mm", "124 mm"] }

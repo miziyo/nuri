@@ -1,5 +1,6 @@
 # 103i. 하중을 받은 상태에서 흔들리는 응답: 늘여 놓은 막대의 정확한 해 (격자 3개), 누른 STEP 판의 CalculiX,
 #       눌러 맞댄 막대의 정확한 해를 검사한다. V4와 V5는 일정한 응력과 흔들리는 응력을 합친 값이다 (작업 193).
+#       V6과 V7은 조립품의 부품마다의 값이다 (작업 195): 두 재질을 붙인 판의 CalculiX, 억지로 끼운 고리의 라메 식.
 module Solid3DLoadedHarmonicBenchmark
 
 using NuriCore
@@ -156,6 +157,42 @@ listed(numbers) = join([@sprintf("%.2e", number) for number in numbers], ",")
     @printf("SOLID3D_LOADED_HARMONIC V5 pulled plate shaking=%.2f total=%.2f fatigue(M=0.2)=%.2f MPa errors=%s steps=%s MPa\n", (found ./ 1e6)..., listed(plate_errors),
             join([@sprintf("%.1f", step.stress_pa / 1e6) for step in check.refinement.steps], ","))
     @test all(error -> abs(error) <= 2e-2, plate_errors)
+
+    # V6. 구멍 뚫린 강철판 끝에 알루미늄 토막을 붙이고, 18 kN으로 당긴 채 z 방향 50 N으로 흔든다. 자동 설정으로 푼 판의 세 응력을 CalculiX와 견준다
+    # (h = 1.2 mm, `benchmarks/calculix/solid3d_joined_plates/`). 허용도는 5e-2다. 최대 응력 근처의 요소를 나눈 뒤에는 (작업 198) V5와 같은 2e-2도 지킨다.
+    joined_plates = run_solid3d_harmonic_case(NuriCore.Case("joined plates", "solid3d_harmonic", table(
+        material=table(youngs_modulus=E, poisson_ratio=0.3, density=DENSITY),
+        part=Any[table(name="plate", geometry=table(step=joinpath(@__DIR__, "..", "examples", "step", "plate_hole.step"))),
+                 table(name="block", material=table(youngs_modulus=70e9, poisson_ratio=0.33, density=2700.0),
+                       geometry=table(shapes=Any[table(type="box", center=[0.065, 0.0, 0.0], size=[0.03, 0.06, 0.01])]))],
+        fixed=Any[table(part="plate", axis="x", value=-0.05)],
+        load=Any[table(part="block", axis="x", value=0.08, force=[0.0, 0.0, 50.0]), table(part="block", axis="x", value=0.08, force=[18e3, 0.0, 0.0], steady=true)],
+        analysis=table(frequency_range=[100.0, 1500.0], damping_ratio=DAMPING))))
+    check = joined_plates.parts[1].check
+    found = (check.stress_pa, check.combined.highest.stress.total_pa,
+             maximum(pair -> equivalent_amplitude(0.2, pair.stress.amplitude_pa, pair.stress.mean_pa), check.combined.pairs))
+    joined_errors = [value / reference - 1 for (value, reference) in zip(found, (273.52e6, 367.34e6, 292.29e6))]
+    joined_hz = joined_plates.response.modal.frequencies_hz[1]
+    @printf("SOLID3D_LOADED_HARMONIC V6 joined plates shaking=%.2f total=%.2f fatigue(M=0.2)=%.2f MPa errors=%s f1=%.2f Hz\n", (found ./ 1e6)..., listed(joined_errors), joined_hz)
+    @test all(error -> abs(error) <= 5e-2, joined_errors)
+    @test check.refinement.status == :converged && all(error -> abs(error) <= 2e-2, joined_errors)
+    @test joined_hz ≈ 617.2 rtol = 5e-3
+
+    # V7. 억지로 끼운 1/4 고리 두 개 (겹침 0.03 mm, 마찰 없음)의 바깥 면을 누르는 압력을 ±10 MPa로 흔든다. 진동수가 첫 고유 진동수의 1/7보다 낮다.
+    # 안쪽 고리의 안쪽 면에는 둘레 방향의 응력만 있다 (라메 식). 끼운 응력 145.4 MPa, 흔들리는 응력 24.9 MPa. 허용 2e-2.
+    r1, r2, r3 = 0.020, 0.030, 0.045
+    steel_pa = 210e9
+    press_pa = 0.03e-3 * steel_pa / (r2 * ((r3^2 + r2^2) / (r3^2 - r2^2) + (r2^2 + r1^2) / (r2^2 - r1^2)))
+    steady_ring_pa, shaking_ring_pa = 2 * press_pa * r2^2 / (r2^2 - r1^2), 2 * 10e6 * r3^2 / (r3^2 - r1^2)
+    rings = run_solid3d_harmonic_case(NuriCore.Case("rings", "solid3d_harmonic", table(
+        geometry=table(step=joinpath(@__DIR__, "..", "examples", "step", "press_fit.step")), material=table(youngs_modulus=steel_pa, poisson_ratio=0.3, density=7850.0),
+        fixed=Any[table(faces=[3, 9], components=["x"]), table(faces=[5, 11], components=["y"]), table(faces=[4, 10], components=["z"])],
+        part=Any[table(solid=1, name="inner"), table(solid=2, name="outer")], contact=Any[table(parts=["inner", "outer"], type="frictionless")], load=Any[table(faces=[7], pressure=10e6)],
+        analysis=table(frequency_range=[100.0, 1000.0], damping_ratio=DAMPING))))
+    ring = rings.parts[1].check
+    ring_errors = [ring.combined.highest.stress.total_pa / (steady_ring_pa + shaking_ring_pa) - 1, ring.stress_pa / shaking_ring_pa - 1]
+    @printf("SOLID3D_LOADED_HARMONIC V7 pressed rings total=%.2f shaking=%.2f MPa errors=%s\n", ring.combined.highest.stress.total_pa / 1e6, ring.stress_pa / 1e6, listed(ring_errors))
+    @test all(error -> abs(error) <= 2e-2, ring_errors)
 end
 
 end

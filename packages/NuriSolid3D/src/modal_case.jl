@@ -21,7 +21,7 @@ const LOAD_STRESS_VALUES = ("auto", "on", "off")
 
 형상, 재료 (`density` 필수), 격자, `[[fixed]]`, `[[load]]`, `[body]`는 정적 해석과 같다 (`solid_problem_from_params`).
 `[[fixed]]`가 없으면 떠 있는 물체로 보고 강체 모드를 따로 센다.
-`[[part]]`, `[[contact]]`, `[[bolt]]` 가운데 하나라도 있으면 조립품으로 보고 부품을 이어서 푼다 (`run_solid3d_contact_case`의 부품, 접촉, 볼트 설정).
+`[[part]]`, `[[contact]]`, `[[bolt]]` 가운데 하나라도 있거나 STEP에 입체가 여럿이면 조립품으로 보고 부품을 이어서 푼다 (`run_solid3d_contact_case`의 부품, 접촉, 볼트 설정).
 떨어질 수 있는 접촉이 있으면 하중을 받은 정적 해에서 밀고 있는 자리만 잇는다 (`SolidAssembly`).
 
 `[analysis]`:
@@ -42,6 +42,7 @@ function run_solid3d_modal_case(case::NuriCore.Case)
         throw(ArgumentError("solid3d_modal does not support [defeaturing] or stress_refinement"))
     end
     analysis = get(params, "analysis", Dict{String, Any}())
+    reject_rotation(params)
     mode_count = get(analysis, "mode_count", 6)
     tolerance = Float64(get(analysis, "frequency_tolerance", 0.01))
     max_dofs = get(mesh_table, "max_dofs", 300_000)
@@ -97,14 +98,28 @@ function modal_case_result(log, params, modal, change, tolerance, is_auto_size)
     return ModalCaseResult(modal, change, log)
 end
 
-is_assembly_case(params::AbstractDict) = any(key -> haskey(params, key), ("part", "contact", "bolt"))
+# 도는 물체의 진동에는 원심력이 만든 응력 말고도 원심 연화와 코리올리 힘이 들어간다. 아직 넣지 않았으므로 틀린 답을 내지 않게 막는다.
+function reject_rotation(params::AbstractDict)
+    if get(get(params, "body", Dict{String, Any}()), "rotation_speed", 0.0) != 0
+        throw(ArgumentError("vibration of a rotating body (rotation_speed) is not supported yet"))
+    end
+end
+
+# 부품, 접촉, 볼트를 적었거나, STEP에 입체가 여럿이면 조립품이다. 화면은 조립품의 해석을 만들 때 STEP만 적는다.
+function is_assembly_case(params::AbstractDict)
+    if any(key -> haskey(params, key), ("part", "contact", "bolt"))
+        return true
+    end
+    geometry = get(params, "geometry", Dict{String, Any}())
+    return haskey(geometry, "step") && length(assembly_solids(shape_from_table(geometry))) > 1
+end
 
 # 조립품의 고유 진동. 떨어질 수 있는 접촉이 있으면 먼저 정적 해를 구해 밀고 있는 자리를 찾는다.
 function assembly_modes(assembly::AssemblyCase, sizes_m, params, analysis, mode_count)
     if get(analysis, "load_stress", "auto") == "on"
         throw(ArgumentError("load_stress = \"on\" is not supported for assemblies; loads only decide which contacts are pressed"))
     end
-    parts, pairs, log = build_assembly(assembly, sizes_m)
+    parts, pairs, log = build_assembly(assembly, even_meshes(assembly, sizes_m))
     contact_state = assembly_state!(log, assembly, parts, pairs, analysis)
     if contact_state === nothing && !isempty(get(params, "load", Any[]))
         push!(log, NuriCore.SettingDecision("analysis.load_stress", "off", :auto, "조립품에서는 하중이 만든 응력의 효과를 넣지 않음. 하중을 빼고 풂"))
@@ -161,7 +176,7 @@ function wants_load_stress!(log::NuriCore.DecisionLog, params::AbstractDict, ana
     end
     fixed = get(params, "fixed", Any[])
     gravity = get(get(params, "body", Dict{String, Any}()), "gravity", [0.0, 0.0, 0.0])
-    is_loaded = !isempty(get(params, "load", Any[])) || any(!=(0), gravity) ||
+    is_loaded = !isempty(get(params, "load", Any[])) || any(!=(0), gravity) || has_temperature(params) ||
                 any(entry -> any(!=(0), get(entry, "displacement", [0.0, 0.0, 0.0])), fixed)
     choice = NuriCore.decide_setting!(log, analysis, "load_stress"; name="analysis.load_stress") do
         if !is_loaded

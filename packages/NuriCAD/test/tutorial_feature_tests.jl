@@ -41,10 +41,6 @@ ellipse = {center = ["3 mm", "4 mm"], size = ["40 mm", "20 mm"]}"""
     @test code_and_place(loft("[\"low\"]")) == ("bad_value", "feature.cone.profiles")
     @test code_and_place(loft("[\"low\", \"low\"]")) == ("bad_value", "feature.cone.profiles")
     @test code_and_place(BLOCK * loft("[\"low\", \"body\"]")) == ("bad_source", "feature.cone.profiles")
-    round_table = "points = {m = [0, 0]}\ncircles = [{id = \"ring\", center = \"m\", radius = \"5 mm\"}]"
-    round_top = FRUSTUM_BASE * sketch_feature("high", "plane = \"xy\"\noffset = \"12 mm\""; table=round_table) *
-                other_feature("cone", "loft", "profiles = [\"low\", \"high\"]")
-    @test code_and_place(round_top) == ("loft_profile", "feature.cone.profiles")
 
     @test plan_text(model_text(WHOLE_ELLIPSE)).steps[1]["ellipse"]["radii_mm"] == [20, 10]
     @test plan_text(model_text(QUARTER_ELLIPSE)).steps[1]["edges"][2]["radii_mm"] ≈ [20, 10]

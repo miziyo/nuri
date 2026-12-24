@@ -1,0 +1,39 @@
+# FreeCAD FEM ccx_cantilever_beam_circle
+# 지름 1 m인 둥근 외팔보 (8 m, 9 MN).
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/cantilever_circle.toml
+[case]
+name = "cantilever_circle"
+solver = "solid3d_static"
+
+[[geometry.shapes]]
+type = "cylinder"
+center = [4, 0, 0]
+axis = [1, 0, 0]
+radius = 0.5
+length = 8
+
+[material]
+youngs_modulus = 210e9
+poisson_ratio = 0.3
+
+[mesh]
+element_size = 0.25
+
+[[fixed]]
+face = "x_min"
+
+[[load]]
+face = "x_max"
+force = [0.0, 0.0, -9e6]
+
+[analysis]
+geometric_nonlinearity = "off"
+buckling_check = "off"
+
+[[point]]
+name = "end"
+position = [8, 0, 0]
+
+[[point]]
+name = "top"
+position = [4, 0, 0.5]

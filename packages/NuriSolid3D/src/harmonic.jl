@@ -5,7 +5,8 @@
     HarmonicResult
 
 - `modal`: 쓴 고유 진동 모드 (`ModalResult`).
-- `loaded_state`: 일정한 하중을 받은 상태 (`SolidSolution`). 없으면 `nothing`.
+- `loaded_state`: 일정한 하중을 받은 상태 (부품 하나는 `SolidSolution`, 조립품은 `ContactSolution`). 없으면 `nothing`.
+  조립품에서는 응력을 합칠 때만 쓴다 (`with_steady_state`).
 - `damping_ratio`: 감쇠비 ζ (모든 모드에 같다).
 - `static_displacement`: 하중을 천천히 줄 때의 변위 u_s (절점 자유도).
 - `modal_loads_n`: 모드마다 하중의 몫 p_k = φ_kᵀ F (N).
@@ -14,7 +15,7 @@
 """
 struct HarmonicResult{S <: SolidSystem}
     modal::ModalResult{S}
-    loaded_state::Union{Nothing, SolidSolution}
+    loaded_state::Union{Nothing, SolidSolution, ContactSolution}
     damping_ratio::Float64
     static_displacement::Vector{Float64}
     modal_loads_n::Vector{Float64}
@@ -43,13 +44,13 @@ const EVEN_FREQUENCY_COUNT = 60
 
     u(ω) = u_s + Σ_k φ_k (p_k / m_k) [1 / (ω_k² − ω² + 2 i ζ ω_k ω) − 1 / ω_k²],   K u_s = F.
 
-`coarse`에 요소를 나누기 전 격자의 응답 (같은 하중과 진동수 범위)을 주면 모드를 처음부터 찾지 않고 그 모드를 고친다 (`refined_modes`). 부품 하나에만 쓴다.
+`coarse`에 요소를 나누기 전 격자의 응답 (같은 하중과 진동수 범위)을 주면 모드를 처음부터 찾지 않고 그 모드를 고친다 (`refined_modes`).
 
 모드는 $(MODE_RANGE_FACTOR) f₂까지 넣는다. 바닥이 흔들리면 F = −M r a (r은 모든 절점이 함께 움직이는 벡터)다.
 """
 function solve_harmonic(problem::SolidSystem, frequency_range_hz; damping_ratio::Real,
                         base_acceleration_m_s2=(0.0, 0.0, 0.0), loaded_state::Union{Nothing, SolidSolution}=nothing,
-                        coarse::Union{Nothing, HarmonicResult{SolidProblem}}=nothing, solver::AbstractLinearSolver=MultifrontalLDLT())
+                        coarse::Union{Nothing, HarmonicResult}=nothing, solver::AbstractLinearSolver=MultifrontalLDLT())
     first_hz, last_hz = Float64.(frequency_range_hz)
     if first_hz < 0 || last_hz <= first_hz
         throw(ArgumentError("frequency range must satisfy 0 <= f1 < f2, got $(frequency_range_hz)"))
@@ -208,11 +209,17 @@ function largest_vibration_stress(result::HarmonicResult, exclusion::Union{Nothi
     problem = result.modal.problem
     candidates = map(stress_peak_frequencies(result)) do frequency_hz
         u = vibration_at(result, frequency_hz)
-        stress_pa, point = argmax(first, [argmax(first, amplitude_stress_peaks(part, u[range], result.loaded_state, exclusion))
-                                          for (part, range) in zip(system_problems(problem), part_dof_ranges(problem))])
+        stress_pa, point = argmax(first, [argmax(first, amplitude_stress_peaks(part, u[range], state, exclusion))
+                                          for (part, range, state) in zip(system_problems(problem), part_dof_ranges(problem), part_states(result))])
         return stress_pa, point, frequency_hz
     end
     return argmax(first, candidates)
+end
+
+# 부품마다 일정한 하중을 받은 상태.
+function part_states(result::HarmonicResult)
+    state = result.loaded_state
+    return state isa ContactSolution ? state.solutions : fill(state, length(system_problems(result.modal.problem)))
 end
 
 # 변형 에너지가 큰 봉우리의 진동수 (Hz), 큰 것부터 많아야 STRESS_PEAK_COUNT개.
@@ -273,7 +280,7 @@ function amplitude_stress_peaks(problem::SolidProblem, u::AbstractVector, loaded
                                 exclusion::Union{Nothing, StressExclusion}=nothing)
     displacements = [element_displacement_matrix(u, dofs) for dofs in problem.element_dofs]
     steady = loaded_state === nothing ? nothing : [element_displacement_matrix(loaded_state.u, dofs) for dofs in problem.element_dofs]
-    stress_at(position, gradients) =
+    stress_at(position, gradients, _) =
         amplitude_stress(problem.material, displacement_gradient(displacements[position], gradients),
                          steady === nothing ? nothing : displacement_gradient(steady[position], gradients))
     return element_stress_peaks(problem, stress_at, exclusion)

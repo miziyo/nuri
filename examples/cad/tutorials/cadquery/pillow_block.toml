@@ -1,0 +1,36 @@
+# 튜토리얼: CadQuery Examples, A Parametric Bearing Pillow Block. https://cadquery.readthedocs.io/en/stable/examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/cadquery/pillow_block.toml
+
+[model]
+name = "pillow_block"
+
+[parameters]
+length = "30 mm"
+height = "40 mm"
+bearing = "22 mm"
+thickness = "10 mm"
+padding = "8 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+offset = "-thickness / 2"
+rectangle = { corner = ["-length / 2", "-height / 2"], size = ["length", "height"] }
+distance = "thickness"
+
+[[feature]]
+id = "bearing"
+type = "hole"
+face = "body.end"
+at = [[0, 0]]
+diameter = "bearing"
+
+[[feature]]
+id = "bolt"
+type = "hole"
+face = "body.end"
+at = [["(length - padding) / 2", "(height - padding) / 2"], ["-(length - padding) / 2", "(height - padding) / 2"], ["-(length - padding) / 2", "-(height - padding) / 2"], ["(length - padding) / 2", "-(height - padding) / 2"]]
+diameter = "2.4 mm"
+counterbore = "4.4 mm"
+counterbore_depth = "2.1 mm"

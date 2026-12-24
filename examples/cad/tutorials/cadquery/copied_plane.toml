@@ -1,0 +1,20 @@
+# 튜토리얼: CadQuery Examples, Copying Workplanes. https://cadquery.readthedocs.io/en/stable/examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/cadquery/copied_plane.toml
+
+[model]
+name = "copied_plane"
+
+[[feature]]
+id = "post"
+type = "extrude"
+plane = "xy"
+distance = "10 mm"
+circle = { center = [0, 0], diameter = "2 mm" }
+
+[[feature]]
+id = "bar"
+type = "extrude"
+plane = "yz"
+direction = "both"
+distance = "10 mm"
+circle = { center = [0, 0], diameter = "2 mm" }

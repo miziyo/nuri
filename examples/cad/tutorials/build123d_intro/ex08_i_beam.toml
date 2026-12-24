@@ -1,0 +1,31 @@
+# 튜토리얼: build123d Introductory Examples 8. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex08_i_beam.toml
+
+[model]
+name = "ex08_i_beam"
+
+[parameters]
+length = "100 mm"
+height = "20 mm"
+width = "20 mm"
+wall = "1 mm"
+
+[[feature]]
+id = "beam"
+type = "extrude"
+plane = "yz"
+distance = "length"
+lines = [
+  { id = "top", to = ["width / 2", "height / 2"] },
+  { id = "top_tip_right", to = ["width / 2", "height / 2 - wall"] },
+  { id = "under_right", to = ["wall / 2", "height / 2 - wall"] },
+  { id = "web_right", to = ["wall / 2", "wall - height / 2"] },
+  { id = "over_right", to = ["width / 2", "wall - height / 2"] },
+  { id = "low_tip_right", to = ["width / 2", "-height / 2"] },
+  { id = "bottom", to = ["-width / 2", "-height / 2"] },
+  { id = "low_tip_left", to = ["-width / 2", "wall - height / 2"] },
+  { id = "over_left", to = ["-wall / 2", "wall - height / 2"] },
+  { id = "web_left", to = ["-wall / 2", "height / 2 - wall"] },
+  { id = "under_left", to = ["-width / 2", "height / 2 - wall"] },
+  { id = "top_tip_left", to = ["-width / 2", "height / 2"] },
+]

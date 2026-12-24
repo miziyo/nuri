@@ -1,0 +1,82 @@
+# 튜토리얼: build123d Introductory Examples 33. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex33_growing_squares.toml
+
+[model]
+name = "ex33_growing_squares"
+
+[parameters]
+a = "80 mm"
+b = "5 mm"
+c = "1 mm"
+
+[[feature]]
+id = "square1"
+type = "extrude"
+plane = "xy"
+distance = "c + 0 * 2 mm"
+lines = [
+  { id = "s1", to = ["a / 2 * cos(60 * 0) + (b + 0 * 2 mm) * cos(60 * 0 + 90 * 1)", "a / 2 * sin(60 * 0) + (b + 0 * 2 mm) * sin(60 * 0 + 90 * 1)"] },
+  { id = "s2", to = ["a / 2 * cos(60 * 0) + (b + 0 * 2 mm) * cos(60 * 0 + 90 * 2)", "a / 2 * sin(60 * 0) + (b + 0 * 2 mm) * sin(60 * 0 + 90 * 2)"] },
+  { id = "s3", to = ["a / 2 * cos(60 * 0) + (b + 0 * 2 mm) * cos(60 * 0 + 90 * 3)", "a / 2 * sin(60 * 0) + (b + 0 * 2 mm) * sin(60 * 0 + 90 * 3)"] },
+  { id = "s4", to = ["a / 2 * cos(60 * 0) + (b + 0 * 2 mm) * cos(60 * 0 + 90 * 4)", "a / 2 * sin(60 * 0) + (b + 0 * 2 mm) * sin(60 * 0 + 90 * 4)"] },
+]
+
+[[feature]]
+id = "square2"
+type = "extrude"
+plane = "xy"
+distance = "c + 1 * 2 mm"
+lines = [
+  { id = "s1", to = ["a / 2 * cos(60 * 1) + (b + 1 * 2 mm) * cos(60 * 1 + 90 * 1)", "a / 2 * sin(60 * 1) + (b + 1 * 2 mm) * sin(60 * 1 + 90 * 1)"] },
+  { id = "s2", to = ["a / 2 * cos(60 * 1) + (b + 1 * 2 mm) * cos(60 * 1 + 90 * 2)", "a / 2 * sin(60 * 1) + (b + 1 * 2 mm) * sin(60 * 1 + 90 * 2)"] },
+  { id = "s3", to = ["a / 2 * cos(60 * 1) + (b + 1 * 2 mm) * cos(60 * 1 + 90 * 3)", "a / 2 * sin(60 * 1) + (b + 1 * 2 mm) * sin(60 * 1 + 90 * 3)"] },
+  { id = "s4", to = ["a / 2 * cos(60 * 1) + (b + 1 * 2 mm) * cos(60 * 1 + 90 * 4)", "a / 2 * sin(60 * 1) + (b + 1 * 2 mm) * sin(60 * 1 + 90 * 4)"] },
+]
+
+[[feature]]
+id = "square3"
+type = "extrude"
+plane = "xy"
+distance = "c + 2 * 2 mm"
+lines = [
+  { id = "s1", to = ["a / 2 * cos(60 * 2) + (b + 2 * 2 mm) * cos(60 * 2 + 90 * 1)", "a / 2 * sin(60 * 2) + (b + 2 * 2 mm) * sin(60 * 2 + 90 * 1)"] },
+  { id = "s2", to = ["a / 2 * cos(60 * 2) + (b + 2 * 2 mm) * cos(60 * 2 + 90 * 2)", "a / 2 * sin(60 * 2) + (b + 2 * 2 mm) * sin(60 * 2 + 90 * 2)"] },
+  { id = "s3", to = ["a / 2 * cos(60 * 2) + (b + 2 * 2 mm) * cos(60 * 2 + 90 * 3)", "a / 2 * sin(60 * 2) + (b + 2 * 2 mm) * sin(60 * 2 + 90 * 3)"] },
+  { id = "s4", to = ["a / 2 * cos(60 * 2) + (b + 2 * 2 mm) * cos(60 * 2 + 90 * 4)", "a / 2 * sin(60 * 2) + (b + 2 * 2 mm) * sin(60 * 2 + 90 * 4)"] },
+]
+
+[[feature]]
+id = "square4"
+type = "extrude"
+plane = "xy"
+distance = "c + 3 * 2 mm"
+lines = [
+  { id = "s1", to = ["a / 2 * cos(60 * 3) + (b + 3 * 2 mm) * cos(60 * 3 + 90 * 1)", "a / 2 * sin(60 * 3) + (b + 3 * 2 mm) * sin(60 * 3 + 90 * 1)"] },
+  { id = "s2", to = ["a / 2 * cos(60 * 3) + (b + 3 * 2 mm) * cos(60 * 3 + 90 * 2)", "a / 2 * sin(60 * 3) + (b + 3 * 2 mm) * sin(60 * 3 + 90 * 2)"] },
+  { id = "s3", to = ["a / 2 * cos(60 * 3) + (b + 3 * 2 mm) * cos(60 * 3 + 90 * 3)", "a / 2 * sin(60 * 3) + (b + 3 * 2 mm) * sin(60 * 3 + 90 * 3)"] },
+  { id = "s4", to = ["a / 2 * cos(60 * 3) + (b + 3 * 2 mm) * cos(60 * 3 + 90 * 4)", "a / 2 * sin(60 * 3) + (b + 3 * 2 mm) * sin(60 * 3 + 90 * 4)"] },
+]
+
+[[feature]]
+id = "square5"
+type = "extrude"
+plane = "xy"
+distance = "c + 4 * 2 mm"
+lines = [
+  { id = "s1", to = ["a / 2 * cos(60 * 4) + (b + 4 * 2 mm) * cos(60 * 4 + 90 * 1)", "a / 2 * sin(60 * 4) + (b + 4 * 2 mm) * sin(60 * 4 + 90 * 1)"] },
+  { id = "s2", to = ["a / 2 * cos(60 * 4) + (b + 4 * 2 mm) * cos(60 * 4 + 90 * 2)", "a / 2 * sin(60 * 4) + (b + 4 * 2 mm) * sin(60 * 4 + 90 * 2)"] },
+  { id = "s3", to = ["a / 2 * cos(60 * 4) + (b + 4 * 2 mm) * cos(60 * 4 + 90 * 3)", "a / 2 * sin(60 * 4) + (b + 4 * 2 mm) * sin(60 * 4 + 90 * 3)"] },
+  { id = "s4", to = ["a / 2 * cos(60 * 4) + (b + 4 * 2 mm) * cos(60 * 4 + 90 * 4)", "a / 2 * sin(60 * 4) + (b + 4 * 2 mm) * sin(60 * 4 + 90 * 4)"] },
+]
+
+[[feature]]
+id = "square6"
+type = "extrude"
+plane = "xy"
+distance = "c + 5 * 2 mm"
+lines = [
+  { id = "s1", to = ["a / 2 * cos(60 * 5) + (b + 5 * 2 mm) * cos(60 * 5 + 90 * 1)", "a / 2 * sin(60 * 5) + (b + 5 * 2 mm) * sin(60 * 5 + 90 * 1)"] },
+  { id = "s2", to = ["a / 2 * cos(60 * 5) + (b + 5 * 2 mm) * cos(60 * 5 + 90 * 2)", "a / 2 * sin(60 * 5) + (b + 5 * 2 mm) * sin(60 * 5 + 90 * 2)"] },
+  { id = "s3", to = ["a / 2 * cos(60 * 5) + (b + 5 * 2 mm) * cos(60 * 5 + 90 * 3)", "a / 2 * sin(60 * 5) + (b + 5 * 2 mm) * sin(60 * 5 + 90 * 3)"] },
+  { id = "s4", to = ["a / 2 * cos(60 * 5) + (b + 5 * 2 mm) * cos(60 * 5 + 90 * 4)", "a / 2 * sin(60 * 5) + (b + 5 * 2 mm) * sin(60 * 5 + 90 * 4)"] },
+]

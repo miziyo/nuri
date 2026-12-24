@@ -20,7 +20,9 @@ export AbstractLinearSolver, SkylineLDLT, MultifrontalLDLT, factorize_stiffness,
 export SolidMesh, solid_mesh, refine_elements, element_size, element_nodes, node_coordinates, reference_to_physical
 export ElementQuadrature, element_quadrature, mesh_quadrature
 export SurfaceSelector, CadFaceSelector, FaceSelector, bounding_face, FaceQuadrature, face_quadrature, face_area
-export FixedSupport, SurfaceLoad, surface_load_from_force, surface_load_from_pressure
+export EdgeSelector, PointSelector
+export FixedSupport, normal_support, SurfaceLoad, surface_load_from_force, surface_load_from_pressure, surface_load_from_torque
+export Rotation, TemperatureRise, PointValues, point_values
 export SolidProblem, dof_count, assemble_system, element_force_and_tangent
 export SolidSolution, solve_linear, solve_large_deformation, nodal_displacements, max_displacement, displacement_at, max_von_mises, largest_von_mises
 export StressRefinement, StressRefinementStep, solve_stress_refined
@@ -49,15 +51,18 @@ include("skyline_solver.jl")
 include("multifrontal_solver.jl")
 include("background_mesh.jl")
 include("quadrature.jl")
+include("body_loads.jl")
 include("boundary.jl")
 include("cad_face_quadrature.jl")
 include("mechanics.jl")
 include("stress_exclusion.jl")
+include("edge_quadrature.jl")
 include("static_solve.jl")
 include("stress_refinement.jl")
 include("goals.jl")
 include("field_evaluation.jl")
 include("surface_fields.jl")
+include("point_values.jl")
 include("defeaturing_impact.jl")
 include("defeaturing_plan.jl")
 include("nonlinearity_check.jl")
@@ -79,6 +84,7 @@ include("touching_parts.jl")
 include("modal_case.jl")
 include("combined_stress.jl")
 include("vibration_stress.jl")
+include("assembly_vibration_stress.jl")
 include("harmonic_case.jl")
 include("precompile_workload.jl")
 

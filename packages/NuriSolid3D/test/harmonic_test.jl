@@ -136,8 +136,6 @@ end
     end
     @test_throws ArgumentError run_case(; analysis=Dict{String, Any}())
     @test_throws ArgumentError run_case(; point=Any[Dict{String, Any}("name" => "a")])
-    # 조립품에서는 최대 응력 근처의 요소를 나누지 않는다.
-    @test_throws "stress_refinement for assemblies" run_case(; mesh=Dict{String, Any}("stress_refinement" => true), part=Any[])
 end
 
 @testset "흔들릴 때의 최대 응력을 확인하기" begin

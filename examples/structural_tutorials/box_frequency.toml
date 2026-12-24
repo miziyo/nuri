@@ -1,0 +1,22 @@
+# FreeCAD FEM boxanalysis_frequency
+# 아무것도 고정하지 않은 10 mm 상자의 고유 진동.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/box_frequency.toml
+[case]
+name = "box_frequency"
+solver = "solid3d_modal"
+
+[[geometry.shapes]]
+type = "box"
+center = [0.005, 0.005, 0.005]
+size = [0.01, 0.01, 0.01]
+
+[material]
+youngs_modulus = 200e9
+poisson_ratio = 0.3
+density = 7900.0
+
+[mesh]
+element_size = 0.002
+
+[analysis]
+mode_count = 10

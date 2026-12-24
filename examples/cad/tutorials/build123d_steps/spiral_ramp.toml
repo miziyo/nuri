@@ -1,0 +1,89 @@
+# 튜토리얼: build123d 0.15 Tutorials, spiral_ramp. https://build123d.readthedocs.io/en/latest/index.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_steps/spiral_ramp.toml
+
+[model]
+name = "spiral_ramp"
+
+[parameters]
+width = "10 mm"
+lip = "2 mm"
+wall = "1 mm"
+radius = "100 mm"
+pitch = "30 mm"
+lift = "30 mm"
+climb = "atan(pitch / (2 * 3.14159265358979 * radius))"
+back = "wall * sin(climb)"
+outer = "radius + width / 2"
+inner = "radius - width / 2"
+
+[[feature]]
+id = "base"
+type = "extrude"
+plane = "xy"
+distance = "lift + pitch"
+lines = [
+  { id = "begin", to = ["sqrt(outer * outer - back * back)", "back"] },
+  { id = "outside", to = ["-sqrt(outer * outer - back * back)", "-back"], through = [0, "outer"] },
+  { id = "finish", to = ["-sqrt(inner * inner - back * back)", "-back"] },
+  { id = "inside", to = ["sqrt(inner * inner - back * back)", "back"], through = [0, "inner"] },
+]
+
+[[feature]]
+id = "across"
+type = "plane"
+plane = "xz"
+axis = "x"
+through = [0, 0, "lift"]
+angle = "climb"
+
+# 밑바탕을 자르는 길은 경사로보다 앞뒤로 2도씩 길다.
+[[feature]]
+id = "early_across"
+type = "plane"
+plane = "xz"
+axis = "x"
+through = [0, 0, "lift - pitch / 180"]
+angle = "climb"
+
+[[feature]]
+id = "early"
+type = "plane"
+face = "early_across"
+axis = "z"
+angle = -2
+
+[[feature]]
+id = "above"
+type = "sketch"
+face = "early"
+rectangle = { corner = ["radius - width", "lift - pitch / 180 - wall"], size = ["2 * width", "2 * pitch"] }
+
+[[feature]]
+id = "clear"
+type = "sweep"
+operation = "cut"
+profile = "above"
+helix = { radius = "radius", pitch = "pitch", height = "pitch / 2 + pitch / 90", start = "lift - pitch / 180", from = -2 }
+
+[[feature]]
+id = "channel"
+type = "sketch"
+face = "across"
+lines = [
+  { id = "under", to = ["outer", "lift - wall"] },
+  { id = "low_right", to = ["outer + wall", "lift"], through = ["outer + wall * sin(45)", "lift - wall * cos(45)"] },
+  { id = "right", to = ["outer + wall", "lift + lip"] },
+  { id = "right_top", to = ["outer", "lift + lip"] },
+  { id = "right_inside", to = ["outer", "lift"] },
+  { id = "floor", to = ["inner", "lift"] },
+  { id = "left_inside", to = ["inner", "lift + lip"] },
+  { id = "left_top", to = ["inner - wall", "lift + lip"] },
+  { id = "left", to = ["inner - wall", "lift"] },
+  { id = "low_left", to = ["inner", "lift - wall"], through = ["inner - wall * sin(45)", "lift - wall * cos(45)"] },
+]
+
+[[feature]]
+id = "ramp"
+type = "sweep"
+profile = "channel"
+helix = { radius = "radius", pitch = "pitch", height = "pitch / 2", start = "lift" }

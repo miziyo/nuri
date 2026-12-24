@@ -1,0 +1,19 @@
+# 튜토리얼: CadQuery Examples, Rounding Corners with Fillet. https://cadquery.readthedocs.io/en/stable/examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/cadquery/fillet.toml
+
+[model]
+name = "fillet"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+offset = "-0.5 mm / 2"
+distance = "0.5 mm"
+rectangle = { corner = ["-3 mm / 2", "-3 mm / 2"], size = ["3 mm", "3 mm"] }
+
+[[feature]]
+id = "corner"
+type = "fillet"
+between = [["body.side.left", "body.side.top"], ["body.side.top", "body.side.right"], ["body.side.right", "body.side.bottom"], ["body.side.bottom", "body.side.left"]]
+radius = "0.125 mm"

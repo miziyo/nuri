@@ -1,0 +1,27 @@
+# 튜토리얼: CadQuery Examples, Extruding until a given face. https://cadquery.readthedocs.io/en/stable/examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/cadquery/until_next.toml
+
+[model]
+name = "until_next"
+
+[[feature]]
+id = "arch"
+type = "revolve"
+plane = "xy"
+circle = { center = ["20 mm", 0], diameter = "4 mm" }
+axis = "y"
+direction = "negative"
+angle = 180
+
+[[feature]]
+id = "web"
+type = "extrude"
+plane = "xz"
+direction = "both"
+distance = "4 mm"
+lines = [
+  { id = "bottom", to = ["10 mm", 0] },
+  { id = "right", to = ["10 mm", "20 mm * cos(30)"] },
+  { id = "top", to = ["-10 mm", "20 mm * cos(30)"], through = [0, "20 mm"] },
+  { id = "left", to = ["-10 mm", 0] },
+]

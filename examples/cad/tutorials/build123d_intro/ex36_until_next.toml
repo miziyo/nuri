@@ -1,0 +1,31 @@
+# 튜토리얼: build123d Introductory Examples 36. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex36_until_next.toml
+
+[model]
+name = "ex36_until_next"
+
+[parameters]
+rad = "6 mm"
+rev = "50 mm"
+
+[[feature]]
+id = "arch"
+type = "revolve"
+plane = "xy"
+circle = { center = [0, "rev"], diameter = "2 * rad" }
+axis = "x"
+angle = 180
+
+# 원래 튜토리얼은 다음 면까지 (until = next) 민다. 여기서는 위 끝을 관의 중심선까지 그려서 같은 모양을 만든다.
+[[feature]]
+id = "web"
+type = "extrude"
+plane = "yz"
+direction = "both"
+distance = "rad"
+lines = [
+  { id = "bottom", to = ["rev / 2", 0] },
+  { id = "right", to = ["rev / 2", "rev * cos(30)"] },
+  { id = "top", to = ["-rev / 2", "rev * cos(30)"], through = [0, "rev"] },
+  { id = "left", to = ["-rev / 2", 0] },
+]

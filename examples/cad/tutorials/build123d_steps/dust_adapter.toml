@@ -1,0 +1,91 @@
+# 튜토리얼: build123d 0.15 Tutorials, beyond_extrude. https://build123d.readthedocs.io/en/latest/index.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_steps/dust_adapter.toml
+
+[model]
+name = "dust_adapter"
+
+[parameters]
+length = "120 mm"
+width = "60 mm"
+hood = "50 mm"
+collar = "25 mm"
+top = "hood + 30 mm"
+skirt = "6 mm"
+
+[[feature]]
+id = "base"
+type = "sketch"
+plane = "xy"
+ellipse = { center = [0, 0], size = ["length", "width"] }
+
+[[feature]]
+id = "neck"
+type = "sketch"
+plane = "xy"
+offset = "hood"
+circle = { center = [0, 0], diameter = "2 * collar" }
+
+[[feature]]
+id = "hood"
+type = "loft"
+profiles = ["base", "neck"]
+
+[[feature]]
+id = "collar"
+type = "revolve"
+plane = "xz"
+axis = "z"
+lines = [
+  { id = "low", to = ["collar", "hood"] },
+  { id = "wall", to = ["collar", "top - 10 mm"] },
+  { id = "step", to = ["collar + 2 mm", "top - 10 mm"] },
+  { id = "barb", to = ["collar", "top"] },
+  { id = "mouth", to = [0, "top"] },
+  { id = "center", to = [0, "hood"] },
+]
+
+[[feature]]
+id = "hollow"
+type = "shell"
+open = ["hood.start", "collar.side.mouth"]
+thickness = "2 mm"
+corners = "round"
+
+# 벽의 두 끝 면 (아래와 위)이 함께 밀린다. 위쪽은 다음 작업으로 자른다.
+[[feature]]
+id = "skirt"
+type = "extrude"
+outline = "hollow.rim"
+distance = "skirt"
+
+[[feature]]
+id = "trim"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+offset = "top"
+circle = { center = [0, 0], diameter = "4 * collar" }
+distance = "2 * skirt"
+
+[[feature]]
+id = "ear"
+type = "extrude"
+plane = "xy"
+offset = "-skirt"
+circle = { center = ["length / 2 + 7 mm", 0], diameter = "18 mm" }
+distance = "skirt"
+
+[[feature]]
+id = "ear_bore"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+offset = "-skirt"
+circle = { center = ["length / 2 + 7 mm", 0], diameter = "5.5 mm" }
+distance = "skirt"
+
+[[feature]]
+id = "other_ear"
+type = "mirror"
+features = ["ear", "ear_bore"]
+plane = "yz"

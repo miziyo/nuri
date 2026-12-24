@@ -1,0 +1,53 @@
+# FreeCAD FEM material_multiple_tensionrod_twoboxes
+# 알루미늄 상자 위에 강철 상자를 붙이고 1000 MPa로 누른다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/two_material_rod.toml
+[case]
+name = "two_material_rod"
+solver = "solid3d_contact"
+
+[[part]]
+name = "lower"
+[part.geometry]
+shapes = [{ type = "box", center = [0.005, 0.005, 0.005], size = [0.01, 0.01, 0.01] }]
+[part.material]
+youngs_modulus = 70e9
+poisson_ratio = 0.35
+
+[[part]]
+name = "upper"
+[part.geometry]
+shapes = [{ type = "box", center = [0.005, 0.005, 0.015], size = [0.01, 0.01, 0.01] }]
+[part.material]
+youngs_modulus = 200e9
+poisson_ratio = 0.3
+
+[mesh]
+element_size = 0.00125
+
+[[fixed]]
+face = "z_min"
+part = "lower"
+
+[[load]]
+face = "z_max"
+part = "upper"
+pressure = 1e9
+
+[[contact]]
+parts = ["lower", "upper"]
+type = "bonded"
+
+[[point]]
+name = "top"
+position = [0.005, 0.005, 0.02]
+part = "upper"
+
+[[point]]
+name = "joint"
+position = [0.005, 0.005, 0.01]
+part = "upper"
+
+[[point]]
+name = "lower"
+position = [0.005, 0.005, 0.005]
+part = "lower"

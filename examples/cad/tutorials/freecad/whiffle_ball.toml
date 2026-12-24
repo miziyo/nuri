@@ -1,0 +1,102 @@
+# 튜토리얼: FreeCAD Whiffle_Ball_tutorial. https://wiki.freecad.org/Whiffle_Ball_tutorial
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/freecad/whiffle_ball.toml
+
+[model]
+name = "whiffle_ball"
+
+[parameters]
+reach = "56 mm * sqrt(2)"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+offset = "-90 mm / 2"
+distance = "90 mm"
+rectangle = { corner = ["-90 mm / 2", "-90 mm / 2"], size = ["90 mm", "90 mm"] }
+
+[[feature]]
+id = "room"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+direction = "both"
+distance = "80 mm"
+rectangle = { corner = ["-40 mm", "-40 mm"], size = ["80 mm", "80 mm"] }
+
+[[feature]]
+id = "bore_z"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+direction = "both"
+distance = "120 mm"
+circle = { center = [0, 0], diameter = "55 mm" }
+
+[[feature]]
+id = "bore_y"
+type = "extrude"
+operation = "cut"
+plane = "xz"
+direction = "both"
+distance = "120 mm"
+circle = { center = [0, 0], diameter = "55 mm" }
+
+[[feature]]
+id = "bore_x"
+type = "extrude"
+operation = "cut"
+plane = "yz"
+direction = "both"
+distance = "120 mm"
+circle = { center = [0, 0], diameter = "55 mm" }
+
+[[feature]]
+id = "trim_plane"
+type = "plane"
+plane = "yz"
+axis = "z"
+through = [0, 0, 0]
+angle = 45
+
+[[feature]]
+id = "trim"
+type = "extrude"
+operation = "common"
+face = "trim_plane"
+direction = "both"
+distance = "280 mm"
+lines = [
+  { id = "a", to = [0, "reach"] },
+  { id = "b", to = ["-reach", 0] },
+  { id = "c", to = [0, "-reach"] },
+  { id = "d", to = ["reach", 0] },
+]
+
+[[feature]]
+id = "trim_back_plane"
+type = "plane"
+plane = "yz"
+axis = "z"
+through = [0, 0, 0]
+angle = -45
+
+[[feature]]
+id = "trim_back"
+type = "extrude"
+operation = "common"
+face = "trim_back_plane"
+direction = "both"
+distance = "280 mm"
+lines = [
+  { id = "a", to = [0, "reach"] },
+  { id = "b", to = ["-reach", 0] },
+  { id = "c", to = [0, "-reach"] },
+  { id = "d", to = ["reach", 0] },
+]
+
+[[feature]]
+id = "edges"
+type = "fillet"
+around = ["body.start", "body.end", "room.start", "room.end", "body.side.left", "body.side.right", "body.side.top", "body.side.bottom", "room.side.left", "room.side.right", "room.side.top", "room.side.bottom"]
+radius = "1 mm"
