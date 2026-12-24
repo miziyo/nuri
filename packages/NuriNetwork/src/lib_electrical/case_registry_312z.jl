@@ -13,3 +13,14 @@ register_network_component!("simplified_generator", SimplifiedGenerator,
         inertia_kg_m2=:inertia_kg_m2, damping_N_m_s_rad=:damping_N_m_s_rad, initial_speed_rad_s=:initial_speed_rad_s,
         initial_angle_rad=:initial_angle_rad, initial_currents_A=:initial_currents_A, instrumented=:instrumented);
     symbol_keywords=(:impedance,))
+
+register_network_component!("hybrid_excitation_pmsm", HybridExcitationPMSM,
+    (; pole_pairs=:pole_pairs, flux_linkage_Wb=:flux_linkage_Wb, d_inductance_H=:d_inductance_H,
+        q_inductance_H=:q_inductance_H, zero_inductance_H=:zero_inductance_H, field_inductance_H=:field_inductance_H,
+        mutual_inductance_H=:mutual_inductance_H, resistance_Ohm=:resistance_Ohm,
+        field_resistance_Ohm=:field_resistance_Ohm, rotor_angle=:rotor_angle, inertia_kg_m2=:inertia_kg_m2,
+        damping_N_m_s_rad=:damping_N_m_s_rad, initial_d_current_A=:initial_d_current_A,
+        initial_q_current_A=:initial_q_current_A, initial_zero_current_A=:initial_zero_current_A,
+        initial_field_current_A=:initial_field_current_A, initial_speed_rad_s=:initial_speed_rad_s,
+        initial_angle_rad=:initial_angle_rad, instrumented=:instrumented);
+    symbol_keywords=(:rotor_angle,))

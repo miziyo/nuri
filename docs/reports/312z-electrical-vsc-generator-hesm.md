@@ -29,6 +29,18 @@
 - `packages/NuriNetwork/test/lib_electrical/simplified_generator.jl`: 매개변수 (X/R → R, L), 야코비안 = 차분, 상태 미분식,
   기록 2사례, 케이스 파일 키.
 
+### 3. Hybrid Excitation PMSM
+
+- `packages/NuriNetwork/src/lib_electrical/hybrid_excitation_pmsm.jl`: `HybridExcitationPMSM`. 포트 (a, b, c, n, f+, f−, R, C).
+  PMSM의 dq0 식에 계자 권선을 더했다 (L_mf di_f/dt가 d축 식에, (3/2) L_mf di_d/dt가 계자 식에 들어간다). d축과 계자 식은
+  2×2 연립으로 푼다. abc ↔ dq0 변환과 회전자 포트 (`ee_stamp_rotor!`)는 PMSM (`synchronous_machines_pm.jl`)과 같은 틀이다.
+  상태 (i_d, i_q, i_0, i_f, ω, θ_r). 시작 전류 키워드 (i_d, i_q, i_0, i_f). `instrumented=true`이면 i_d, i_q, i_0, i_f, T_e, θ_r, ω를
+  출력한다.
+- `case_registry_312z.jl`: `"hybrid_excitation_pmsm"` 등록.
+- `benchmarks/lib_electrical/hybrid_excitation_pmsm_fixtures.jl`, `bench_hybrid_excitation_pmsm.jl`: 기록 3사례.
+- `packages/NuriNetwork/test/lib_electrical/hybrid_excitation_pmsm.jl`: 매개변수, 야코비안 = 차분, dq0 식 (상태 미분을 식에 넣어
+  전압이 되는지), 기록 2사례, 케이스 파일 키.
+
 ## 테스트 결과
 
 ### 1. 단상 변환기
@@ -73,6 +85,21 @@
 - θ 시작값: Simscape는 시작 풀이에서 θ를 정한다 (기록 t = 0의 θ가 gn_no_load −π/6, gn_load π/6, gn_shaft 0). 시작값 키워드
   `initial_angle_rad`에 기록 t = 0 값을 준다.
 
+### 3. Hybrid Excitation PMSM
+
+`julia --project=. benchmarks/lib_electrical/bench_hybrid_excitation_pmsm.jl` (BDF rtol 1e-8). 열 10개 (i_a, i_b, i_c, i_d, i_q,
+i_0, i_f, T_e, 각, 속도). 값은 열마다 (최대 차이)/(기록 최대 크기, 1 이상)이다. 기록은 가변 간격 (허용 오차 1e-8)이다.
+
+| 사례 | 최대 | 판정 한계 |
+|---|---|---|
+| hm_voltage | 1.5e-7 | 1e-6 |
+| hm_field | 1.5e-7 | 1e-6 |
+| hm_free | 1.2e-7 | 1e-6 |
+
+- 축을 20 rad/s로 돌리는 두 사례는 발전기와 같은 이유로 각속도 원천과 축을 1e8 N·m·s/rad 감쇠기로 이었다.
+- hm_free: Simscape 시작 풀이가 i_f(0) = 3.507 A, i_d(0) = −7.6e-4 A로 정했다. 시작 전류 키워드
+  (`initial_field_current_A`, `initial_d_current_A`)에 기록 t = 0 값을 준다.
+
 ## 명세와 다른 점
 
 - 단상 변환기 변조파 방식의 b 단자: Simscape는 a로 나간 전류가 b로 돌아오지 않는다 (b를 10 kOhm으로 접지하면 b가 300 kV까지
@@ -85,6 +112,10 @@
 - Simplified Generator의 θ 시작값은 Simscape처럼 시작 풀이로 정하지 않고 키워드 (`initial_angle_rad`, 기본 0)로 준다.
 - Simplified Generator의 직렬 RL 방식 (`impedance=:series_rl`)은 측정하지 않은 방식이다 (측정 문서 8절). 식은 X/R 방식과
   같은 R, L 자리에 값을 그대로 넣는 것으로 두었다.
+
+- Hybrid Excitation PMSM의 전류 시작값은 Simscape처럼 시작 풀이로 정하지 않고 키워드 (기본 0)로 준다.
+- Hybrid Excitation PMSM은 영상분을 늘 포함한다 (중성점 포트가 있다). 표 방식, L_s·L_m·M_s 방식, 회전자 감쇠, 철손, 열 포트는
+  없다 (측정 문서 8절에서도 재지 않았다).
 
 ## 겪은 문제
 
