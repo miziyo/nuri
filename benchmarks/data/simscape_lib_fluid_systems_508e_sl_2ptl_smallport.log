@@ -1,0 +1,24 @@
+# 2P 쪽 포트 면적 1e-5 m^2 (블록 area_A1, area_B1, 2P 저장조와 유량원). TL 쪽은 그대로. 기본 끝 시간으로 푼 기록:
+row 1 nominal ok 11.6 s ReachedStopTime PS_L3=-99.9881869 drift=-7.82e-13
+row 2 m1x0.1 ok 11.1 s ReachedStopTime PS_L3=-21.2549292 drift=0.0656
+row 3 m1x0.3 ok 8.2 s ReachedStopTime PS_L3=-60.5679891 drift=-0.113
+row 4 m1x0.5 ok 9.7 s ReachedStopTime PS_L3=-82.61156 drift=34
+row 5 m1x2 ok 7.8 s ReachedStopTime PS_L3=-108.830886 drift=1.11e-12
+row 6 m2x0.1 ok 7.3 s ReachedStopTime PS_L3=-38.3214312 drift=1.35e-13
+row 7 m2x0.3 ok 7.2 s ReachedStopTime PS_L3=-50.7826259 drift=3.55e-14
+row 8 m2x0.5 ok 7.2 s ReachedStopTime PS_L3=-64.6956396 drift=2.02e-12
+row 9 m2x2 ok 7.3 s ReachedStopTime PS_L3=-149.682926 drift=-1.18e-10
+row 10 in1_sub5K ok 7.8 s ReachedStopTime PS_L3=-18.6445987 drift=0.401
+row 11 in1_x0.1 ok 8.3 s ReachedStopTime PS_L3=-40.1517875 drift=1.18
+row 12 in1_x0.5 ok 8.6 s ReachedStopTime PS_L3=-58.6530249 drift=4.86
+row 13 in1_sup10K ok 7.5 s ReachedStopTime PS_L3=-99.1968322 drift=-1.49e-12
+# 끝 시간 10배로 다시 푼 행:
+row 1 m1x0.1 ok 17.4 s ReachedStopTime PS_L3=-21.2300856 drift=-1.35e-13
+row 2 m1x0.3 ok 8.1 s ReachedStopTime PS_L3=-60.7223307 drift=1.42e-13
+row 3 m1x0.5 ok 32.3 s ReachedStopTime PS_L3=-75.4533561 drift=-10
+row 4 in1_sub5K ok 8.3 s ReachedStopTime PS_L3=-17.8775479 drift=2.98e-13
+row 5 in1_x0.1 ok 9.0 s ReachedStopTime PS_L3=-38.5728699 drift=1.85e-13
+row 6 in1_x0.5 ok 22.2 s ReachedStopTime PS_L3=-53.3019788 drift=-0.449
+# 진동 행 (마지막 10 % 평균, 최솟값, 최댓값 열 포함, 끝 시간 10배):
+row 1 m1x0.5 ok 36.8 s ReachedStopTime PS_L3=-75.4533561 drift=-10
+row 2 in1_x0.5 ok 22.7 s ReachedStopTime PS_L3=-53.3019788 drift=-0.449

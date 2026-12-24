@@ -9,10 +9,10 @@ function R = simscape_lib_fluid_systems_508e_probe(c)
 % TL은 Nuri 물 표 (HXI_TLSET), MA는 Nuri 습공기 표 (HX8C_MASET, c.nuri_ma), 2P는 Nuri R-134a 표 (HX8E_2PSET).
 % 유체 포트: 기본은 쪽 1 = L1 (A1), L2 (B1); 쪽 2 = R1 (A2), R2 (B2). c.portA, c.portB로 바꿀 수 있다
 %   (Condenser Evaporator (2P-MA)는 A1 L1, B1 L3, A2 R1, B2 R3).
-% 유체에 쓰지 않은 포트는 모두 PS 출력으로 보고 기록한다 (열 이름 PS_L3, PS_R2, ...와 마지막 10 % 구간 변화).
+% 유체에 쓰지 않은 포트는 모두 PS 출력으로 보고 기록한다 (열 이름 PS_L3, PS_R2, ...와 마지막 10 % 구간의 변화, 평균, 최솟값, 최댓값).
 % 2P 쪽은 A, B 포트 바깥에 유량 센서 (2P)를 두어 질량과 에너지 흐름을 기록한다 (portA1__..., portB2__...).
 % 에너지 흐름 / 질량 유량이 포트를 지나는 엔탈피다 (포트 절점의 u는 저장조 쪽 상태라서 블록이 내보내는 엔탈피가 아니다).
-% c 필드: blk, med, params, m, T, p, dp, RH, e2p, stop, nuri_ma, portA, portB, tol.
+% c 필드: blk, med, params, m, T, p, dp, RH, e2p, stop, nuri_ma, portA, portB, tol, area2p (2P 저장조·유량원 면적 [m^2]).
 mdl = 'sl508e_m';
 if ~isfield(c, 'portA') || isempty(c.portA)
     c.portA = {'L1', 'R1'};
@@ -60,7 +60,12 @@ for side = 1:2
         res = 'fl_lib/Two-Phase Fluid/Elements/Reservoir (2P)';
         frs = findlib('fl_lib/Two-Phase Fluid/Sources', 'Flow Rate Source');
         e = c.e2p{side};
-        rp = {'pressure_spec', 'foundation.enum.ReservoirPressureSpec2P.Specified', 'pressure_atmospheric', 'false', 'area_A', '100', ...
+        % 2P 저장조와 유량원의 포트 면적: 기본 100 m^2, c.area2p가 있으면 그 값 [m^2].
+        area2p = '100';
+        if isfield(c, 'area2p') && ~isempty(c.area2p)
+            area2p = num2str(c.area2p, 17);
+        end
+        rp = {'pressure_spec', 'foundation.enum.ReservoirPressureSpec2P.Specified', 'pressure_atmospheric', 'false', 'area_A', area2p, ...
             'energy_spec', ['foundation.enum.ReservoirEnergySpec2P.' e{1}]};
         switch e{1}
             case 'Enthalpy'
@@ -74,7 +79,7 @@ for side = 1:2
             case 'Temperature'
                 rp = [rp, {'reservoir_temperature', num2str(e{2}, 17), 'reservoir_temperature_unit', 'K'}];
         end
-        fa = {'area_A', '100', 'area_B', '100', 'power_spec', 'foundation.enum.power_spec.none'};
+        fa = {'area_A', area2p, 'area_B', area2p, 'power_spec', 'foundation.enum.power_spec.none'};
     end
     add_block(res, [mdl '/RA' s], rp{:}, 'reservoir_pressure', num2str(pa, 17), pp{:});
     add_block(res, [mdl '/RB' s], rp{:}, 'reservoir_pressure', num2str(pb, 17), pp{:});
@@ -157,6 +162,11 @@ for k = 1:numel(outs)
     y = out.(sprintf('Y%d', k));
     R.(['PS_' outs{k}]) = y(end);
     R.(['PS_' outs{k} '_drift_last10pct']) = y(end) - y(i9);
+    % 진동하는 행을 위해 마지막 10 % 구간의 시간 평균, 최솟값, 최댓값도 적는다 (사다리꼴 적분).
+    window = i9:numel(t);
+    R.(['PS_' outs{k} '_mean_last10pct']) = trapz(t(window), y(window)) / (t(end) - t(i9));
+    R.(['PS_' outs{k} '_min_last10pct']) = min(y(window));
+    R.(['PS_' outs{k} '_max_last10pct']) = max(y(window));
 end
 R = leaves(out.simlog.X, '', R);
 for side = 1:2
