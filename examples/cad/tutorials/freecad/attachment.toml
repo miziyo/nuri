@@ -1,0 +1,72 @@
+# 튜토리얼: FreeCAD Basic_Attachment_Tutorial. https://wiki.freecad.org/Basic_Attachment_Tutorial
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/freecad/attachment.toml
+
+[model]
+name = "attachment"
+
+[parameters]
+length = "70 mm"
+width = "40 mm"
+
+# 튜토리얼처럼 원점에서 (80, 90) mm 떨어진 곳에 놓는다.
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+direction = "both"
+distance = "width"
+rectangle = { corner = ["80 mm - length / 2", "90 mm - width / 2"], size = ["length", "width"] }
+
+[[feature]]
+id = "edge"
+type = "extrude"
+operation = "cut"
+plane = "yz"
+direction = "both"
+distance = "through"
+lines = [
+  { id = "low", to = ["90 mm - width / 2", 0] },
+  { id = "side", to = ["90 mm - width / 2", "width / 2"] },
+  { id = "slant", to = ["90 mm", "width / 2"] },
+]
+
+[[feature]]
+id = "roof"
+type = "extrude"
+operation = "cut"
+plane = "xz"
+direction = "both"
+distance = "through"
+lines = [
+  { id = "side", to = ["80 mm + length / 2", 0] },
+  { id = "top", to = ["80 mm + length / 2", "width / 2"] },
+  { id = "slant", to = ["80 mm + length / 2 - width", "width / 2"] },
+]
+
+[[feature]]
+id = "wedge"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+direction = "both"
+distance = "through"
+lines = [
+  { id = "side", to = ["80 mm + length / 2", "90 mm - width / 2"] },
+  { id = "end", to = ["80 mm + length / 2", "90 mm"] },
+  { id = "slant", to = ["80 mm + length / 2 - width", "90 mm - width / 2"] },
+]
+
+# 앞의 두 경사가 만나고 남은 덩이를, 세 모퉁이를 지나는 평면으로 자른다.
+[[feature]]
+id = "corners"
+type = "plane"
+points = [
+  ["80 mm + length / 2 - width", "90 mm - width / 2", 0],
+  ["80 mm + length / 2", "90 mm", 0],
+  ["80 mm + length / 2 - width", "90 mm", "width / 2"],
+]
+
+[[feature]]
+id = "corner"
+type = "split"
+face = "corners"

@@ -9,6 +9,7 @@ const PLANES = { xy: [0, 1, 'top'], xz: [0, 2, 'front'], yz: [1, 2, 'right'] };
 const FACE_LOOKS = [['left', 'right'], ['front', 'back'], ['bottom', 'top']];
 
 export const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 // { across, up: 가로와 세로의 방향, look: 곧게 보는 화면의 세 축 }
 export function planeFrame(plane) {
@@ -33,8 +34,17 @@ export function faceFrame(normal) {
 // axis 둘레로 angle_deg만큼 돌린다 (오른손 방향).
 function turned(way, axis, angle_deg) {
   const unit = UNITS['xyz'.indexOf(axis)], [sine, cosine] = [Math.sin, Math.cos].map((wave) => wave((angle_deg * Math.PI) / 180));
-  const side = [unit[1] * way[2] - unit[2] * way[1], unit[2] * way[0] - unit[0] * way[2], unit[0] * way[1] - unit[1] * way[0]];
+  const side = cross(unit, way);
   return way.map((value, index) => value * cosine + side[index] * sine + unit[index] * dot(unit, way) * (1 - cosine));
+}
+
+// 세 점을 지나는 평면: 원점은 첫 점, 가로는 둘째 점 쪽, 세로는 셋째 점이 있는 쪽이다. 형상 엔진의 Frame.through와 같다.
+function pointsFrame([first, second, third]) {
+  const unit = (way) => way.map((value) => value / Math.hypot(...way));
+  const across = unit(second.map((value, axis) => value - first[axis]));
+  const outward = unit(cross(across, third.map((value, axis) => value - first[axis])));
+  const up = cross(outward, across);
+  return { across, up, outward, look: { right: across, up, back: outward }, origin: first.map((value) => value / 1000) };
 }
 
 // 스케치를 놓을 자리: planeFrame이나 faceFrame에 outward (바깥 방향)와 origin (좌표가 0, 0인 점, m)을 더한 것.
@@ -50,7 +60,7 @@ export function placeFrame(app, { plane, offset_mm = 0, face }) {
     return { ...frame, outward, origin: outward.map((value) => height * value) };
   }
   // 기준 평면: 처음 자리에서 바깥으로 띄운 뒤에 축 둘레로 돌린다. 형상 엔진의 plane과 같은 순서다.
-  const start = placeFrame(app, base);
+  const start = base.points_mm.length ? pointsFrame(base.points_mm) : placeFrame(app, base);
   if (!start) return null;
   const origin = start.origin.map((value, axis) => value + (base.lift_mm / 1000) * start.outward[axis]);
   if (!base.axis) return { ...start, origin };

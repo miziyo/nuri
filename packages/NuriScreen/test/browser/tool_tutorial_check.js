@@ -1,5 +1,5 @@
 // 다른 CAD의 기본 튜토리얼 (examples/cad/tutorials)을 화면에서 연다. 모든 작업의 칸이 적힌 값을 그대로 돌려주는지 보고,
-// 새 작업 (기준 평면, 길 따라 밀기, 빼기 기울기, 글자, 바깥 껍질, 면 그대로 밀기, 만나는 데까지 밀기, 윤곽 띄우기, 자르기, 모퉁이마다 뚫는 구멍, 둥글기까지 되풀이하기, 테두리의 띠, 식으로 정한 곡선)을 칸으로 만들어 부피를 정답과 비교한다.
+// 새 작업 (기준 평면, 세 점을 지나는 평면, 길 따라 밀기, 빼기 기울기, 글자, 바깥 껍질, 면 그대로 밀기, 만나는 데까지 밀기, 윤곽 띄우기, 자르기, 모퉁이마다 뚫는 구멍, 둥글기까지 되풀이하기, 테두리의 띠, 식으로 정한 곡선)을 칸으로 만들어 부피를 정답과 비교한다.
 // OpenCASCADE (NURI_CAD_PYTHON)와 Playwright가 있는 곳에서 손으로 돌린다.
 // 사용: node packages/NuriScreen/test/browser/tool_tutorial_check.js [화면 사진을 둘 폴더]
 
@@ -48,10 +48,11 @@ offset = "30 mm"
 distance = "5 mm"
 rectangle = { corner = [0, 0], size = ["40 mm", "30 mm"] }
 `;
-// 기준 평면 넷: 바닥에서 띄우고 기울인 것, 그 위에서 다시 돌린 것, 부품의 옆면과 앞면에서 시작한 것. 평면마다 핀을 세운다.
+// 기준 평면 다섯: 바닥에서 띄우고 기울인 것, 그 위에서 다시 돌린 것, 부품의 옆면과 앞면에서 시작한 것, 세 점을 지나는 것. 평면마다 핀을 세운다.
 const PLANES = [['tilted', 'plane = "xy"\noffset = "25 mm"\naxis = "y"\nthrough = [0, 0, "25 mm"]\nangle = 30'],
   ['twice', 'face = "tilted"\noffset = "12 mm"\naxis = "x"\nthrough = ["3 mm", "4 mm", 0]\nangle = -20'],
-  ['side', 'face = "body.side.left"\noffset = "15 mm"\naxis = "z"\nangle = 25'], ['front', 'plane = "xz"\noffset = "-20 mm"\naxis = "x"\nangle = 10']];
+  ['side', 'face = "body.side.left"\noffset = "15 mm"\naxis = "z"\nangle = 25'], ['front', 'plane = "xz"\noffset = "-20 mm"\naxis = "x"\nangle = 10'],
+  ['corners', 'points = [["60 mm", 0, 0], ["70 mm", "8 mm", "3 mm"], ["58 mm", "20 mm", "12 mm"]]\noffset = "2 mm"\naxis = "z"\nangle = 15']];
 const PINS = PLANES.map(([id, keys]) => `
 [[feature]]
 id = "${id}"
@@ -92,7 +93,7 @@ edges = [{ id = "up", from = "a", to = "b" }, { id = "bend", from = "c", to = "b
 async function main() {
   if (!process.env.NURI_CAD_PYTHON) throw new Error('NURI_CAD_PYTHON이 없습니다 (docs/cad.md)');
   fs.cpSync(tutorials, project, { recursive: true });
-  for (const name of ['block.toml', 'plain.toml']) fs.writeFileSync(path.join(project, name), BLOCK);
+  for (const name of ['block.toml', 'plain.toml', 'corner.toml']) fs.writeFileSync(path.join(project, name), BLOCK);
   fs.writeFileSync(path.join(project, 'roof.toml'), BLOCK + ROOF);
   fs.writeFileSync(path.join(project, 'pins.toml'), BLOCK + PINS);
   for (const name of ['slope.toml', 'copies.toml', 'band.toml']) fs.writeFileSync(path.join(project, name), BLOCK);
@@ -198,14 +199,29 @@ async function main() {
     await step('화면이 셈한 기준 평면의 자리가 형상 엔진과 같다', async () => {
       await open('pins.toml');
       await page.evaluate(() => window.nuri.model.build());
-      await volume(block + 4 * Math.PI * 4 * 3);
+      await volume(block + PLANES.length * Math.PI * 4 * 3);
       const gaps = await page.evaluate(() => window.nuri.guide.sketches().map(({ id, curves: [curve] }) => {
         const face = window.nuri.shape.shapes[0].faces.find((entry) => entry.name === `${id.replace('spot', 'pin')}.start`);
         const middle = [0, 1, 2].map((axis) => (curve[0][axis] + curve[24][axis]) / 2); // 원의 맞은편 두 점
         return Math.hypot(...middle.map((value, axis) => value - face.center_m[axis]));
       }));
-      assert.equal(gaps.length, 4);
+      assert.equal(gaps.length, PLANES.length);
       assert.ok(Math.max(...gaps) < 1e-8, JSON.stringify(gaps));
+    });
+
+    await step('세 점을 적어 평면을 만들고, 그 평면으로 모퉁이를 자른다', async () => {
+      await open('corner.toml');
+      await add('plane');
+      await form.getByLabel('처음 평면').selectOption('points');
+      const places = field('points').getByRole('textbox');
+      for (const [index, value] of ['10 mm', '0', '10 mm', '0', '15 mm', '10 mm', '0', '0', '4 mm'].entries()) await places.nth(index).fill(value);
+      await picture('1-three-points');
+      await save();
+      await page.waitForFunction(() => window.nuri.model.read.planes.length === 1);
+      assert.deepEqual(await page.evaluate(() => Object.keys(window.nuri.model.features.at(-1)).sort()), ['id', 'points', 'type']);
+      await page.evaluate(() => window.nuri.model.saveFeature({ id: 'cut', type: 'split', face: 'plane1' }));
+      await volume(block - (10 * 15 * 6) / 6);
+      await picture('1-corner-cut');
     });
 
     await step('기준 평면을 골라 마우스로 그리고, 밀고, 다시 연다', async () => {

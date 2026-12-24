@@ -441,6 +441,7 @@ const SIGNAL_INPUTS = Dict{String, Vector{String}}(
     "limited_second_order_integrator" => ["가속도 [m/s²]; 되튐 속도 [m/s]"],
     "ps_switch" => ["첫째; 제어; 둘째"],
     "measurement_selector_ma" => ["압력 [Pa]; 온도 [K]; 상대 습도; 비습; 수증기 몰분율; 습도비; 미량 기체 질량분율; 미량 기체 몰분율; 물방울 비"],
+    "relay" => ["신호"],
     "sample_hold" => ["신호; 트리거"],
     "switch" => ["첫째; 제어; 둘째"],
     "transfer_function" => ["신호", "신호; 재설정", "신호; 재설정; 처음값"],

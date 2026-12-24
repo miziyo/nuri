@@ -8,7 +8,7 @@ import { TYPE_TEXTS } from './model.js';
 const KEY_TEXTS = {
   operation: '하는 일', plane: '평면', offset: '평면에서 띄운 거리', face: '면', lines: '선', rectangle: '사각형', circle: '원', ellipse: '타원', sketch: '스케치', distance: '길이', direction: '방향',
   profile: '그려 둔 스케치', profiles: '이을 스케치 (둘 이상)', axis: '회전축', axis_at: '회전축의 자리', angle: '각도 (도)', features: '작업', count: '개수', move: '이동 (x, y, z)', center: '회전축이 지나는 점', open: '열어 둘 면', openings: '통로의 끝 면 (비우면 스스로 찾음)', thickness: '두께',
-  at: '구멍의 중심', inset: '테두리에서 들어온 거리', diameter: '지름', depth: '깊이', counterbore: '볼트 머리 자리의 지름', counterbore_depth: '볼트 머리 자리의 깊이', countersink: '접시머리 자리의 지름', countersink_angle: '접시머리의 각 (도)', between: '두 면 사이의 모서리', around: '면 둘레의 모서리', radius: '반지름',
+  points: '평면이 지나는 세 점 (x, y, z)', at: '구멍의 중심', inset: '테두리에서 들어온 거리', diameter: '지름', depth: '깊이', counterbore: '볼트 머리 자리의 지름', counterbore_depth: '볼트 머리 자리의 깊이', countersink: '접시머리 자리의 지름', countersink_angle: '접시머리의 각 (도)', between: '두 면 사이의 모서리', around: '면 둘레의 모서리', radius: '반지름',
   step: 'STEP 파일', faces: '면',
   outline: '테두리를 쓸 면', twist: '비트는 각 (도)', twist_at: '비트는 축의 자리', smooth: '매끈하게 잇기', path: '길을 그린 스케치', helix: '감아 올라가는 길', from: '크기가 그대로인 면', through: '축이 지나는 점 (x, y, z)',
   text: '글자', size: '글자의 크기', turn: '글자를 돌리는 각 (도)', font: '글꼴', bold: '굵게', side: '벽을 두는 쪽', corners: '벌어지는 모서리',
@@ -28,7 +28,7 @@ const PLACE_KEYS = ['plane', 'offset', 'face']; // 그려 둔 스케치를 쓰�
 const PLACE = ['그릴 자리', { plane: ['plane', 'offset'], face: ['face'] }];
 const EITHER = {
   sketch: [PLACE, ['윤곽', { sketch: ['sketch'], ...SHAPES }]],
-  plane: [['처음 평면', { plane: ['plane'], face: ['face'] }]],
+  plane: [['처음 평면', { plane: ['plane'], face: ['face'], points: ['points'] }]],
   extrude: [FACE_PROFILE, PLACE, ['미는 데까지', { distance: ['distance'], until: ['until'] }]],
   hole: [['구멍의 자리', { at: ['at'], inset: ['inset'] }]],
   split: [['자르는 평면', PLACE[1]]],
@@ -38,7 +38,7 @@ const EITHER = {
   revolve: [PROFILE],
   pattern: [['반복', { move: ['move'], axis: ['axis', 'center', 'angle'] }]],
 };
-const EITHER_TEXTS = { outline: '면의 테두리 그대로', path: '그려 둔 스케치', helix: '나선', plane: '평면', face: '면 위', rectangle: '사각형', circle: '원', ellipse: '타원', lines: '선', sketch: '이 작업 안의 스케치', profile: '그려 둔 스케치', move: '곧게', axis: '축 둘레로', distance: '길이나 다음 면', until: '고른 면까지', at: '중심을 적기', inset: '면의 모퉁이마다' };
+const EITHER_TEXTS = { outline: '면의 테두리 그대로', path: '그려 둔 스케치', helix: '나선', plane: '평면', face: '면 위', rectangle: '사각형', circle: '원', ellipse: '타원', lines: '선', sketch: '이 작업 안의 스케치', profile: '그려 둔 스케치', move: '곧게', axis: '축 둘레로', distance: '길이나 다음 면', until: '고른 면까지', at: '중심을 적기', inset: '면의 모퉁이마다', points: '세 점을 지나게' };
 const DEFAULTS = {
   sketch: { plane: 'xy' },
   extrude: { plane: 'xy', rectangle: { corner: ['0', '0'], size: ['20 mm', '20 mm'] }, distance: '10 mm' },
@@ -145,6 +145,11 @@ const FIELDS = {
   },
   point: (value, label) => numbers(value, label, ['가로', '세로']),
   move: (value, label) => numbers(value, label, ['x', 'y', 'z']),
+  space_points: (value, label) => {
+    const fields = [0, 1, 2].map((index) => numbers(value?.[index], `${label} ${index + 1}`, ['x', 'y', 'z']));
+    const read = () => { const points = fields.map((field) => field.read()); return points.some(Boolean) ? points.map((point) => point ?? ['0', '0', '0']) : undefined; };
+    return { element: make('div', { className: 'group' }, ...fields.map((field) => field.element)), read };
+  },
   points: (value, label, { app, faceNow }) => table(value ?? [faceCenter(app, faceNow())], (point) => numbers(point, label, ['가로', '세로']), () => faceCenter(app, faceNow()), '중심 더하기'),
   rectangle: (value, label) => parts([['모퉁이', 'corner', numbers(value?.corner ?? ['0', '0'], `${label} 모퉁이`, ['가로', '세로'])], ['크기', 'size', numbers(value?.size ?? ['20 mm', '20 mm'], `${label} 크기`, ['가로', '세로'])]]),
   ellipse: (value, label, { app, faceNow }) => parts([['중심', 'center', numbers(value?.center ?? faceCenter(app, faceNow()), `${label} 중심`, ['가로', '세로'])], ['전체 크기', 'size', numbers(value?.size ?? ['20 mm', '10 mm'], `${label} 크기`, ['가로', '세로'])]]),
@@ -330,7 +335,12 @@ export function show(body, app) {
           for (const member of choices[name]) if (name === picked) active.add(member); else active.delete(member);
         }
       };
-      const change = () => { choose(select.value); hidePlace(); };
+      const change = () => {
+        choose(select.value);
+        hidePlace();
+        // 세 점이 기울기를 정한다. 새 평면에 넣어 둔 처음 기울기 (y축 둘레로 30도)는 비운다.
+        if (isFresh && select.value === 'points') for (const name of ['axis', 'angle']) fields.get(name).element.value = '';
+      };
       const select = make('select', { 'aria-label': title, className: 'grow', onchange: change }, ...names.map((name) => make('option', { value: name, selected: name === first }, EITHER_TEXTS[name])));
       choose(first);
       elements.push(make('div', { className: 'group', 'data-either': entry === PLACE ? 'place' : '' }, make('div', { className: 'row tight' }, make('span', { className: 'weak' }, title), select), ...boxes.values()));

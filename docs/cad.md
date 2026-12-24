@@ -231,6 +231,20 @@ circle = { center = ["10 mm", 0], diameter = "4 mm" }
 - 화면에서는 이 평면에 마우스로 그린다 (`screen.md`).
 - 이 평면에서 `revolve`의 축은 스케치의 가로 `"across"`나 세로 `"up"`으로 적는다.
 
+세 점을 지나는 평면은 `plane` 대신 `points`를 적는다. 예제: `examples/cad/tutorials/freecad/attachment.toml`.
+
+```toml
+[[feature]]
+id = "corners"
+type = "plane"
+points = [["10 mm", 0, "20 mm"], [0, "15 mm", "20 mm"], [0, 0, "8 mm"]]   # 부품의 좌표
+```
+
+- 좌표의 원점은 첫 점이다. 가로는 둘째 점 쪽이고, 세로는 셋째 점이 있는 쪽이다.
+- 평면의 바깥쪽 (+)은 세 점이 시계 반대 방향으로 보이는 쪽이다. `split`의 `keep = "inward"` (기본값)는 그 반대쪽을 남긴다.
+- 세 점이 한 직선에 있으면 `bad_value` 오류다.
+- `offset`, `axis`, `angle`도 함께 쓸 수 있다.
+
 ### 길을 따라 밀기
 
 ```toml
