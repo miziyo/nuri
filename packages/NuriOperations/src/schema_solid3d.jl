@@ -84,7 +84,7 @@ function solid_body_key(; with_steady=false, with_rotation=false)
         push!(keys, key("steady", :bool, "참이면 흔들리지 않는 일정한 중력"; default=false))
     end
     if with_rotation
-        append!(keys, [number("rotation_speed", "rad/s", "도는 빠르기. 원심력을 준다 (분당 회전수 × 2π / 60)"; default=0.0),
+        append!(keys, [number("rotation_speed", "rad/s", "도는 빠르기 (분당 회전수 × 2π / 60). 원심력을 준다. 고유 진동에서는 코리올리 힘도 넣고, 고정한 면도 함께 돈다고 본다. 부품 하나만"; default=0.0),
                        vector3("rotation_axis", "", "도는 축의 방향"; default=[0.0, 0.0, 1.0]),
                        vector3("rotation_center", "m", "도는 축 위의 점"; default=[0.0, 0.0, 0.0])])
     end
@@ -182,9 +182,9 @@ function register_solid_schemas!()
     ]
     modal_keys = [
         geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), shared_material_key(; density_required=true), solid_mesh_key(),
-        solid_fixed_key(), solid_load_key(), solid_body_key(), solid_temperature_key(),
+        solid_fixed_key(), solid_load_key(), solid_body_key(; with_rotation=true), solid_temperature_key(),
         table("criteria", [
-            number("avoid_frequency", "Hz", "부품을 흔드는 진동수. 도는 기계는 분당 회전수 / 60이다"; positive=true),
+            number("avoid_frequency", "Hz", "부품을 흔드는 진동수. 도는 기계는 분당 회전수 / 60이다. 도는 부품은 서 있는 사람이 보는 진동수와 견준다"; positive=true),
             number("frequency_margin", "", "고유 진동수가 그 진동수에서 떨어져야 하는 비율"; default=0.2, positive=true),
         ], "결과를 판정하는 기준. 풀이에는 쓰지 않는다"),
         table("analysis", [

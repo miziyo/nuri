@@ -12,6 +12,7 @@
 - `mass_kg`: 전체 질량.
 - `rigid_mode_count`: 강체 모드의 수.
 - `iterations`: 고윳값 풀이의 반복 수.
+- `rotating`: 도는 물체면 `RotatingModes`, 아니면 `nothing`. 도는 물체의 `frequencies_hz`는 물체와 함께 도는 좌표의 값이다.
 """
 struct ModalResult{S <: SolidSystem}
     problem::S
@@ -22,7 +23,11 @@ struct ModalResult{S <: SolidSystem}
     mass_kg::Float64
     rigid_mode_count::Int
     iterations::Int
+    rotating::Union{Nothing, RotatingModes}
 end
+
+ModalResult(problem, frequencies_hz, modes, modal_masses_kg, effective_mass_fraction, mass_kg, rigid_mode_count, iterations) =
+    ModalResult(problem, frequencies_hz, modes, modal_masses_kg, effective_mass_fraction, mass_kg, rigid_mode_count, iterations, nothing)
 
 # ω²을 재는 단위 E / (ρ L²) (L은 형상의 가장 긴 변)에 곱하는 비율이다.
 # 이 비율보다 작은 ω²은 강체 모드로 본다. 가늘기 t/L인 외팔보의 ω²은 약 (t/L)²이므로 t/L이 0.0003보다 크면 헷갈리지 않는다.
@@ -110,17 +115,20 @@ function check_loaded_state(problem::SolidSystem, loaded_state::SolidSolution)
 end
 
 """
-    solve_modes(problem; mode_count=6, loaded_state=nothing, solver=MultifrontalLDLT()) -> ModalResult
+    solve_modes(problem; mode_count=6, loaded_state=nothing, rotation=nothing, solver=MultifrontalLDLT()) -> ModalResult
 
 `problem`은 부품 하나 (`SolidProblem`) 또는 이은 부품들 (`SolidAssembly`)이다. 고유 진동 문제 K φ = ω² M φ를 풀어 가장 낮은 진동수 `mode_count`개를 구한다 (강체 모드는 따로 센다).
 
 `loaded_state`에 같은 구조의 정적 해 (`SolidSolution`, 하중은 달라도 된다)를 주면, 그 변형 상태의 접선 강성 K_T(u)를 K로 쓴다.
 하중이 만든 응력이 진동수를 바꾸는 효과다. 누르는 하중이 좌굴 하중을 넘으면 `ArgumentError`를 던진다.
 
+`rotation`에 `Rotation`을 주면 물체와 함께 도는 좌표에서 원심 연화와 코리올리 힘을 넣어 푼다 (`rotating_matrices`. 부품 하나만).
+이때 `loaded_state`에는 원심력을 받은 상태를 준다. 결과의 `rotating`에 서 있는 사람이 보는 진동수가 있다.
+
 방향 d의 유효 질량 비율은 (φᵀ M r_d)² / (φᵀ M φ · m)이다. r_d는 모든 절점이 d로 1만큼 움직이는 벡터, m은 전체 질량이다.
 """
 function solve_modes(problem::SolidSystem; mode_count::Integer=6, loaded_state::Union{Nothing, SolidSolution}=nothing,
-                     solver::AbstractLinearSolver=MultifrontalLDLT())
+                     rotation::Union{Nothing, Rotation}=nothing, solver::AbstractLinearSolver=MultifrontalLDLT())
     if mode_count < 1
         throw(ArgumentError("mode_count must be at least 1, got $(mode_count)"))
     end
@@ -129,12 +137,18 @@ function solve_modes(problem::SolidSystem; mode_count::Integer=6, loaded_state::
         throw(ArgumentError("vibration analysis needs a positive material density (kg/m^3)"))
     end
     check_loaded_state(problem, loaded_state)
+    if rotation !== nothing && problem isa SolidAssembly
+        throw(ArgumentError("the vibration of a rotating body supports one part only"))
+    end
     free_map = free_dof_map(problem)
     u = loaded_state === nothing ? zeros(dof_count(problem)) : loaded_state.u
     stiffness = free_stiffness(problem, u, loaded_state !== nothing, free_map)
     mass = assemble_mass(problem)
 
     unit = maximum(material -> material.youngs_modulus_pa / material.density_kg_m3, materials) / longest_extent(problem)^2
+    if rotation !== nothing
+        return solve_rotating_modes(problem, rotation, stiffness, mass, free_map, mode_count, unit, solver)
+    end
     is_rigid(value) = abs(value) <= RIGID_MODE_RATIO * unit
     wanted(values) = mode_count + count(is_rigid, values)
     pairs = try
@@ -154,13 +168,17 @@ function solve_modes(problem::SolidSystem; mode_count::Integer=6, loaded_state::
     return modal_result(problem, pairs.values[elastic], pairs.vectors[:, elastic], mass, free_map, rigid_count, pairs.iterations)
 end
 
-# 고윳값 ω²과 φᵀ M φ = 1인 고유 벡터 (걸린 절점을 없앤 자유도)로 결과를 만든다.
-function modal_result(problem::SolidSystem, values, vectors, mass, free_map, rigid_count, iterations)
-    # φᵀ M φ = 1이므로 참여 계수 φᵀ M r_d의 제곱이 유효 질량이다.
+# 전체 질량과 모드 × 방향의 유효 질량 비율. φᴴ M φ = 1이므로 참여 계수 φᴴ M r_d의 크기의 제곱이 유효 질량이다.
+function effective_masses(mass, vectors)
     directions = [mod1(dof, 3) == axis ? 1.0 : 0.0 for dof in axes(mass, 1), axis in 1:3]
     mass_directions = mass * directions
     mass_kg = dot(view(directions, :, 1), view(mass_directions, :, 1))
-    effective_fraction = (transpose(vectors) * mass_directions) .^ 2 ./ mass_kg
+    return mass_kg, abs2.(adjoint(vectors) * mass_directions) ./ mass_kg
+end
+
+# 고윳값 ω²과 φᵀ M φ = 1인 고유 벡터 (걸린 절점을 없앤 자유도)로 결과를 만든다.
+function modal_result(problem::SolidSystem, values, vectors, mass, free_map, rigid_count, iterations)
+    mass_kg, effective_fraction = effective_masses(mass, vectors)
     modes = free_map === nothing ? vectors : free_map * vectors
     modal_masses_kg = ones(size(modes, 2))
     for column in axes(modes, 2)
