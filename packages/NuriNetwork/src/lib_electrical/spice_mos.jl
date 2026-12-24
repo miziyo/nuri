@@ -70,6 +70,8 @@ struct SpiceMOSCore <: Component
     roots::NTuple{4, Int}
     state_of_port::NTuple{4, Int}
     initial_states::Vector{Float64}
+    # 사용자가 준 키워드 (회로 환경 `EnvironmentParameters`를 받을 때 다시 만드는 데 쓴다).
+    keywords::Dict{Symbol, Any}
 end
 
 """
@@ -105,7 +107,7 @@ end
               CBD=0, CBS=0, CJ=0, MJ=0.5, CJSW=0, MJSW=0.33, PB=0.8, FC=0.5, CGSO=0, CGDO=0, CGBO=0,
               intrinsic_capacitance=:none, initial_condition=false, ICVDS=0, ICVGS=0, ICVBS=0,
               temperature=:device, TFIXED=300.15, TOFFSET=0, circuit_temperature_K=300.15, GMIN=1e-12,
-              polarity=:n)
+              TMEAS=300.15, polarity=:n)
 
 SPICE NMOS다. 포트 (G, D, S, B). 식은 `spice_mos_channel_A`를 본다. 단위는 SPICE 관례다: 길이 m, KP A/V²,
 U0 cm²/(V s), NSUB cm⁻³, NFS cm⁻², TOX m, CJ F/m², CJSW F/m, CGxO F/m.
@@ -115,18 +117,31 @@ U0 cm²/(V s), NSUB cm⁻³, NFS cm⁻², TOX m, CJ F/m², CJSW F/m, CGxO F/m.
 - 벌크 접합: IS_bd = JS AD (JS ≠ 0, AD ≠ 0) 아니면 IS (IS_bs는 AS). 바닥 용량 CBD (> 0) 아니면 CJ AD, 측벽 CJSW PD.
 - 겹침 전하: Q_gs = CGSO W v_gs, Q_gd = CGDO W v_gd, Q_gb = CGBO (L − 2 LD) v_gb.
 - 저항: RD > 0이면 RD, 아니면 RSH NRD (소스도 같음).
-- 온도 T = T_C + TOFFSET (`:device`) 또는 TFIXED (`:fixed`)는 열 전압 (접합, 약반전)에만 쓴다.
+- 온도 T = T_C + TOFFSET (`:device`) 또는 TFIXED (`:fixed`)는 열 전압 (접합, 약반전)에 쓴다. T ≠ TMEAS이면
+  SPICE3 온도 보정을 한다 (PC 측정 docs/problems/313c-pc-probe.md 7절, 옛 상수 k, q): KP(T) = KP (T/T_m)^−1.5
+  (U0도 같다), E_g(T) = 1.16 − 7.02e-4 T²/(T + 1108), IS(T) = IS exp(−E_g(T)/V_t(T) + E_g(T_m)/V_t(T_m)) (JS도 같다),
+  pb(T) = −2 V_t (1.5 ln(T/300.15) − E_g(T)/(2 V_t) + 1.1150877/(2 V_t(300.15))), φ(T) = (T/T_m)(PHI − pb(T_m)) + pb(T),
+  VBI(T) = VTO − GAMMA √PHI + p (E_g(T_m) − E_g(T))/2 + (φ(T) − PHI)/2 (p는 극성 부호), 채널 식의 PHI 자리에 φ(T).
+  접합 용량의 PB 온도 보정은 하지 않는다 (측정 없음).
 
 `junction_capacitance`가 true면 벌크 접합 전하를 둔다. `intrinsic_capacitance`는 `:none`만 된다 (Meyer, 전하 보존
 모델은 아직 없다). 처음 조건을 켜면 처음 상태는 v_gs = ICVGS, v_ds = ICVDS, v_bs = ICVBS에서 정하고 아니면 0이다.
 """
-function SpiceNMOS(; level=1, area=1, scale=1, L=1e-4, W=1e-4, LD=0, KP=2e-5, VTO=0, GAMMA=0, PHI=0.6, LAMBDA=0,
+SpiceNMOS(; keywords...) = spice_nmos(values(keywords); keywords...)
+
+# `SpiceNMOS`의 본체다. `given`은 사용자가 준 키워드 모음이다.
+function spice_nmos(::NamedTuple; level=1, area=1, scale=1, L=1e-4, W=1e-4, LD=0, KP=2e-5, VTO=0, GAMMA=0,
+                   PHI=0.6, LAMBDA=0,
                    IS=1e-14, JS=0, N=1, AD=0, AS=0, PD=0, PS=0, RD=0, RS=0, RSH=0, NRD=1, NRS=1, TOX=1e-7, NSUB=0,
                    U0=600, THETA=0, ETA=0, KAPPA=0.2, VMAX=0, NFS=0, XJ=0, DELTA=0, junction_capacitance=false,
                    CBD=0, CBS=0, CJ=0, MJ=0.5, CJSW=0, MJSW=0.33, PB=0.8, FC=0.5, CGSO=0, CGDO=0, CGBO=0,
                    intrinsic_capacitance=:none, initial_condition=false, ICVDS=0, ICVGS=0, ICVBS=0,
                    temperature=:device, TFIXED=300.15, TOFFSET=0, circuit_temperature_K=300.15, GMIN=1e-12,
-                   polarity=:n)
+                   TMEAS=300.15, polarity=:n)
+    given = ee_resolved_keywords((; level, area, scale, L, W, LD, KP, VTO, GAMMA, PHI, LAMBDA, IS, JS, N, AD, AS, PD,
+        PS, RD, RS, RSH, NRD, NRS, TOX, NSUB, U0, THETA, ETA, KAPPA, VMAX, NFS, XJ, DELTA, junction_capacitance, CBD,
+        CBS, CJ, MJ, CJSW, MJSW, PB, FC, CGSO, CGDO, CGBO, intrinsic_capacitance, initial_condition, ICVDS, ICVGS,
+        ICVBS, temperature, TFIXED, TOFFSET, circuit_temperature_K, GMIN, TMEAS, polarity))
     p = ee_polarity_sign(polarity)
     if level != 1 && level != 3
         throw(ArgumentError("level must be 1 or 3"))
@@ -155,6 +170,24 @@ function SpiceNMOS(; level=1, area=1, scale=1, L=1e-4, W=1e-4, LD=0, KP=2e-5, VT
     GAMMA = ee_nonnegative_parameter(GAMMA, :GAMMA)
     beta = positive_electrical_parameter(KP, :KP) * factor * W / effective_length_m
     builtin_V = finite_electrical_parameter(VTO, :VTO) - GAMMA * sqrt(PHI)
+    measured_K = positive_electrical_parameter(TMEAS, :TMEAS)
+    # SPICE3 온도 보정 (T = T_m이면 하지 않아 예전 값과 비트까지 같다).
+    mobility_factor = 1.0
+    saturation_factor = 1.0
+    channel_phi_V = PHI
+    if device_K != measured_K
+        mobility_factor = (device_K / measured_K)^-1.5
+        measured_gap_V = spice_mos_energy_gap_V(measured_K)
+        device_gap_V = spice_mos_energy_gap_V(device_K)
+        saturation_factor = exp(-device_gap_V / thermal_V + measured_gap_V / ee_spice_thermal_voltage_V(measured_K))
+        channel_phi_V = (device_K / measured_K) * (PHI - spice_mos_built_in_potential_V(measured_K)) +
+            spice_mos_built_in_potential_V(device_K)
+        if channel_phi_V <= 0
+            throw(ArgumentError("PHI at the device temperature must be positive"))
+        end
+        builtin_V += p * (measured_gap_V - device_gap_V) / 2 + (channel_phi_V - PHI) / 2
+        beta *= mobility_factor
+    end
     # Level 3 상수: COX = ε_ox/TOX, Fn = DELTA π ε_si/(2 COX W), α = 2 ε_si/(q NSUB), q NFS/COX.
     oxide_F_m2 = EE_SPICE_MOS_OXIDE_F_M / positive_electrical_parameter(TOX, :TOX)
     substrate_m3 = ee_nonnegative_parameter(NSUB, :NSUB) * 1e6
@@ -163,8 +196,8 @@ function SpiceNMOS(; level=1, area=1, scale=1, L=1e-4, W=1e-4, LD=0, KP=2e-5, VT
     fast_states = EE_SPICE_MOS_CHARGE_C * ee_nonnegative_parameter(NFS, :NFS) * 1e4 / oxide_F_m2
     eta_term = 8.15e-22 * ee_nonnegative_parameter(ETA, :ETA) / (oxide_F_m2 * effective_length_m^3)
     emission_V = positive_electrical_parameter(N, :N) * thermal_V
-    saturation_A = ee_nonnegative_parameter(IS, :IS) * factor
-    current_density = ee_nonnegative_parameter(JS, :JS) * factor
+    saturation_A = ee_nonnegative_parameter(IS, :IS) * factor * saturation_factor
+    current_density = ee_nonnegative_parameter(JS, :JS) * factor * saturation_factor
     AD = ee_nonnegative_parameter(AD, :AD)
     AS = ee_nonnegative_parameter(AS, :AS)
     bulk_drain_A = current_density != 0 && AD != 0 ? current_density * AD : saturation_A
@@ -211,11 +244,12 @@ function SpiceNMOS(; level=1, area=1, scale=1, L=1e-4, W=1e-4, LD=0, KP=2e-5, VT
             end
         end
     end
-    core = SpiceMOSCore(p, Int(level), beta, builtin_V, GAMMA, PHI, finite_electrical_parameter(LAMBDA, :LAMBDA),
+    core = SpiceMOSCore(p, Int(level), beta, builtin_V, GAMMA, channel_phi_V, finite_electrical_parameter(LAMBDA, :LAMBDA),
         thermal_V, effective_length_m, W, LD, ee_nonnegative_parameter(XJ, :XJ), ee_nonnegative_parameter(THETA, :THETA),
         eta_term, ee_nonnegative_parameter(KAPPA, :KAPPA), ee_nonnegative_parameter(VMAX, :VMAX),
-        positive_electrical_parameter(U0, :U0) * 1e-4, fast_states, narrow_V, depletion_m2_V, bulk_drain_A,
-        bulk_source_A, emission_V, ee_nonnegative_parameter(GMIN, :GMIN), capacitors, roots, state_of_port, states)
+        positive_electrical_parameter(U0, :U0) * 1e-4 * mobility_factor, fast_states, narrow_V, depletion_m2_V,
+        bulk_drain_A, bulk_source_A, emission_V, ee_nonnegative_parameter(GMIN, :GMIN), capacitors, roots,
+        state_of_port, states, given)
     drain_Ohm = RD > 0 ? Float64(RD) : ee_nonnegative_parameter(RSH, :RSH) * ee_nonnegative_parameter(NRD, :NRD)
     source_Ohm = RS > 0 ? Float64(RS) : ee_nonnegative_parameter(RSH, :RSH) * ee_nonnegative_parameter(NRS, :NRS)
     return SpiceMOS(core, ee_nonnegative_parameter(drain_Ohm, :RD) / factor,
@@ -228,6 +262,17 @@ end
 SPICE PMOS다. `SpiceNMOS(; polarity=:p, kwargs...)`와 같다 (극성 전압 v = −e에서 같은 식).
 """
 SpicePMOS(; kwargs...) = SpiceNMOS(; polarity=:p, kwargs...)
+
+# SPICE3 띠 간격 E_g(T) = 1.16 − 7.02e-4 T²/(T + 1108) [V].
+spice_mos_energy_gap_V(temperature_K) = 1.16 - 7.02e-4 * temperature_K^2 / (temperature_K + 1108)
+
+# SPICE3 pbfact(T) = −2 V_t (1.5 ln(T/300.15) − E_g(T)/(2 V_t) + 1.1150877/(2 V_t(300.15))) [V].
+function spice_mos_built_in_potential_V(temperature_K)
+    thermal_V = ee_spice_thermal_voltage_V(temperature_K)
+    reference_V = ee_spice_thermal_voltage_V(300.15)
+    return -2 * thermal_V * (1.5 * log(temperature_K / 300.15) - spice_mos_energy_gap_V(temperature_K) / (2 * thermal_V) +
+        1.1150877 / (2 * reference_V))
+end
 
 # 용량 가지로 이어진 마디 묶음과 뿌리 (묶음의 가장 작은 포트), 뿌리가 아닌 포트의 상태 번호.
 function spice_mos_charge_nodes(capacitors)
