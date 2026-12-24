@@ -10,7 +10,7 @@ using NuriODE: BDF, DormandPrince
         @test_throws ArgumentError DiscreteStateSpace(no_state(one1)...; sample_time_s=0.0)
         @test_throws ArgumentError DiscreteStateSpace(ones(2, 2), one1, one1, one1; sample_time_s=0.1)
         @test_throws ArgumentError DiscreteStateSpace(no_state(fill(NaN, 1, 1))...; sample_time_s=0.1)
-        @test_throws ArgumentError Relay(; on_threshold=0.0, off_threshold=0.0)
+        @test_throws ArgumentError HysteresisRelay(; on_threshold=0.0, off_threshold=0.0)
     end
 
     @testset "2. 표본 유지와 한 표본 늦추기 ($(nameof(typeof(method))))" for method in (BDF(), DormandPrince())
@@ -61,7 +61,7 @@ using NuriODE: BDF, DormandPrince
         system = BlockSystem()
         add_block!(system, "x", Integrator(0.5))
         add_block!(system, "opposite", Gain(-1.0))
-        add_block!(system, "relay", Relay(; on_threshold=-0.25, off_threshold=-0.75, on_value=1.0, off_value=-1.0))
+        add_block!(system, "relay", HysteresisRelay(; on_threshold=-0.25, off_threshold=-0.75, on_value=1.0, off_value=-1.0))
         connect!(system, ("x", 1), ("opposite", 1))
         connect!(system, ("opposite", 1), ("relay", 1))
         connect!(system, ("relay", 1), ("x", 1))
@@ -77,7 +77,7 @@ using NuriODE: BDF, DormandPrince
         for (initially_on, expected) in ((true, 3.0), (false, 2.0))
             system = BlockSystem()
             add_block!(system, "input", Step(1.0, 0.0, 5.0; zero_crossing=true))
-            add_block!(system, "relay", Relay(; on_threshold=1.0, off_threshold=-1.0, on_value=3.0, off_value=2.0, initially_on))
+            add_block!(system, "relay", HysteresisRelay(; on_threshold=1.0, off_threshold=-1.0, on_value=3.0, off_value=2.0, initially_on))
             connect!(system, ("input", 1), ("relay", 1))
             output = signal(simulate(system, BDF(); t_end=2.0, n_steps=4), "relay")
             @test output[1] == expected
@@ -85,7 +85,20 @@ using NuriODE: BDF, DormandPrince
         end
     end
 
-    @testset "7. 케이스 설정" begin
+    @testset "7. 시작 시각의 표본을 받는 계전기" begin
+        # 표본을 읽기 전의 출력 0이 계전기를 켠 채로 두면 안 된다.
+        system = BlockSystem()
+        add_block!(system, "relay", HysteresisRelay(; on_threshold=-1.0, off_threshold=-3.0))
+        add_block!(system, "hold", DiscreteStateSpace(no_state(ones(1, 1))...; sample_time_s=0.5))
+        add_block!(system, "input", Ramp(; slope=1.0, initial_output=-2.0))
+        connect!(system, ("input", 1), ("hold", 1))
+        connect!(system, ("hold", 1), ("relay", 1))
+        output = signal(simulate(system, BDF(); t_end=2.0, n_steps=8), "relay")
+        @test output[[1, 2, 4]] == [0.0, 0.0, 0.0]
+        @test output[end] == 1.0
+    end
+
+    @testset "8. 케이스 설정" begin
         hold = NuriSystem.discrete_state_space_from_params(Dict("D" => [[2.0]], "sample_time" => 0.5))
         @test (hold.D, hold.sample_time_s, length(hold.x0)) == ([2.0;;], 0.5, 0)
         delay = NuriSystem.discrete_state_space_from_params(Dict("A" => [[0.0]], "B" => [[1.0]], "C" => [[1.0]],

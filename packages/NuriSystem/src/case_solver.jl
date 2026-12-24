@@ -186,7 +186,7 @@ function __init__()
     register_block_type!("sample_hold", params -> AsynchronousSampleHold(; initial_output=get(params, "Y0", 0)))
     register_block_type!("state_space", state_space_from_params)
     register_block_type!("discrete_state_space", discrete_state_space_from_params)
-    register_block_type!("relay", params -> Relay(; on_threshold=required(params, "on_threshold"),
+    register_block_type!("relay", params -> HysteresisRelay(; on_threshold=required(params, "on_threshold"),
         off_threshold=required(params, "off_threshold"), on_value=get(params, "on_value", 1),
         off_value=get(params, "off_value", 0), initially_on=get(params, "initially_on", false)))
     register_block_type!("concatenate", params -> Concatenate(;

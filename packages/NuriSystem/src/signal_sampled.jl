@@ -105,64 +105,65 @@ function after_events!(x, block::DiscreteStateSpace, u, t, mode)
 end
 
 """
-    Relay(; on_threshold, off_threshold, on_value=1, off_value=0, initially_on=false)
+    HysteresisRelay(; on_threshold, off_threshold, on_value=1, off_value=0, initially_on=false)
 
 되돌림이 있는 계전기. u₁이 on_threshold 이상이 되면 켜져 on_value를 내보내고, off_threshold 이하가 되면 꺼져
 off_value를 내보낸다. 두 값 사이에서는 앞 상태를 지킨다. 시작 입력이 두 값 사이면 initially_on을 따른다.
 """
-struct Relay <: Block
+struct HysteresisRelay <: Block
     on_threshold::Float64
     off_threshold::Float64
     on_value::Float64
     off_value::Float64
     initially_on::Bool
 
-    function Relay(; on_threshold, off_threshold, on_value=1, off_value=0, initially_on=false)
-        on = signal_parameter(on_threshold, "Relay on threshold")
-        off = signal_parameter(off_threshold, "Relay off threshold")
+    function HysteresisRelay(; on_threshold, off_threshold, on_value=1, off_value=0, initially_on=false)
+        on = signal_parameter(on_threshold, "HysteresisRelay on threshold")
+        off = signal_parameter(off_threshold, "HysteresisRelay off threshold")
         if on <= off
-            throw(ArgumentError("Relay on threshold must be greater than the off threshold"))
+            throw(ArgumentError("HysteresisRelay on threshold must be greater than the off threshold"))
         end
-        return new(on, off, signal_parameter(on_value, "Relay on value"), signal_parameter(off_value, "Relay off value"),
+        return new(on, off, signal_parameter(on_value, "HysteresisRelay on value"), signal_parameter(off_value, "HysteresisRelay off value"),
             initially_on)
     end
 end
 
 mutable struct RelayMode
     on::Bool
+    start_s::Float64  # 시작 시각 [s]. 시작 시각에는 앞 상태가 없다.
 end
 
-n_inputs(::Relay) = 1
-n_outputs(::Relay) = 1
-has_direct_feedthrough(::Relay) = false
-n_events(::Relay) = 2
-event_directions(::Relay) = [1, -1]
-event_terminal(::Relay) = [true, true]
-checks_edges(::Relay) = true
-simulation_internal_state(block::Relay) = RelayMode(block.initially_on)
+n_inputs(::HysteresisRelay) = 1
+n_outputs(::HysteresisRelay) = 1
+has_direct_feedthrough(::HysteresisRelay) = false
+n_events(::HysteresisRelay) = 2
+event_directions(::HysteresisRelay) = [1, -1]
+event_terminal(::HysteresisRelay) = [true, true]
+checks_edges(::HysteresisRelay) = true
+simulation_internal_state(block::HysteresisRelay) = RelayMode(block.initially_on, NaN)
 
-function outputs!(y, block::Relay, x, u, t)
+function outputs!(y, block::HysteresisRelay, x, u, t)
     y[1] = block.initially_on ? block.on_value : block.off_value
     return nothing
 end
 
-function simulation_output!(y, block::Relay, x, u, t, mode, workspace)
+function simulation_output!(y, block::HysteresisRelay, x, u, t, mode, workspace)
     y[1] = mode.on ? block.on_value : block.off_value
     return nothing
 end
 
-function event_values!(guards, block::Relay, x, u, t, mode)
+function event_values!(guards, block::HysteresisRelay, x, u, t, mode)
     guards[1] = u[1] - block.on_threshold
     guards[2] = u[1] - block.off_threshold
     return nothing
 end
 
-function apply_event!(x, ::Relay, u, t, index, mode)
+function apply_event!(x, ::HysteresisRelay, u, t, index, mode)
     mode.on = index == 1
     return nothing
 end
 
-function refresh_mode!(mode, block::Relay, x, u, t)
+function refresh_mode!(mode, block::HysteresisRelay, x, u, t)
     if u[1] > block.on_threshold
         mode.on = true
     elseif u[1] < block.off_threshold
@@ -171,17 +172,19 @@ function refresh_mode!(mode, block::Relay, x, u, t)
     return nothing
 end
 
-function start_mode!(mode, block::Relay, x, u, t, x_probe, u_probe, t_probe)
-    if u[1] >= block.on_threshold
-        mode.on = true
-    elseif u[1] <= block.off_threshold
-        mode.on = false
-    end
+function start_mode!(mode, block::HysteresisRelay, x, u, t, x_probe, u_probe, t_probe)
+    mode.start_s = t
+    mode.on = u[1] >= block.on_threshold || (u[1] > block.off_threshold && block.initially_on)
     return nothing
 end
 
-function after_events!(x, block::Relay, u, t, mode)
+function after_events!(x, block::HysteresisRelay, u, t, mode)
     before = mode.on
-    refresh_mode!(mode, block, x, u, t)
+    if t == mode.start_s
+        # 앞 블록이 시작 시각의 표본을 이제 읽었을 수 있다. 처음 상태부터 다시 정한다.
+        start_mode!(mode, block, x, u, t, x, u, t)
+    else
+        refresh_mode!(mode, block, x, u, t)
+    end
     return mode.on != before
 end

@@ -201,6 +201,9 @@ function simulink_block!(builder, block, port)
         end
         return build(builder, block, port)
     end
+    if haskey(block.parameters, "#function")
+        return matlab_function!(builder, block, port)
+    end
     value(key) = parameter(builder, block, key)
     build = get(SIMULINK_BLOCKS, block.type, nothing)
     if isnothing(build)
@@ -210,6 +213,29 @@ function simulink_block!(builder, block, port)
         build(builder, block, name, inputs, key -> element(value(key), i))
     end
     return nothing
+end
+
+# MATLAB Function 블록은 아는 것만 손으로 옮긴다.
+# 되돌림이 있는 온도 조절기: 표본 시각마다 방 온도가 min_temp보다 낮으면 켜고 max_temp보다 높으면 끈다. 전원이 0이면 끈다.
+function matlab_function!(builder, block, port)
+    if block.parameters["#function"] != "function heat = thermostat(power, Troom, max_temp, min_temp)"
+        throw(UnsupportedBlock(block.path, "옮기지 않은 MATLAB 함수"))
+    end
+    name = safe_name(builder, block.path)
+    power, room = only(source_signal(builder, block.path, 1)), only(source_signal(builder, block.path, 2))
+    cooling = signal_block!(builder, "$name sample", "discrete_state_space", [room]; D=[[-1.0]],
+        sample_time=parse(Float64, block.parameters["SampleTime"]))
+    limit(key) = -builder.netlist.workspace[key]
+    heating = signal_block!(builder, "$name relay", "relay", [cooling]; on_threshold=limit("min_temp"),
+        off_threshold=limit("max_temp"))
+    builder.outputs[(block.path, port)] = [signal_block!(builder, name, "product", [heating, power]; inputs=2)]
+    return nothing
+end
+
+# 손으로 바꾸는 스위치. 넷리스트에 위치가 없으므로 처음 위치 (첫째 입력)로 둔다.
+function manual_switch_block!(builder, block, name, inputs, value)
+    push!(builder.warnings, "$(block.path): 스위치의 위치를 첫째 입력으로 봄")
+    return signal_block!(builder, name, "gain", inputs[1:1]; k=1.0)
 end
 
 function sum_signs(text)
@@ -509,6 +535,7 @@ const SIMULINK_BLOCKS = Dict{String, Any}(
         A=[[0.0]], B=[[1.0]], C=[[1.0]], D=[[0.0]], x0=[value("InitialCondition")], sample_time=sample_time(block, value)),
     "DiscreteTransferFcn" => discrete_transfer_function_block!,
     "Relay" => relay_block!,
+    "ManualSwitch" => manual_switch_block!,
     "TransportDelay" => (b, block, name, inputs, value) -> signal_block!(b, name, "constant_delay", inputs;
         DelayTime=value("DelayTime"), InputHistory=value("InitialOutput")),
 )

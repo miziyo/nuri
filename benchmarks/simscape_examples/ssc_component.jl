@@ -812,6 +812,8 @@ const ENUM_NAMES = Dict("math_function" => MATH_CHOICES, "interpolation" => ["li
     "extrapolation" => ["linear", "nearest", "error"], "gas_spec" => ["perfect_gas", "semiperfect_gas", "real_gas"], "T_range_G" => ["from_props", "min_max"],
     "pT_region_G" => ["from_props", "min_max", "validity_matrix"], "pT_region_TL" => ["min_max", "validity_matrix"],
     "table_dimensions_TL" => ["two_dimensional", "one_dimensional"],
+    "rho_parameterization_2D" => ["rho_beta_alpha", "rho_table", "rho_reference"], "rho_parameterization_1D" => ["rho_vector", "rho_reference"],
+    "u_parameterization_2D" => ["u_cp", "u", "cp"], "u_parameterization_1D" => ["u", "cp"],
     "trace_gas_model" => ["none", "track_fraction", "track_properties"])
 
 "번호의 뜻을 모르는 열거 값. 견주어 보려고 하면 멈춘다. 그냥 두면 틀린 갈래의 식을 조용히 고른다."
