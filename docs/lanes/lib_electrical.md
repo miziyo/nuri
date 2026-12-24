@@ -4,22 +4,23 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-24, 312t PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-24, 312u PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 263/285, Battery 16/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical이고
-  benchmark 칸이 빈 행 (22개: SPICE NIGBT, FEM 5, RC Servo, Magnetic Rotor, 작동기 4, Motor & Drive, Hybrid Excitation
+- Electrical 264/285, Battery 16/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical이고
+  benchmark 칸이 빈 행 (21개: SPICE NIGBT, FEM 5, Magnetic Rotor, 작동기 4, Motor & Drive, Hybrid Excitation
   PMSM, Rotating Air Gap, Simplified Generator, Average-Value VSC, N-Channel IGBT, LDMOS 2, Environment Parameters).
-- 마지막 묶음 312t (docs/reports/312t-electrical-mmc-simscape.md): MMC 3종을 PC Simscape 측정 (docs/problems/312t-pc-probe.md)에
+- 마지막 묶음 312u (docs/reports/312u-electrical-rc-servo.md): RC Servo (`RCServo`, rc_servo.jl). 식은 PC 측정
+  docs/problems/312t-pc-probe.md 5절. Simscape 18사례 각 1.3e-4도 이하. 모드 = 부품 memory 기록 (펄스 시작 시각, 신호 높음,
+  폭, 제어 방향, 끝 멈춤), 감시 함수 3개 모두 상승. 회전자 관성 J_r·N (Simscape, docstring에 물리값 쓰는 법).
+- 앞 묶음 312t (docs/reports/312t-electrical-mmc-simscape.md): MMC 3종을 PC Simscape 측정 (docs/problems/312t-pc-probe.md)에
   맞춤. 등가 모델은 팔마다 커패시터 하나 (`EEMMCArmEquivalent`), 다이오드 강하, 파형 하프 s = (1+ref)/2, ref == 0 막힘
   (`zero_reference=:half`가 예전 동작), 상세 vc는 ESR 강하 없음 (`EEMMCCapacitor`). Simscape 24사례 2.4e-5 이하.
   배운 것: 하프 PWM 음의 게이트는 전류 방향마다 s가 다르다 (i > 0: |G|). 상세 모델 커패시터와 ESR을 따로 두고 모듈을
   2개 이상 이으면 t=0에서 "inconsistent dependent states" → 커패시터와 ESR을 한 부품으로.
-- **다음 작업 312u**: RC Servo (식은 docs/problems/312t-pc-probe.md 5절, 기록 rc_*.csv 18개), 그다음 N-Channel IGBT,
-  N/P-Channel LDMOS, SPICE NIGBT (식은 docs/problems/312s-pc-probe.md, 기록 312s CSV 41개). 이미 정한 것 (Simscape 기본 원칙):
-  LDMOS 저항 온도 방향은 Simscape대로 (실제와 반대, 문서에 적기), IGBT 표 V_CE 바깥은 마지막 구간 직선 연장, RC Servo
-  회전자 관성 J·N (Simscape). IGBT 분석 메모: 방정식 방식은 MOSFET (드레인 = PNP 베이스) + PNP, 방법 1 (Ices·Vce(sat))
-  Vth(398.15 K) 5.22379는 T2에서 Vce 3 V 풀이와 맞음, 방법 2 (Vce(sat)·EG) Vth 5.57237은 아직 설명 못함.
+- **다음 작업 312v**: N-Channel IGBT, 그다음 N/P-Channel LDMOS, SPICE NIGBT (식은 docs/problems/312s-pc-probe.md, 기록 312s CSV 41개). 이미 정한 것 (Simscape 기본 원칙):
+  LDMOS 저항 온도 방향은 Simscape대로 (실제와 반대, 문서에 적기), IGBT 표 V_CE 바깥은 마지막 구간 직선 연장. IGBT 분석 메모: 방정식 방식은 MOSFET (드레인 = PNP 베이스) + PNP, 방법 1 (Ices·Vce(sat))
+  Vth(398.15 K) 5.22379는 T2에서 Vce 3 V 풀이와 맞음, I_S 맞춤은 MOSFET GMIN 1e-12·V_DS를 빼고 푼다 (넣으면 6e-5), 방법 2 (Vce(sat)·EG) Vth 5.57237은 아직 설명 못함.
 - 앞 묶음 312s (docs/reports/312s-electrical-magnetic-core-datasheet-mmc.md):
   (1) Magnetic Core `parameterization=:magnetic_characteristics` (B_r, H_c, B_m, H_m → JA, 고리가 B_r·H_c를 정확히 지남)와
   `:bh_curve` (내려가는 가지 표 → JA, 최소 제곱). Simscape 맞춤 기준은 알 수 없어 Simscape와 같은 JA 값은 안 나온다 (보고서).
