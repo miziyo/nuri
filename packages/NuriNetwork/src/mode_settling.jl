@@ -15,7 +15,8 @@ function settle_network_modes!(work, block, x, u, t, probe=nothing; reset=false)
     saved_guards = probe === nothing ? nothing : similar(work.guard_values)
     saved_z = probe === nothing ? nothing : similar(work.z)
     try
-        for round in 1:(2 * length(block.components) + 2)
+        # 한 회차에 모드 하나를 바꾼다. 감시 함수마다 모드가 바뀌는 부품 (HBridge)이 있어 감시 함수의 수도 센다.
+        for round in 1:(2 * max(length(block.components), length(block.directions)) + 2)
             solve_network!(work, block, x, u, t)
             visit_groups!(guards!, (work.guard_values,), block.groups, p, work.modes)
             changed = settle_one_mode!(work, block, p, probe, saved_guards, saved_z, reset)

@@ -38,7 +38,7 @@ Electrical 스레드의 3상 인버터 (게이트 멀티플렉서, 전기 포트
 
 ## 시험
 
-- 새 시험: `packages/NuriNetwork/test/lib_electrical/complementary_switches.jl` (344개). 스위치 3종, 게이트 연결 3종, 시작 위상 10가지, DOPRI5·BDF·NDF·RK4.
+- 새 시험: `packages/NuriNetwork/test/lib_electrical/complementary_switches.jl` (345개). 스위치 3종, 게이트 연결 3종, 시작 위상 10가지, DOPRI5·BDF·NDF·RK4.
 - 정지면, 클러치, 변속기, 고정 간격 사건 등 사건을 쓰는 벤치마크 59개: 모두 통과.
 - 스위치, 변환기, H-브리지, 논리, 고장 부품의 전기 벤치마크 21개: 모두 통과.
 - `lib_electrical` 시험 전체, NuriNetwork의 전기·정지면·클러치·기어 시험, 정리 규칙 시험: 통과. 나머지 NuriNetwork 시험은 매일 도는 전체 시험에서 확인한다.

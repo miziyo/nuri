@@ -86,4 +86,19 @@ end
             end
         end
     end
+
+    @testset "3. H-브리지 여러 개의 시작 모드" begin
+        # 브리지마다 PWM, REV, BRK 모드 세 개가 시작에서 함께 켜진다.
+        network = PhysicalNetwork()
+        add_component!(network, "control", DCVoltageSource(; voltage_V=5), "c", "ground")
+        for k in 1:8
+            add_component!(network, "bridge$k", HBridge(), "c", "ground", "c", "c", "p", "m")
+        end
+        add_component!(network, "load", Resistor(; resistance_Ohm=10), "p", "m")
+        add_component!(network, "reference", Resistor(; resistance_Ohm=1), "m", "ground")
+        block = NetworkBlock(network)
+        work = NuriSystem.simulation_internal_state(block)
+        NuriNetwork.settle_network_modes!(work, block, Float64[], Float64[], 0.0)
+        @test count(==(7), work.modes) == 8
+    end
 end
