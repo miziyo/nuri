@@ -87,6 +87,9 @@ face_distance(selector::CadFaceSelector, point::Point3) = signed_distance(FaceNe
 법선 방향만 잡은 평면 (대칭면)의 가장자리는 응력이 유한하고, 진짜 최대 응력이 그곳에 있을 수 있으므로 빼지 않는다.
 """
 function restrains_tangent(support::FixedSupport)
+    if support.along_normal
+        return false
+    end
     return any(normal -> any(component -> abs(normal[component]) < 0.99, support.components), support.face.normals)
 end
 

@@ -273,7 +273,7 @@ function amplitude_stress_peaks(problem::SolidProblem, u::AbstractVector, loaded
                                 exclusion::Union{Nothing, StressExclusion}=nothing)
     displacements = [element_displacement_matrix(u, dofs) for dofs in problem.element_dofs]
     steady = loaded_state === nothing ? nothing : [element_displacement_matrix(loaded_state.u, dofs) for dofs in problem.element_dofs]
-    stress_at(position, gradients) =
+    stress_at(position, gradients, _) =
         amplitude_stress(problem.material, displacement_gradient(displacements[position], gradients),
                          steady === nothing ? nothing : displacement_gradient(steady[position], gradients))
     return element_stress_peaks(problem, stress_at, exclusion)

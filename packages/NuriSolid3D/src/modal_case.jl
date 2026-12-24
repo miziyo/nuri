@@ -42,6 +42,7 @@ function run_solid3d_modal_case(case::NuriCore.Case)
         throw(ArgumentError("solid3d_modal does not support [defeaturing] or stress_refinement"))
     end
     analysis = get(params, "analysis", Dict{String, Any}())
+    reject_rotation(params)
     mode_count = get(analysis, "mode_count", 6)
     tolerance = Float64(get(analysis, "frequency_tolerance", 0.01))
     max_dofs = get(mesh_table, "max_dofs", 300_000)
@@ -95,6 +96,13 @@ function modal_case_result(log, params, modal, change, tolerance, is_auto_size)
         write_solid_vtk(output["vtk"], modal)
     end
     return ModalCaseResult(modal, change, log)
+end
+
+# 도는 물체의 진동에는 원심력이 만든 응력 말고도 원심 연화와 코리올리 힘이 들어간다. 아직 넣지 않았으므로 틀린 답을 내지 않게 막는다.
+function reject_rotation(params::AbstractDict)
+    if get(get(params, "body", Dict{String, Any}()), "rotation_speed", 0.0) != 0
+        throw(ArgumentError("vibration of a rotating body (rotation_speed) is not supported yet"))
+    end
 end
 
 is_assembly_case(params::AbstractDict) = any(key -> haskey(params, key), ("part", "contact", "bolt"))
@@ -161,7 +169,7 @@ function wants_load_stress!(log::NuriCore.DecisionLog, params::AbstractDict, ana
     end
     fixed = get(params, "fixed", Any[])
     gravity = get(get(params, "body", Dict{String, Any}()), "gravity", [0.0, 0.0, 0.0])
-    is_loaded = !isempty(get(params, "load", Any[])) || any(!=(0), gravity) ||
+    is_loaded = !isempty(get(params, "load", Any[])) || any(!=(0), gravity) || has_temperature(params) ||
                 any(entry -> any(!=(0), get(entry, "displacement", [0.0, 0.0, 0.0])), fixed)
     choice = NuriCore.decide_setting!(log, analysis, "load_stress"; name="analysis.load_stress") do
         if !is_loaded
