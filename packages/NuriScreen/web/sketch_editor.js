@@ -623,7 +623,7 @@ export class SketchEditor {
           [
             answer.freedom ? `남은 자유도 ${answer.freedom}개` : '모두 정해졌습니다',
             answer.outline.ok
-              ? `닫힌 윤곽${answer.outline.hole_count ? `, 구멍 ${answer.outline.hole_count}개` : ''}`
+              ? `닫힌 윤곽${answer.outline.outline_count > 1 ? ` ${answer.outline.outline_count}개` : ''}${answer.outline.hole_count ? `, 구멍 ${answer.outline.hole_count}개` : ''}`
               : '윤곽이 아직 닫히지 않았습니다',
             extra.length ? `없어도 되는 조건: ${extra.join(', ')}` : '',
           ]

@@ -1,6 +1,7 @@
-# 103c. 고유 진동: 상자의 정확한 해 (격자 3개), 누르는 하중을 받는 기둥의 보 이론, 구멍 뚫린 판의 CalculiX를 검사한다.
+# 103c. 고유 진동: 상자의 정확한 해 (격자 3개), 누르는 하중을 받는 기둥의 보 이론, 구멍 뚫린 판과 겹쳐 이은 판의 CalculiX를 검사한다.
 module Solid3DModalBenchmark
 
+using NuriCore
 using NuriGeometry
 using NuriSolid3D
 using Printf
@@ -59,6 +60,18 @@ function plate_frequencies(shape, mesh; pull_pa=0.0, is_free=false)
     return solve_modes(problem; mode_count=6, loaded_state=state)
 end
 
+# 겹쳐 이은 판 두 장의 z = 0 끝을 고정하고, 다른 끝을 pull_n으로 당긴 채 구한 진동수 6개
+function lap_joint_frequencies(pull_n)
+    table(; values...) = Dict{String, Any}(string(key) => value for (key, value) in values)
+    lower, upper = "solid #37", "solid #386"
+    params = table(geometry=table(step=joinpath(@__DIR__, "..", "examples", "step", "lap_joint.step")),
+                   material=table(youngs_modulus=200e9, poisson_ratio=0.3, density=7800.0), fixed=Any[table(part=lower, faces=[5])])
+    if pull_n != 0
+        params["load"] = Any[table(part=upper, faces=[12], force=[0.0, 0.0, pull_n])]
+    end
+    return run_solid3d_modal_case(NuriCore.Case("lap_joint", "solid3d_modal", params)).modal.frequencies_hz
+end
+
 @testset "103c. 3D 고유 진동" begin
     # V1. 법선만 잡은 상자 1 × 0.8 × 0.6 m의 진동수 10개. 허용: 가장 고운 격자 2e-4, 관측 차수 3 이상 (Q2 이론 4차).
     sides = (1.0, 0.8, 0.6)
@@ -97,6 +110,16 @@ end
         @printf("SOLID3D_MODAL V3 %s max_rel_difference=%.2e rigid_modes=%d\n", name, largest, result.rigid_mode_count)
         @test largest <= 2e-3
         @test result.rigid_mode_count == (is_free ? 6 : 0)
+    end
+
+    # V4. 겹쳐 붙인 얇은 판 두 장 (조립품, 자동 요소 1.5 mm). 기준: 절점을 함께 쓰는 CalculiX C3D10, 요소 1 mm (`benchmarks/calculix/solid3d_lap_joint/`).
+    # 허용 상대 차이는 하중이 없으면 2e-3, 당기면 5e-3이다. 조립품은 당긴 응력만 강성에 넣고, 휘어진 모양은 넣지 않는다 (CalculiX는 둘 다 넣는다).
+    for (name, pull_n, tolerance, reference_hz) in (("lap_joint", 0.0, 2e-3, [48.38519, 353.0922, 417.3955, 865.2189, 1156.951, 1311.810]),
+                                                    ("lap_joint_pulled_200N", 200.0, 5e-3, [61.93631, 370.0187, 418.9555, 883.4984, 1162.392, 1310.523]))
+        found_hz = lap_joint_frequencies(pull_n)
+        largest = maximum(abs.(found_hz ./ reference_hz .- 1))
+        @printf("SOLID3D_MODAL V4 %s max_rel_difference=%.2e\n", name, largest)
+        @test largest <= tolerance
     end
 end
 

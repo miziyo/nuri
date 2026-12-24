@@ -244,6 +244,7 @@ function plan_feature(::Val{:extrude}, feature, model::CadModel, is_first::Bool)
         if step["through"]
             throw(ModelError("bad_value", "a twist needs a length as `distance`"; where=place(feature, "distance")))
         end
+        reject_others(step, place(feature, "twist"))
         step["twist_deg"] = twist
         step["twist_at_mm"] = point_mm(get(feature, "twist_at", [0, 0]), model, place(feature, "twist_at"))
     end
@@ -348,6 +349,7 @@ function plan_feature(::Val{:loft}, feature, model::CadModel, is_first::Bool)
     for name in names
         source = earlier_sketch(name, feature, model, where)
         section = add_profile!(Dict{String, Any}("sketch" => name), source, model)
+        reject_others(section, where)
         if !isempty(pop!(section, "inner", []))
             throw(ModelError("loft_profile", "the sketch $(repr(name)) has a hole"; where=where,
                              hint="Loft the outer outlines first. Then cut with a second loft, or use a shell."))
@@ -371,6 +373,7 @@ function plan_feature(::Val{:sweep}, feature, model::CadModel, is_first::Bool)
     step = add_operation!(Dict{String, Any}(), feature, is_first)
     source = earlier_sketch(feature["profile"], feature, model, place(feature, "profile"))
     add_profile!(step, source, model)
+    reject_others(step, place(feature, "profile"))
     step["sketch"] = source["id"]
     if haskey(feature, "path") == haskey(feature, "helix")
         throw(ModelError("sweep_path", "give exactly one of `path` and `helix`"; where=place(feature, "path")))
@@ -477,6 +480,14 @@ end
 const PLACED_PROFILE_KEYS = ("plane", "offset", "face", "lines", "rectangle", "circle", "ellipse", "sketch")
 
 # user와 함께 쓸 수 없는 키가 있으면 오류다.
+# 잇기, 길 따라 밀기, 비틀기는 떨어진 윤곽을 한 번에 다루지 못한다.
+function reject_others(step, where::AbstractString)
+    if haskey(step, "others")
+        throw(ModelError("many_outlines", "the sketch has outlines beside each other"; where=where, hint="Use one sketch for each outline."))
+    end
+    return nothing
+end
+
 function reject_keys(feature, keys, user::AbstractString)
     for key in keys
         if haskey(feature, key)
@@ -543,7 +554,7 @@ function add_direction!(step, feature)
     return step
 end
 
-# 윤곽: 선과 원호의 목록 (`edges`), 원 (`circle`), 또는 타원 (`ellipse`). 스케치이면 안쪽 윤곽의 목록 (`inner`)도 있다.
+# 윤곽: 선과 원호의 목록 (`edges`), 원 (`circle`), 또는 타원 (`ellipse`). 스케치이면 안쪽 윤곽의 목록 (`inner`)과, 떨어진 윤곽의 목록 (`others`)도 있다.
 function add_profile!(step, feature, model::CadModel)
     given = filter(key -> haskey(feature, key), ["lines", "rectangle", "circle", "ellipse", "sketch"])
     if length(given) != 1
@@ -566,9 +577,12 @@ function add_profile!(step, feature, model::CadModel)
                          Dict{String, Any}("id" => "left", "to" => [corner[1], corner[2]])]
     elseif given[1] == "sketch"
         sketch = read_sketch(feature["sketch"], model, where)
-        outer, inner = sketch_loops(sketch, solve_sketch(sketch))
+        (outer, inner), others... = sketch_loops(sketch, solve_sketch(sketch))
         merge!(step, outer)
         step["inner"] = inner
+        if !isempty(others)
+            step["others"] = [merge(loop, Dict{String, Any}("inner" => holes)) for (loop, holes) in others]
+        end
     elseif given[1] == "ellipse"
         table = required_table(feature["ellipse"], ("center", "size"), where)
         center = point_mm(required_entry(table, "center", where), model, "$(where).center")

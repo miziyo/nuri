@@ -225,3 +225,58 @@ if !isempty(get(ENV, "NURI_CAD_PYTHON", ""))
         end
     end
 end
+
+# 떨어진 윤곽 셋: 구멍이 있는 원, 원, 원
+islands(far="30 mm") = """
+points = {o = [0, 0], p = ["$(far)", 0], q = [0, "30 mm"]}
+circles = [{id = "ring", center = "o", radius = "6 mm"}, {id = "bore", center = "o", radius = "2 mm"}, {id = "post", center = "p", radius = "3 mm"}, {id = "pin", center = "q", radius = "1 mm"}]"""
+const ISLANDS_AREA = pi * (6^2 - 2^2 + 3^2 + 1^2)
+
+@testset "한 스케치에 떨어진 윤곽 여러 개의 계획" begin
+    code_and_place(text) = caught_error(() -> plan_text(model_text(text)))
+    drawn(keys="plane = \"xy\"") = sketch_feature("spots", keys; table=islands())
+    @test code_and_place(drawn() * other_feature("posts", "extrude", "profile = \"spots\"\ndistance = \"5 mm\"")) == ("no error", "")
+    @test code_and_place(drawn() * other_feature("posts", "extrude", "profile = \"spots\"\ndistance = \"5 mm\"\ntwist = 10")) == ("many_outlines", "feature.posts.twist")
+    @test code_and_place(drawn() * sketch_feature("top", "plane = \"xy\"\noffset = \"9 mm\""; table=islands()) *
+                         other_feature("bridge", "loft", "profiles = [\"spots\", \"top\"]")) == ("many_outlines", "feature.bridge.profiles")
+    @test code_and_place(drawn() * sketch_feature("road", "plane = \"xz\""; table=BENT_ROAD) *
+                         other_feature("pipe", "sweep", "profile = \"spots\"\npath = \"road\"")) == ("many_outlines", "feature.pipe.profile")
+end
+
+if !isempty(get(ENV, "NURI_CAD_PYTHON", ""))
+    @testset "형상 엔진: 한 스케치에 떨어진 윤곽 여러 개" begin
+        drawn(keys="plane = \"xy\"") = sketch_feature("spots", keys; table=islands())
+        mktempdir() do directory
+            build(text) = build_model(write_model(directory, text))
+            code(text) = caught_error(() -> build(text))[1]
+            names(build) = sort(unique(face.name for face in build.faces))
+            plate = other_feature("plate", "extrude", "plane = \"xy\"\ndistance = \"10 mm\"\nrectangle = {corner = [\"-20 mm\", \"-20 mm\"], size = [\"60 mm\", \"60 mm\"]}")
+            on_plate(keys) = plate * drawn("face = \"plate.end\"") * other_feature("posts", "extrude", "profile = \"spots\"\n$(keys)")
+            alone = build(drawn() * other_feature("posts", "extrude", "profile = \"spots\"\ndistance = \"5 mm\""))
+            @test alone.volume_mm3 ≈ ISLANDS_AREA * 5 rtol = 1e-9
+            @test names(alone) == ["posts.end", "posts.side.bore", "posts.side.pin", "posts.side.post", "posts.side.ring", "posts.start"]
+            @test count(face -> face.name == "posts.end", alone.faces) == 3
+            @test build(on_plate("distance = \"5 mm\"")).volume_mm3 ≈ 36000 + ISLANDS_AREA * 5 rtol = 1e-9
+            @test build(on_plate("operation = \"cut\"\ndistance = \"5 mm\"")).volume_mm3 ≈ 36000 - ISLANDS_AREA * 5 rtol = 1e-9
+            @test build(on_plate("operation = \"cut\"\ndistance = \"through\"")).volume_mm3 ≈ 36000 - ISLANDS_AREA * 10 rtol = 1e-9
+            # 윤곽마다 1 mm씩 띄운다. 구멍은 줄어든다.
+            @test build(on_plate("distance = \"5 mm\"\nwiden = \"1 mm\"")).volume_mm3 ≈ 36000 + pi * (7^2 - 1^2 + 4^2 + 2^2) * 5 rtol = 1e-9
+            # 지붕까지 민다. 지붕이 한 윤곽만 덮으면 어디까지인지 정할 수 없다.
+            roof(width) = other_feature("roof", "extrude", "plane = \"xy\"\noffset = \"30 mm\"\ndistance = \"2 mm\"\nrectangle = {corner = [\"-20 mm\", \"-20 mm\"], size = [\"$(width) mm\", \"60 mm\"]}")
+            under(width, keys) = plate * roof(width) * drawn("face = \"plate.end\"") * other_feature("posts", "extrude", "profile = \"spots\"\n$(keys)")
+            for keys in ("distance = \"next\"", "until = \"roof.start\"")
+                @test build(under(60, keys)).volume_mm3 ≈ 36000 + 7200 + ISLANDS_AREA * 20 rtol = 1e-9
+            end
+            @test code(under(40, "distance = \"next\"")) == "not_reached"
+            # 돌리기 (파푸스): 넓이 × 무게중심이 도는 길이
+            turned(angle) = build(drawn() * other_feature("rings", "revolve", "profile = \"spots\"\naxis = \"up\"\naxis_at = \"-10 mm\"\nangle = $(angle)"))
+            way = pi * ((6^2 - 2^2 + 1^2) * 10 + 3^2 * 40)
+            @test turned(360).volume_mm3 ≈ 2pi * way rtol = 1e-6
+            @test turned(90).volume_mm3 ≈ pi / 2 * way rtol = 1e-6
+            # 겹치거나 닿은 윤곽
+            for far in ("8 mm", "9 mm")
+                @test code(sketch_feature("spots", "plane = \"xy\""; table=islands(far)) * other_feature("posts", "extrude", "profile = \"spots\"\ndistance = \"5 mm\"")) == "bad_profile"
+            end
+        end
+    end
+end
