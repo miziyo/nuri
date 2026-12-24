@@ -251,6 +251,7 @@ end
 u₂ ≥ threshold이면 y = u₁, 그 외에는 y = u₃다. u₂와 문턱값은 같은 SI 단위를
 쓰고, u₁, u₃, y도 단위를 맞춘다. 감시를 켜면 g = u₂ − threshold의 양방향
 교차에서 모드 1(u₁)과 0(u₃)을 바꾼다. 시작할 때 문턱값과 같으면 모드는 1이다.
+다른 사건으로 u₂가 뛰어 문턱값과 정확히 같아져도 모드는 1이다. 같은 시각에 교차로 바꾼 모드는 그대로 둔다.
 """
 struct ThresholdSwitch <: Block
     threshold::Float64
@@ -261,20 +262,25 @@ struct ThresholdSwitch <: Block
     end
 end
 
+mutable struct ThresholdSwitchMode
+    region::Int
+    crossed_s::Float64  # 마지막으로 교차에서 모드를 바꾼 시각 [s]
+end
+
 n_inputs(::ThresholdSwitch) = 3
 n_outputs(::ThresholdSwitch) = 1
 has_direct_feedthrough(::ThresholdSwitch) = true
 n_events(block::ThresholdSwitch) = Int(block.zero_crossing)
 event_directions(block::ThresholdSwitch) = block.zero_crossing ? [0] : Int[]
 event_terminal(block::ThresholdSwitch) = fill(true, n_events(block))
-simulation_internal_state(block::ThresholdSwitch) = block.zero_crossing ? SignalMode(0) : nothing
+simulation_internal_state(block::ThresholdSwitch) = block.zero_crossing ? ThresholdSwitchMode(0, NaN) : nothing
 
 function outputs!(y, block::ThresholdSwitch, x, u, t)
     y[1] = u[2] >= block.threshold ? u[1] : u[3]
     return nothing
 end
 
-function simulation_output!(y, ::ThresholdSwitch, x, u, t, mode::SignalMode, workspace)
+function simulation_output!(y, ::ThresholdSwitch, x, u, t, mode::ThresholdSwitchMode, workspace)
     y[1] = mode.region == 1 ? u[1] : u[3]
     return nothing
 end
@@ -286,6 +292,7 @@ end
 
 function apply_event!(x, ::ThresholdSwitch, u, t, index, mode)
     mode.region = 1 - mode.region
+    mode.crossed_s = t
     return nothing
 end
 
@@ -294,6 +301,8 @@ function refresh_mode!(mode, block::ThresholdSwitch, x, u, t)
         mode.region = 1
     elseif u[2] < block.threshold
         mode.region = 0
+    elseif mode.crossed_s != t
+        mode.region = 1
     end
     return nothing
 end
