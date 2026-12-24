@@ -142,6 +142,8 @@ function plates_case(solver="solid3d_contact"; changes...)
         "load" => Any[Dict{String, Any}("part" => "upper", "face" => "x_max", "force" => [2000.0, 0.0, 0.0])],
         "contact" => Any[friction("lower", "upper"), friction("lower", "bolt"), friction("upper", "bolt")],
         "bolt" => Any[Dict{String, Any}("part" => "bolt", "force" => FORCE_N)],
+        "section" => Any[Dict{String, Any}("name" => "shank $(height_m)", "part" => "bolt", "position" => [0.0, 0.0, height_m], "normal" => [0.0, 0.0, 1.0])
+                         for height_m in (0.002, 0.01, 0.0193)],
         "analysis" => Dict{String, Any}("load_factors" => [1.0, 0.0]))
     return NuriCore.Case("plates", solver, merge(params, Dict{String, Any}(string(key) => value for (key, value) in changes)))
 end
@@ -158,6 +160,11 @@ reasons(result, name) = [decision.reason for decision in result.decisions.decisi
     @test only(result.history.bolt_forces_n[2]) ≈ FORCE_N rtol = 0.05
     @test !isempty(reasons(result, "bolt.bolt.axis")) && !isempty(reasons(result, "bolt.bolt.section"))
     @test isempty(reasons(result, "bolt.joint"))
+    # 볼트의 단면마다 걸리는 힘이 볼트의 축력과 같다. 조임을 넣는 자리와 머리에 닿은 요소를 잘라도 같다.
+    for section in result.sections
+        @test section.normal_force_n ≈ only(last(result.history.bolt_forces_n)) rtol = 1e-3
+        @test section.area_m2 ≈ pi * 0.005^2 rtol = 1e-3
+    end
     text = solid3d_contact_summary(result)
     @test occursin("Bolt bolt: axis (0.0, 0.0, 1.0)", text) && occursin("shortening", text)
 
