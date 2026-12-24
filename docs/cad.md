@@ -73,7 +73,7 @@ diameter = "9 mm"
 |---|---|---|
 | `sketch` | 평면이나 면 위에 윤곽 (`sketch`, `lines`, `rectangle`, `circle`, `ellipse`)을 그려 둔다. 입체를 만들지 않는다. 뒤의 작업이 `profile`, `profiles`, `path`로 쓴다 | 없다 |
 | `plane` | 기울이거나 띄운 기준 평면을 만든다. 뒤의 작업이 `face`에 이 이름을 적는다 (아래 "기울인 평면") | 없다 |
-| `extrude` | 윤곽 (`profile`, `lines`, `rectangle`, `circle`, `ellipse`, `sketch`)을 곧게 밀어 더하거나 (`operation = "add"`) 파낸다 (`"cut"`). `"common"`은 겹친 곳만 남긴다. `outline`에 면을 적으면 그 면의 테두리를 그대로 민다. `twist` (도)는 밀면서 돌린다 | `<id>.side.<선 id>`, `<id>.start`, `<id>.end` |
+| `extrude` | 윤곽 (`profile`, `lines`, `rectangle`, `circle`, `ellipse`, `sketch`)을 곧게 밀어 더하거나 (`operation = "add"`) 파낸다 (`"cut"`). `"common"`은 겹친 곳만 남긴다. `outline`에 면을 적으면 그 면의 테두리를 그대로 민다. `twist` (도)는 밀면서 돌린다. 만나는 데까지 밀거나 윤곽을 띄울 수도 있다 (아래 "어디까지 밀까") | `<id>.side.<선 id>`, `<id>.start`, `<id>.end` |
 | `revolve` | 윤곽을 스케치 평면 안의 축 (`axis`) 둘레로 `angle`도만큼 돌린다. 더하거나 파낸다 | `<id>.side.<선 id>`, 360도가 아니면 `<id>.start`, `<id>.end` |
 | `loft` | 스케치 둘 이상 (`profiles`)의 윤곽을 차례로 이어 더하거나 파낸다. `smooth = true`이면 매끈한 곡면으로 잇는다. 구멍이 없고 변의 수가 같아야 한다 | `<id>.side.<첫 스케치의 선 id>`, `<id>.start`, `<id>.end` |
 | `sweep` | 스케치 (`profile`)를 길을 따라 민다. 길은 다른 스케치 (`path`)나 나선 (`helix`)이다 (아래 "길을 따라 밀기") | `<id>.side.<선 id>`, `<id>.start`, `<id>.end` |
@@ -82,6 +82,7 @@ diameter = "9 mm"
 | `draft` | 면 (`faces`)을 `angle`도만큼 기울인다. 중립면 (`from`)에서는 크기가 그대로다. 멀어질수록 가늘어진다 | 원래 이름을 쓴다 |
 | `shell` | `open`의 면을 없애고 속을 파내어 두께 `thickness`의 벽만 남긴다. `open`이 없으면 속이 빈 닫힌 입체다. `side = "outside"`는 바깥에 벽을 두른다. `corners = "round"`는 벌어지는 모서리를 둥글게 잇는다 | `<id>.inner.<바깥 면의 이름>` (바깥 벽은 `<id>.outer.<이름>`), `<id>.rim`, `<id>.corner` |
 | `text` | 평면이나 평평한 면에 글자를 도드라지게 하거나 (`"add"`) 새긴다 (`"cut"`) | `<id>.side`, `<id>.start`, `<id>.end` |
+| `split` | 평면 (`plane`과 `offset`)이나 평평한 면 (`face`)으로 잘라 한쪽만 남긴다. 남길 쪽은 `keep`이다 (`plane`은 `"positive"`가 기본값, `face`는 `"inward"`가 기본값) | `<id>.face` (자른 면) |
 | `inner_space` | 관의 열린 끝을 막고, 살 대신 유체가 채우는 속 공간을 형상으로 삼는다 (아래 "관의 속 공간") | `<id>.open.<순서>`. 벽은 원래 이름이다 |
 | `pattern` | 앞 작업 (`features`)을 곧게 (`move`) 또는 축 둘레로 (`axis`) 되풀이한다 | `<id>.<순서>.<원래 이름>`. 순서는 2부터다 |
 | `import` | STEP 파일을 가져온다. 첫 작업으로만 쓴다 (아래 "가져온 STEP 고치기") | `<id>.<면 번호>` |
@@ -89,6 +90,21 @@ diameter = "9 mm"
 | `mirror` | 앞 작업 (`features`)을 거울에 비춰 더한다. 거울은 `plane`이나 평평한 면 (`face`)이다. `features`가 없으면 형상 전체를 비춘다 | `<id>.<원래 이름>` |
 
 `pattern`과 `mirror`의 `features`에는 둥글기, 모따기, 빼기 기울기, 껍질을 적을 수 없다. 먼저 되풀이하고 그다음에 둥글게 한다. 형상 전체를 비추면 둥글기도 함께 비춘다.
+
+### 어디까지 밀까
+
+`extrude`는 `distance`와 `until` 가운데 하나를 꼭 쓴다.
+
+| 적는 것 | 미는 데 |
+|---|---|
+| `distance = "20 mm"` | 그 길이만큼 |
+| `distance = "next"` | 다음 면을 만날 때까지. 살을 더할 때는 빈 곳을 채우고, 파낼 때는 처음 만나는 살만 뚫는다. 굽은 면이어도 된다 |
+| `until = "rod.side.round"` | 고른 면까지. `plane` 작업의 id도 된다. 평평한 면은 끝없이 넓혀서 본다. 굽은 면은 윤곽 전체와 만나야 한다 |
+| `distance = "through"` | 파낼 때 끝까지 |
+
+- 윤곽의 일부만 면을 만나면 `not_reached` 오류를 낸다. 어디까지인지 짐작하지 않는다.
+- `widen = "2 mm"`는 윤곽을 바깥으로 띄운다. 음수이면 안으로 줄인다. 윤곽 안의 구멍은 반대로 바뀐다. 모퉁이는 둥글게 잇는다. `widen_corners = "sharp"`이면 뾰족하게 잇는다.
+- 예제: `examples/cad/tutorials/`의 `build123d_intro/ex36_until_next.toml`, `cadquery/until_face.toml`, `build123d_intro/ex25_offset_outlines.toml`, `cadquery/split.toml`.
 
 각도는 도로 적고 단위를 붙이지 않는다. 도는 방향은 축의 + 방향에 대한 오른손 방향이다.
 
@@ -269,8 +285,6 @@ rules = [
 - **둥근 끝에 접하는 옆면의 모서리를 둥글릴 수 없다** (`invalid_shape`). 옆면을 조금 넓게 만들고, 둥글리고, 넓힌 만큼 잘라 낸다. 예: `angle_bracket.toml`, `bearing_jig.toml`.
 - **`loft`로 만든 입체에 `shell`을 쓰면 면이 접힌다** (`invalid_shape`). 안쪽 윤곽을 스케치 두 개로 그리고 `operation = "cut"`인 `loft`로 파낸다. 예: `paste_sleeve.toml`.
 - **`shell`이 실패한다.** `corners = "round"`로 바꾼다. 예: `build123d_steps/key_cap.toml`.
-- **다음 면까지 밀어야 한다.** 그 면까지의 길이를 치수로 적거나, 면 안쪽까지 겹치게 민다. 예: `build123d_intro/ex36_until_next.toml`.
-- **평면으로 잘라야 한다.** 큰 상자를 `operation = "cut"`으로 파낸다. 예: `cadquery/split.toml`.
 - **안팎이 함께 굽은 판의 모서리는** 안쪽을 먼저 둥글리고 바깥쪽을 나중에 둥글린다. 예: `sm_hanger.toml`.
 
 ## 4. 면 이름
@@ -331,6 +345,6 @@ faces = ["box/body.end", "cover/part.1"]   # "부품/면 이름". STEP의 면은
 
 - 부품을 움직여 보기, 조립품 안에 조립품 넣기, 가져온 STEP의 치수 바꾸기.
 - 굽은 면 위의 스케치와 구멍.
-- 다음 면이나 고른 면까지 밀기, 윤곽을 일정한 거리로 띄우기, 한 스케치에 떨어진 윤곽 여러 개, 식으로 정한 곡선. 돌아가는 방법은 `cad-tutorials.md`의 "빠진 기능"에 있다.
+- 한 스케치에 떨어진 윤곽 여러 개, 식으로 정한 곡선. 돌아가는 방법은 `cad-tutorials.md`의 "빠진 기능"에 있다.
 - 기울인 평면에 마우스로 그리기. 화면에서는 사각형, 원, 타원, 선의 크기를 칸에 적는다.
 - 판금 전용 기능, 재질의 밀도로 질량 보이기.

@@ -16,12 +16,6 @@ angle = 180
 [[feature]]
 id = "web"
 type = "extrude"
-plane = "xz"
-direction = "both"
-distance = "4 mm"
-lines = [
-  { id = "bottom", to = ["10 mm", 0] },
-  { id = "right", to = ["10 mm", "20 mm * cos(30)"] },
-  { id = "top", to = ["-10 mm", "20 mm * cos(30)"], through = [0, "20 mm"] },
-  { id = "left", to = ["-10 mm", 0] },
-]
+plane = "xy"
+distance = "next"
+rectangle = { corner = ["-10 mm", "-2 mm"], size = ["20 mm", "4 mm"] }

@@ -12,10 +12,11 @@ const KEY_TEXTS = {
   step: 'STEP 파일', faces: '면',
   outline: '테두리를 쓸 면', twist: '비트는 각 (도)', twist_at: '비트는 축의 자리', smooth: '매끈하게 잇기', path: '길을 그린 스케치', helix: '감아 올라가는 길', from: '크기가 그대로인 면', through: '축이 지나는 점 (x, y, z)',
   text: '글자', size: '글자의 크기', turn: '글자를 돌리는 각 (도)', font: '글꼴', bold: '굵게', side: '벽을 두는 쪽', corners: '벌어지는 모서리',
+  until: '이 면까지', widen: '바깥으로 띄우는 거리 (음수는 안으로)', widen_corners: '띄운 모퉁이', keep: '남길 쪽',
 };
 const CHOICE_TEXTS = {
   add: '살 더하기', cut: '파내기', positive: '+ 방향', negative: '− 방향', both: '양쪽', outward: '바깥으로', inward: '안으로',
-  common: '겹친 곳만 남기기', inside: '안쪽', outside: '바깥쪽', sharp: '뾰족하게', round: '둥글게', across: '스케치의 가로', up: '스케치의 세로',
+  through: '끝까지', next: '다음 면까지', common: '겹친 곳만 남기기', inside: '안쪽', outside: '바깥쪽', sharp: '뾰족하게', round: '둥글게', across: '스케치의 가로', up: '스케치의 세로',
   xy: 'xy (위에서 봄)', xz: 'xz (앞에서 봄)', yz: 'yz (옆에서 봄)', x: 'x축', y: 'y축', z: 'z축',
 };
 // 함께 쓸 수 없는 키. 하나를 고르면 그 칸만 보인다.
@@ -28,20 +29,21 @@ const PLACE = ['그릴 자리', { plane: ['plane', 'offset'], face: ['face'] }];
 const EITHER = {
   sketch: [PLACE, ['윤곽', { sketch: ['sketch'], ...SHAPES }]],
   plane: [['처음 평면', { plane: ['plane'], face: ['face'] }]],
-  extrude: [FACE_PROFILE, PLACE],
+  extrude: [FACE_PROFILE, PLACE, ['미는 데까지', { distance: ['distance'], until: ['until'] }]],
+  split: [['자르는 평면', PLACE[1]]],
   sweep: [['길', { path: ['path'], helix: ['helix'] }]],
   text: [PLACE],
   mirror: [['거울', PLACE[1]]],
   revolve: [PROFILE],
   pattern: [['반복', { move: ['move'], axis: ['axis', 'center', 'angle'] }]],
 };
-const EITHER_TEXTS = { outline: '면의 테두리 그대로', path: '그려 둔 스케치', helix: '나선', plane: '평면', face: '면 위', rectangle: '사각형', circle: '원', ellipse: '타원', lines: '선', sketch: '이 작업 안의 스케치', profile: '그려 둔 스케치', move: '곧게', axis: '축 둘레로' };
+const EITHER_TEXTS = { outline: '면의 테두리 그대로', path: '그려 둔 스케치', helix: '나선', plane: '평면', face: '면 위', rectangle: '사각형', circle: '원', ellipse: '타원', lines: '선', sketch: '이 작업 안의 스케치', profile: '그려 둔 스케치', move: '곧게', axis: '축 둘레로', distance: '길이나 다음 면', until: '고른 면까지' };
 const DEFAULTS = {
   sketch: { plane: 'xy' },
   extrude: { plane: 'xy', rectangle: { corner: ['0', '0'], size: ['20 mm', '20 mm'] }, distance: '10 mm' },
   revolve: { plane: 'xz', axis: 'z', rectangle: { corner: ['10 mm', '0'], size: ['10 mm', '10 mm'] } },
   hole: { diameter: '5 mm' }, fillet: { radius: '2 mm' }, chamfer: { distance: '1 mm' }, shell: { thickness: '2 mm' }, pattern: { count: '2', axis: 'z' }, mirror: { plane: 'yz' },
-  plane: { plane: 'xy', axis: 'y', angle: '30' }, draft: { angle: '3' }, text: { plane: 'xy', at: ['0', '0'], size: '10 mm', depth: '1 mm' },
+  split: { plane: 'xy' }, plane: { plane: 'xy', axis: 'y', angle: '30' }, draft: { angle: '3' }, text: { plane: 'xy', at: ['0', '0'], size: '10 mm', depth: '1 mm' },
 };
 
 const button = (text, onclick, settings = {}) => make('button', { type: 'button', textContent: text, onclick, ...settings });
@@ -108,11 +110,16 @@ const FIELDS = {
       ['왼쪽으로 감기', 'left', { element: left, read: () => left.checked || undefined }]]);
   },
   number: (value, label, { key }) => { const input = textBox(value, label, key.default); return { element: input, read: () => written(input) }; },
-  depth: (value, label) => {
-    const input = textBox(value === 'through' ? '' : value, label, '10 mm');
-    const through = make('input', { type: 'checkbox', checked: value === 'through', 'aria-label': `${label} 끝까지`, onchange: () => { input.disabled = through.checked; } });
-    input.disabled = through.checked;
-    return { element: make('div', { className: 'row tight' }, input, make('label', { className: 'row tight' }, through, '끝까지')), read: () => (through.checked ? 'through' : written(input)) };
+  depth: (value, label, { key }) => {
+    // 길이 대신 쓸 수 있는 낱말마다 확인란을 하나 둔다. 하나를 켜면 나머지는 꺼진다.
+    const input = textBox(key.choices.includes(value) ? '' : value, label, '10 mm');
+    const boxes = key.choices.map((word) => [word, make('input', { type: 'checkbox', checked: value === word, 'aria-label': `${label} ${CHOICE_TEXTS[word]}`, onchange: (event) => {
+      for (const [, box] of boxes) if (box !== event.target) box.checked = false;
+      input.disabled = event.target.checked;
+    } })]);
+    input.disabled = key.choices.includes(value);
+    return { element: make('div', { className: 'row tight' }, input, ...boxes.map(([word, box]) => make('label', { className: 'row tight' }, box, CHOICE_TEXTS[word]))),
+      read: () => boxes.find(([, box]) => box.checked)?.[0] ?? written(input) };
   },
   choice: (value, label, { key }) => {
     const input = make('select', { 'aria-label': label, className: 'grow' }, ...(key.required ? [] : [make('option', { value: '' }, autoText(key))]),

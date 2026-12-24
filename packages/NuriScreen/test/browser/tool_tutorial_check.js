@@ -1,5 +1,5 @@
 // 다른 CAD의 기본 튜토리얼 (examples/cad/tutorials)을 화면에서 연다. 모든 작업의 칸이 적힌 값을 그대로 돌려주는지 보고,
-// 새 작업 (기준 평면, 길 따라 밀기, 빼기 기울기, 글자, 바깥 껍질, 면 그대로 밀기)을 칸으로 만들어 부피를 정답과 비교한다.
+// 새 작업 (기준 평면, 길 따라 밀기, 빼기 기울기, 글자, 바깥 껍질, 면 그대로 밀기, 만나는 데까지 밀기, 윤곽 띄우기, 자르기)을 칸으로 만들어 부피를 정답과 비교한다.
 // OpenCASCADE (NURI_CAD_PYTHON)와 Playwright가 있는 곳에서 손으로 돌린다.
 // 사용: node packages/NuriScreen/test/browser/tool_tutorial_check.js [화면 사진을 둘 폴더]
 
@@ -39,6 +39,15 @@ plane = "xy"
 distance = "10 mm"
 rectangle = { corner = [0, 0], size = ["40 mm", "30 mm"] }
 `;
+const ROOF = `
+[[feature]]
+id = "roof"
+type = "extrude"
+plane = "xy"
+offset = "30 mm"
+distance = "5 mm"
+rectangle = { corner = [0, 0], size = ["40 mm", "30 mm"] }
+`;
 const ROAD = `[model]
 name = "road"
 
@@ -62,6 +71,7 @@ async function main() {
   if (!process.env.NURI_CAD_PYTHON) throw new Error('NURI_CAD_PYTHON이 없습니다 (docs/cad.md)');
   fs.cpSync(tutorials, project, { recursive: true });
   for (const name of ['block.toml', 'plain.toml']) fs.writeFileSync(path.join(project, name), BLOCK);
+  fs.writeFileSync(path.join(project, 'roof.toml'), BLOCK + ROOF);
   fs.writeFileSync(path.join(project, 'road.toml'), ROAD);
   fs.writeFileSync(path.join(project, 'smooth.toml'), ROAD.replace('[{ id = "up"', '[{ id = "wave", from = "c", to = "e", via = ["d"] }, { id = "up"'));
   const { server, address } = await start();
@@ -208,6 +218,42 @@ async function main() {
       await picture('3-text');
     });
 
+    await step('윤곽을 띄워서 다음 면까지, 고른 면까지 밀고, 평면으로 자른다', async () => {
+      await open('roof.toml');
+      const roof = block + 40 * 30 * 5;
+      const post = async () => {
+        await page.evaluate(() => window.nuri.model.startFeature('extrude', { face: 'body.end' }));
+        await form.getByLabel('윤곽', { exact: true }).selectOption('rectangle');
+        const box = field('rectangle').getByRole('textbox');
+        for (const [index, value] of ['10 mm', '10 mm', '6 mm', '4 mm'].entries()) await box.nth(index).fill(value);
+        await field('widen').getByRole('textbox').fill('1 mm');
+      };
+      await post();
+      await field('distance').getByLabel('길이 끝까지').check();
+      await field('distance').getByLabel('길이 다음 면까지').check();
+      assert.equal(await field('distance').getByLabel('길이 끝까지').isChecked(), false);
+      await picture('4-until-next');
+      await save();
+      await volume(roof + 20 * (6 * 4 + 2 * 10 + Math.PI));
+      await undo();
+      await volume(roof);
+      await post();
+      await field('widen_corners').getByRole('combobox').selectOption('sharp');
+      await form.getByLabel('미는 데까지').selectOption('until');
+      await field('until').getByRole('combobox').fill('roof.start');
+      await save();
+      await volume(roof + 20 * 8 * 6);
+      assert.equal(await page.evaluate(() => 'distance' in window.nuri.model.features.at(-1)), false);
+      await add('split');
+      await form.getByLabel('자르는 평면').selectOption('plane');
+      await field('plane').getByRole('combobox').selectOption('yz');
+      await field('offset').getByRole('textbox').fill('20 mm');
+      await field('keep').getByRole('combobox').selectOption('negative');
+      await save();
+      await volume(roof / 2 + 20 * 8 * 6);
+      await picture('5-split');
+    });
+
     await step('그려 둔 두 스케치로 관을 밀고, 길을 나선으로 바꾼다', async () => {
       await open('road.toml');
       await add('sweep');
@@ -215,7 +261,7 @@ async function main() {
       assert.equal(await field('path').getByRole('combobox').inputValue(), 'road');
       await save();
       await volume(Math.PI * 16 * (20 + 15 * Math.PI));
-      await picture('4-pipe');
+      await picture('6-pipe');
       await undo();
       await page.waitForFunction(() => window.nuri.model.features.length === 2 && !window.nuri.model.building);
       await page.evaluate(() => window.nuri.model.startFeature('sketch', { plane: 'xz' }));
@@ -234,7 +280,7 @@ async function main() {
       await field('helix').getByLabel('감아 올라가는 길 height').fill('8 mm');
       await save();
       await volume(Math.PI * 4 * 2 * Math.PI * 20, 1e-3);
-      await picture('5-helix');
+      await picture('7-helix');
     });
 
     await step('매끈한 곡선이 있는 스케치를 열고, 지나는 점을 지우면 곡선도 지운다', async () => {
@@ -249,7 +295,7 @@ async function main() {
         return { count: points.length, apart: Math.min(...points.map(([a, b]) => Math.hypot(a - x, b - y))) };
       });
       assert.ok(middle.count > 20 && middle.apart < 0.01, JSON.stringify(middle));
-      await picture('6-smooth');
+      await picture('8-smooth');
       const at = await page.evaluate(() => {
         const { sketch, view } = window.nuri, box = view.container.getBoundingClientRect(), [x, y] = sketch.pixel(sketch.seen.points.d);
         return [box.left + x, box.top + y];

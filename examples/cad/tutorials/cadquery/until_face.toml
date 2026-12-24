@@ -19,19 +19,6 @@ between = [["body.side.left", "body.side.top"], ["body.side.top", "body.side.rig
 radius = "2 mm"
 
 [[feature]]
-id = "slot"
-type = "extrude"
-operation = "cut"
-plane = "yz"
-distance = "10 mm"
-lines = [
-  { id = "right", to = ["1 mm", "8 mm"] },
-  { id = "top", to = ["-1 mm", "8 mm"] },
-  { id = "left_side", to = ["-1 mm", "-2 mm"] },
-  { id = "low", to = ["1 mm", "-2 mm"], through = [0, "-3 mm"] },
-]
-
-[[feature]]
 id = "socket"
 type = "revolve"
 operation = "cut"
@@ -40,6 +27,19 @@ axis = "z"
 lines = [
   { id = "round", to = [0, "5 mm"], through = ["5 mm", 0] },
   { id = "center", to = [0, "-5 mm"] },
+]
+
+[[feature]]
+id = "slot"
+type = "extrude"
+operation = "cut"
+face = "body.side.right"
+distance = "next"
+lines = [
+  { id = "right", to = ["1 mm", "8 mm"] },
+  { id = "top", to = ["-1 mm", "8 mm"] },
+  { id = "left_side", to = ["-1 mm", "-2 mm"] },
+  { id = "low", to = ["1 mm", "-2 mm"], through = [0, "-3 mm"] },
 ]
 
 [[feature]]
@@ -70,5 +70,7 @@ circle = { center = [0, 0], diameter = "3 mm" }
 id = "pin"
 type = "extrude"
 plane = "yz"
-distance = "9.94675 mm"
+offset = "9.94675 mm"
+direction = "negative"
+distance = "next"
 circle = { center = [0, 0], diameter = "1.8 mm" }
