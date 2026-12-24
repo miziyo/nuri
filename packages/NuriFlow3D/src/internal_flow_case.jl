@@ -174,12 +174,19 @@ function plan_internal_flow(params::AbstractDict; base_directory::AbstractString
     end
     grid_table = get(params, "grid", Dict{String, Any}())
     heat = solves_heat(params) ? heat_settings(params, catalog, ports, log) : nothing
-    port_cells = heat === nothing ? AUTO_CELLS_ACROSS_PORT : thermal_cells_across(heat, reference_velocity, length_scale, maximum(extent), nu)
-    grid_type = internal_grid_type(grid_table, length_scale, extent, log; port_cells=port_cells)
     time_table = get(params, "time", Dict{String, Any}())
     transient = internal_flow_is_transient(ports, time_table, log)
-    obstacle = turbulence_obstacle(; heat=heat !== nothing, transient=transient, octree=grid_type == "octree")
-    turbulence = turbulence_from_table(get(params, "turbulence", Dict{String, Any}()), reference_velocity * length_scale / nu, obstacle, log)
+    port_cells = AUTO_CELLS_ACROSS_PORT
+    # 난류에서는 벽 옆의 온도를 벽 법칙으로 정하므로 온도 때문에 칸을 늘리지 않는다. 층류로 풀게 되면 온도에 맞춘 칸 수로 격자를 고른다.
+    reynolds = reference_velocity * length_scale / nu
+    asked_type = get(grid_table, "type", "auto")
+    likely_type = NuriCore.is_auto_value(asked_type) ? automatic_grid_type(grid_table, length_scale, extent, port_cells)[1] : asked_type
+    obstacle = turbulence_obstacle(; circuit=adjustable_inflow, transient=transient, octree=likely_type == "octree")
+    turbulence = turbulence_from_table(get(params, "turbulence", Dict{String, Any}()), reynolds, obstacle, log)
+    if heat !== nothing && !turbulence.model
+        port_cells = thermal_cells_across(heat, reference_velocity, length_scale, maximum(extent), nu)
+    end
+    grid_type = internal_grid_type(grid_table, length_scale, extent, log; port_cells=port_cells)
     if turbulence.model
         ports = [turbulent_port(port, entry, nu, log) for (port, entry) in zip(ports, get(params, "port", Any[]))]
     end
@@ -441,9 +448,9 @@ function warn_turbulence!(log::NuriCore.DecisionLog, velocity::Real, length_scal
 end
 
 # 난류 모형을 쓸 수 없는 까닭. 쓸 수 있으면 `nothing`이다.
-function turbulence_obstacle(; heat::Bool, transient::Bool, octree::Bool)
-    if heat
-        return (reason="온도를 함께 풀 때는", error="the temperature ([heat])")
+function turbulence_obstacle(; circuit::Bool, transient::Bool, octree::Bool)
+    if circuit
+        return (reason="1D 회로와 이을 때는", error="a 1D circuit (circuit_part3d)")
     elseif transient
         return (reason="시간에 따라 변하는 흐름에서는", error="a flow that changes with time")
     elseif octree
@@ -545,15 +552,19 @@ end
 """
 function internal_grid_type(grid_table::AbstractDict, length_scale::Real, extent, log::NuriCore.DecisionLog; port_cells::Integer=AUTO_CELLS_ACROSS_PORT)
     return NuriCore.decide_setting!(log, grid_table, "type"; name="grid.type") do
-        asked = get(grid_table, "cell_size", "auto")
-        size = asked == "auto" ? length_scale / port_cells : Float64(asked)
-        uniform_count = round(Int, prod(extent) / size^3)
-        if uniform_count <= LARGEST_AUTO_CELL_COUNT
-            ("uniform", "형상의 상자를 덮는 칸이 약 $(uniform_count)개라 균일 격자로 충분")
-        else
-            ("octree", "균일 격자의 칸이 약 $(uniform_count)개로 $(LARGEST_AUTO_CELL_COUNT)개를 넘음. 넓은 곳은 큰 칸으로 풂")
-        end
+        automatic_grid_type(grid_table, length_scale, extent, port_cells)
     end
+end
+
+# (격자의 종류, 까닭)
+function automatic_grid_type(grid_table::AbstractDict, length_scale::Real, extent, port_cells::Integer)
+    asked = get(grid_table, "cell_size", "auto")
+    size = asked == "auto" ? length_scale / port_cells : Float64(asked)
+    uniform_count = round(Int, prod(extent) / size^3)
+    if uniform_count <= LARGEST_AUTO_CELL_COUNT
+        return ("uniform", "형상의 상자를 덮는 칸이 약 $(uniform_count)개라 균일 격자로 충분")
+    end
+    return ("octree", "균일 격자의 칸이 약 $(uniform_count)개로 $(LARGEST_AUTO_CELL_COUNT)개를 넘음. 넓은 곳은 큰 칸으로 풂")
 end
 
 # 가장 가는 칸의 크기와 옥트리. 크기가 자동이면 유체 안의 칸 수가 한계를 넘지 않을 때까지 칸을 키운다.
