@@ -4,18 +4,30 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-24, 312r PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-24, 312s PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 260/285, Battery 16/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical이고
-  benchmark 칸이 빈 행 (25개: SPICE NIGBT, FEM 5, RC Servo, Magnetic Rotor, 작동기 4, Motor & Drive, Hybrid Excitation
-  PMSM, Rotating Air Gap, Simplified Generator, Average-Value VSC, MMC 3, N-Channel IGBT, LDMOS 2, Environment Parameters).
-- 마지막 묶음 312r (docs/reports/312r-electrical-stepper-drivers-dynamic-load-magnetic-core.md): Stepper Motor Driver,
+- Electrical 263/285, Battery 16/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical이고
+  benchmark 칸이 빈 행 (22개: SPICE NIGBT, FEM 5, RC Servo, Magnetic Rotor, 작동기 4, Motor & Drive, Hybrid Excitation
+  PMSM, Rotating Air Gap, Simplified Generator, Average-Value VSC, N-Channel IGBT, LDMOS 2, Environment Parameters).
+  RC Servo 문서는 식이 없다 (DC Motor 식에서 L만 뺐다는 말뿐, 위치 제어기 없음) → PC 측정 필요.
+- 마지막 묶음 312s (docs/reports/312s-electrical-magnetic-core-datasheet-mmc.md):
+  (1) Magnetic Core `parameterization=:magnetic_characteristics` (B_r, H_c, B_m, H_m → JA, 고리가 B_r·H_c를 정확히 지남)와
+  `:bh_curve` (내려가는 가지 표 → JA, 최소 제곱). Simscape 맞춤 기준은 알 수 없어 Simscape와 같은 JA 값은 안 나온다 (보고서).
+  고리 적분은 Simscape가 맞춘 JA 값의 고리를 1e-5 T로 재현한다. 기본은 `:jiles_atherton` 그대로.
+  (2) Modular Multilevel Converter Arm·Leg·(Three-Phase) (`modular_multilevel.jl`): 상세 (소자로 펼침), PWM 등가
+  (`EEMMCSubmodule`, 모드 = 3 × 게이트 비트 + 다이오드 상태), 파형 제어 등가 (`EEMMCArmAverage`). 기준해 1.3e-9.
+  문서에 회로·등가 식·게이트 순서가 없어 표준 MMC 가정이다 → **다음 일: PC Simscape 측정으로 가정 확인** (보고서 "명세와
+  다른 점"에 확인할 목록).
+  배운 것: 이상 전압원 꼴 부품을 직렬로 이으면 꺼짐 상태에서 가운데 마디가 정해지지 않는다 → 꺼짐은 i = 0이 아니라
+  i = G_off v. Vf = 0, R_on 1e-6인 다이오드를 쓰면 상세 모델 시작에서 "inconsistent dependent states" (기본값은 됨).
+- PC 312s 측정 요청 (2026-12-24 07:45Z, N-Channel IGBT, N/P-Channel LDMOS, SPICE NIGBT)은 이 PR 때 아직 결과 없음.
+  결과는 PC 브랜치 claude/project-thread-pv715d의 docs/problems/312s-pc-probe.md로 온다 → 312t에서 반도체 4종.
+- 앞 묶음 312r (docs/reports/312r-electrical-stepper-drivers-dynamic-load-magnetic-core.md): Stepper Motor Driver,
   Unipolar Stepper Motor Driver (Simscape 13사례 1.1e-7), Dynamic Load 직류·단상 (`DynamicLoad`, 8사례 2.7e-5; 기존 3상
-  블록도 6사례 5.5e-8), Magnetic Core (`MagneticCore`, Jiles-Atherton만: 작은 고리 1.4e-6, 포화 고리 4.3e-4, 열 4e-6).
-  식은 PC 측정 docs/problems/312r-pc-probe.md. 열린 일: (1) Magnetic Core 자기 특성 (Br, Hc, Bm, Hm)·BH 표 방식은 없다
-  (Simscape는 수치 최적화로 JA 값을 맞춤, PC 권고: Nuri가 직접 맞춤). (2) 맴돌이 켠 자심이 Simscape와 4 % 다름 (식 가설 3개
-  시험, 보고서). (3) 권선 구동 자심 M 2~3 % (Simscape가 기울기 규칙을 기록마다 다르게 고름, PC 측정).
+  블록도 6사례 5.5e-8), Magnetic Core (`MagneticCore`, Jiles-Atherton: 작은 고리 1.4e-6, 포화 고리 4.3e-4, 열 4e-6).
+  식은 PC 측정 docs/problems/312r-pc-probe.md. 열린 일: 맴돌이 켠 자심이 Simscape와 4 % 다름 (식 가설 3개
+  시험, 보고서), 권선 구동 자심 M 2~3 % (Simscape가 기울기 규칙을 기록마다 다르게 고름, PC 측정).
   배운 것: 창 적분 (한 주기 이동 평균)은 회로망 부품에 지연이 없어서, 모드 기록 (부품 memory 벡터)에 고른 시각마다 적분 상태와
   도함수를 남기고 3차 Hermite로 지난 값을 보간한다 (`DynamicLoadAC`, `MagneticCore`). 사건 뒤 같은 순간에 모드를 다시
   맞춰야 하는 부품은 `rechecks_after_event`를 true로 둔다 (마이크로스텝 전류 제어). 두 감시 함수가 같은 순간에 지나면
@@ -27,8 +39,8 @@
   주의: Simscape 반도체 블록 V_t 상수는 k = 1.3806503e-23, q = 1.602176e-19 (SPICE 상수와 다름, I_s가 7e-4 달라짐).
   배운 것: 합성 부품은 겹칠 수 없어 SPICE 트랜지스터 합성을 `ee_flatten_transistor!`로 펼친다. 전류원에 바로 이은
   지수 다이오드는 내부 미지수를 전류로 두고 역함수를 쓴다 (전압으로 두면 기울기 1e-14 S라 특이).
-- 다음 작업 312s 후보: Magnetic Core 자기 특성·BH 표 방식 (JA 맞춤), 또는 남은 25블록 중 문서 식이 있는 것. 문서에 식이 없으면
-  PC 측정을 먼저 요청한다 (start_remote_control instructions).
+- 다음 작업 312t: PC 312s 측정 결과로 반도체 4종, PC MMC 측정 결과로 MMC 가정 고치기. 문서에 식이 없으면 PC 측정을 먼저
+  요청한다 (start_remote_control instructions).
 - 앞 묶음 312p (docs/reports/312p-electrical-fuel-cell-electrolyzer.md): Fuel Cell (`FuelCell`, Simplified·Detailed),
   Electrolyzer (`Electrolyzer`, 상수·동적 pH). 식은 PC 측정 docs/problems/312p-pc-probe.md. Simscape 22사례 8.1e-6 이하.
   배운 것: 직렬 이상 다이오드는 Fischer–Burmeister 식 (min 꼴은 i = 0 근처에서 특이), 부품 온도 상태가 H 포트 온도를
