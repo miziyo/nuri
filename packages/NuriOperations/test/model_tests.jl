@@ -86,6 +86,12 @@ end
         edit("feature_set", "feature" => Dict("id" => "base", "type" => "sketch", "plane" => "xy", "sketch" => square))
         @test read()["sketches"][1]["curves_mm"] == [[[0, 0], [40, 0]], [[40, 0], [0, 30]], [[0, 30], [0, 0]]]
         @test !read()["has_shape"]
+        # 화면은 기준 평면의 자리를 이 값으로 셈한다.
+        edit("feature_set", "feature" => Dict("id" => "lean", "type" => "plane", "plane" => "xy", "offset" => "2 cm", "axis" => "y", "through" => [0, 0, "5 mm"], "angle" => "15 * 2"))
+        plane = only(read()["planes"])
+        @test [plane[name] for name in ("id", "plane", "face", "lift_mm", "axis", "through_mm", "angle_deg")] == ["lean", "xy", "", 20, "y", [0, 0, 5], 30]
+        edit("feature_remove", "id" => "lean")
+        @test isempty(read()["planes"])
         edit("feature_set", "feature" => Dict("id" => "body", "type" => "extrude", "profile" => "base", "distance" => "10 mm"))
         edit("feature_set", "feature" => Dict("id" => "pin", "type" => "hole", "face" => "body.end", "at" => [["5 mm", "5 mm"]], "diameter" => "2 mm"))
         edit("feature_set", "feature" => Dict("id" => "soft", "type" => "fillet", "around" => ["pin.1.wall"], "radius" => "0.5 mm"))
