@@ -1,5 +1,5 @@
 # 3D 유동의 케이스 키. 솔버는 하나지만 적은 표에 따라 네 갈래로 풀고, 갈래마다 키가 다르다.
-# 외부 유동 (상자 안의 몸), 내부 유동 ([[port]]나 [[wall]]이 있음), 자유 수면 ([free_surface]가 있음), 압축성 유동 ([gas]가 있음).
+# 외부 유동 (상자 안의 몸), 내부 유동 ([[port]]나 [[wall]]이 있음), 자유 수면 ([free_surface]가 있음), 압축성 유동 ([gas]가 있음), 여러 구역의 열전달 ([[zone]]이 있음).
 
 const FLOW_SIDES = ["x_min", "x_max", "y_min", "y_max", "z_min", "z_max"]
 
@@ -236,9 +236,42 @@ function compressible_keys()
     ]
 end
 
+function zone_keys()
+    conditions = ["inflow" => variant("speed", "temperature"; optional=["name"]), "outflow" => variant(; optional=["name", "temperature"]),
+                  "temperature" => variant("temperature"; optional=["name"]), "heat_flux" => variant("heat_flux"; optional=["name"]), "slip" => variant(; optional=["name"])]
+    return [
+        domain_key(),
+        tables("zone", [
+            key("name", :string, "이름"; required=true),
+            tables("boxes", [vector3("lower", "m", "작은 쪽 꼭짓점"; required=true), vector3("upper", "m", "큰 쪽 꼭짓점"; required=true)],
+                   "구역을 이루는 상자. 겹치면 뒤에 적은 구역을 쓴다"; required=true),
+            number("density", "kg/m³", "일정한 밀도"; positive=true), number("molar_mass", "kg/mol", "이상 기체의 몰 질량. 적으면 밀도가 온도에 따라 변한다"; positive=true),
+            number("pressure", "Pa", "이상 기체의 절대 압력"; default=101325.0, positive=true), number("viscosity", "Pa s", "점성 계수 μ. 적지 않으면 고체다"; positive=true),
+            number("conductivity", "W/(m K)", "열전도율"; required=true, positive=true), number("specific_heat", "J/(kg K)", "비열 (기체는 정압 비열)"; required=true, positive=true),
+            number("temperature", "K", "처음 온도. 적지 않으면 [temperature] initial"; positive=true), vector3("velocity", "m/s", "유체의 처음 속도"; default=[0.0, 0.0, 0.0]),
+        ], "물성이 하나인 구역"; required=true, exactly_one=[["density", "molar_mass"]]),
+        tables("condition", [
+            key("name", :string, "이름"), key("zone", :string, "구역의 이름"; required=true), choice("side", FLOW_SIDES, "상자의 면"; required=true),
+            choice("type", first.(conditions), "조건의 종류"; required=true), number("speed", "m/s", "들어오는 속도 (안쪽으로)"; positive=true),
+            number("temperature", "K", "벽의 온도, 들어오는 유체의 온도"; positive=true), number("heat_flux", "W/m²", "들어가는 열유속"),
+        ], "상자 면에서 구역이 닿은 부분의 조건. 적지 않은 면은 단열인 점착 벽이다"; selector="type", variants=conditions),
+        tables("contact", [key("zones", :strings, "맞닿은 두 구역의 이름"; required=true), number("resistance", "m² K/W", "접촉 열저항"),
+                           number("thickness", "m", "얇은 층의 두께"; positive=true), number("conductivity", "W/(m K)", "얇은 층의 열전도율"; positive=true)],
+               "두 구역 사이의 얇은 층"; needs=["thickness" => ["conductivity"], "conductivity" => ["thickness"]], exactly_one=[["resistance", "thickness"]]),
+        table("temperature", [number("initial", "K", "처음 온도"; positive=true), vector3("gravity", "m/s²", "중력"; auto=true, default=[0.0, 0.0, -9.81])], "처음 온도와 중력"),
+        table("grid", [number("cell_size", "m", "칸의 크기. 구역의 경계는 칸 면에 놓인다"; auto=true, default="auto", positive=true)], "격자"),
+        table("time", [number("end_time", "s", "끝 시각"; required=true, positive=true), cfl_key()], "시간"; required=true),
+        table("report", [tables("probes", flow_named_points(), "온도와 속도를 재는 점 (점이 든 칸의 값)")], "보고할 값"),
+        table("output", [vtk_key(), number("vtk_interval", "s", "VTK를 쓰는 시간 간격"; positive=true), history_key("구역 평균 온도를 적을 CSV의 경로")],
+              "결과 파일"; needs=["vtk_interval" => ["vtk"]]),
+    ]
+end
+
 function choose_flow_schema(params::AbstractDict)
     if haskey(params, "gas")
         return 4
+    elseif haskey(params, "zone")
+        return 5
     elseif haskey(params, "free_surface")
         return 3
     elseif NuriFlow3D.is_internal_flow_case(params)
@@ -256,5 +289,7 @@ function register_flow_schemas!()
                    free_surface_keys(), "examples/flow3d/dam_break_obstacle.toml"),
         CaseSchema("flow3d", "compressible", "압축성 기체의 빠른 흐름 (충격파, 팽창파). 점성은 넣지 않는다. [gas]를 적으면 이 갈래다",
                    compressible_keys(), "examples/openfoam_tutorials/forward_step.toml"),
+        CaseSchema("flow3d", "zones", "물, 공기, 고체가 맞닿은 상자의 층류와 열전달 (히터, 방열판). 기체의 밀도는 온도에 따라 변한다. [[zone]]을 적으면 이 갈래다",
+                   zone_keys(), "examples/openfoam_tutorials/multi_region_heater.toml"),
     ]; choose=choose_flow_schema)
 end
