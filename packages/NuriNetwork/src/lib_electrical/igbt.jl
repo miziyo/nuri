@@ -366,6 +366,8 @@ end
 function ee_igbt_table_array(values)
     if eltype(values) <: Real
         return Array{Float64}(values)
+    elseif all(value -> value isa Real, values)
+        return Float64[value for value in values]
     end
     rows = [ee_igbt_table_array(row) for row in values]
     if isempty(rows) || any(size(row) != size(first(rows)) for row in rows)
