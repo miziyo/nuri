@@ -1,0 +1,17 @@
+# 튜토리얼: build123d Introductory Examples 12. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex12_spline_edge.toml
+
+[model]
+name = "ex12_spline_edge"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+distance = "10 mm"
+lines = [
+  { id = "bottom", to = ["60 mm", 0] },
+  { id = "right", to = ["55 mm", "30 mm"] },
+  { id = "curve", to = [0, "20 mm"], spline = [["50 mm", "35 mm"], ["40 mm", "30 mm"], ["30 mm", "20 mm"], ["20 mm", "25 mm"], ["10 mm", "20 mm"]] },
+  { id = "left", to = [0, 0] },
+]

@@ -1,0 +1,131 @@
+# 튜토리얼: CadQuery Examples, A Parametric Enclosure. https://cadquery.readthedocs.io/en/stable/examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/cadquery/enclosure.toml
+
+[model]
+name = "enclosure"
+
+[parameters]
+width = "100 mm"
+length = "150 mm"
+height = "50 mm"
+wall = "3 mm"
+lip = "1 mm"
+side = "10 mm"
+edge = "2 mm"
+post_x = "width / 2 - 12 mm"
+post_y = "length / 2 - 12 mm"
+shift = "width + wall"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+rectangle = { corner = ["-width / 2", "-length / 2"], size = ["width", "length"] }
+distance = "height - wall"
+
+[[feature]]
+id = "corner"
+type = "fillet"
+between = [["body.side.left", "body.side.top"], ["body.side.top", "body.side.right"], ["body.side.right", "body.side.bottom"], ["body.side.bottom", "body.side.left"]]
+radius = "side"
+
+[[feature]]
+id = "low_edge"
+type = "fillet"
+around = ["body.start"]
+radius = "edge"
+
+[[feature]]
+id = "cavity"
+type = "extrude"
+operation = "cut"
+face = "body.end"
+rectangle = { corner = ["-width / 2 + wall", "-length / 2 + wall"], size = ["width - 2 * wall", "length - 2 * wall"] }
+distance = "height - 2 * wall"
+
+[[feature]]
+id = "cavity_corner"
+type = "fillet"
+between = [["cavity.side.left", "cavity.side.top"], ["cavity.side.top", "cavity.side.right"], ["cavity.side.right", "cavity.side.bottom"], ["cavity.side.bottom", "cavity.side.left"]]
+radius = "side - wall"
+
+[[feature]]
+id = "post"
+type = "extrude"
+plane = "xy"
+offset = "wall"
+circle = { center = ["-post_x", "-post_y"], diameter = "10 mm" }
+distance = "height - 2 * wall"
+
+[[feature]]
+id = "post_row"
+type = "pattern"
+features = ["post"]
+count = 2
+move = ["2 * post_x", 0, 0]
+
+[[feature]]
+id = "posts"
+type = "pattern"
+features = ["post", "post_row"]
+count = 2
+move = [0, "2 * post_y", 0]
+
+[[feature]]
+id = "screw"
+type = "hole"
+face = "post.end"
+at = [["post_x", "post_y"], ["-post_x", "post_y"], ["-post_x", "-post_y"], ["post_x", "-post_y"]]
+diameter = "4 mm"
+depth = "height - 2 * wall"
+
+# 옆에 놓은 뚜껑: 상자에 끼는 턱이 아래에 있다
+[[feature]]
+id = "lid"
+type = "extrude"
+plane = "xy"
+offset = "lip"
+rectangle = { corner = ["shift - width / 2", "-length / 2"], size = ["width", "length"] }
+distance = "wall"
+
+[[feature]]
+id = "lid_corner"
+type = "fillet"
+between = [["lid.side.left", "lid.side.top"], ["lid.side.top", "lid.side.right"], ["lid.side.right", "lid.side.bottom"], ["lid.side.bottom", "lid.side.left"]]
+radius = "side"
+
+[[feature]]
+id = "lid_edge"
+type = "fillet"
+around = ["lid.end"]
+radius = "edge"
+
+[[feature]]
+id = "lip"
+type = "extrude"
+face = "lid.start"
+rectangle = { corner = ["shift - width / 2 + wall", "-length / 2 + wall"], size = ["width - 2 * wall", "length - 2 * wall"] }
+distance = "lip"
+
+[[feature]]
+id = "lip_corner"
+type = "fillet"
+between = [["lip.side.left", "lip.side.top"], ["lip.side.top", "lip.side.right"], ["lip.side.right", "lip.side.bottom"], ["lip.side.bottom", "lip.side.left"]]
+radius = "side - wall"
+
+[[feature]]
+id = "post_room"
+type = "hole"
+face = "lip.end"
+at = [["shift + post_x", "post_y"], ["shift - post_x", "post_y"], ["shift - post_x", "-post_y"], ["shift + post_x", "-post_y"]]
+diameter = "10 mm"
+depth = "lip"
+
+[[feature]]
+id = "lid_screw"
+type = "hole"
+face = "lid.end"
+at = [["shift + post_x", "post_y"], ["shift - post_x", "post_y"], ["shift - post_x", "-post_y"], ["shift + post_x", "-post_y"]]
+diameter = "4 mm"
+counterbore = "8 mm"
+counterbore_depth = "1 mm"

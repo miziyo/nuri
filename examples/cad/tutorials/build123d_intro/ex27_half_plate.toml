@@ -1,0 +1,34 @@
+# 튜토리얼: build123d Introductory Examples 27. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex27_half_plate.toml
+
+[model]
+name = "ex27_half_plate"
+
+[parameters]
+length = "80 mm"
+width = "60 mm"
+thickness = "10 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+offset = "-thickness / 2"
+rectangle = { corner = ["-length / 2", "-width / 2"], size = ["length", "width"] }
+distance = "thickness"
+
+[[feature]]
+id = "bore"
+type = "hole"
+face = "body.end"
+at = [[0, 0]]
+diameter = "width / 2"
+
+[[feature]]
+id = "half"
+type = "extrude"
+operation = "cut"
+plane = "xz"
+direction = "negative"
+rectangle = { corner = ["-length", "-length"], size = ["2 * length", "2 * length"] }
+distance = "width"

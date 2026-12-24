@@ -1,0 +1,33 @@
+# 튜토리얼: build123d Introductory Examples 5. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex05_moved_cutouts.toml
+
+[model]
+name = "ex05_moved_cutouts"
+
+[parameters]
+a = "90 mm"
+b = "45 mm"
+c = "15 mm"
+d = "7.5 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+circle = { center = [0, 0], diameter = "2 * a" }
+distance = "c"
+
+[[feature]]
+id = "window"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+rectangle = { corner = ["b - c / 2", "-c / 2"], size = ["c", "c"] }
+distance = "through"
+
+[[feature]]
+id = "bore"
+type = "hole"
+face = "body.end"
+at = [[0, "b"]]
+diameter = "2 * d"

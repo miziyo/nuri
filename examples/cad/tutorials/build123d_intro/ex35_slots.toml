@@ -1,0 +1,58 @@
+# 튜토리얼: build123d Introductory Examples 35. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex35_slots.toml
+
+[model]
+name = "ex35_slots"
+
+[parameters]
+length = "80 mm"
+thickness = "10 mm"
+r = "30 mm"
+t = "5 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+offset = "-thickness / 2"
+rectangle = { corner = ["-length / 2", "-length / 2"], size = ["length", "length"] }
+distance = "thickness"
+
+[[feature]]
+id = "slot"
+type = "extrude"
+operation = "cut"
+face = "body.end"
+distance = "thickness"
+lines = [
+  { id = "low", to = ["r / 2", "-t"] },
+  { id = "right", to = ["r / 2", "t"], through = ["r / 2 + t", 0] },
+  { id = "top", to = ["-r / 2", "t"] },
+  { id = "left", to = ["-r / 2", "-t"], through = ["-r / 2 - t", 0] },
+]
+
+[[feature]]
+id = "arc_slot"
+type = "extrude"
+operation = "cut"
+face = "body.end"
+distance = "thickness"
+lines = [
+  { id = "out", to = [0, "(r + t)"], through = ["-(r + t) * cos(45)", "(r + t) * sin(45)"] },
+  { id = "cap_a", to = [0, "(r - t)"], through = ["t", "r"] },
+  { id = "in", to = ["-(r - t)", 0], through = ["-(r - t) * cos(45)", "(r - t) * sin(45)"] },
+  { id = "cap_b", to = ["-(r + t)", 0], through = ["-r", "-t"] },
+]
+
+[[feature]]
+id = "arc_slot_far"
+type = "extrude"
+operation = "cut"
+face = "body.end"
+distance = "thickness"
+lines = [
+  { id = "out", to = [0, "-(r + t)"], through = ["(r + t) * cos(45)", "-(r + t) * sin(45)"] },
+  { id = "cap_a", to = [0, "-(r - t)"], through = ["-t", "-r"] },
+  { id = "in", to = ["(r - t)", 0], through = ["(r - t) * cos(45)", "-(r - t) * sin(45)"] },
+  { id = "cap_b", to = ["(r + t)", 0], through = ["r", "t"] },
+]
