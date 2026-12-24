@@ -8,6 +8,9 @@ import { canRemoveFeatures, featureSettings } from '../small_features.js';
 import { analysisStart } from '../new_analysis.js';
 import { ANALYSES, analysisOf, missingOf, SUBSTANCES, substanceTable } from '../analyses.js';
 
+// 재질마다 있거나 없는 강도
+const STRENGTH_KEYS = ['yield_strength', 'tensile_strength', 'fatigue_group', 'fatigue_strength'];
+
 export function show(body, app) {
   const substances = { material: [], fluid: [] };
   call('material_list').then((found) => { substances.material = found.materials; draw(); }, (error) => app.fail(error));
@@ -25,7 +28,11 @@ export function show(body, app) {
     const same = matching.find((entry) => entry.name === now.name) ?? matching[0]; // 값이 같은 재질이 여럿이면 이름으로 가린다.
     const choose = (event) => {
       const chosen = materials.find((entry) => entry.name === event.target.value);
-      if (chosen) file.edit(...Object.entries(chosen[materialCase]).map(([key, value]) => ({ set: `${table}.${key}`, value })));
+      if (!chosen) return;
+      const values = chosen[materialCase];
+      // 앞 재질의 강도가 남으면 새 재질을 그 값으로 판정한다. 표면은 재질이 아니라 부품의 것이라 남긴다.
+      file.edit(({ [table]: before = {} }) => [...STRENGTH_KEYS.filter((key) => before[key] !== undefined && values[key] === undefined).map((key) => ({ remove: `${table}.${key}` })),
+        ...Object.entries(values).map(([key, value]) => ({ set: `${table}.${key}`, value }))]);
     };
     const select = make('select', { 'aria-label': title, className: 'grow', onchange: choose },
       make('option', { value: '', selected: !same, disabled: true }, file.data[table] ? '직접 적은 값' : '목록에서 고르십시오'),

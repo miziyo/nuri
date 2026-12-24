@@ -260,11 +260,15 @@ function judge_shaking(params, stored)
     doubts = isempty(checks) ? ["근거가 없는 옛 결과입니다. 다시 풀면 확인합니다."] : [check["text"] for check in checks if check["status"] != "ok" && check["name"] != "damping"]
     append!(reasons, ["최대 응력을 확인하지 못해 판정하지 않습니다. 이유: $(text)" for text in first(doubts, 1)])
     position = findfirst(entry -> entry["name"] == "max_von_mises_frequency", stored["quantities"])
-    fatigue, fatigue_reasons = judge_fatigue(params, stress_pa * (1 + change), position === nothing ? nothing : stored["quantities"][position]["value"], required)
+    half_pa = maximum((something(get(check, "half_damping_stress_Pa", nothing), 0.0) for check in checks); init=0.0)
+    worst_pa = max(stress_pa, half_pa) * (1 + change)
+    # 항복이 약하거나 최대 응력을 믿을 수 없으면 시간을 줄여도 안전하지 않다. 그때는 흔들 수 있는 시간을 알리지 않는다.
+    can_be_shorter = isempty(doubts) && strength_pa !== nothing && strength_pa >= required * worst_pa
+    fatigue, fatigue_reasons = judge_fatigue(params, stress_pa * (1 + change), position === nothing ? nothing : stored["quantities"][position]["value"], required;
+                                             life_stress_pa=can_be_shorter ? worst_pa : nothing)
     append!(reasons, fatigue_reasons)
     margins = [value for value in (margin, fatigue["safety_factor"]) if value !== nothing]
     is_weak = any(<(required), margins)
-    half_pa = maximum((something(get(check, "half_damping_stress_Pa", nothing), 0.0) for check in checks); init=0.0)
     is_damping_open = !is_weak && stress_pa > 0 && any(<(required), margins .* (stress_pa / max(half_pa, stress_pa)))
     if is_damping_open && isempty(doubts)
         push!(reasons, "감쇠비가 가정한 값이라 판정하지 않습니다. 실제 감쇠비가 절반이면 기준보다 약합니다. 잰 감쇠비를 자동 설정에 적으십시오 (analysis.damping_ratio).")

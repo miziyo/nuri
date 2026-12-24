@@ -194,6 +194,14 @@ end
         @test long["fatigue"]["life_s"] ≈ 1e6 / 1.5^5 / 100 && any(occursin("22분", reason) for reason in long["reasons"])
         @test judge(params(time_s=1000), stored(limit_pa))["verdict"] == "ok"
         @test judge(params(time_s=10000), stored(limit_pa))["verdict"] == "fail"
+        # 견디는 시간은 다른 기준도 만족할 때만 알린다. 항복이 약하면 짧게 흔들어도 안전하지 않다.
+        yielding = judge(params(yield_strength=235e6), stored(200e6))
+        @test yielding["verdict"] == "fail" && yielding["fatigue"]["life_s"] === nothing && !any(occursin("흔들 수 있는 시간", reason) for reason in yielding["reasons"])
+        # 감쇠비를 가정했으면 절반일 때의 응력으로 시간을 구한다.
+        assumed = judge(params(), stored(limit_pa / 2; half_pa=limit_pa))
+        @test assumed["fatigue"]["life_s"] ≈ long["fatigue"]["life_s"]
+        @test judge(params(time_s=0.99 * assumed["fatigue"]["life_s"]), stored(limit_pa / 2; half_pa=limit_pa))["verdict"] == "ok"
+        @test judge(params(), stored(limit_pa / 2; half_pa=300e6))["fatigue"]["life_s"] === nothing
         # 감쇠비가 절반일 때의 응력이 피로로 약하면 만족하지 않는다.
         @test judge(params(), stored(limit_pa / 2; half_pa=limit_pa))["verdict"] == "unknown"
         # 피로 강도를 모르면 항복의 여유가 커도 만족이라고 하지 않는다.

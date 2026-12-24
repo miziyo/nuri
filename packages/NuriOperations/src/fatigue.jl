@@ -124,16 +124,17 @@ function cycles_to_failure(strength::FatigueStrength, stress_pa::Real)
 end
 
 """
-    judge_fatigue(params, stress_pa, frequency_hz, required) -> (JsonRecord, reasons)
+    judge_fatigue(params, stress_pa, frequency_hz, required; life_stress_pa=stress_pa) -> (JsonRecord, reasons)
 
 응력의 크기 `stress_pa`로 `frequency_hz`에서 계속 흔들 때의 피로를 본다. 평균 응력은 0이다. `reasons`는 근거의 글이다.
 
 - `safety_factor`: 피로 강도 / 응력. 피로 강도를 모르면 `nothing`이다.
 - `strength_Pa`: 흔드는 시간 `criteria.shaking_time` 동안 견디는 응력의 크기. 시간을 적지 않으면 끝없이 견디는 값이다.
 - `shaking_time_s`: 케이스의 흔드는 시간. 적지 않으면 `nothing`이다.
-- `life_s`: 안전 기준을 지키며 흔들 수 있는 시간. 끝이 없거나 모르면 `nothing`이다.
+- `life_s`: 안전 기준을 지키며 흔들 수 있는 시간. `life_stress_pa`로 구한다 (감쇠비가 절반일 때처럼 더 나쁜 응력).
+  끝이 없거나 모르면 `nothing`이다. 시간을 줄여도 안전하지 않으면 (항복이 약하거나 응력을 믿을 수 없음) `life_stress_pa`를 `nothing`으로 준다.
 """
-function judge_fatigue(params, stress_pa::Real, frequency_hz, required::Real)
+function judge_fatigue(params, stress_pa::Real, frequency_hz, required::Real; life_stress_pa=stress_pa)
     time_s = get(get(params, "criteria", Dict()), "shaking_time", nothing)
     strength = fatigue_strength(get(params, "material", Dict()))
     if strength === nothing
@@ -145,12 +146,13 @@ function judge_fatigue(params, stress_pa::Real, frequency_hz, required::Real)
     margin = stress_pa > 0 ? strength_pa / stress_pa : nothing
     span = isfinite(cycles) ? "$(duration_text(time_s)) ($(cycles_text(cycles))) 동안" : "끝없이"
     reasons = ["$(span) 흔들려도 견디는 응력은 $(megapascal(strength_pa)) MPa입니다" * (margin === nothing ? "." : ". 최대 응력의 $(round(margin; sigdigits=3))배입니다 (피로).") * " 근거: $(strength.reason)."]
-    allowed = cycles_to_failure(strength, stress_pa * required)
+    allowed = life_stress_pa === nothing ? nothing : cycles_to_failure(strength, life_stress_pa * required)
+    condition = life_stress_pa === nothing || life_stress_pa <= stress_pa ? "" : "감쇠비가 가정한 값의 절반이면, "
     life_s = allowed === nothing || !isfinite(allowed) || frequency_hz === nothing ? nothing : allowed / frequency_hz
     if life_s !== nothing
-        push!(reasons, "안전 기준을 지키며 흔들 수 있는 시간은 약 $(duration_text(life_s))입니다 ($(cycles_text(allowed)), $(round(frequency_hz; sigdigits=3)) Hz로 계속 흔들 때).")
-    elseif allowed === nothing && strength.group !== nothing
-        push!(reasons, "안전 기준을 지키며 $(cycles_text(SMALLEST_FATIGUE_CYCLES))도 흔들 수 없습니다.")
+        push!(reasons, "$(condition)안전 기준을 지키며 흔들 수 있는 시간은 약 $(duration_text(life_s))입니다 ($(cycles_text(allowed)), $(round(frequency_hz; sigdigits=3)) Hz로 계속 흔들 때).")
+    elseif life_stress_pa !== nothing && allowed === nothing && strength.group !== nothing
+        push!(reasons, "$(condition)안전 기준을 지키며 $(cycles_text(SMALLEST_FATIGUE_CYCLES))도 흔들 수 없습니다.")
     end
     push!(reasons, "피로는 용접한 곳, 녹슨 곳, 맞닿아 비비는 곳, 100 °C가 넘는 곳에는 맞지 않습니다. 그런 곳은 따로 확인하십시오.")
     return record("safety_factor" => margin, "strength_Pa" => strength_pa, "shaking_time_s" => time_s, "life_s" => life_s), reasons
