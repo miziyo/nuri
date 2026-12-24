@@ -72,11 +72,15 @@ function known_before_run(::Val{:solid3d_static}, project::Project, params)
 end
 
 function known_before_run(solver::Union{Val{:solid3d_modal}, Val{:solid3d_harmonic}}, project::Project, params)
+    log = NuriCore.DecisionLog()
     if NuriSolid3D.is_assembly_case(with_full_paths(project, params))
         # 부품이 여럿이면 나머지는 부품마다 풀면서 정한다.
-        return Dict("mesh.stress_refinement" => NuriCore.SettingDecision("mesh.stress_refinement", false, :auto, "부품이 여럿이면 최대 응력 근처의 요소를 나누지 않음"))
+        if solver isa Val{:solid3d_harmonic}
+            mesh_table = Dict{String, Any}(name => value for (name, value) in get(params, "mesh", Dict{String, Any}()) if name != "stress_refinement")
+            NuriSolid3D.wants_part_refinement!(log, merge(params, Dict("mesh" => mesh_table)))
+        end
+        return Dict{String, NuriCore.SettingDecision}(decision.name => decision for decision in log.decisions)
     end
-    log = NuriCore.DecisionLog()
     geometry = merge(params["geometry"], Dict{String, Any}("step_tolerance" => "auto"))
     is_shaking = solver isa Val{:solid3d_harmonic}
     mesh_table = get(params, "mesh", Dict{String, Any}())

@@ -155,4 +155,67 @@ reasons(result, name) = [decision.reason for decision in result.decisions.decisi
         analysis=Dict{String, Any}("frequency_range" => [10.0, 400.0])))
 end
 
+@testset "조립품에서 최대 응력 근처의 요소를 나누기" begin
+    table(; values...) = Dict{String, Any}(string(key) => value for (key, value) in values)
+    box(center, size) = table(type="box", center=center, size=size)
+    hole = table(type="cylinder", center=[0.03, 0.03, 0.0], axis=[0.0, 0.0, 1.0], radius=0.01, length=0.04, operation="difference")
+    # 구멍 뚫린 판 끝에 토막을 붙이고, 일정하게 당기면서 옆으로 흔든다.
+    function run_joined(; refinement=table(), changes...)
+        run_solid3d_harmonic_case(NuriCore.Case("joined", "solid3d_harmonic", merge(table(
+            material=table(youngs_modulus=200e9, poisson_ratio=0.3, density=7800.0), mesh=merge(table(element_size=0.01), refinement),
+            part=Any[table(name="plate", geometry=table(shapes=Any[box([0.05, 0.03, 0.005], [0.1, 0.06, 0.01]), hole])),
+                     table(name="block", geometry=table(shapes=Any[box([0.115, 0.03, 0.005], [0.03, 0.06, 0.01])]))],
+            fixed=Any[table(part="plate", face="x_min")], analysis=table(frequency_range=[100.0, 900.0]),
+            load=Any[table(part="block", face="x_max", force=[0.0, 0.0, 20.0]), table(part="block", face="x_max", force=[1e4, 0.0, 0.0], steady=true)]), table(; changes...))))
+    end
+    even = run_joined()
+    @test all(part -> part.check.refinement === nothing, even.parts) # 요소 크기를 정하면 나누지 않는다.
+    refined = run_joined(; refinement=table(stress_refinement=true, max_refinements=2))
+    plate, block = refined.parts
+    meshes(result) = [part.response.modal.problem.mesh for part in result.parts]
+    @test length(plate.check.refinement.steps) == 3 && length(meshes(refined)[1].active_elements) > length(meshes(even)[1].active_elements)
+    @test plate.total_change ≈ abs(plate.check.refinement.steps[3].separate_pa[2] / plate.check.refinement.steps[2].separate_pa[2] - 1)
+    # 요소 크기를 바꿔도 응력이 거의 그대로인 부품은 나누지 않는다.
+    for (before, after) in zip(even.parts, refined.parts)
+        is_settled = max(before.total_change, before.fatigue_change) <= 0.03
+        @test (after.check.refinement === nothing) == is_settled
+    end
+    @test count(decision -> decision.name == "mesh.stress_refinements", refined.decisions.decisions) == 2
+    # 모드는 고른 격자의 것을 고쳐 쓰지만, 나눈 격자에서 처음부터 찾은 답과 같다.
+    response = refined.response
+    fresh = solve_harmonic(response.modal.problem, (100.0, 900.0); damping_ratio=response.damping_ratio)
+    @test fresh.modal.frequencies_hz[1] ≈ response.modal.frequencies_hz[1] rtol = 1e-5
+    @test maximum(fresh.displacement_amplitudes_m) ≈ maximum(response.displacement_amplitudes_m) rtol = 1e-3
+    # 자유도의 한도를 넘으면 나누지 않고 그 까닭을 적는다.
+    even_dofs = sum(NuriSolid3D.free_dof_count, meshes(even))
+    limited = run_joined(; refinement=table(stress_refinement=true, max_dofs=even_dofs + 100)).parts[1]
+    @test length(limited.check.refinement.steps) == 1 && limited.check.refinement.status == :limit && occursin("자유도", limited.check.refinement.reason)
+    @test limited.total_change ≈ even.parts[1].total_change
+
+    # 자동: 접촉이 모두 붙임이고 요소 크기가 모두 자동일 때만 켠다.
+    wants(params) = (log = NuriCore.DecisionLog(); (NuriSolid3D.wants_part_refinement!(log, params), only(log.decisions).reason))
+    @test wants(table())[1] && wants(table(contact=Any[table(type="bonded"), table(type="none")]))[1]
+    @test !wants(table(contact=Any[table(type="friction")]))[1] && occursin("접촉", wants(table(contact=Any[table(type="friction")]))[2])
+    @test wants(table(contact=Any[table(type="friction")], mesh=table(stress_refinement=true)))[1]
+    @test !wants(table(part=Any[table(name="a"), table(mesh=table(element_size=0.01))]))[1]
+end
+
+@testset "나누다가 최대 응력이 붙인 자리의 끝에 오면 뺀다" begin
+    response = solve_harmonic(joined_beam(; force_n=(0.0, 0.0, 10.0)), (10.0, 60.0); damping_ratio=0.02)
+    part = NuriSolid3D.part_response(response, 1)
+    stress_pa, point, frequency_hz = NuriSolid3D.vibration_peak(part, nothing)
+    function state_with(place)
+        exclusion = NuriSolid3D.empty_exclusion(ROOT, 0.01)
+        check = NuriSolid3D.VibrationStressCheck(stress_pa, point, frequency_hz, 0.1, exclusion, 2 * stress_pa, nothing, nothing)
+        step(size_pa) = NuriSolid3D.StressRefinementStep(1, 1, size_pa, point)
+        return NuriSolid3D.PartRefinement(NuriSolid3D.PartVibration("root", part, check, 0.1, 0.1), [place], nothing, [step(stress_pa / 1.05), step(stress_pa)], :continue, "")
+    end
+    edge(is_always) = NuriSolid3D.SingularPlace("끝", [(point, point .+ (0.0, 0.001, 0.0))], nothing, is_always)
+    always = state_with(edge(true))
+    @test NuriSolid3D.exclude_part_place!(always, :continue, 4) && isempty(always.places) && only(always.even.check.exclusion.spots).description == "끝"
+    # 언제나 무한대라고 할 수 없는 자리는 응력이 계속 커질 때만 뺀다.
+    @test !NuriSolid3D.exclude_part_place!(state_with(edge(false)), :continue, 4)
+    @test NuriSolid3D.exclude_part_place!(state_with(edge(false)), :growing, 4)
+end
+
 end

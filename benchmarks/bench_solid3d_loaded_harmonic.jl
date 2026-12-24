@@ -159,7 +159,7 @@ listed(numbers) = join([@sprintf("%.2e", number) for number in numbers], ",")
     @test all(error -> abs(error) <= 2e-2, plate_errors)
 
     # V6. 구멍 뚫린 강철판 끝에 알루미늄 토막을 붙이고, 18 kN으로 당긴 채 z 방향 50 N으로 흔든다. 자동 설정으로 푼 판의 세 응력을 CalculiX와 견준다
-    # (h = 1.2 mm, `benchmarks/calculix/solid3d_joined_plates/`). 조립품은 요소를 나누지 않으므로 판정이 5%의 오차를 넣는다. 허용도 5e-2다.
+    # (h = 1.2 mm, `benchmarks/calculix/solid3d_joined_plates/`). 허용도는 5e-2다. 최대 응력 근처의 요소를 나눈 뒤에는 (작업 198) V5와 같은 2e-2도 지킨다.
     joined_plates = run_solid3d_harmonic_case(NuriCore.Case("joined plates", "solid3d_harmonic", table(
         material=table(youngs_modulus=E, poisson_ratio=0.3, density=DENSITY),
         part=Any[table(name="plate", geometry=table(step=joinpath(@__DIR__, "..", "examples", "step", "plate_hole.step"))),
@@ -175,6 +175,7 @@ listed(numbers) = join([@sprintf("%.2e", number) for number in numbers], ",")
     joined_hz = joined_plates.response.modal.frequencies_hz[1]
     @printf("SOLID3D_LOADED_HARMONIC V6 joined plates shaking=%.2f total=%.2f fatigue(M=0.2)=%.2f MPa errors=%s f1=%.2f Hz\n", (found ./ 1e6)..., listed(joined_errors), joined_hz)
     @test all(error -> abs(error) <= 5e-2, joined_errors)
+    @test check.refinement.status == :converged && all(error -> abs(error) <= 2e-2, joined_errors)
     @test joined_hz ≈ 617.2 rtol = 5e-3
 
     # V7. 억지로 끼운 1/4 고리 두 개 (겹침 0.03 mm, 마찰 없음)의 바깥 면을 누르는 압력을 ±10 MPa로 흔든다. 진동수가 첫 고유 진동수의 1/7보다 낮다.
