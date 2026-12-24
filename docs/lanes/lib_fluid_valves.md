@@ -24,6 +24,37 @@
 - 409 원격 제어 밸브, 힘 블록 2개, 작동기 5개, 서보 실린더 2개 (10개) 끝. H 밸브 기본값을 Simscape 매개변수표와 압력비 층류 전이로 맞춤. Simscape R2026a 수치로 대조.
 - 410 Flow Divider, Flow Divider-Combiner (H), Thermostatic Expansion Valve (2P) 끝. 132개 모두 끝.
 - 411 (2026-12-23) 열림 매끈하게 하기를 Simscape `smoothLimit` 조각 2차식으로 바꿈. 아래 인수인계 참고.
+- 175 (2026-12-24) PC Simscape 직접 비교의 고침. 1차: 풀이 실패와 기체·습공기 유량 식. 2차: 유압·등온 액체 면적과 유로 식, 176 유동력. 아래 인수인계 참고.
+
+## 인수인계 (2026-12-24, 175 2차)
+
+- 2차 결과와 바꾼 기준식은 [docs/reports/175-valve-comparison-fixes.md](../reports/175-valve-comparison-fixes.md)의 "2차" 절.
+  유압 43개 중 42개, 등온 액체 27개 중 24개, 열 액체 13개 중 12개, Spool Orifice Flow Force (FF1, FF2)가 Simscape와 맞는다.
+- 새 틀: 직렬 우회 유로 `SeriesValvePath` (`SpoolValveH`의 `series_paths`, T1 압력은 부품 안에서 푼다),
+  이상 4방향 `IdealFourWayValveH`, 유압 게이트 `HydraulicGateGeometry`, 둥근 구멍 사이 `round_holes_area`,
+  열림 지연을 h에 거는 `PressureControlledValve.lag_limit_Pa`, 일부 경로만 늦추는 `PressurePathValve.lagged_paths`,
+  로지스틱 면적 `PressureOpeningArea.logistic`.
+- 유압 (H) 블록의 열림 매끈하게 하기 기본값은 0이다 (Simscape 유압 블록은 0과 1에서 바로 자른다).
+- 다음 일 (영향 순): TL 파일럿 체크 (여는 압력 max(p_X, p_A) − p_B, 제어 압력에 max가 필요), il_cartridge 2.4e-3,
+  il_solenoid (열림 지연 꼴), il_flow_control 1.1e-4, h_flow_control 1.3e-5, G·MA 볼 (16번 입구 속도 보정),
+  게이트·포핏 (G, MA), 습공기 2.2e-4와 2상 0.6% (PC 다시 기록).
+- 주의: 상태 없는 회로망은 앞 기록의 해에서 Newton을 시작하고, 실패하면 `block.initial_algebraic`에서 한 번 더 푼다 (`solve_network!`).
+  앞 해만 쓰면 IL 펌프 시험 (503, 503b)이 발산했다.
+- 주의: NuriNetwork 전체 시험이 한 프로세스로 2시간을 넘는다 (백그라운드 한도). runtests.jl의 include 줄을 범위로 나눠
+  여러 julia로 동시에 돌린다. 앞 파일의 도움 함수를 쓰는 파일 (sparse_network, moist_air_*, two_phase_*)은 그 파일과 같이 돈다.
+- 402 D2 DOPRI5 rtol 1e-8 한계는 사용자 결정으로 2e-7이다 (보고서 끝 절).
+
+## 인수인계 (2026-12-24, 175 1차)
+
+- PC Simscape 직접 비교 (docs/problems/175, 176)의 고침을 이 스레드가 맡는다. 1차 결과와 바꾼 기준식은
+  [docs/reports/175-valve-comparison-fixes.md](../reports/175-valve-comparison-fixes.md).
+- 기체·습공기 밸브는 `valve_nozzle`로 Local Restriction의 `nozzle_flow`를 켠다 (이상 노즐 식 `nozzle_valve_flow`).
+  새 G·MA 밸브를 만들면 `domain_restriction_template`이나 `valve_nozzle`을 거치게 한다.
+- 확인 방법: `julia --project=. benchmarks/compare/simscape_valve_sweep.jl <사례 앞부분>`. 기록이 저장소에 있는 사례만
+  `benchmarks/lib_fluid_valves/bench_valve_sweep.jl`이 1e-5로 판정한다. 틀린 사례의 기록은 브랜치 claude/project-thread-3vghyk에 있다.
+- 다음 일 (영향 순): 유압 매끈하게 하기 기본값 0 (175 1번), 4방향 A~K 유로 (4번), 볼·게이트 면적 (2, 3, 16번),
+  셔틀·겹침·구멍 사이·원뿔 카트리지·카운터밸런스·4포트 작동기·3방향 감압·보상기 (5~14번), 2상 0.6%, 습공기 2.2e-4 (PC 다시 기록),
+  Spool Orifice Flow Force 매끈한 열림 (176). 기준식 바꾸는 것은 사용자가 허락했다 (바꾼 곳은 보고서에 적는다).
 
 ## 인수인계 (2026-12-23, 411)
 

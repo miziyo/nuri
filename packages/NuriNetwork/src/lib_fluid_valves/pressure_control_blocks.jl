@@ -174,7 +174,7 @@ PressureCompensatorValveIL(; keywords...) = compensator_valve(:IL; keywords...)
 
 """
     PressureReliefValveH(; set_pressure_Pa=5e6, pressure_range_Pa=5e5, maximum_area_m2=1e-4,
-        leakage_area_m2=1e-12, smoothing_factor=0.01, discharge_coefficient=0.7, laminar_spec=:pressure_ratio, ...)
+        leakage_area_m2=1e-12, smoothing_factor=0, discharge_coefficient=0.7, laminar_spec=:pressure_ratio, ...)
 
 릴리프 밸브 (H). 제어 압력 p_A − p_B, 면적은 `relief_valve`, 유량은 `hydraulic_valve_flow_at`이다.
 기본값은 Simscape 블록 매개변수표를 따른다.
@@ -182,36 +182,36 @@ PressureCompensatorValveIL(; keywords...) = compensator_valve(:IL; keywords...)
 function PressureReliefValveH(; set_pressure_Pa=5e6, pressure_range_Pa=5e5, maximum_area_m2=1e-4,
         leakage_area_m2=1e-12, keywords...)
     return relief_valve(:H; set_pressure_Pa, pressure_range_Pa, maximum_area_m2, leakage_area_m2,
-        atmospheric_pressure_Pa=0, keywords...)
+        atmospheric_pressure_Pa=0, smoothing_factor=0, keywords...)
 end
 
 """
     CheckValveH(; cracking_pressure_Pa=3e4, maximum_opening_pressure_Pa=1.2e5, maximum_area_m2=1e-4,
-        leakage_area_m2=1e-12, smoothing_factor=0.01, discharge_coefficient=0.7, laminar_spec=:pressure_ratio, ...)
+        leakage_area_m2=1e-12, smoothing_factor=0, discharge_coefficient=0.7, laminar_spec=:pressure_ratio, ...)
 
 체크 밸브 (H). 제어 압력 p_A − p_B, 면적은 `check_valve`다.
 """
 function CheckValveH(; cracking_pressure_Pa=3e4, maximum_opening_pressure_Pa=1.2e5, maximum_area_m2=1e-4,
         leakage_area_m2=1e-12, keywords...)
     return check_valve(:H; cracking_pressure_Pa, maximum_opening_pressure_Pa, maximum_area_m2, leakage_area_m2,
-        atmospheric_pressure_Pa=0, keywords...)
+        atmospheric_pressure_Pa=0, smoothing_factor=0, keywords...)
 end
 
 """
     PressureReducingValveH(; set_pressure_Pa=3e6, pressure_range_Pa=1.5e5, maximum_area_m2=1e-4,
-        leakage_area_m2=1e-12, smoothing_factor=0.01, discharge_coefficient=0.7, laminar_spec=:pressure_ratio, ...)
+        leakage_area_m2=1e-12, smoothing_factor=0, discharge_coefficient=0.7, laminar_spec=:pressure_ratio, ...)
 
 감압 밸브 (H). 제어 압력 p_B (계기압), 면적은 `reducing_valve`다.
 """
 function PressureReducingValveH(; set_pressure_Pa=3e6, pressure_range_Pa=1.5e5, maximum_area_m2=1e-4,
         leakage_area_m2=1e-12, keywords...)
     return reducing_valve(:H; set_pressure_Pa, pressure_range_Pa, maximum_area_m2, leakage_area_m2,
-        atmospheric_pressure_Pa=0, keywords...)
+        atmospheric_pressure_Pa=0, smoothing_factor=0, keywords...)
 end
 
 """
     PressureCompensatorH(; valve_specification=:normally_open, set_pressure_Pa=3e6, pressure_range_Pa=1.5e5,
-        maximum_area_m2=1e-4, leakage_area_m2=1e-12, smoothing_factor=0.01, discharge_coefficient=0.7,
+        maximum_area_m2=1e-4, leakage_area_m2=1e-12, smoothing_factor=0, discharge_coefficient=0.7,
         laminar_spec=:pressure_ratio, ...)
 
 압력 보상기 (H), 포트 (A, B, X, Y). 제어 압력 p_X − p_Y, 면적은 `compensator_valve`다.
@@ -219,7 +219,7 @@ end
 function PressureCompensatorH(; set_pressure_Pa=3e6, pressure_range_Pa=1.5e5, maximum_area_m2=1e-4,
         leakage_area_m2=1e-12, keywords...)
     return compensator_valve(:H; set_pressure_Pa, pressure_range_Pa, maximum_area_m2, leakage_area_m2,
-        atmospheric_pressure_Pa=0, keywords...)
+        atmospheric_pressure_Pa=0, smoothing_factor=0, keywords...)
 end
 
 # ---------------------------------------------------------------- 기체 (G), 열 액체 (TL), 습공기 (MA), 2상 (2P)

@@ -79,7 +79,8 @@ end
     force = 1e6 * 1e-4 + 4e5 * 1e-4 - 3e5 * 2e-4
     @test actuator_output(cartridge, [1e6, 4e5, 3e5]) ≈ 5e-3 * (force - 25) / 75 rtol = 1e-12
     four = HydraulicFourPortCartridgeValveActuator(; smoothing_factor=0)
-    force = 1e6 * 1e-4 + 4e5 * 2.5e-4 - 3e5 * 2e-4 - 2e5 * 1.5e-4
+    # 4포트도 A_B = A_X − A_A다 (PC Simscape 비교, 작업 175).
+    force = 1e6 * 1e-4 + 4e5 * 1e-4 - 3e5 * 2e-4 - 2e5 * 1.5e-4
     @test actuator_output(four, [1e6, 4e5, 3e5, 2e5]) ≈ 5e-3 * min((force - 25) / 75, 1.0) rtol = 1e-12
     @test port_domains(four) == (Hydraulic, Hydraulic, Hydraulic, Hydraulic)
     # 유압 단동: 계기압.

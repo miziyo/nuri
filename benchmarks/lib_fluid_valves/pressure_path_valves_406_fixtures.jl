@@ -9,8 +9,7 @@ using NuriODE: DormandPrince, ODEProblem, solve_ode
 using NuriSystem: BlockSystem, SineWave, add_block!, connect!
 
 export PATH_VALVES_406_MODELS, PATH_VALVES_406_STEPS, PATH_VALVES_406_END_S, PATH_VALVES_406_REFERENCE_LIMITS,
-    build_path_valves_406_system, path_valves_406_reference, path_valves_406_relative_error,
-    simscape_path_valves_406_file
+    build_path_valves_406_system, path_valves_406_reference, path_valves_406_relative_error
 
 const PATH_VALVES_406_MODELS = ("C1", "C2")
 const PATH_VALVES_406_STEPS = 200
@@ -48,7 +47,7 @@ const C2_ORIFICE_AREA_M2 = 2e-6
 # C2 유체: 기준 오차 한도를 정할 때 쓴 옛 기본 유체 (850 kg/m³, 18e-6 m²/s)로 고정한다.
 const C2_FLUID_PARAMETERS = (density_kg_m3=850, kinematic_viscosity_m2_s=18e-6)
 const C2_FLUID = HydraulicFluid(; C2_FLUID_PARAMETERS...)
-const C2_SMOOTHING = 0.01
+const C2_SMOOTHING = 0.0
 
 function network_c1()
     network = PhysicalNetwork()
@@ -72,7 +71,9 @@ function network_c2()
     add_component!(network, "shuttle", shuttle, "a", "a1", "l")
     add_component!(network, "chamber_l", ConstantVolumeHydraulicChamber(; volume_m3=C2_VOLUME_L_M3), "l")
     add_component!(network, "fluid", CustomHydraulicFluid(; C2_FLUID_PARAMETERS...), "l")
-    valve = CounterbalanceValveH(; C2_COUNTERBALANCE..., smoothing_factor=C2_SMOOTHING, locate_kinks=true)
+    # 기준식은 열림 지연이 없는 정적 열림이다 (Simscape 기본 지연 0.06 s는 끈다).
+    valve = CounterbalanceValveH(; C2_COUNTERBALANCE..., smoothing_factor=C2_SMOOTHING, locate_kinks=true,
+        opening_dynamics=false)
     add_component!(network, "counterbalance", valve, "l", "b", "a1")
     add_component!(network, "chamber_b", ConstantVolumeHydraulicChamber(; volume_m3=C2_VOLUME_B_M3), "b")
     orifice = FixedOrificeH(; area_m2=C2_ORIFICE_AREA_M2, laminar_spec=:reynolds)
@@ -108,6 +109,9 @@ end
 
 # 손으로 다시 쓴 매끈한 열림 비 (Simscape smoothLimit, w = f/2): 양 끝 구간은 2차식, 가운데는 직선이다.
 function reference_fraction(fraction, factor)
+    if factor == 0    # 바꿈 1: 유압 블록은 열림을 0과 1에서 바로 자른다
+        return clamp(fraction, 0.0, 1.0)
+    end
     width = factor / 2
     if fraction <= 0
         return 0.0
@@ -173,9 +177,10 @@ function c2_derivative!(dx, x, t)
     supply_a1 = sine_input("C2", 2, t)
     # 셔틀: p̂ = (p_A − p_A1 + 1e4)/2e4, A→B는 p̂₀ = 1 − 1/1.9에서 열리고 A1→B는 p̂₁ = 1/1.9에서 닫힌다.
     difference = supply_a - supply_a1
-    zero_ab = 1 - 1 / 1.9
-    zero_a1b = 1 / 1.9
-    ab_area = reference_area(difference, -1e4 + zero_ab * 2e4, (1 - zero_ab) * 2e4, C2_SHUTTLE.maximum_area_m2,
+    # 바꿈 5: 유압 셔틀은 p_A − p_A1이 −1e4에서 0까지 갈 때 한 경로의 면적이 다른 경로로 옮겨 간다.
+    zero_ab = 0.0
+    zero_a1b = 0.5
+    ab_area = reference_area(difference, -1e4, 1e4, C2_SHUTTLE.maximum_area_m2,
         C2_SHUTTLE.leakage_area_m2, C2_SMOOTHING)
     a1b_area = reference_area(difference, -1e4, zero_a1b * 2e4, C2_SHUTTLE.maximum_area_m2,
         C2_SHUTTLE.leakage_area_m2, C2_SMOOTHING; normally_open=true)
@@ -228,13 +233,5 @@ function path_valves_406_relative_error(outputs, reference)
     end
     return worst
 end
-
-"""
-    simscape_path_valves_406_file(name)
-
-Simscape 기록 CSV 경로 (PC에서 만든다). 파일이 없으면 Simscape 비교를 건너뛴다.
-"""
-simscape_path_valves_406_file(name) =
-    joinpath(@__DIR__, "..", "data", "simscape_lib_fluid_valves_pressure_path_valves_406_$name.csv")
 
 end

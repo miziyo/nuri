@@ -51,6 +51,8 @@ include("system_level_heat_exchangers_ma.jl")
 include("system_level_heat_exchangers_2p.jl")
 include("plate_heat_exchangers.jl")
 include("heat_exchanger_tl_ma.jl")
+include("heat_exchanger_interface_2p.jl")
+include("condenser_evaporators_2p.jl")
 include("cooling_tower_tl_ma.jl")
 include("case_registry_turbomachinery.jl")
 include("fluid_interfaces.jl")
@@ -119,7 +121,8 @@ export TwoFluidHeatExchanger, SingleFluidHeatExchanger, HeatExchangerGG, HeatExc
 export SystemLevelSide, SystemLevelHeatExchanger, SystemLevelHeatExchangerGG, SystemLevelHeatExchangerTLTL,
     SystemLevelHeatExchangerTLG, system_level_steady_heat, system_level_fit_geometry, SystemLevelMoistAir,
     SystemLevelHeatExchangerMAMA, SystemLevelHeatExchangerTLMA, SystemLevelTwoPhase, SystemLevelHeatExchanger2P2P,
-    SystemLevelCondenserEvaporator2PTL, SystemLevelCondenserEvaporator2PG, SystemLevelCondenserEvaporator2PMA
+    SystemLevelCondenserEvaporator2PTL, SystemLevelCondenserEvaporator2PG, SystemLevelCondenserEvaporator2PMA,
+    CondenserEvaporator2P, CondenserEvaporator2PG, CondenserEvaporatorTL2P, CondenserEvaporator2PMA
 export heat_exchanger_flow_model, specific_dissipation_flow_model, heat_exchanger_pressure_loss,
     heat_exchanger_heat_coefficient
 export PlateFlowModel, PlateHeatExchangerTLTL, plate_geometry

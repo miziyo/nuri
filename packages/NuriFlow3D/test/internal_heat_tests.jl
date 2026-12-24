@@ -50,7 +50,7 @@
             @test all(>=(0), volumes)
             @test sum(volumes) ≈ sum(pipe.faces[2].area_m2) * 0.04 rtol = 1e-6
             # 흐름의 모양: 유량을 곱하면 지금의 흐름이고, 섞어도 칸마다 유량의 합이 0이다.
-            mesh = NuriFlow3D.HeatMesh(simulation, HeatBoundary[])
+            mesh = NuriFlow3D.HeatMesh(simulation, HeatBoundary[], 1.4e-7)
             pattern, flow_rate = flow_pattern(simulation, 1), port_flow_rate(simulation, 1)
             @test [face.flow_m3_s for face in with_flow(mesh, pattern, flow_rate).faces] ≈ [face.flow_m3_s for face in mesh.faces]
             other = FlowPattern(2 .* pattern.face_shares, 2 .* pattern.port_shares, 3 * pattern.resistance_Pa_s_m3)

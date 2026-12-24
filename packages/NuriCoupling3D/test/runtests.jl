@@ -56,6 +56,22 @@ const STEP_FOLDER = joinpath(@__DIR__, "..", "..", "..", "examples", "step")
         end
     end
 
+    @testset "난류" begin
+        # 고체에서 나는 열은 모두 유체로 가고, 열이 잘 통하는 고체는 온도를 준 벽과 같다. 흐름은 정상에 닿지 않아도 된다.
+        speed = 1.0
+        inlet = NuriFlow3D.FlowPort("in", pipe, [3]; velocity=speed, profile=:developed)
+        turbulent = NuriFlow3D.InternalFlowSimulation(NuriFlow3D.FluidRegion(pipe, [inlet, ports[2]]), 0.01 / 8; nu=1e-7, density=density,
+                                                      reference_velocity=speed, reference_length=0.01, turbulence=true)
+        NuriFlow3D.run_until_steady!(turbulent; end_time=0.04)
+        power = solve(turbulent, problem_with(; source=1e8))
+        @test power.interface_heat_W ≈ power.source_W rtol = 1e-6
+        @test power.temperature_gap_K < 1e-3
+        hot = solve(turbulent, problem_with(NuriHeat3D.TemperatureBC(on_faces([1]), 400.0); ratio=1e7))
+        alone = NuriFlow3D.solve_internal_heat(turbulent, [NuriFlow3D.HeatBoundary("wall", [1], NuriFlow3D.FixedWallTemperature(400.0))];
+                                               port_temperatures=[300.0, nothing], fluid_heat...)
+        @test hot.interface_heat_W ≈ alone.wall_heat_W[1] rtol = 1e-3
+    end
+
     @testset "경계마다 들어오는 열" begin
         cooled = solve(uniform, problem_with(NuriHeat3D.ConvectionBC(on_faces([1]), 500.0, 280.0), NuriHeat3D.HeatFluxBC(on_faces([2]), 1e4); ratio=3.0))
         @test cooled.solid_heat_W[2] ≈ 1e4 * pi * (0.008^2 - 0.005^2) rtol = 2e-3

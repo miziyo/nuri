@@ -449,11 +449,8 @@ end
         opening_orientation=:positive, discharge_coefficient=0.6, laminar_spec=:pressure_ratio,
         laminar_pressure_ratio=0.999, critical_reynolds=12)
 
-지름 d가 같은 두 둥근 구멍 (슬리브와 케이스)의 겹침 오리피스. 겹침 h = x₀ + o x에서 중심 거리 c = d − h이고
-
-    S = 2 r² acos(c/(2r)) − c/2 √(4r² − c²) + S_leak   (0 < h < d, r = d/2)
-
-h ≤ 0이면 S_leak, h ≥ d이면 π d²/4 + S_leak다.
+지름 d가 같은 두 둥근 구멍 (슬리브와 케이스)의 겹침 오리피스. 겹침 h = x₀ + o x에서
+S = `round_holes_area`(d, h) + S_leak다 (h = d에 대해 대칭, 세 점을 잇는 직선).
 """
 struct VariableOrificeBetweenRoundHolesH <: Component
     hole_diameter_m::Float64
@@ -486,11 +483,30 @@ port_domains(::VariableOrificeBetweenRoundHolesH) = (Hydraulic, Hydraulic)
 component_inputs(::VariableOrificeBetweenRoundHolesH) = 1
 is_linear(::VariableOrificeBetweenRoundHolesH) = false
 
+"""
+    round_holes_area(diameter_m, opening_m)
+
+같은 지름 d의 두 구멍이 h만큼 겹친 면적이다. h = d에 대해 좌우 대칭 (l = d − |d − h|)이고, 겹침 0, d/2, d의
+세 점 면적을 직선으로 잇는다 (PC Simscape 비교, 작업 175):
+
+    S(0) = 0,  S(d/2) = S_overlap(r, r, d/2),  S(d) = π d²/4
+"""
+function round_holes_area(diameter_m, opening_m)
+    overlap_m = diameter_m - abs(diameter_m - opening_m)
+    if overlap_m <= 0
+        return 0.0
+    end
+    radius_m = diameter_m / 2
+    half_m = diameter_m / 2
+    half_area_m2 = circle_overlap_area(radius_m, radius_m, half_m)
+    if overlap_m <= half_m
+        return half_area_m2 * overlap_m / half_m
+    end
+    return half_area_m2 + (π * diameter_m^2 / 4 - half_area_m2) * (overlap_m - half_m) / half_m
+end
+
 @inline function evaluate!(residual, jacobian, component::VariableOrificeBetweenRoundHolesH, view, point, mode)
     opening_m = component.initial_opening_m + component.orientation * input(point, view, 1)
-    radius_m = component.hole_diameter_m / 2
-    clipped_m = min(max(opening_m, 0.0), component.hole_diameter_m)
-    distance_m = component.hole_diameter_m - clipped_m
-    area_m2 = circle_overlap_area(radius_m, radius_m, distance_m) + component.leakage_area_m2
+    area_m2 = round_holes_area(component.hole_diameter_m, opening_m) + component.leakage_area_m2
     return evaluate_hydraulic_area!(residual, jacobian, component, view, point, area_m2)
 end
