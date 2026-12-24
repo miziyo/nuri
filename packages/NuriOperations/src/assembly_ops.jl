@@ -34,13 +34,13 @@ faces = ["box/bolt.1.wall", "cover/part.7"]
 
 assembly_describe(project::Project, input) =
     record("part_keys" => [record("name" => "id", "text" => "부품의 이름. 해석에서도 부품의 이름이 된다"),
-                           record("name" => "file", "text" => "CAD 모델 (.toml)이나 STEP. 프로젝트 폴더에서 본 경로다. 입체가 하나여야 한다"),
+                           record("name" => "file", "text" => "CAD 모델이나 다른 조립품 (.toml), 또는 STEP. 프로젝트 폴더에서 본 경로다. 모델과 STEP은 입체가 하나여야 한다. 조립품은 그 안의 맞춤을 푼 모습 그대로 한 덩어리로 움직인다"),
                            record("name" => "fixed", "text" => "true면 움직이지 않는다. 고정한 부품이 없으면 첫 부품을 고정한다"),
                            record("name" => "at", "text" => "맞추기 전의 자리 [x, y, z] (길이). 기본 0"),
                            record("name" => "turn", "text" => "맞추기 전에 x, y, z축으로 차례로 돌리는 각 [x, y, z] (도). 기본 0")],
            "mate_keys" => [record("name" => "id", "text" => "맞춤의 이름. 부품의 이름과 겹치지 않는다"),
                            record("name" => "type", "text" => "아래 mate_types 가운데 하나"),
-                           record("name" => "faces", "text" => "[\"부품/면 이름\", \"부품/면 이름\"]. 모델의 면은 그 이름, STEP의 면은 part.<면 번호>다 (shape_inspect가 알려 준다)"),
+                           record("name" => "faces", "text" => "[\"부품/면 이름\", \"부품/면 이름\"]. 모델의 면은 그 이름, STEP의 면은 part.<면 번호>다 (shape_inspect가 알려 준다). 부품이 조립품이면 \"부품/그 안의 부품/면 이름\"이다"),
                            record("name" => "off", "text" => "true면 쓰지 않는다")],
            "mate_types" => [record("type" => type.name, "faces" => type.faces == "flat" ? "평면 둘" : "둥근 면 둘", "sizes" => type.sizes, "text" => type.text)
                             for type in NuriCAD.mate_types()],
@@ -132,9 +132,22 @@ function placement_record(project::Project, text)
     end
 end
 
-function has_current_step(project::Project, file)
+# 조립품인 부품은 그 안의 부품을 본다. seen은 이미 본 조립품이다.
+function has_current_step(project::Project, file, seen=Set{String}())
     full = existing_file(project, file)
-    return lowercase(splitext(full)[2]) != ".toml" || step_record(project, full)["state"] == "current"
+    if lowercase(splitext(full)[2]) != ".toml"
+        return true
+    end
+    text = read_case_text(full)
+    if !is_assembly_text(text)
+        return step_record(project, full)["state"] == "current"
+    end
+    if full in seen
+        return true
+    end
+    push!(seen, full)
+    files = [part["file"] for part in tables_named(text, "part") if get(part, "file", nothing) isa AbstractString]
+    return all(path -> inside_path(project, path) === nothing || !isfile(inside_path(project, path)) || has_current_step(project, path, seen), files)
 end
 
 # turn의 행 세 개: 부품 좌표 x는 조립품에서 turn x + shift_mm에 놓인다.

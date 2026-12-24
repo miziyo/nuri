@@ -190,6 +190,33 @@ async function main() {
       await settled(3, 5);
       await panel.locator('[data-part="bolt"]').getByText('움직임 1개').waitFor();
     });
+    await step('조립품을 다른 조립품에 한 덩어리로 넣고 맞춘다', async () => {
+      await files.getByRole('button', { name: '새로 읽기' }).click();
+      await files.getByLabel('새 파일의 이름').fill('stack');
+      await files.getByRole('button', { name: '새 조립품' }).click();
+      await panel.getByText('빈 조립품입니다.').waitFor();
+      assert.deepEqual(await panel.getByLabel('더할 부품의 파일').locator('option').allTextContents(), ['bolt.toml', 'joint.toml (조립품)', 'plate.toml']);
+      await addPart('joint.toml');
+      const solids = (partCount, mateCount, solidCount) => page.waitForFunction(([parts, mates, count]) => {
+        const { assembly, shape } = window.nuri;
+        return assembly.parts.length === parts && assembly.mates.length === mates && !assembly.building && !assembly.problem && new Set(shape.shapes[0]?.faces.map((face) => face.solid)).size === count;
+      }, [partCount, mateCount, solidCount], { timeout: 60000 });
+      await solids(1, 0, 3);
+      await addPart('plate.toml');
+      await solids(2, 0, 4);
+      await click('joint/bolt/head.end');
+      await click('plate/body.start');
+      await bar.getByRole('button', { name: '맞대기' }).click();
+      await solids(2, 1, 4);
+      const lift = await page.evaluate(() => window.nuri.assembly.read.placement.parts[1].shift_mm[2]);
+      assert.ok(Math.abs(lift - 30) < TOLERANCE_MM, `판의 높이 ${lift}`); // 판 24 mm와 볼트 머리 6 mm
+      await picture(page, 'assembly-nested');
+      // 한 덩어리로 숨는다.
+      await panel.getByLabel('부품 joint 보이기').click();
+      await click('plate/body.start');
+      await panel.getByLabel('부품 joint 보이기').click();
+      await page.evaluate(() => window.nuri.select([]));
+    });
     await step('만든 STEP에서 조립품으로 돌아가고, 휴대폰에서도 열린다', async () => {
       await files.getByRole('button', { name: '새로 읽기' }).click();
       await files.locator('[data-path="joint.step"]').click();

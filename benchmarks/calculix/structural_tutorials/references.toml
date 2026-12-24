@@ -194,3 +194,11 @@ frequencies = [44.6177, 130.012, 162.689, 245.988, 379.719, 391.403]
 change = 1.7e-02
 nodes = 11625
 frequencies = [43.0471, 102.997, 102.997, 152.84, 190.786, 191.788, 193.59]
+
+[plastic_plate_with_hole]
+change = 1.7e-03
+nodes = 9444
+points.end = { position = [0.2, 0.05, 0.0], ux = 0.00171088 }
+points.top = { position = [0.0, 0.1, 0.0], uy = -0.000613645 }
+points.hole = { position = [0.0, 0.05, 0.0], uy = -0.000147866 }
+points.ligament = { position = [0.0, 0.075, 0.0], xx = 2.59073e+08 }

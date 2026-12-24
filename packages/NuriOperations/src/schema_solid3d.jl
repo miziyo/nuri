@@ -18,7 +18,7 @@ const SOLID_SELECTORS = ["faces", "face", "axis", "edge", "point"]
 
 const SOLID_SELECTOR_NEEDS = ["axis" => ["value"], "value" => ["axis"], "region_min" => ["region_max"], "region_max" => ["region_min"]]
 
-solid_material_key(; density_required=false, required=true, table_required=required, text="재료") = table("material", [
+solid_material_key(; density_required=false, required=true, table_required=required, with_plasticity=false, text="재료") = table("material", [
     number("youngs_modulus", "Pa", "영률 E"; required=required, positive=true),
     number("poisson_ratio", "", "푸아송 비 ν (0.5 미만)"; required=required),
     number("density", "kg/m³", density_required ? "밀도" : "밀도 (중력, 회전, 진동에 필요)"; required=required && density_required, positive=true),
@@ -29,7 +29,13 @@ solid_material_key(; density_required=false, required=true, table_required=requi
     choice("fatigue_group", ["steel", "stainless_steel", "aluminium"], "피로 강도를 구하는 재질 묶음: 압연한 강, 스테인리스강, 알루미늄. `tensile_strength`와 함께 쓴다"),
     number("surface_roughness", "m", "표면 거칠기 Rz. 거칠수록 피로 강도가 작다. 기본값은 압연한 그대로의 표면"; default=200e-6, positive=true),
     number("fatigue_strength", "Pa", "시험한 피로 강도 (평균 응력이 0일 때 견디는 응력의 크기). 적으면 인장 강도와 표면 거칠기 대신 쓴다"; positive=true),
-], text; required=table_required)
+    (with_plasticity ? plastic_material_keys() : KeySpec[])...,
+], text; required=table_required, needs=with_plasticity ? ["plastic_strain" => ["plastic_stress"]] : Pair{String, Vector{String}}[])
+
+plastic_material_keys() = [
+    key("plastic_stress", :vector, "소성 (영구 변형)을 풀 때의 항복 응력들. 첫 값은 항복이 시작되는 응력이다. 점 사이는 직선이고 마지막 값 뒤에서는 일정하다. 큰 변형에서는 진응력"; unit="Pa", positive=true),
+    key("plastic_strain", :vector, "plastic_stress의 값마다의 소성 변형률. 첫 값은 0이다. 값이 하나면 생략한다"; default=[0.0]),
+]
 
 solid_mesh_key(text="격자. 비워 두면 툴이 정한다"; max_dofs_key=key("max_dofs", :integer, "자유도의 한도"; default=300000, positive=true)) = table("mesh", [
     number("element_size", "m", "요소의 크기"; auto=true, default="auto", positive=true),
@@ -161,10 +167,12 @@ shared_material_key(; density_required=false) = solid_material_key(; density_req
 function register_solid_schemas!()
     output = table("output", [vtk_key()], "결과 파일")
     static_keys = [
-        geometry_key(), solid_material_key(), refined_mesh_key(), solid_fixed_key(), solid_load_key(), solid_body_key(; with_rotation=true),
+        geometry_key(), solid_material_key(; with_plasticity=true), refined_mesh_key(), solid_fixed_key(), solid_load_key(), solid_body_key(; with_rotation=true),
         solid_temperature_key(), solid_point_key(),
         table("analysis", [
             nonlinear_keys();
+            key("load_factors", :vector, "소성: 하중을 차례로 바꿀 배율. [1.0, 0.0]이면 하중을 준 뒤 없앤다 (남은 변형과 응력을 본다)"; default=[1.0]);
+            key("load_steps", :integer, "소성: 처음에 하중을 나눌 수. 그 뒤에는 툴이 바꾼다"; default=10, positive=true);
             on_off_key("buckling_check", "좌굴 하중 계수를 구한다");
             key("buckling_mode_count", :integer, "구할 좌굴 하중 계수의 수"; default=1, positive=true);
             number("max_buckling_load_factor", "", "이보다 큰 좌굴 하중 계수는 찾지 않는다"; default=NuriSolid3D.BUCKLING_SEARCH_LIMIT, positive=true);

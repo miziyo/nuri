@@ -79,7 +79,7 @@ solids = 1
 
 [[part]]
 file = "build123d_intro/ex12_spline_edge.toml"
-volume = 14627.1062953
+volume = 14628.0600032
 lower = [-1e-07, -1e-07, -1e-07]
 upper = [60.0000001, 35.0828991, 10.0000001]
 solids = 1
@@ -191,7 +191,7 @@ solids = 1
 
 [[part]]
 file = "build123d_intro/ex28_holes_in_ball.toml"
-volume = 251188.19572
+volume = 251187.928461
 lower = [-40.0000001, -40, -40]
 upper = [40.0000001, 40, 40]
 solids = 1
@@ -205,7 +205,7 @@ solids = 1
 
 [[part]]
 file = "build123d_intro/ex30_bezier_edge.toml"
-volume = 64463.3811998
+volume = 64463.3711509
 lower = [-60.0000001, -40.0000001, -1e-07]
 upper = [100, 100, 10.0000001]
 solids = 1
@@ -233,7 +233,7 @@ solids = 6
 
 [[part]]
 file = "build123d_intro/ex34_raised_text.toml"
-volume = 47753.5102295
+volume = 47754.5825458
 lower = [-40.0000001, -30.0000001, -5]
 upper = [40.0000001, 30.0000001, 9.0000001]
 solids = 1
@@ -296,7 +296,7 @@ solids = 1
 
 [[part]]
 file = "cadquery/spline.toml"
-volume = 1.89258304708
+volume = 1.8925296279
 lower = [-1.00000003e-07, -1e-07, -1e-07]
 upper = [3.0000001, 1.76168206, 0.5000001]
 solids = 1
@@ -401,7 +401,7 @@ solids = 1
 
 [[part]]
 file = "cadquery/until_next.toml"
-volume = 2187.91014553
+volume = 2187.91047147
 lower = [-22.0000001, -2.00000011, -1e-07]
 upper = [22.0000001, 2.00000011, 22.0000001]
 solids = 1
@@ -541,21 +541,21 @@ solids = 1
 
 [[part]]
 file = "build123d_steps/dust_adapter.toml"
-volume = 39065.8310872
+volume = 38948.7307569
 lower = [-76.0000001, -30.0000001, -6.0000001]
 upper = [76.0000001, 30.0000001, 80]
 solids = 1
 
 [[part]]
 file = "build123d_steps/dust_adapter_half.toml"
-volume = 19473.8649222
+volume = 19474.3701744
 lower = [-76.0000001, -1.00001761e-07, -6.0000001]
 upper = [76.0000001, 30.0000001, 80.0000001]
 solids = 1
 
 [[part]]
 file = "build123d_steps/knob.toml"
-volume = 11649.19863
+volume = 11649.1908517
 lower = [-18, -18, 0]
 upper = [18, 18, 20]
 solids = 1
@@ -583,7 +583,7 @@ solids = 1
 
 [[part]]
 file = "build123d_steps/spiral_ramp.toml"
-volume = 119570.370143
+volume = 119568.989369
 lower = [-106, -0.0953844027, -1e-07]
 upper = [106.000043, 106.000043, 46.9977243]
 solids = 1
@@ -742,4 +742,29 @@ skin_center = [-198.327424, 0, 262.690999]
 [[placed]]
 file = "hinged_box/assembly_open.toml"
 part = "pin"
+skin_center = [-154.5, -4.68891403, 114.5]
+
+[[placed]]
+file = "hinged_box/assembly_nested.toml"
+part = "base/box"
+skin_center = [-0.143064538, 0, 33.7028632]
+
+[[placed]]
+file = "hinged_box/assembly_nested.toml"
+part = "base/box_leaf"
+skin_center = [-151.698474, 0, 92.9005932]
+
+[[placed]]
+file = "hinged_box/assembly_nested.toml"
+part = "top/lid_leaf"
+skin_center = [-159.287274, 0, 135.892101]
+
+[[placed]]
+file = "hinged_box/assembly_nested.toml"
+part = "top/lid"
+skin_center = [-198.327424, 0, 262.690999]
+
+[[placed]]
+file = "hinged_box/assembly_nested.toml"
+part = "base/pin"
 skin_center = [-154.5, -4.68891403, 114.5]

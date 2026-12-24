@@ -152,7 +152,7 @@ function model_read(project::Project, input)
         push!(result, "name" => model.name, "parameters" => [parameter_record(name, model.parameters[name]) for name in names],
               "has_shape" => NuriCAD.has_shape(model))
         if get(input, "data", false)
-            push!(result, "sketches" => sketch_records(model))
+            push!(result, "sketches" => sketch_records(model), "planes" => plane_records(model))
         end
     end
     # 만들 수 없는 모델도 이력은 준다. 끈 작업을 다시 켜서 고칠 수 있어야 한다.
@@ -202,9 +202,20 @@ function sketch_records(model)
     end
 end
 
-# 모델이 가져오는 STEP이나 조립품의 부품 파일 (부품이 가져오는 STEP까지)의 경로. 프로젝트 폴더 밖의 것은 뺀다.
+# 화면이 자리를 셈할 기준 평면: 처음 자리 (`plane`이나 `face`), 띄우는 거리, 돌리는 축과 각. face는 면의 이름이나 다른 기준 평면의 id다.
+function plane_records(model)
+    planes = filter(feature -> feature["type"] == "plane", NuriCAD.active_features(model))
+    return map(planes) do feature
+        step = NuriCAD.plan_feature(Val(:plane), feature, model, false)
+        return record("id" => feature["id"], "plane" => get(step, "plane", ""), "face" => get(step, "face", ""), "lift_mm" => step["lift_mm"],
+                      "axis" => get(step, "axis", ""), "through_mm" => get(step, "through_mm", [0.0, 0.0, 0.0]), "angle_deg" => get(step, "angle_deg", 0.0))
+    end
+end
+
+# 모델이 가져오는 STEP이나 조립품의 부품 파일 (부품이 가져오는 STEP과, 조립품인 부품의 부품까지)의 경로. 프로젝트 폴더 밖의 것은 뺀다.
 # 아직 없는 파일도 넣어서, 화면이 생기기를 기다릴 수 있게 한다.
-function imported_paths(project::Project, text)
+# seen은 이미 연 조립품이다. 서로를 담은 조립품에서 끝없이 돌지 않게 한다.
+function imported_paths(project::Project, text, seen=Set{String}())
     if !is_assembly_text(text)
         return filter(path -> inside_path(project, path) !== nothing, input_files(TOML.parse(text)))
     end
@@ -218,8 +229,8 @@ function imported_paths(project::Project, text)
         push!(found, file)
         if lowercase(splitext(full)[2]) == ".toml" && isfile(full)
             part_text = read_case_text(full)
-            if is_model_text(part_text)
-                append!(found, imported_paths(project, part_text))
+            if is_model_text(part_text) || (is_assembly_text(part_text) && full ∉ seen)
+                append!(found, imported_paths(project, part_text, push!(seen, full)))
             end
         end
     end

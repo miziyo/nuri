@@ -1,0 +1,37 @@
+# 튜토리얼: build123d 0.15 Tutorials, hinged_box. https://build123d.readthedocs.io/en/latest/index.html
+# assembly_open.toml과 같은 모습을, 조립품 두 개 (상자 묶음과 뚜껑 묶음)로 만든다.
+# 만들기: julia --project=. bin/nuri.jl assembly build examples/cad/tutorials/hinged_box/assembly_nested.toml
+
+[assembly]
+name = "hinged_box_nested"
+
+[parameters]
+# 뚜껑을 연 각도. 0도는 닫힌 자리다.
+opening = "110"
+
+[[part]]
+id = "base"
+file = "examples/cad/tutorials/hinged_box/base_set.toml"
+fixed = true
+
+[[part]]
+id = "top"
+file = "examples/cad/tutorials/hinged_box/lid_set.toml"
+at = ["-200 mm", 0, "260 mm"]
+turn = [0, -110, 0]
+
+[[mate]]
+id = "hinge"
+type = "coaxial"
+faces = ["base/box_leaf/hem.side.inside", "top/lid_leaf/hem.side.inside"]
+
+[[mate]]
+id = "hinge_end"
+type = "flush"
+faces = ["base/box_leaf/sheet.side.bottom", "top/lid_leaf/sheet.side.top"]
+
+[[mate]]
+id = "opening"
+type = "angle"
+faces = ["base/box/body.start", "top/lid_leaf/sheet.start"]
+angle = "opening"

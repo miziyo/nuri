@@ -3,7 +3,7 @@
 예제의 목록과 비교 결과는 `docs/structural-tutorials.md`에 있다.
 
 - `run_references.py`: 예제마다 형상과 격자 (Gmsh), CalculiX 입력, 결과 읽기.
-- `ccx_model.py`: 입력 파일을 쓰고 결과를 읽는 공통 코드. 요소는 C3D10 (2차 사면체)이다.
+- `ccx_model.py`: 입력 파일을 쓰고 결과를 읽는 공통 코드. 요소는 C3D10 (2차 사면체)이다. 소성 예제는 C3D20R (육면체)과 하중 단계 0.01을 쓴다.
 - `references.toml`: 기준값 (SI 단위). `change`는 요소를 1.6배 크게 했을 때 값이 바뀐 비율이다. 이 값이 크면 기준 자체가 덜 정확하다.
 
 ## 실행

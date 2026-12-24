@@ -145,7 +145,8 @@ function read_factor!(reader::ExpressionReader)
 end
 
 # 숫자를 받아 숫자를 주는 함수. 각도는 도다.
-const NUMBER_FUNCTIONS = Dict("sin" => sind, "cos" => cosd, "tan" => tand, "asin" => asind, "acos" => acosd, "atan" => atand)
+const NUMBER_FUNCTIONS = Dict("sin" => sind, "cos" => cosd, "tan" => tand, "asin" => asind, "acos" => acosd, "atan" => atand,
+                              "abs" => abs, "floor" => floor, "exp" => exp)
 
 # 이름 뒤의 괄호를 읽고 함수를 계산한다. sqrt는 넓이 (mm²)를 길이로 바꾼다.
 function read_function!(reader::ExpressionReader, name::AbstractString)

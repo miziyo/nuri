@@ -14,6 +14,8 @@ export const FLAT_MATES = ['contact', 'flush', 'angle'];
 const FIRST_ANGLE = 90;
 
 export const partOf = (name) => name.split('/')[0];
+// 면이 있는 부품. 부품이 조립품이면 입체의 이름은 "부품/그 안의 부품"이다.
+const partAt = (face) => (face ? partOf(face.solid ?? '') : undefined);
 export const isFlat = (face) => Boolean(face.normal);
 export const isRound = (face) => ['cylinder', 'cone'].includes(face.kind) && Boolean(face.axis);
 
@@ -47,7 +49,7 @@ export class AssemblyFile extends BuiltFile {
 
   // 새로 읽으면 숨긴 부품이 달라질 수 있다.
   tell() {
-    this.app.view.hideFaces((face) => this.hidden.has(this.app.face(face)?.solid));
+    this.app.view.hideFaces((face) => this.hidden.has(partAt(this.app.face(face))));
     super.tell();
   }
 
@@ -80,18 +82,22 @@ export class AssemblyFile extends BuiltFile {
   }
 
   // 새 부품은 지금 형상의 오른쪽에 둔다. 겹쳐 있으면 맞출 면을 누를 수 없다.
-  async addPart(file) {
+  // isGroup이면 파일이 조립품이다. 한 덩어리로 넣는다.
+  async addPart(file, isGroup = false) {
     const path = this.path;
     let shape;
     try {
-      if (file.toLowerCase().endsWith('.toml') && (await call('model_read', { path: file })).step.state !== 'current') await call('model_build', { path: file });
+      if (file.toLowerCase().endsWith('.toml')) {
+        const kind = isGroup ? 'assembly' : 'model';
+        if ((await call(`${kind}_read`, { path: file })).step.state !== 'current') await call(`${kind}_build`, { path: file });
+      }
       [shape] = (await call('shape_mesh', { path: file })).shapes;
     } catch (error) {
       this.refused(error);
       return false;
     }
     if (path !== this.path) return false;
-    if (!shape || new Set(shape.faces.map((face) => face.solid)).size > 1) {
+    if (!shape || (!isGroup && new Set(shape.faces.map((face) => face.solid)).size > 1)) {
       this.app.notice(shape ? errorTexts({ code: 'not_one_solid' }).text : '아직 입체가 없는 모델입니다. 그 모델을 먼저 만드십시오.', true);
       return false;
     }
@@ -141,7 +147,7 @@ export class AssemblyFile extends BuiltFile {
   // 면 하나를 고른 뒤 다른 부품의 면을 누르면, Shift를 누르지 않아도 함께 고른다.
   isSecond(face) {
     const [first] = this.app.selected;
-    return Boolean(this.path) && this.app.selected.length === 1 && this.app.face(first)?.solid !== this.app.face(face)?.solid;
+    return Boolean(this.path) && this.app.selected.length === 1 && partAt(this.app.face(first)) !== partAt(this.app.face(face));
   }
 
   async addMate(type, faces) {
@@ -168,7 +174,7 @@ export class AssemblyFile extends BuiltFile {
     this.chosen = id;
     if (highlights) {
       const mate = this.mates.find((entry) => entry.id === id);
-      this.selectFaces((face) => (mate ? mate.faces.includes(face.name) : face.solid === id));
+      this.selectFaces((face) => (mate ? mate.faces.includes(face.name) : partAt(face) === id));
     }
     this.app.tell('assembly-choice');
   }
