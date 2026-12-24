@@ -372,7 +372,7 @@ function history_simulation_method(system, method)
 end
 
 """
-    simulate(system::BlockSystem, method::ODEMethod; t_end, n_steps)
+    simulate(system::BlockSystem, method::ODEMethod; t_end, n_steps, steady_start=false)
 
 블록 시스템을 0초부터 종료 시각까지 적분한다.
 
@@ -384,6 +384,7 @@ end
 - `method`: 고정 단계 적분법 또는 가변 간격 적분법 BDF, NDF, DormandPrince.
 - `t_end`: 유한한 양수 종료 시각 [s].
 - `n_steps`: 양의 정수 단계 수 [무차원].
+- `steady_start`: 참이면 블록의 초기 상태 대신, 시작 입력에서 dX/dt = 0인 상태에서 시작한다 (`find_steady_start!`).
 
 초기 시각을 포함한 n_steps+1개 시점의 `SimulationResult`를 반환한다.
 BDF와 NDF는 블록 연결에서 ∂F/∂X의 희소 구조를 구한다.
@@ -401,7 +402,7 @@ BDF와 NDF는 블록 연결에서 ∂F/∂X의 희소 구조를 구한다.
 대수 루프를 풀다가 생긴 `ArgumentError`(예: 특이 야코비안)와 `ConvergenceError`는
 메시지 앞에 "algebraic loop 루프 블록 이름:"을 붙여 다시 던진다.
 """
-function simulate(system::BlockSystem, method::ODEMethod; t_end, n_steps)
+function simulate(system::BlockSystem, method::ODEMethod; t_end, n_steps, steady_start=false)
     if !isfinite(t_end) || t_end <= 0
         throw(ArgumentError("t_end must be positive and finite"))
     end
@@ -409,12 +410,15 @@ function simulate(system::BlockSystem, method::ODEMethod; t_end, n_steps)
         throw(ArgumentError("n_steps must be a positive integer"))
     end
     if any(block -> n_events(block) > 0, system.blocks)
-        result, _ = simulate_events(system, method; t_end, n_steps)
+        result, _ = simulate_events(system, method; t_end, n_steps, steady_start)
         return result
     end
     method = history_simulation_method(system, method)
     rhs, x = prepare_simulation(system)
     initialize_from_inputs!(rhs, x, 0.0)
+    if steady_start
+        find_steady_start!(rhs, x, t_end)
+    end
     times = collect(range(0., Float64(t_end), length=n_steps+1))
     integrator = simulation_integrator(method, rhs, x, times)
     recorded = Dict(name => zeros(n_outputs(block), n_steps+1) for (name, block) in zip(system.names, system.blocks))

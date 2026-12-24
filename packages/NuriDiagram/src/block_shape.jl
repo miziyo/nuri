@@ -80,7 +80,7 @@ function build_block(params::AbstractDict, type::String, kind::String)
     end
     try
         if kind == "component"
-            return Base.invokelatest(NuriNetwork.network_component_from_params, params)
+            return Base.invokelatest(NuriNetwork.filtered_component_from_params, params)
         end
         named = haskey(params, "name") ? params : merge(Dict{String, Any}(params), Dict{String, Any}("name" => type))
         return Base.invokelatest(NuriSystem.BLOCK_TYPES[type], named)

@@ -24,6 +24,7 @@ relative(error::ColumnError) = error.maximum / error.scale
 smooth_relative(error::ColumnError) = error.smooth / error.scale
 
 const EVENT_TOLERANCE = 1e-4
+const REFERENCE_TOLERANCE = 1e-9
 const MAXIMUM_EVENT_SHARE = 0.05
 
 # 값이 뛰는 순간에는 두 풀이가 뛰기 앞과 뒤의 값을 적을 수 있다. 차이가 큰 점이 시작 순간이거나, 정답의 앞뒤 값 사이에
@@ -53,8 +54,10 @@ function column_scales(reference)
     for (name, range) in zip(reference.names, ranges)
         spans[last_unit(name)] = max(get(spans, last_unit(name), 0.0), range)
     end
-    # 변하지 않는 열은 크기로 나눈다.
-    return [max(range, 1e-6 * spans[last_unit(name)], range > 1e-9 * size ? 0.0 : size, 1e-12)
+    # 변하지 않는 열은 크기로 나눈다. 정답의 허용 오차가 1e-9이므로 값의 1e-9배보다 작은 차이는 견줄 수 없다.
+    # 그래서 나누는 크기를 값의 1e-9/1e-4배 이상으로 둔다.
+    resolution = REFERENCE_TOLERANCE / EVENT_TOLERANCE
+    return [max(range, 1e-6 * spans[last_unit(name)], range > 1e-9 * size ? resolution * size : size, 1e-12)
         for (name, range, size) in zip(reference.names, ranges, sizes)]
 end
 
@@ -103,6 +106,9 @@ function run_example(folder; relative_tolerance=1e-8, absolute_tolerance=1e-8, c
     maximum_step = something(tryparse(Float64, netlist.settings["MaxStep"]), Inf)
     case = case_dictionary(builder; t_end=reference.times[end] - reference.times[1], n_steps=length(reference.times) - 1,
         relative_tolerance, absolute_tolerance, maximum_step)
+    if any(block -> startswith(get(block.parameters, "DoDC", "off"), "on"), values(netlist.blocks))
+        case["simulation"]["steady_start"] = true
+    end
     path = something(case_path, tempname() * ".toml")
     open(io -> TOML.print(io, case), path, "w")
     started = time()

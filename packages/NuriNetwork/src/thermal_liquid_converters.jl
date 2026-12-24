@@ -15,7 +15,7 @@
 - 에너지: ṗ_I (ρ h/β − T α) V + Ṫ_I (c_p − h α) ρ V + ρ h dV/dt = Φ_A + Q_H,
 - p_A = p_I, T_H = T_I.
 포트 A의 대류는 u_I와 포트 면적 S_A, 길이 척도 √(4 S_A/π)를 쓴다.
-내부 미지수: [ṁ_A, Φ_A, T_c, Q_H]. 압축성 없는 모드는 아직 없다 (옵션 목록).
+내부 미지수: [ṁ_A, Φ_A, T_c, Q_H]. 압축성을 끄면 `IncompressibleMechanicalConverterTL`을 만든다.
 """
 struct MechanicalConverterTL{D} <: Component
     gain::Float64
@@ -35,7 +35,7 @@ end
     TranslationalMechanicalConverterTL(; interface_area_m2=0.01, dead_volume_m3=1e-5, orientation=:positive,
         displacement_spec=:calculate, initial_displacement_m=0, environment_spec=:atmospheric,
         environment_pressure_Pa=101325, dynamic_compressibility=true, initial_pressure_Pa=101325,
-        initial_temperature_K=293.15)
+        initial_temperature_K=293.15, nominal_pressure_Pa=101325, nominal_temperature_K=293.15)
 
 포트 순서는 (A, A 에너지, R, C, H)다. 접면 변위 x [m]는 `:calculate`이면 dx/dt = v_R − v_C (상태),
 `:input_signal`이면 입력 신호다. 환경 압력 p_env는 `:atmospheric` (p_atm) 또는 `:specified`다.
@@ -49,7 +49,7 @@ const TranslationalMechanicalConverterTL = MechanicalConverterTL{MechanicalTrans
     RotationalMechanicalConverterTL(; volume_displacement_m3_rad=1.2e-4, dead_volume_m3=1e-5, area_m2=0.01,
         orientation=:positive, rotation_spec=:calculate, initial_angle_rad=0, environment_spec=:atmospheric,
         environment_pressure_Pa=101325, dynamic_compressibility=true, initial_pressure_Pa=101325,
-        initial_temperature_K=293.15)
+        initial_temperature_K=293.15, nominal_pressure_Pa=101325, nominal_temperature_K=293.15)
 
 포트 순서는 (A, A 에너지, R, C, H)다. 접면 각도 θ [rad]는 `:calculate`이면 dθ/dt = ω_R − ω_C (상태),
 `:input_signal`이면 입력 신호다. 액체 체적 V = V_dead + D s θ, D [m³/rad]는 체적 변위다.
@@ -60,7 +60,8 @@ const RotationalMechanicalConverterTL = MechanicalConverterTL{MechanicalRotation
 
 function mechanical_converter_tl(domain, displacement_factor, factor_name, dead_volume_m3, port_area_m2, orientation,
         displacement_input, initial_displacement, environment_spec, environment_pressure_Pa,
-        dynamic_compressibility, initial_pressure_Pa, initial_temperature_K)
+        dynamic_compressibility, initial_pressure_Pa, initial_temperature_K, nominal_pressure_Pa,
+        nominal_temperature_K)
     displacement_factor = positive_liquid_parameter(displacement_factor, factor_name)
     dead_volume_m3 = positive_liquid_parameter(dead_volume_m3, :dead_volume_m3)
     port_area_m2 = positive_liquid_parameter(port_area_m2, :area_m2)
@@ -72,35 +73,42 @@ function mechanical_converter_tl(domain, displacement_factor, factor_name, dead_
     end
     environment_spec, environment_pressure_Pa = converter_environment_spec(environment_spec, environment_pressure_Pa)
     dynamic_compressibility = liquid_flag(dynamic_compressibility, :dynamic_compressibility)
-    if !dynamic_compressibility
-        throw(ArgumentError("mechanical converter (TL) without dynamic_compressibility is not available yet"))
-    end
+    nominal_pressure_Pa = positive_liquid_parameter(nominal_pressure_Pa, :nominal_pressure_Pa)
+    nominal_temperature_K = positive_liquid_parameter(nominal_temperature_K, :nominal_temperature_K)
     initial_pressure_Pa = positive_liquid_parameter(initial_pressure_Pa, :initial_pressure_Pa)
     initial_temperature_K = positive_liquid_parameter(initial_temperature_K, :initial_temperature_K)
+    used_pressure_Pa = dynamic_compressibility ? initial_pressure_Pa : nominal_pressure_Pa
     component = MechanicalConverterTL{domain}(displacement_factor * orientation_sign, dead_volume_m3, port_area_m2,
-        displacement_input, initial_displacement, environment_spec, environment_pressure_Pa, 0.0, initial_pressure_Pa,
+        displacement_input, initial_displacement, environment_spec, environment_pressure_Pa, 0.0, used_pressure_Pa,
         initial_temperature_K, DEFAULT_THERMAL_LIQUID)
+    if !dynamic_compressibility
+        component = IncompressibleMechanicalConverterTL{domain}(component, nominal_pressure_Pa, nominal_temperature_K,
+            0.0)
+    end
     return with_domain_parameters(component, (DEFAULT_THERMAL_LIQUID, nothing, nothing, nothing, nothing))
 end
 
 function MechanicalConverterTL{MechanicalTranslational}(; interface_area_m2=0.01, dead_volume_m3=1e-5,
         orientation=:positive, displacement_spec=:calculate, initial_displacement_m=0, environment_spec=:atmospheric,
         environment_pressure_Pa=101325, dynamic_compressibility=true, initial_pressure_Pa=101325,
-        initial_temperature_K=293.15)
+        initial_temperature_K=293.15, nominal_pressure_Pa=101325, nominal_temperature_K=293.15)
     displacement_spec = liquid_choice(displacement_spec, :displacement_spec, (:calculate, :input_signal))
     return mechanical_converter_tl(MechanicalTranslational, interface_area_m2, :interface_area_m2, dead_volume_m3,
         interface_area_m2, orientation, displacement_spec === :input_signal, initial_displacement_m, environment_spec,
-        environment_pressure_Pa, dynamic_compressibility, initial_pressure_Pa, initial_temperature_K)
+        environment_pressure_Pa, dynamic_compressibility, initial_pressure_Pa, initial_temperature_K,
+        nominal_pressure_Pa, nominal_temperature_K)
 end
 
 function MechanicalConverterTL{MechanicalRotational}(; volume_displacement_m3_rad=1.2e-4, dead_volume_m3=1e-5,
         area_m2=0.01, orientation=:positive, rotation_spec=:calculate, initial_angle_rad=0,
         environment_spec=:atmospheric, environment_pressure_Pa=101325, dynamic_compressibility=true,
-        initial_pressure_Pa=101325, initial_temperature_K=293.15)
+        initial_pressure_Pa=101325, initial_temperature_K=293.15, nominal_pressure_Pa=101325,
+        nominal_temperature_K=293.15)
     rotation_spec = liquid_choice(rotation_spec, :rotation_spec, (:calculate, :input_signal))
     return mechanical_converter_tl(MechanicalRotational, volume_displacement_m3_rad, :volume_displacement_m3_rad,
         dead_volume_m3, area_m2, orientation, rotation_spec === :input_signal, initial_angle_rad, environment_spec,
-        environment_pressure_Pa, dynamic_compressibility, initial_pressure_Pa, initial_temperature_K)
+        environment_pressure_Pa, dynamic_compressibility, initial_pressure_Pa, initial_temperature_K,
+        nominal_pressure_Pa, nominal_temperature_K)
 end
 
 function with_domain_parameters(component::MechanicalConverterTL{D}, port_parameters) where {D}

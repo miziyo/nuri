@@ -209,10 +209,10 @@ function probe_nodes(groups, placed, columns)
     return probes
 end
 
-# 기준점 (World)에 단 중력·경사 블록은 기준점과 이어진 같은 분야의 마디에 옮겨 단다. Nuri는 마디 묶음마다 값을 정한다.
+# 기준점 (World)에 단 중력·경사 블록과 유체 물성 블록은 기준점과 이어진 같은 분야의 마디에 옮겨 단다. Nuri는 마디 묶음마다 값을 정한다.
 function attach_domain_properties!(groups, placed)
     for (index, component) in enumerate(placed)
-        if !startswith(component.params["type"], "mechanical_") || group_root(groups, component.nodes[1]) != "ground"
+        if !contains(component.params["type"], r"^mechanical_|hydraulic_fluid$|_properties_|settings_") || group_root(groups, component.nodes[1]) != "ground"
             continue
         end
         domain = component.shape.ports[1].domain
