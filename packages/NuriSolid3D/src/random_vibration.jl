@@ -72,7 +72,7 @@ struct RandomResponse
     moments::NTuple{4, Matrix{Float64}}
     turn::Matrix{Float64}
     residual_energy_j::Float64
-    surface_points::SurfacePoints
+    surface_points::ElementSurfacePoints
 end
 
 solved_problem(response::RandomResponse) = response.unit_response.modal.problem
@@ -110,7 +110,7 @@ end
 크기가 1인 하중의 응답에 세기를 준다. 하중이 바닥의 흔들림이 아니라 힘이면 `spectrum`은 그 힘의 배수의 세기 (1/Hz)다.
 """
 function random_response(response::HarmonicResult{SolidProblem}, direction::Point3, spectrum::AccelerationSpectrum;
-                         surface_points::SurfacePoints=no_surface_points(response.modal.problem.mesh))
+                         surface_points::ElementSurfacePoints=no_surface_points(response.modal.problem.mesh))
     modal = response.modal
     stiffnesses = (2 * pi .* modal.frequencies_hz) .^ 2 .* modal.modal_masses_kg
     residual = response.static_displacement .- modal.modes * (response.modal_loads_n ./ stiffnesses)

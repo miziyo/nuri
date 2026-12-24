@@ -324,13 +324,13 @@ function nearest_source(mesh::SolidMesh, candidates, point::Point3)
 end
 
 # 요소마다의 표면 점 (`surface_reference_points`). 아직 찾지 않은 요소는 `nothing`이다. 같은 격자에서 여러 번 볼 때 함께 쓴다.
-const SurfacePoints = Vector{Union{Nothing, Vector{NTuple{3, Float64}}}}
-no_surface_points(mesh::SolidMesh) = SurfacePoints(nothing, length(mesh.active_elements))
+const ElementSurfacePoints = Vector{Union{Nothing, Vector{NTuple{3, Float64}}}}
+no_surface_points(mesh::SolidMesh) = ElementSurfacePoints(nothing, length(mesh.active_elements))
 
 # `stress_at(요소 위치, 모양 함수 기울기, 기준 좌표)`가 돌려주는 응력 크기의 요소별 최대값.
 # `surface_points`는 앞에서 찾은 표면 점이다. 새로 찾은 점을 여기에 넣는다. `smallest_fraction`: 뺀 영역이 있을 때, 최대값의 이 비율보다 작은 요소는 0으로 둔다.
 function element_stress_peaks(problem::SolidProblem, stress_at, exclusion::Union{Nothing, StressExclusion};
-                              surface_points::SurfacePoints=no_surface_points(problem.mesh), smallest_fraction::Real=REFINED_STRESS_FRACTION)
+                              surface_points::ElementSurfacePoints=no_surface_points(problem.mesh), smallest_fraction::Real=REFINED_STRESS_FRACTION)
     mesh = problem.mesh
     corners = [(x, y, z) for z in (-1.0, 0.0, 1.0) for y in (-1.0, 0.0, 1.0) for x in (-1.0, 0.0, 1.0)]
     sources = stress_source_elements(mesh)
@@ -385,7 +385,7 @@ function element_stress_peaks(problem::SolidProblem, stress_at, exclusion::Union
     return peaks
 end
 
-function find_surface_points!(surface_points::SurfacePoints, mesh, position)
+function find_surface_points!(surface_points::ElementSurfacePoints, mesh, position)
     found = surface_points[position]
     if found === nothing
         found = surface_reference_points(mesh, mesh.active_elements[position])

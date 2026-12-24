@@ -50,7 +50,15 @@ NAFEMS 시험 5R (두꺼운 보, 불규칙한 힘). 괄호는 공개된 기준 �
 
 ## 테스트 결과
 
-TESTS
+| 명령 | 결과 |
+|---|---|
+| `packages/NuriSolid3D/test/runtests.jl` | 통과 |
+| `packages/NuriOperations/test/runtests.jl` | 통과 |
+| `packages/NuriScreen/test/runtests.jl` | 통과 |
+| `benchmarks/bench_solid3d_random.jl` | 8개 통과 |
+| `test/cleanup.jl` | 통과 |
+| `random_check.js` (Chromium) | 통과 |
+| 같은 케이스를 Firefox에서 풀기 | 3D와 판정이 나옴 |
 
 ## 명세와 다른 점
 
