@@ -42,6 +42,7 @@ function run_solid3d_modal_case(case::NuriCore.Case)
         throw(ArgumentError("solid3d_modal does not support [defeaturing] or stress_refinement"))
     end
     analysis = get(params, "analysis", Dict{String, Any}())
+    reject_rotation(params)
     mode_count = get(analysis, "mode_count", 6)
     tolerance = Float64(get(analysis, "frequency_tolerance", 0.01))
     max_dofs = get(mesh_table, "max_dofs", 300_000)
@@ -96,6 +97,13 @@ function modal_case_result(log, params, modal, change, tolerance, is_auto_size)
         write_solid_vtk(output["vtk"], modal)
     end
     return ModalCaseResult(modal, change, log)
+end
+
+# 도는 물체의 진동에는 원심력이 만든 응력 말고도 원심 연화와 코리올리 힘이 들어간다. 아직 넣지 않았으므로 틀린 답을 내지 않게 막는다.
+function reject_rotation(params::AbstractDict)
+    if get(get(params, "body", Dict{String, Any}()), "rotation_speed", 0.0) != 0
+        throw(ArgumentError("vibration of a rotating body (rotation_speed) is not supported yet"))
+    end
 end
 
 # 부품, 접촉, 볼트를 적었거나, STEP에 입체가 여럿이면 조립품이다. 화면은 조립품의 해석을 만들 때 STEP만 적는다.
@@ -205,10 +213,10 @@ function mesh_text(assembly::SolidAssembly)
            "h = $(part_sizes_text(assembly.parts)) m"
 end
 
-# 면의 하중, 무게, 정해진 변위 가운데 하나라도 있는지.
+# 면의 하중, 무게, 온도 변화, 정해진 변위 가운데 하나라도 있는지.
 function has_any_load(params::AbstractDict)
     gravity = get(get(params, "body", Dict{String, Any}()), "gravity", [0.0, 0.0, 0.0])
-    return !isempty(get(params, "load", Any[])) || any(!=(0), gravity) ||
+    return !isempty(get(params, "load", Any[])) || any(!=(0), gravity) || has_temperature(params) ||
            any(entry -> any(!=(0), get(entry, "displacement", [0.0, 0.0, 0.0])), get(params, "fixed", Any[]))
 end
 

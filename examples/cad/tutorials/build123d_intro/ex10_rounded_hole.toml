@@ -1,0 +1,31 @@
+# 튜토리얼: build123d Introductory Examples 10. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex10_rounded_hole.toml
+
+[model]
+name = "ex10_rounded_hole"
+
+[parameters]
+length = "80 mm"
+width = "60 mm"
+thickness = "10 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+offset = "-thickness / 2"
+rectangle = { corner = ["-length / 2", "-width / 2"], size = ["length", "width"] }
+distance = "thickness"
+
+[[feature]]
+id = "bore"
+type = "hole"
+face = "body.end"
+at = [[0, 0]]
+diameter = "width / 2"
+
+[[feature]]
+id = "lip"
+type = "fillet"
+between = [["bore.1.wall", "body.end"]]
+radius = "2 mm"

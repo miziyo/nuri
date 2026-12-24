@@ -1,0 +1,31 @@
+# 튜토리얼: CadQuery Assembly tutorial. https://cadquery.readthedocs.io/en/stable/assy.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/door/connector.toml
+
+[model]
+name = "connector"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+offset = "-20 mm / 2"
+distance = "20 mm"
+rectangle = { corner = ["-20 mm / 2", "-20 mm / 2"], size = ["20 mm", "20 mm"] }
+
+[[feature]]
+id = "bolt_side"
+type = "hole"
+face = "body.side.left"
+at = [[0, 0]]
+diameter = "6 mm"
+counterbore = "15 mm"
+counterbore_depth = "18 mm"
+
+[[feature]]
+id = "bolt_low"
+type = "hole"
+face = "body.start"
+at = [[0, 0]]
+diameter = "6 mm"
+counterbore = "15 mm"
+counterbore_depth = "18 mm"

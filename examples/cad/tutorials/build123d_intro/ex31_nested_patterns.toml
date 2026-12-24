@@ -1,0 +1,87 @@
+# 튜토리얼: build123d Introductory Examples 31. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex31_nested_patterns.toml
+
+[model]
+name = "ex31_nested_patterns"
+
+[parameters]
+a = "80 mm"
+b = "5 mm"
+c = "3 mm"
+
+[[feature]]
+id = "center"
+type = "extrude"
+plane = "xy"
+distance = "c"
+lines = [
+  { id = "s1", to = ["3 * b * cos(1 * 360 / 6 + 30)", "3 * b * sin(1 * 360 / 6 + 30)"] },
+  { id = "s2", to = ["3 * b * cos(2 * 360 / 6 + 30)", "3 * b * sin(2 * 360 / 6 + 30)"] },
+  { id = "s3", to = ["3 * b * cos(3 * 360 / 6 + 30)", "3 * b * sin(3 * 360 / 6 + 30)"] },
+  { id = "s4", to = ["3 * b * cos(4 * 360 / 6 + 30)", "3 * b * sin(4 * 360 / 6 + 30)"] },
+  { id = "s5", to = ["3 * b * cos(5 * 360 / 6 + 30)", "3 * b * sin(5 * 360 / 6 + 30)"] },
+  { id = "s6", to = ["3 * b * cos(6 * 360 / 6 + 30)", "3 * b * sin(6 * 360 / 6 + 30)"] },
+]
+
+[[feature]]
+id = "tri1"
+type = "extrude"
+plane = "xy"
+distance = "c"
+lines = [
+  { id = "s1", to = ["a / 2 - 1.5 * b + b * cos(1 * 360 / 3)", "-1.5 * b + b * sin(1 * 360 / 3)"] },
+  { id = "s2", to = ["a / 2 - 1.5 * b + b * cos(2 * 360 / 3)", "-1.5 * b + b * sin(2 * 360 / 3)"] },
+  { id = "s3", to = ["a / 2 - 1.5 * b + b * cos(3 * 360 / 3)", "-1.5 * b + b * sin(3 * 360 / 3)"] },
+]
+
+[[feature]]
+id = "tri2"
+type = "extrude"
+plane = "xy"
+distance = "c"
+lines = [
+  { id = "s1", to = ["a / 2 + 1.5 * b + b * cos(1 * 360 / 3)", "-1.5 * b + b * sin(1 * 360 / 3)"] },
+  { id = "s2", to = ["a / 2 + 1.5 * b + b * cos(2 * 360 / 3)", "-1.5 * b + b * sin(2 * 360 / 3)"] },
+  { id = "s3", to = ["a / 2 + 1.5 * b + b * cos(3 * 360 / 3)", "-1.5 * b + b * sin(3 * 360 / 3)"] },
+]
+
+[[feature]]
+id = "tri3"
+type = "extrude"
+plane = "xy"
+distance = "c"
+lines = [
+  { id = "s1", to = ["a / 2 - 1.5 * b + b * cos(1 * 360 / 3)", "1.5 * b + b * sin(1 * 360 / 3)"] },
+  { id = "s2", to = ["a / 2 - 1.5 * b + b * cos(2 * 360 / 3)", "1.5 * b + b * sin(2 * 360 / 3)"] },
+  { id = "s3", to = ["a / 2 - 1.5 * b + b * cos(3 * 360 / 3)", "1.5 * b + b * sin(3 * 360 / 3)"] },
+]
+
+[[feature]]
+id = "tri4"
+type = "extrude"
+plane = "xy"
+distance = "c"
+lines = [
+  { id = "s1", to = ["a / 2 + 1.5 * b + b * cos(1 * 360 / 3)", "1.5 * b + b * sin(1 * 360 / 3)"] },
+  { id = "s2", to = ["a / 2 + 1.5 * b + b * cos(2 * 360 / 3)", "1.5 * b + b * sin(2 * 360 / 3)"] },
+  { id = "s3", to = ["a / 2 + 1.5 * b + b * cos(3 * 360 / 3)", "1.5 * b + b * sin(3 * 360 / 3)"] },
+]
+
+[[feature]]
+id = "square"
+type = "extrude"
+plane = "xy"
+distance = "c"
+lines = [
+  { id = "s1", to = ["a / 2 + b * cos(1 * 360 / 4)", "b * sin(1 * 360 / 4)"] },
+  { id = "s2", to = ["a / 2 + b * cos(2 * 360 / 4)", "b * sin(2 * 360 / 4)"] },
+  { id = "s3", to = ["a / 2 + b * cos(3 * 360 / 4)", "b * sin(3 * 360 / 4)"] },
+  { id = "s4", to = ["a / 2 + b * cos(4 * 360 / 4)", "b * sin(4 * 360 / 4)"] },
+]
+
+[[feature]]
+id = "ring"
+type = "pattern"
+features = ["tri1", "tri2", "tri3", "tri4", "square"]
+axis = "z"
+count = 6

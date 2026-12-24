@@ -1,0 +1,49 @@
+# FreeCAD FEM ccx_cantilever_nodeload
+# 같은 외팔보. 하중을 끝 면의 네 꼭짓점에 나눠 준다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/cantilever_node_load.toml
+[case]
+name = "cantilever_node_load"
+solver = "solid3d_static"
+
+[[geometry.shapes]]
+type = "box"
+center = [4, 0.5, 0.5]
+size = [8, 1, 1]
+
+[material]
+youngs_modulus = 210e9
+poisson_ratio = 0.3
+
+[mesh]
+element_size = 0.5
+
+[[fixed]]
+face = "x_min"
+
+[[load]]
+point = [8.0, 0.0, 0.0]
+force = [0.0, 0.0, -2.25e6]
+
+[[load]]
+point = [8.0, 0.0, 1.0]
+force = [0.0, 0.0, -2.25e6]
+
+[[load]]
+point = [8.0, 1.0, 0.0]
+force = [0.0, 0.0, -2.25e6]
+
+[[load]]
+point = [8.0, 1.0, 1.0]
+force = [0.0, 0.0, -2.25e6]
+
+[analysis]
+geometric_nonlinearity = "off"
+buckling_check = "off"
+
+[[point]]
+name = "middle"
+position = [6, 0.5, 0.5]
+
+[[point]]
+name = "top"
+position = [4, 0.5, 1]

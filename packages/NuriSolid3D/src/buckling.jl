@@ -4,7 +4,7 @@
 """
     geometric_stiffness(problem, u_linear) -> SparseMatrixCSC
 
-선형 해의 응력 S = λ_L tr(ε) I + 2μ ε로 만든 기하 강성 (하중 1배 기준):
+선형 해의 응력 S = λ_L tr(ε) I + 2μ ε − p_T I로 (p_T는 온도 변화의 열 압력) 만든 기하 강성 (하중 1배 기준):
 
     K_σ[(a,i),(b,i)] = Σ_q w_q ∇N_a · S ∇N_b.
 
@@ -20,7 +20,8 @@ function geometric_stiffness(problem::SolidProblem, u_linear::AbstractVector)
     return assemble_component_matrix(problem) do position
         element = problem.mesh.active_elements[position]
         displacement = element_displacement_matrix(u_linear, problem.element_dofs[position])
-        stress_at(gradients) = second_piola_stress(problem.material, strain_measure(displacement_gradient(displacement, gradients), false))
+        stress_at(gradients, reference) = second_piola_stress(problem.material, strain_measure(displacement_gradient(displacement, gradients), false),
+                                                              thermal_pressure_at(problem, reference_to_physical(problem.mesh, element, reference)))
         if problem.mesh.state[element] == :inside
             return stress_stiffness(stress_at, problem.rules[position])
         end
@@ -29,17 +30,17 @@ function geometric_stiffness(problem::SolidProblem, u_linear::AbstractVector)
         if volume_m3 <= TOUCHING_VOLUME_FRACTION * element_size(problem.mesh, element)^3
             return zeros(Q2_NODE_COUNT, Q2_NODE_COUNT)
         end
-        stress_sum = shape_integral(rule -> sum(rule.weights_m3 .* stress_at.(rule.shape_gradients)), problem, full_rules, position)
+        stress_sum = shape_integral(rule -> sum(rule.weights_m3 .* stress_at.(rule.shape_gradients, rule.reference_points)), problem, full_rules, position)
         mean_stress = stress_sum ./ volume_m3
-        return shape_integral(rule -> stress_stiffness(_ -> mean_stress, rule), problem, full_rules, position)
+        return shape_integral(rule -> stress_stiffness((_, _) -> mean_stress, rule), problem, full_rules, position)
     end
 end
 
 # Σ_q w_q ∇N_a · S ∇N_b (한 성분, 27 × 27)
 function stress_stiffness(stress_at, rule::ElementQuadrature)
     matrix = zeros(Q2_NODE_COUNT, Q2_NODE_COUNT)
-    for (weight_m3, gradients) in zip(rule.weights_m3, rule.shape_gradients)
-        matrix .+= weight_m3 .* (gradients * stress_at(gradients) * transpose(gradients))
+    for (weight_m3, gradients, reference) in zip(rule.weights_m3, rule.shape_gradients, rule.reference_points)
+        matrix .+= weight_m3 .* (gradients * stress_at(gradients, reference) * transpose(gradients))
     end
     return matrix
 end

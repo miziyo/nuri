@@ -1,0 +1,70 @@
+# FreeCAD FEM buckling_lateraltorsionalbuckling
+# 10 m I 단면 보의 양 끝에 굽힘 모멘트 43.28 kN·m를 준다. 옆으로 넘어지는 좌굴이고, 이론의 하중 계수는 1이다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/lateral_torsional_buckling.toml
+[case]
+name = "lateral_torsional_buckling"
+solver = "solid3d_static"
+
+[[geometry.shapes]]
+type = "box"
+center = [5, 0.075, 0]
+size = [10, 0.15, 0.0107]
+
+[[geometry.shapes]]
+type = "box"
+center = [5, 0.075, 0.2786]
+size = [10, 0.15, 0.0107]
+
+[[geometry.shapes]]
+type = "box"
+center = [5, 0.075, 0.1393]
+size = [10, 0.0071, 0.2786]
+
+[material]
+youngs_modulus = 210e9
+poisson_ratio = 0.3
+
+[mesh]
+element_size = 0.0268
+fictitious_weight = 1e-6   # 판이 요소보다 2.5~4배 얇다
+
+[[fixed]]
+edge = [[0.0, 0.075, 0.00535], [0.0, 0.075, 0.27325]]
+components = ["y", "z"]
+
+[[fixed]]
+edge = [[10.0, 0.075, 0.00535], [10.0, 0.075, 0.27325]]
+components = ["y", "z"]
+
+[[fixed]]
+point = [0.0, 0.075, 0.27325]
+components = ["x"]
+
+[[load]]
+face = "x_min"
+region_min = [-0.01, -0.01, -0.0054]
+region_max = [0.01, 0.16, 0.0054]
+force = [155350.0, 0.0, 0.0]
+
+[[load]]
+face = "x_min"
+region_min = [-0.01, -0.01, 0.2732]
+region_max = [0.01, 0.16, 0.284]
+force = [-155350.0, 0.0, 0.0]
+
+[[load]]
+face = "x_max"
+region_min = [9.99, -0.01, -0.0054]
+region_max = [10.01, 0.16, 0.0054]
+force = [-155350.0, 0.0, 0.0]
+
+[[load]]
+face = "x_max"
+region_min = [9.99, -0.01, 0.2732]
+region_max = [10.01, 0.16, 0.284]
+force = [155350.0, 0.0, 0.0]
+
+[analysis]
+geometric_nonlinearity = "off"
+buckling_check = "on"
+buckling_mode_count = 2

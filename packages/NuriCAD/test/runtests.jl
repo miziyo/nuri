@@ -181,7 +181,7 @@ end
         @test all(key -> occursin(key.name, text), feature_type.keys)
         @test all(key -> (key.kind == "choice") == !isempty(key.choices), feature_type.keys)
     end
-    @test caught_error(() -> feature_description("sweep"))[1] == "unknown_feature_type"
+    @test caught_error(() -> feature_description("swirl"))[1] == "unknown_feature_type"
     @test caught_error(() -> find_cad_python("no_such_python"))[1] == "no_engine"
 end
 
@@ -496,4 +496,5 @@ if !isempty(get(ENV, "NURI_CAD_PYTHON", ""))
     include("inner_space_tests.jl")
 end
 include("tutorial_feature_tests.jl")
+include("swept_feature_tests.jl")
 include("assembly_tests.jl")

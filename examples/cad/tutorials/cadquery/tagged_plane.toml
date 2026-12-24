@@ -1,0 +1,27 @@
+# 튜토리얼: CadQuery Examples, Tagging objects. https://cadquery.readthedocs.io/en/stable/examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/cadquery/tagged_plane.toml
+
+[model]
+name = "tagged_plane"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+offset = "-10 mm / 2"
+distance = "10 mm"
+rectangle = { corner = ["-10 mm / 2", "-10 mm / 2"], size = ["10 mm", "10 mm"] }
+
+[[feature]]
+id = "high"
+type = "extrude"
+face = "body.end"
+distance = "3 mm"
+circle = { center = ["-3 mm", 0], diameter = "2 mm" }
+
+[[feature]]
+id = "low"
+type = "extrude"
+face = "body.end"
+distance = "2 mm"
+circle = { center = ["3 mm", 0], diameter = "2 mm" }

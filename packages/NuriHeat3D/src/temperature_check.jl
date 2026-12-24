@@ -136,7 +136,7 @@ end
 function given_temperatures(problem::HeatProblem3D)
     found = Float64[]
     for condition in problem.boundary_conditions
-        value = condition isa TemperatureBC ? condition.temperature_K : condition isa ConvectionBC ? condition.ambient_K : nothing
+        value = condition isa TemperatureBC ? condition.temperature_K : condition isa Union{ConvectionBC, RadiationBC} ? condition.ambient_K : nothing
         range_K = value_range(value)
         if range_K !== nothing
             append!(found, range_K)

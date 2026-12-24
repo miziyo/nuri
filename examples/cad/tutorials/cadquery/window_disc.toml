@@ -1,0 +1,20 @@
+# 튜토리얼: CadQuery Examples, An extruded prismatic solid. https://cadquery.readthedocs.io/en/stable/examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/cadquery/window_disc.toml
+
+[model]
+name = "window_disc"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+distance = "0.5 mm"
+circle = { center = [0, 0], diameter = "4 mm" }
+
+[[feature]]
+id = "window"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+distance = "through"
+rectangle = { corner = ["-0.25 mm", "-0.375 mm"], size = ["0.5 mm", "0.75 mm"] }

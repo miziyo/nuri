@@ -39,7 +39,7 @@ function SketchSystem(sketch::Sketch)
     places = [place for (_, place) in sketch.points]
     size_mm = maximum(maximum(place[axis] for place in places) - minimum(place[axis] for place in places) for axis in 1:2)
     size_mm = max(size_mm, maximum(circle -> circle.radius_mm, sketch.circles; init=0.0))
-    lines = Dict(edge.id => edge for edge in sketch.edges if !is_arc(edge))
+    lines = Dict(edge.id => edge for edge in sketch.edges if !is_arc(edge) && !is_curve(edge))
     arcs = Dict(edge.id => edge for edge in sketch.edges if is_arc(edge))
     point_at = Dict(name => 2 * index - 1 for (index, (name, _)) in enumerate(sketch.points))
     rounds = [[edge.id for edge in sketch.edges if is_arc(edge)]; [circle.id for circle in sketch.circles]]

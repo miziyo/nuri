@@ -1,0 +1,23 @@
+# 튜토리얼: build123d Introductory Examples 17. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex17_mirror_on_face.toml
+
+[model]
+name = "ex17_mirror_on_face"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+distance = "20 mm"
+lines = [
+  { id = "s1", to = ["30 mm * cos(1 * 360 / 5)", "30 mm * sin(1 * 360 / 5)"] },
+  { id = "s2", to = ["30 mm * cos(2 * 360 / 5)", "30 mm * sin(2 * 360 / 5)"] },
+  { id = "s3", to = ["30 mm * cos(3 * 360 / 5)", "30 mm * sin(3 * 360 / 5)"] },
+  { id = "s4", to = ["30 mm * cos(4 * 360 / 5)", "30 mm * sin(4 * 360 / 5)"] },
+  { id = "s5", to = ["30 mm * cos(5 * 360 / 5)", "30 mm * sin(5 * 360 / 5)"] },
+]
+
+[[feature]]
+id = "twin"
+type = "mirror"
+face = "body.side.s4"

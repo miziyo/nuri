@@ -119,8 +119,8 @@ function free_stiffness(assembly::SolidAssembly, u, nonlinear::Bool, _)
     rows_of_pairs = [contact_rows(pair, numberings) for pair in assembly.pairs]
     blocks = [free_stiffness(problem, zeros(dof_count(problem)), false, free_dof_map(problem)) for problem in system_problems(assembly)]
     if assembly.loaded_parts !== nothing
-        blocks = [shifted_matrix(block, geometric_stiffness(problem, state.u), 1.0)
-                  for (block, problem, state) in zip(blocks, system_problems(assembly), assembly.loaded_parts)]
+        # 온도 변화의 응력도 들어가도록 일정한 하중의 문제로 잰다.
+        blocks = [shifted_matrix(block, geometric_stiffness(state.problem, state.u), 1.0) for (block, state) in zip(blocks, assembly.loaded_parts)]
     end
     stiffness = coupled_matrix(numberings, reduce(vcat, rows_of_pairs; init=ContactRows[]), blocks)
     for (pair_rows, pair_connected) in zip(rows_of_pairs, assembly.connected), (rows, connected) in zip(pair_rows, pair_connected)

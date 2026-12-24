@@ -168,6 +168,20 @@ reasons(result, name) = [decision.reason for decision in result.decisions.decisi
     @test estimate(pulled) ≈ rise - 1 rtol = 0.02
     pulled_modes = run_solid3d_modal_case(beam_case("solid3d_modal"; load=loads[2:2]))
     @test pulled_modes.modal.frequencies_hz[1] ≈ first_hz(stiffened) rtol = 1e-3
+    # 양 끝을 막은 막대를 데우면 힘 P = E A α ΔT로 눌려서 진동수가 약 √(1 − 0.97 P / P_cr)배로 내린다. P_cr = 4 π² E I / L². 막대 하나를 풀 때와 같은 비율이다.
+    ends = Any[Dict{String, Any}("part" => "root", "face" => "x_min"), Dict{String, Any}("part" => "tip", "face" => "x_max")]
+    steel = Dict{String, Any}("youngs_modulus" => 200e9, "poisson_ratio" => 0.3, "density" => 7800.0, "thermal_expansion" => 1.2e-5)
+    heat = Dict{String, Any}("rise" => 20.0)
+    drop(run) = run("auto") / run("off")
+    joined_hz(load_stress) = run_solid3d_modal_case(beam_case("solid3d_modal"; fixed=ends, material=steel, temperature=heat,
+                                                              analysis=Dict{String, Any}("load_stress" => load_stress, "mode_count" => 1))).modal.frequencies_hz[1]
+    whole_bar = Dict{String, Any}("geometry" => part_table("whole", WHOLE)["geometry"], "material" => steel, "temperature" => heat, "mesh" => Dict{String, Any}("element_size" => 0.02),
+                                  "fixed" => Any[Dict{String, Any}("face" => "x_min"), Dict{String, Any}("face" => "x_max")])
+    whole_hz(load_stress) = run_solid3d_modal_case(NuriCore.Case("whole", "solid3d_modal", merge(whole_bar,
+        Dict{String, Any}("analysis" => Dict{String, Any}("load_stress" => load_stress, "mode_count" => 1))))).modal.frequencies_hz[1]
+    heated_share = 1.2e-5 * 20.0 * 0.4^2 * (0.04 * 0.02) / (4 * pi^2 * (0.04 * 0.02^3 / 12))
+    @test drop(joined_hz) ≈ sqrt(1 - 0.97 * heated_share) rtol = 2e-3
+    @test drop(joined_hz) ≈ drop(whole_hz) rtol = 2e-3
     # 좌굴할 때까지 누르면 진동수가 없다. 좌굴에 가까우면 일정한 응력이 부정확할 수 있다고 알린다.
     pushed(force_n) = beam_case("solid3d_harmonic"; load=[loads[1:1]; Dict{String, Any}("part" => "tip", "face" => "x_max", "force" => [-force_n, 0.0, 0.0], "steady" => true)],
                                 analysis=Dict{String, Any}("frequency_range" => [10.0, 60.0]))

@@ -98,6 +98,20 @@ def all_edges_filleted(shape, radius):
     return maker.Shape()
 
 
+def boss_fillet():
+    # 판에 선 축의 밑동을 빙 두른 오목한 둥글기 (작업 197). OpenCASCADE는 이 면의 경계를 거꾸로 적는다.
+    fused = BRepAlgoAPI_Fuse(box(0, 0, 0, 80, 50, 10), cylinder(axes(40, 25, 0), 16, 32))
+    fused.SimplifyResult()
+    maker = BRepFilletAPI_MakeFillet(fused.Shape())
+    for edge in parts_of(fused.Shape(), TopAbs_EDGE):
+        properties = GProp_GProps()
+        BRepGProp.LinearProperties_s(edge, properties)
+        middle = properties.CentreOfMass()
+        if abs(middle.Z() - 10) < 1e-6 and abs(middle.X() - 40) < 1e-6 and abs(middle.Y() - 25) < 1e-6:
+            maker.Add(3, TopoDS.Edge_s(edge))
+    return maker.Shape()
+
+
 def helix_thread():
     # 피치 6 mm 나선 세 바퀴를 따라 사다리꼴 단면을 민다.
     surface = Geom_CylindricalSurface(gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), 10)
@@ -235,6 +249,7 @@ def main():
         "cone_cut": (cut(BRepPrimAPI_MakeCone(axes(0, 0, 0), 10, 0, 20).Shape(), box(0, -30, -30, 60, 60, 60)),
                      (-11, -11, -2), (2, 11, 22), "MM"),
         "fillet_box": (all_edges_filleted(box(0, 0, 0, 40, 30, 20), 3), (-4, -3, -2), (44, 33, 22), "MM"),
+        "boss_fillet": (boss_fillet(), (-4, -3, -2), (84, 53, 36), "MM"),
         "helix_thread": (helix_thread(), (-13, -13, -3), (13, 13, 21), "MM"),
         "nurbs_torus_cut": (BRepBuilderAPI_NurbsConvert(torus_half).Shape(), (-28, -28, -7), (3, 28, 7), "MM"),
         "shell_void": (cut(box(0, 0, 0, 40, 40, 40), box(10, 10, 10, 20, 20, 20)), (-4, -4, -4), (44, 44, 44), "MM"),

@@ -1,0 +1,37 @@
+# FreeCAD FEM ccx_cantilever_beam_rect
+# 단면 400 × 1250 mm인 외팔보 (8 m, 9 MN).
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/cantilever_rectangle.toml
+[case]
+name = "cantilever_rectangle"
+solver = "solid3d_static"
+
+[[geometry.shapes]]
+type = "box"
+center = [4, 0.2, 0.625]
+size = [8, 0.4, 1.25]
+
+[material]
+youngs_modulus = 210e9
+poisson_ratio = 0.3
+
+[mesh]
+element_size = 0.25
+
+[[fixed]]
+face = "x_min"
+
+[[load]]
+face = "x_max"
+force = [0.0, 0.0, -9e6]
+
+[analysis]
+geometric_nonlinearity = "off"
+buckling_check = "off"
+
+[[point]]
+name = "end"
+position = [8, 0.2, 0.625]
+
+[[point]]
+name = "top"
+position = [4, 0.2, 1.25]

@@ -521,7 +521,7 @@ function solve_contact_history(parts::Vector{SolidPart}, pairs::Vector{ContactPa
     system = ContactSystem(base, bolt_terms(parts, numberings, maps, bolts)..., all_rows)
     force = zeros(size(base, 1))
     for (part, free_map, numbering) in zip(parts, maps, numberings)
-        applied = part.problem.external_force .+ part.problem.penalty_force
+        applied = linear_load(part.problem)
         force[dof_range(numbering)] = free_map === nothing ? applied : transpose(free_map) * applied
     end
     bolt_loads_n = [pulled_side_load(parts[section.part].problem, section) for section in bolts]

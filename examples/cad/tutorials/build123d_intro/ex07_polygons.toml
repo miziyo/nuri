@@ -1,0 +1,38 @@
+# 튜토리얼: build123d Introductory Examples 7. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex07_polygons.toml
+
+[model]
+name = "ex07_polygons"
+
+[parameters]
+a = "60 mm"
+b = "80 mm"
+c = "5 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+rectangle = { corner = ["-a / 2", "-b / 2"], size = ["a", "b"] }
+distance = "c"
+
+[[feature]]
+id = "hexagon"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+distance = "through"
+lines = [
+  { id = "s1", to = ["2 * c * cos(1 * 360 / 6)", "3 * c + 2 * c * sin(1 * 360 / 6)"] },
+  { id = "s2", to = ["2 * c * cos(2 * 360 / 6)", "3 * c + 2 * c * sin(2 * 360 / 6)"] },
+  { id = "s3", to = ["2 * c * cos(3 * 360 / 6)", "3 * c + 2 * c * sin(3 * 360 / 6)"] },
+  { id = "s4", to = ["2 * c * cos(4 * 360 / 6)", "3 * c + 2 * c * sin(4 * 360 / 6)"] },
+  { id = "s5", to = ["2 * c * cos(5 * 360 / 6)", "3 * c + 2 * c * sin(5 * 360 / 6)"] },
+  { id = "s6", to = ["2 * c * cos(6 * 360 / 6)", "3 * c + 2 * c * sin(6 * 360 / 6)"] },
+]
+
+[[feature]]
+id = "second"
+type = "mirror"
+features = ["hexagon"]
+plane = "xz"

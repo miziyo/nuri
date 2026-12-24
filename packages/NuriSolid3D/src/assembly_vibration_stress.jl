@@ -17,14 +17,17 @@ struct PartVibration
     fatigue_change::Float64
 end
 
-# 일정한 하중을 받은 상태를 더한 조립품의 응답. 강성은 바꾸지 않고, 응력을 합칠 때만 쓴다.
+# 일정한 하중을 받은 상태를 더한 조립품의 응답. 여기서는 응력을 합칠 때만 쓴다. 강성에는 `with_load_stress`로 넣는다.
 with_steady_state(response::HarmonicResult{SolidAssembly}, state::Union{Nothing, ContactSolution}) =
     HarmonicResult(response.modal, state, response.damping_ratio, response.static_displacement, response.modal_loads_n, response.frequencies_hz,
                    response.displacement_amplitudes_m)
 
 # 붙이기만 한 조립품이 일정한 하중이나 조인 볼트를 받을 때의 정적 해. 받는 힘이 없으면 `nothing`이다.
 function steady_joint_state(assembly::AssemblyCase, parts, pairs, analysis)
-    is_loaded = any(part -> any(!=(0), part.problem.external_force) || any(support -> any(!=(0), support.displacement_m), part.problem.supports), parts)
+    is_loaded = any(parts) do part
+        problem = part.problem
+        return any(!=(0), problem.external_force) || any(!=(0), problem.thermal_force) || any(support -> any(!=(0), support.displacement_m), problem.supports)
+    end
     if !is_loaded && isempty(assembly.bolts)
         return nothing
     end
@@ -296,7 +299,7 @@ function load_stiffening(response::HarmonicResult{SolidAssembly})
     added = zeros(length(modes))
     for (problem, range, state) in zip(system_problems(modal.problem), part_dof_ranges(modal.problem), part_states(response))
         shapes = modal.modes[range, modes][free_dofs(problem), :]
-        change = geometric_stiffness(problem, state.u) * shapes
+        change = geometric_stiffness(state.problem, state.u) * shapes
         added .+= [dot(shapes[:, mode], change[:, mode]) for mode in modes]
     end
     stiffness = (2 * pi .* modal.frequencies_hz[modes]) .^ 2 .* modal.modal_masses_kg[modes]

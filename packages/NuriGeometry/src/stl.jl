@@ -234,14 +234,17 @@ end
 
 닫힌 삼각형 표면이 둘러싼 부피 (m³). 발산 정리: V = (1/6) Σ_t a·(b × c).
 """
-function enclosed_volume(mesh::TriangleMesh)
+enclosed_volume(mesh::TriangleMesh) = signed_volume(mesh.vertices, mesh.triangles)
+
+# 상자 트리를 만들지 않고 부피만 잰다. 삼각형이 안쪽을 보면 음수다.
+function signed_volume(vertices::Vector{Point3}, triangles::Vector{NTuple{3, Int}})
     # 원점을 첫 꼭짓점으로 옮겨 반올림 오차를 줄인다.
-    origin = mesh.vertices[1]
+    origin = vertices[1]
     total = 0.0
-    for triangle in mesh.triangles
-        a = sub3(mesh.vertices[triangle[1]], origin)
-        b = sub3(mesh.vertices[triangle[2]], origin)
-        c = sub3(mesh.vertices[triangle[3]], origin)
+    for triangle in triangles
+        a = sub3(vertices[triangle[1]], origin)
+        b = sub3(vertices[triangle[2]], origin)
+        c = sub3(vertices[triangle[3]], origin)
         total += dot3(a, cross3(b, c))
     end
     return total / 6

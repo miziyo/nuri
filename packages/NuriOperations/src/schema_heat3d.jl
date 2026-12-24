@@ -1,21 +1,24 @@
 # 3D 열전도 (정상, 비정상)의 케이스 키.
 
 heat_boundary_keys(; transient::Bool) = [
-    [choice("kind", ["temperature", "heat_flux", "convection"], "조건의 종류"; required=true),
+    [choice("kind", ["temperature", "heat_flux", "convection", "radiation"], "조건의 종류. radiation은 주위로 나가는 복사열이다"; required=true),
      faces_key(),
      region_key("이 도형 안에 든 표면"),
      number("temperature", "K", "정해진 온도"),
      number("flux", "W/m²", "들어오는 열유속 (몸으로 들어가면 양수)"),
-     number("h", "W/(m² K)", "열전달 계수"),
+     number("h", "W/(m² K)", "열전달 계수. 복사에 함께 적으면 같은 주위 온도의 대류도 준다"),
+     number("emissivity", "", "방사율 ε (0보다 크고 1까지)"; positive=true),
      number("ambient", "K", "주위 온도")];
-    transient ? [time_profile_key("시간에 따라 변하는 조건. 온도와 대류에는 temperature나 ambient 대신 values (K)로, 열유속에는 flux에 곱하는 factors로 적는다";
+    transient ? [time_profile_key("시간에 따라 변하는 조건. 온도, 대류, 복사에는 temperature나 ambient 대신 values (K)로, 열유속에는 flux에 곱하는 factors로 적는다";
                                   values_text="시각마다의 온도 (K)")] : KeySpec[]
 ]
 
 heat_variants(; transient::Bool) = transient ?
     ["temperature" => variant(; exactly_one=[["temperature", "time_profile"]]), "heat_flux" => variant("flux"; optional=["time_profile"]),
-     "convection" => variant("h"; exactly_one=[["ambient", "time_profile"]])] :
-    ["temperature" => variant("temperature"), "heat_flux" => variant("flux"), "convection" => variant("h", "ambient")]
+     "convection" => variant("h"; exactly_one=[["ambient", "time_profile"]]),
+     "radiation" => variant("emissivity"; exactly_one=[["ambient", "time_profile"]], optional=["h"])] :
+    ["temperature" => variant("temperature"), "heat_flux" => variant("flux"), "convection" => variant("h", "ambient"),
+     "radiation" => variant("emissivity", "ambient"; optional=["h"])]
 
 function heat_case_keys(; transient::Bool)
     material = [number("conductivity", "W/(m K)", "열전도율"; required=true, positive=true),

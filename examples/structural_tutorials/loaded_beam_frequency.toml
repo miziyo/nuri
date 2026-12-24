@@ -1,0 +1,29 @@
+# CalculiX 설명서 5.2 (beamf2.inp)
+# 1 × 1.5 × 8 mm 기둥을 505.6 N으로 누른 채 흔든다. 원본의 힘 1011.3 N은 좌굴 하중 (1008 N)을 조금 넘으므로 절반을 쓴다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/loaded_beam_frequency.toml
+[case]
+name = "loaded_beam_frequency"
+solver = "solid3d_modal"
+
+[[geometry.shapes]]
+type = "box"
+center = [0.0005, 0.00075, 0.004]
+size = [0.001, 0.0015, 0.008]
+
+[material]
+youngs_modulus = 210e9
+poisson_ratio = 0.3
+density = 7800.0
+
+[mesh]
+element_size = 0.0005
+
+[[fixed]]
+face = "z_min"
+
+[[load]]
+face = "z_max"
+force = [0.0, 0.0, -505.6275]
+
+[analysis]
+mode_count = 4

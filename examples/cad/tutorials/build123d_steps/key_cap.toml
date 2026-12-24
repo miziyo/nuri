@@ -1,0 +1,92 @@
+# 튜토리얼: build123d 0.15 Tutorials, key_cap. https://build123d.readthedocs.io/en/latest/index.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_steps/key_cap.toml
+
+[model]
+name = "key_cap"
+
+[parameters]
+width = "18 mm"
+wall = "1 mm"
+ribs = "4 mm"
+rib = "0.5 mm"
+inside = "width / 2 - ribs * tan(15) - wall / cos(15)"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+distance = "10 mm"
+rectangle = { corner = ["-width / 2", "-width / 2"], size = ["width", "width"] }
+
+[[feature]]
+id = "lean"
+type = "draft"
+faces = ["body.side.left", "body.side.right", "body.side.top", "body.side.bottom"]
+from = "body.start"
+angle = 15
+
+[[feature]]
+id = "dish"
+type = "revolve"
+operation = "cut"
+plane = "yz"
+axis = "z"
+axis_at = "-3 mm"
+lines = [
+  { id = "round", to = ["-3 mm", "87 mm"], through = ["37 mm", "47 mm"] },
+  { id = "center", to = ["-3 mm", "7 mm"] },
+]
+
+[[feature]]
+id = "hollow"
+type = "shell"
+open = ["body.start"]
+thickness = "wall"
+corners = "round"
+
+[[feature]]
+id = "edge"
+type = "fillet"
+between = [["body.side.left", "body.side.top"], ["body.side.top", "body.side.right"], ["body.side.right", "body.side.bottom"], ["body.side.bottom", "body.side.left"], ["dish.side.round", "body.side.left"], ["dish.side.round", "body.side.right"], ["dish.side.round", "body.side.top"], ["dish.side.round", "body.side.bottom"]]
+radius = "1 mm"
+
+# 원래 튜토리얼은 다음 면까지 민다. 여기서는 위쪽 벽 (두께 1 mm)의 속까지 민다.
+[[feature]]
+id = "rib_across"
+type = "extrude"
+plane = "xy"
+offset = "ribs"
+distance = "2.85 mm"
+rectangle = { corner = ["-inside", "-rib / 2"], size = ["2 * inside", "rib"] }
+
+[[feature]]
+id = "rib_up"
+type = "extrude"
+plane = "xy"
+offset = "ribs"
+distance = "2.85 mm"
+rectangle = { corner = ["-rib / 2", "-inside"], size = ["rib", "2 * inside"] }
+
+[[feature]]
+id = "stem"
+type = "extrude"
+plane = "xy"
+offset = "ribs - 3.5 mm"
+distance = "6.35 mm"
+circle = { center = [0, 0], diameter = "5.5 mm" }
+
+[[feature]]
+id = "cross"
+type = "extrude"
+operation = "cut"
+face = "stem.start"
+distance = "3.5 mm"
+rectangle = { corner = ["-2.05 mm", "-0.585 mm"], size = ["4.1 mm", "1.17 mm"] }
+
+[[feature]]
+id = "cross_up"
+type = "extrude"
+operation = "cut"
+face = "stem.start"
+distance = "3.5 mm"
+rectangle = { corner = ["-0.585 mm", "-2.05 mm"], size = ["1.17 mm", "4.1 mm"] }
