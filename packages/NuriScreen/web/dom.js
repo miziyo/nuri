@@ -5,8 +5,10 @@ export function make(tag, settings = {}, ...children) {
   for (const [name, value] of Object.entries(settings)) {
     if (value === undefined || value === null) continue;
     if (name.startsWith('on')) element.addEventListener(name.slice(2), value);
-    else if (name in element && name !== 'list') element[name] = value;
-    else element.setAttribute(name, value);
+    else if (name in element && name !== 'list') {
+      if (name === 'value' && 'defaultValue' in element) element.defaultValue = value; // refill이 고친 칸인지 안다.
+      element[name] = value;
+    } else element.setAttribute(name, value);
   }
   element.append(...children.filter((child) => child !== null && child !== undefined));
   return element;
@@ -29,4 +31,6 @@ export function refill(container, ...children) {
   if (!again) return;
   again.focus({ preventScroll: true });
   if (isDirty) again.value = text;
+  // 아직 고치지 않은 칸은 모두 고른 채로 둔다. 다시 그리면 고른 자리를 잃어서, 새로 적는 숫자가 앞의 숫자에 이어 붙는다 (1 대신 10을 적으면 110).
+  else if (again.matches('input:not([type="checkbox"])')) again.select();
 }

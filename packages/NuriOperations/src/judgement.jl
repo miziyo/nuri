@@ -183,6 +183,8 @@ end
 const LARGEST_VIBRATION_STRESS_CHANGE = 0.15
 # 두 격자의 오차가 우연히 비슷하면 변화가 실제 오차보다 작다. 구멍 가장자리의 응력은 CalculiX와 2~4% 다르다 (보고서 183). 그래서 오차를 이보다 작게 보지 않는다.
 const SMALLEST_VIBRATION_STRESS_ERROR = 0.05
+# 최대 응력 근처의 요소를 나눴을 때의 같은 값. 구멍 가장자리의 응력은 CalculiX와 0.4% 다르다 (보고서 185).
+const SMALLEST_REFINED_STRESS_ERROR = 0.03
 
 function result_checks(result::NuriSolid3D.HarmonicCaseResult)
     decided(name) = [decision for decision in result.decisions.decisions if decision.name == name]
@@ -201,11 +203,14 @@ function result_checks(result::NuriSolid3D.HarmonicCaseResult)
     if check === nothing
         push!(found, record("name" => "stress_convergence", "status" => "unknown", "text" => "부품이 여럿이면 최대 응력의 오차를 재지 않습니다."))
     else
-        is_small = check.change <= LARGEST_VIBRATION_STRESS_CHANGE
-        error = max(check.change, SMALLEST_VIBRATION_STRESS_ERROR)
-        stress_text = "요소를 $(ratio)배 크게 하면 최대 응력이 $(percent(check.change)) 바뀝니다. 판정할 때는 응력의 오차를 $(percent(error))로 봅니다."
+        steps = check.refinement === nothing ? 0 : length(check.refinement.steps) - 1
+        is_small = check.change <= LARGEST_VIBRATION_STRESS_CHANGE && (check.refinement === nothing || check.refinement.status != :growing)
+        error = max(check.change, steps > 0 ? SMALLEST_REFINED_STRESS_ERROR : SMALLEST_VIBRATION_STRESS_ERROR)
+        stress_text = steps > 0 ? "최대 응력 근처의 요소를 $(steps)번 나눴습니다. 마지막으로 나눌 때 최대 응력이 $(percent(check.change)) 바뀌었습니다." :
+                      "요소를 $(ratio)배 크게 하면 최대 응력이 $(percent(check.change)) 바뀝니다."
+        stress_text *= " 판정할 때는 응력의 오차를 $(percent(error))로 봅니다."
         if !is_small
-            stress_text *= " 자동 설정에서 요소의 크기를 줄여 다시 푸십시오."
+            stress_text *= " 응력이 아직 정해지지 않았습니다. 자동 설정에서 요소의 크기를 줄이거나 mesh.max_dofs를 늘려 다시 푸십시오."
         end
         push!(found, record("name" => "stress_convergence", "status" => is_small ? "ok" : "warning", "text" => stress_text, "change" => error))
         if !isempty(check.exclusion.spots) && NuriSolid3D.depends_on_distance(check.exclusion, check.point)

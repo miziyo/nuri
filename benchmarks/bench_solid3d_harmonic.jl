@@ -98,7 +98,7 @@ end
     @test differences[2] <= 2e-2
     @test all(<=(5e-3), size_differences)
 
-    # V4. V3의 판을 케이스 파일처럼 자동 요소로 푼다. 구멍 가장자리의 최대 응력 (한 주기의 최대)과 CalculiX의 차이. 허용 5e-2.
+    # V4. V3의 판을 케이스 파일처럼 자동 요소로 푼다 (최대 응력 근처의 요소를 나눈다). 구멍 가장자리의 최대 응력 (한 주기의 최대)과 CalculiX의 차이. 허용 1e-2.
     table(; values...) = Dict{String, Any}(string(key) => value for (key, value) in values)
     result = run_solid3d_harmonic_case(NuriCore.Case("plate", "solid3d_harmonic", table(
         geometry=table(step=joinpath(@__DIR__, "..", "examples", "step", "plate_hole.step")), material=table(youngs_modulus=E, poisson_ratio=0.3, density=DENSITY),
@@ -108,7 +108,7 @@ end
     stress_difference = check.stress_pa / 371.22e6 - 1
     @printf("SOLID3D_HARMONIC V4 plate stress=%.2f MPa difference=%.2e change=%.2e at (%.4f, %.4f, %.4f)\n",
             check.stress_pa / 1e6, stress_difference, check.change, check.point...)
-    @test abs(stress_difference) <= 5e-2
+    @test abs(stress_difference) <= 1e-2 && check.refinement.status == :converged
     @test abs(check.point[1] + 0.0206) < 2e-3 && abs(check.point[2] - 0.013) < 1e-3
 end
 
