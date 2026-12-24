@@ -73,7 +73,7 @@ function run_solid3d_random_case(case::NuriCore.Case)
     elseif !haskey(params, "geometry") && !is_assembly
         throw(ArgumentError("solid3d_random needs a [geometry] table"))
     end
-    reject_rotation(params)
+    reject_rotation(params, "a random vibration")
     base = get(params, "base", Dict{String, Any}())
     spectrum, direction = acceleration_spectrum(base), point3(base["direction"])
     if all(iszero, direction)
