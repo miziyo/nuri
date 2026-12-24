@@ -1,6 +1,8 @@
 # 결과의 판정: 구조는 (흔들릴 때도) 최대 응력을 항복 강도와, 열전도는 가장 높은 온도를 허용 온도와, 고유 진동은 고유 진동수를 흔드는 진동수와, 내부 유동은 압력 강하를 허용 압력 강하와 견준다. 그 값을 얼마나 믿을 수 있는지도 본다.
 
 const DEFAULT_SAFETY_FACTOR = 1.5
+# 영구 변형을 풀었을 때 넘으면 안 되는 소성 변형률: EN 1993-1-5 C.8의 추천값 (강구조에서 당겨지는 곳)
+const DEFAULT_PLASTIC_LIMIT = 0.05
 
 # 결과를 믿을 근거. 솔버마다 더한다. status는 ok (확인함), warning (믿기 어려움), unknown (확인하지 않음)이다.
 result_checks(result) = JsonRecord[]
@@ -10,12 +12,32 @@ function result_checks(result::NuriSolid3D.StaticResult)
     if refinement === nothing
         return [record("name" => "stress_convergence", "status" => "unknown", "text" => "요소를 줄이며 최대 응력을 다시 재지 않았습니다. 요소 크기를 자동으로 두면 확인합니다.")]
     end
+    if result.solution.history !== nothing
+        return yielding_checks(result)
+    end
     changes = NuriSolid3D.stress_changes(refinement.steps)
     depends = !isempty(refinement.exclusion.spots) && NuriSolid3D.depends_on_distance(refinement.exclusion, refinement.steps[end].point)
     status = refinement.status == :converged && !depends ? "ok" : "warning"
     found = [record("name" => "stress_convergence", "status" => status, "text" => refinement.reason, "change" => isempty(changes) ? nothing : abs(changes[end]))]
     if depends
         push!(found, record("name" => "excluded_stress", "status" => "warning", "text" => "최대 응력이 뺀 구역의 경계에 있습니다. 뺀 거리에 따라 값이 달라집니다."))
+    end
+    return found
+end
+
+# 금속의 영구 변형을 푼 결과. 탄성으로 푼 최대 응력 대신 두 격자의 변위와 영구 변형을 견준 값을 본다.
+function yielding_checks(result::NuriSolid3D.StaticResult)
+    position = findlast(decision -> decision.name == "mesh.plastic_dofs", result.decisions.decisions)
+    if position === nothing
+        return [record("name" => "plastic_convergence", "status" => "unknown", "text" => "격자 하나로만 풀어서 영구 변형이 격자에 따라 달라지는지 확인하지 못했습니다.")]
+    end
+    decision = result.decisions.decisions[position]
+    status = decision.estimate <= NuriSolid3D.PLASTIC_CHANGE_LIMIT ? "ok" : "warning"
+    found = [record("name" => "plastic_convergence", "status" => status, "text" => decision.reason, "change" => decision.estimate)]
+    exclusion = result.stress_refinement.exclusion
+    strain, point = NuriSolid3D.largest_plastic_strain(result.solution, exclusion)
+    if strain > 0 && !isempty(exclusion.spots) && NuriSolid3D.depends_on_distance(exclusion, point)
+        push!(found, record("name" => "excluded_stress", "status" => "warning", "text" => "최대 영구 변형이 뺀 구역의 경계에 있습니다. 뺀 거리에 따라 값이 달라집니다."))
     end
     return found
 end
@@ -724,6 +746,8 @@ end
 - `verdict`: `"ok"` (여유가 기준보다 큼), `"fail"` (작음), `"unknown"` (항복 강도가 없거나, 최대 응력을 확인하지 못함).
 - `safety_factor`: 항복 강도 / 최대 응력. 마지막으로 요소를 줄였을 때의 변화만큼 응력을 키워서 잰다.
 - `required`: 케이스의 `criteria.safety_factor` (없으면 $(DEFAULT_SAFETY_FACTOR)).
+
+금속의 영구 변형을 풀었으면 `judge_yielding`이 판정한다.
 """
 function judge(params, stored)
     solver = get(get(params, "case", Dict()), "solver", "")
@@ -744,6 +768,9 @@ function judge(params, stored)
     required = get(get(params, "criteria", Dict()), "safety_factor", DEFAULT_SAFETY_FACTOR)
     strength_pa = get(get(params, "material", Dict()), "yield_strength", nothing)
     stress_pa = amount("max_von_mises")
+    if amount("max_plastic_strain") !== nothing
+        return judge_yielding(params, stored, amount)
+    end
     checks = get(stored, "checks", Any[])
     change = maximum((something(get(check, "change", nothing), 0.0) for check in checks); init=0.0)
     # 확인하지 않은 최대 응력에는 이론 응력이 무한대인 자리의 값이 들어 있을 수 있다. 그래서 어느 쪽으로도 판정하지 않는다.
@@ -759,10 +786,6 @@ function judge(params, stored)
     if is_doubtful
         push!(reasons, "최대 응력을 확인하지 못해 판정하지 않습니다. 이유: " * (isempty(checks) ? "근거가 없는 옛 결과입니다." : first(check["text"] for check in checks if check["status"] != "ok")))
     end
-    plastic_strain = amount("max_plastic_strain")
-    if plastic_strain !== nothing && plastic_strain > 0
-        push!(reasons, "재료가 항복해서 하중을 없애도 변형이 남습니다 (소성 변형률 최대 $(round(100 * plastic_strain; sigdigits=2))%).")
-    end
     spot_count = count(entry -> startswith(entry["name"], "excluded_von_mises"), stored["quantities"])
     if spot_count > 0
         push!(reasons, "이론 응력이 무한대인 자리 $(spot_count)곳의 응력은 판정에 넣지 않았습니다. 그 자리는 따로 확인하십시오.")
@@ -776,6 +799,44 @@ function judge(params, stored)
     is_simplified = any(check -> check["name"] == "removed_features", checks)
     verdict = buckles && !is_simplified ? "fail" : margin === nothing || is_doubtful ? "unknown" : margin < required ? "fail" : "ok"
     return record("verdict" => verdict, "safety_factor" => margin === nothing || isfinite(margin) ? margin : nothing, "required" => required, "reasons" => reasons)
+end
+
+"""
+    judge_yielding(params, stored, amount) -> JsonRecord
+
+금속의 영구 변형을 푼 결과의 판정. 항복한 뒤에는 응력이 거의 늘지 않으므로 응력으로 재지 않는다. 두 가지를 본다.
+
+1. 하중을 `required`배 (`criteria.safety_factor`)로 키워서 풀었는지 (`analysis.load_factors`의 가장 큰 값). 그만큼 키워도 버텨야 여유가 있다.
+2. 가장 큰 소성 변형률이 `plastic_limit` (`criteria.plastic_strain`, 없으면 $(DEFAULT_PLASTIC_LIMIT))보다 작은지.
+
+`load_factor`는 풀어 본 가장 큰 하중 배율이다. `amount(이름)`은 결과의 값을 준다.
+"""
+function judge_yielding(params, stored, amount)
+    criteria = get(params, "criteria", Dict())
+    required = get(criteria, "safety_factor", DEFAULT_SAFETY_FACTOR)
+    limit = get(criteria, "plastic_strain", DEFAULT_PLASTIC_LIMIT)
+    factor = maximum(abs, get(get(params, "analysis", Dict()), "load_factors", [1.0]))
+    strain = amount("max_plastic_strain")
+    checks = get(stored, "checks", Any[])
+    doubt = findfirst(check -> check["status"] != "ok", checks)
+    percent(value) = string(round(100 * value; sigdigits=3), "%")
+    reasons = [strain > 0 ? "재료가 항복해서 하중을 없애도 변형이 남습니다 (영구 변형률 최대 $(percent(strain)), 허용 $(percent(limit)))." : "하중을 $(factor)배로 주어도 항복하지 않습니다."]
+    if strain > limit
+        push!(reasons, "영구 변형률이 허용값보다 큽니다. 그 자리가 찢어질 수 있습니다.")
+    elseif factor < required
+        push!(reasons, "여유가 있는지는 아직 모릅니다. 하중을 $(required)배로 키워서 풀면 판정합니다 (analysis.load_factors = [$(required)]).")
+    else
+        push!(reasons, "하중을 $(factor)배로 키워도 버팁니다.")
+    end
+    if doubt !== nothing
+        push!(reasons, "요소가 충분히 작은지 확인하지 못해 만족한다고 판정하지 않습니다. 이유: $(checks[doubt]["text"])")
+    end
+    spot_count = count(entry -> startswith(entry["name"], "excluded_von_mises"), stored["quantities"])
+    if spot_count > 0
+        push!(reasons, "이론 응력이 무한대인 자리 $(spot_count)곳의 영구 변형률은 판정에 넣지 않았습니다. 그 자리는 따로 확인하십시오.")
+    end
+    verdict = strain > limit ? "fail" : factor < required || doubt !== nothing || isempty(checks) ? "unknown" : "ok"
+    return record("verdict" => verdict, "safety_factor" => nothing, "required" => required, "plastic_strain" => strain, "plastic_limit" => limit, "load_factor" => factor, "reasons" => reasons)
 end
 
 megapascal(value_pa) = round(value_pa / 1e6; sigdigits=4)

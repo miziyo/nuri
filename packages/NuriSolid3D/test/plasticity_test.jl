@@ -155,3 +155,35 @@ end
     @test_throws "plastic_stress" solve(Dict{String, Any}(), Dict{String, Any}("load_factors" => [1.0, 0.0]))
     @test_throws "solid3d_static" solve(merge(steel, Dict{String, Any}("density" => 7800.0)); solver="solid3d_modal")
 end
+
+@testset "소성의 격자 고르기" begin
+    # 굵기가 다른 막대: 답은 같고 격자만 다르다. `scale`로 하중을 바꾸면 답이 격자마다 달라진다.
+    function pulled(element_size_m, scale)
+        mesh = solid_mesh(Box((0.05, 0.01, 0.01), (0.1, 0.02, 0.02)), element_size_m; origin=(0.0, 0.0, 0.0))
+        supports = [FixedSupport(face_quadrature(mesh, FaceSelector(axis, 0.0)), [axis], (0.0, 0.0, 0.0)) for axis in 1:3]
+        loads = [surface_load_from_force(face_quadrature(mesh, FaceSelector(1, 0.1)), (scale * 255e6 * 4e-4, 0.0, 0.0))]
+        return SolidProblem(mesh, LinearElastic(210e9, 0.3); supports=supports, loads=loads, yield_curve=YieldCurve([(240e6, 0.0), (270e6, 0.025)]))
+    end
+    solved = NuriSolid3D.SolidProblem[]
+    function solve(problem)
+        push!(solved, problem)
+        return solve_plastic(problem; nonlinear=false)
+    end
+    # 답이 같으면 더 가는 격자는 풀지 않는다. 가장 성긴 것은 건너뛴다.
+    problems = pulled.([0.1, 0.02, 0.01, 0.005], 1.0)
+    log = NuriCore.DecisionLog()
+    solution = NuriSolid3D.solve_plastic_levels(solve, problems, nothing, log)
+    @test solved == problems[2:3] && solution.problem === problems[3]
+    @test log.decisions[end].name == "mesh.plastic_dofs" && log.decisions[end].estimate < 1e-3
+    # 끝까지 다르면 마지막 격자를 쓰고 경고한다.
+    empty!(solved)
+    problems = pulled.([0.02, 0.02, 0.01], [0.96, 0.98, 1.0])
+    solution = NuriSolid3D.solve_plastic_levels(solve, problems, nothing, log)
+    @test solution.problem === problems[3] && length(solved) == 3
+    # 소성 변형률 (0.98 · 255 − 240) / 1200 = 0.00825와 0.0125
+    @test log.decisions[end].estimate ≈ max((0.0125 - 0.00825) / (0.0125 + 240 / 210e3), (0.0125 - 0.00825 + 5.1 / 210e3) / (0.0125 + 255 / 210e3)) rtol = 2e-2
+    @test startswith(log.decisions[end].reason, "경고")
+    # 격자가 하나면 견줄 것이 없다.
+    count = length(log.decisions)
+    @test NuriSolid3D.solve_plastic_levels(solve, problems[1:1], nothing, log).problem === problems[1] && length(log.decisions) == count
+end

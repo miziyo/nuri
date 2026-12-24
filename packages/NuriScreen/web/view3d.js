@@ -23,7 +23,8 @@ void main() {
   if (mode == 1) { uint id = firstId + faceNumber; color = vec4(uvec4(id & 255u, (id >> 8) & 255u, (id >> 16) & 255u, 255u)) / 255.; return; }
   if (mode == 2) { color = lineColor; return; }
   // ramp의 마지막 칸은 한계를 넘은 값의 색이다. 점 사이를 이어서 생기는 1% 차이는 한계로 본다.
-  vec3 base = mode == 3 && level >= 0. ? texelFetch(ramp, ivec2(level > limit * 1.01 ? 256 : int(clamp(level / limit, 0., 1.) * 255.), 0), 0).rgb : texelFetch(faceColors, ivec2(cell % 1024, cell / 1024), 0).rgb;
+  // 값이 없는 점은 -1이다. 0인 점과 이은 값은 계산 오차로 0보다 조금 작을 수 있다.
+  vec3 base = mode == 3 && level > -min(.5, .001 * limit) ? texelFetch(ramp, ivec2(level > limit * 1.01 ? 256 : int(clamp(level / limit, 0., 1.) * 255.), 0), 0).rgb : texelFetch(faceColors, ivec2(cell % 1024, cell / 1024), 0).rgb;
   vec3 facing = normalize(direction);
   float light = .62 + .30 * abs(dot(facing, normalize(back + .5 * up - .35 * right))) + .10 * max(dot(facing, up), 0.);
   color = vec4(base * (mode == 3 ? .75 + .25 * light : light), 1.); // 결과의 색은 색 막대와 같아 보이게 덜 어둡게 한다.

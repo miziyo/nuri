@@ -1,6 +1,8 @@
 # Gmsh 격자 (C3D10)로 계단 판 당기기의 CalculiX 입력 파일을 만든다.
-# 실행: python3 make_inp.py plate.inp pull.inp
+# 실행: python3 make_inp.py plate.inp pull.inp [plastic]. plastic이면 항복하는 강판을 225 MPa로 당긴다.
 import sys
+
+is_plastic = sys.argv[3:] == ['plastic']
 
 nodes = {}
 elements = []
@@ -32,12 +34,15 @@ with open(sys.argv[2], 'w') as out:
     out.write('*ELEMENT, TYPE=C3D10, ELSET=EALL\n')
     for e in elements:
         out.write(','.join(map(str, e)) + '\n')
-    out.write('*MATERIAL, NAME=STEEL\n*ELASTIC\n200e9, 0.3\n*SOLID SECTION, ELSET=EALL, MATERIAL=STEEL\n')
-    out.write('*STEP\n*STATIC\n*BOUNDARY\n')
+    out.write('*MATERIAL, NAME=STEEL\n*ELASTIC\n%s, 0.3\n' % ('210e9' if is_plastic else '200e9'))
+    if is_plastic:
+        out.write('*PLASTIC\n235e6, 0.\n340e6, 0.05\n')
+    out.write('*SOLID SECTION, ELSET=EALL, MATERIAL=STEEL\n')
+    out.write('*STEP, NLGEOM\n*STATIC\n0.1, 1.\n*BOUNDARY\n' if is_plastic else '*STEP\n*STATIC\n*BOUNDARY\n')
     for n in on_plane(0, -0.06):
         out.write('%d, 1, 3, 0.\n' % n)
     out.write('*DLOAD\n')
     for element, face in pulled:
-        out.write('%d, P%d, -100e6\n' % (element, face))
-    out.write('*NODE FILE\nU\n*EL FILE\nS\n*END STEP\n')
+        out.write('%d, P%d, %s\n' % (element, face, '-225e6' if is_plastic else '-100e6'))
+    out.write('*NODE FILE\nU\n*EL FILE\n%s\n*END STEP\n' % ('S, PEEQ' if is_plastic else 'S'))
 print(len(nodes), 'nodes', len(elements), 'elements', len(pulled), 'loaded faces')
