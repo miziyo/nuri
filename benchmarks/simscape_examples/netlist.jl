@@ -1,0 +1,186 @@
+# PC에서 뽑은 Simscape 모델의 넷리스트 (`*.netlist.txt`)를 읽는다.
+
+struct NetlistBlock
+    path::String
+    library::String                     # 라이브러리 블록이면 `fl_lib/...`, 아니면 빈 문자열
+    type::String                        # Simulink 기본 블록이면 BlockType, 아니면 빈 문자열
+    parameters::Dict{String, String}
+    ports::Vector{Pair{String, String}} # Simscape 포트 (L1, R1, ...)와 마디 이름
+    tables::Vector{Pair{String, String}} # 딸린 자료 이름과 CSV 경로
+end
+
+struct Netlist
+    model::String
+    folder::String
+    settings::Dict{String, String}
+    blocks::Dict{String, NetlistBlock}
+    order::Vector{String}
+    sources::Dict{Tuple{String, Int}, Tuple{String, Int}} # 신호선: 도착 (경로, 포트) => 출발 (경로, 포트)
+    workspace::Dict{String, ExpressionValue}
+    duplicates::Set{String}                              # 이름이 같은 블록이 둘 이상인 경로
+end
+
+# 경로의 `//`는 이름 안의 빗금이다. 구분하는 빗금은 하나뿐인 것이다.
+const PATH_PATTERN = r"^(.*[^/])/((?:[^/](?:[^/]|//)*)?)$"s
+
+function parent_path(path)
+    found = match(PATH_PATTERN, path)
+    return isnothing(found) ? path : String(found[1])
+end
+
+function signal_end(text)
+    colon = findlast(':', text)
+    # 번호 뒤에 `(trigger)` 같은 설명이 붙으면 신호 포트가 아니라 제어 포트다. 0번으로 둔다.
+    number = tryparse(Int, text[nextind(text, colon):end])
+    return (String(text[1:prevind(text, colon)]), something(number, 0))
+end
+
+const DATA_FILE_PATTERN = r"(?:^| = )크기 \[([\d ]+)\], 값은 (data/.*?\.csv)|^(data/.*?\.csv)"
+
+read_table(path) = readdlm(path, ',', Float64; comments=false)
+
+function read_netlist(folder)
+    model = basename(folder)
+    settings = Dict{String, String}()
+    blocks = Dict{String, NetlistBlock}()
+    order = String[]
+    sources = Dict{Tuple{String, Int}, Tuple{String, Int}}()
+    workspace = Dict{String, ExpressionValue}()
+    duplicates = Set{String}()
+    section = "settings"
+    block = nothing
+    for line in eachline(joinpath(folder, "$model.netlist.txt"))
+        if startswith(line, "## ")
+            section = startswith(line, "## 블록") ? "blocks" : startswith(line, "## 신호") ? "signals" :
+                startswith(line, "## 기본 작업") ? "workspace" : "other"
+        elseif section == "settings" && contains(line, ": ")
+            key, value = split(line, ": "; limit=2)
+            settings[key] = value
+        elseif section == "signals" && contains(line, " -> ")
+            from, to = split(line, " -> "; limit=2)
+            sources[signal_end(to)] = signal_end(from)
+        elseif section == "workspace" && contains(line, " = ")
+            name, text = split(line, " = "; limit=2)
+            value = try_value(text, workspace, folder)
+            if !isnothing(value)
+                workspace[name] = value
+            end
+        elseif section == "blocks" && startswith(line, "### ")
+            path = String(line[5:end])
+            if haskey(blocks, path)
+                # 줄바꿈이나 빈칸만 다른 이름은 넷리스트에서 같아진다. 어느 블록의 신호인지 알 수 없다.
+                push!(duplicates, path)
+            end
+            block = NetlistBlock(path, "", "", Dict(), [], [])
+            push!(order, path)
+            blocks[path] = block
+        elseif section == "blocks" && !isnothing(block)
+            read_block_line!(blocks, block.path, line)
+        end
+    end
+    return Netlist(model, folder, settings, blocks, order, sources, workspace, duplicates)
+end
+
+function read_block_line!(blocks, path, line)
+    block = blocks[path]
+    if startswith(line, "library: ")
+        blocks[path] = NetlistBlock(path, line[10:end], block.type, block.parameters, block.ports, block.tables)
+    elseif startswith(line, "type: ")
+        blocks[path] = NetlistBlock(path, block.library, line[7:end], block.parameters, block.ports, block.tables)
+    elseif (found = match(r"^  ([LR]\d+): (n\d+)", line)) !== nothing
+        push!(block.ports, found[1] => found[2])
+    elseif (found = match(r"^  자료 (.*?): (data/.*?\.csv)", line)) !== nothing
+        push!(block.tables, found[1] => found[2])
+    elseif (found = match(r"^  (\w+): (.*)$", line)) !== nothing
+        block.parameters[found[1]] = found[2]
+    end
+    return nothing
+end
+
+# 값의 글을 읽는다. 이미 계산한 값이 ` = ` 뒤에 있으면 그것을 쓴다. 숫자가 아니면 nothing이다.
+function try_value(text, names, folder)
+    found = match(DATA_FILE_PATTERN, text)
+    if found !== nothing
+        values = read_table(joinpath(folder, something(found[2], found[3])))
+        if found[1] !== nothing
+            sizes = parse.(Int, split(found[1]))
+            if length(sizes) == 2 && size(values) != Tuple(sizes) && length(values) == prod(sizes)
+                values = reshape(values, sizes...)
+            end
+        end
+        return normalized(values)
+    end
+    equal = findlast(" = ", text)
+    candidates = isnothing(equal) ? [text] : [text[last(equal)+1:end], text[1:first(equal)-1]]
+    for candidate in candidates
+        try
+            return evaluate_expression(candidate, names)
+        catch error
+            if !isa(error, Union{ArgumentError, DimensionMismatch, MethodError, DomainError})
+                rethrow()
+            end
+        end
+    end
+    return nothing
+end
+
+"""
+    PhysicalValue
+
+Simscape 매개변수 한 줄이다. `value`는 SI 값 (숫자, 행렬, 열거 이름, 논리값)이거나 읽지 못했으면 `nothing`이다.
+`target`은 초기 목표가 아니면 `:none`, 켜졌으면 `:on`, 꺼졌으면 `:off`다.
+"""
+struct PhysicalValue
+    value::Any
+    target::Symbol
+    priority::String
+    text::String
+end
+
+function physical_value(netlist, block, text)
+    target, priority = :none, ""
+    body = text
+    found = match(r"^(.*) \(specify (on|off), (\w+)\)$", text)
+    if found !== nothing
+        body, target, priority = found[1], Symbol(found[2]), found[3]
+    end
+    unit = ""
+    found = match(r"^(.*) \[([^\[\]]*)\]$", body)
+    if found !== nothing
+        body, unit = found[1], found[2]
+    end
+    enumeration = match(r"= (\w+) \([\w.]+\)$", body)
+    if enumeration !== nothing
+        name = String(enumeration[1])
+        value = name == "on" ? true : name == "off" ? false : name
+    elseif (found = match(r"^(true|false) = [01]$", body)) !== nothing
+        value = found[1] == "true"
+    else
+        value = try_value(body, block_names(netlist, block.path), netlist.folder)
+        if !isnothing(value)
+            value = to_si(value, unit)
+        end
+    end
+    return PhysicalValue(value, target, priority, text)
+end
+
+# 블록이 볼 수 있는 이름: 기본 작업 공간과 바깥 마스크의 매개변수. 안쪽 마스크가 바깥 것을 가린다.
+function block_names(netlist, path)
+    outer = contains(path, "/") ? parent_path(path) : ""
+    if isempty(outer) || outer == path
+        return netlist.workspace
+    end
+    names = block_names(netlist, outer)
+    mask = get(netlist.blocks, outer, nothing)
+    if isnothing(mask) || isempty(mask.parameters)
+        return names
+    end
+    inner = copy(names)
+    for (key, text) in mask.parameters
+        value = try_value(text, names, netlist.folder)
+        if !isnothing(value)
+            inner[key] = value
+        end
+    end
+    return inner
+end

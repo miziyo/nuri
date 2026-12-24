@@ -91,6 +91,8 @@ diameter = "9 mm"
 
 `pattern`과 `mirror`의 `features`에 둥글기 (`fillet`)와 모따기 (`chamfer`)도 적을 수 있다. 그 모서리를 만든 작업을 함께 적는다: `features = ["boss", "foot"]`. 복사한 자리마다 같은 모서리를 다시 둥글게 한다. 빼기 기울기와 껍질은 적을 수 없다. 형상 전체를 비추면 모두 함께 비춘다.
 
+벽보다 작은 둥글기가 있는 형상에 껍질을 만들면 `step_check` 오류가 날 수 있다. 안쪽에서 그 둥글기가 없어지기 때문이다. `shell`에 `corners = "round"`를 적는다. 예: `examples/cad/tutorials/solidworks/tutor1.toml`.
+
 ### 구멍의 자리
 
 `hole`은 `at`과 `inset` 가운데 하나를 꼭 쓴다.
@@ -113,7 +115,9 @@ diameter = "9 mm"
 
 - 윤곽의 일부만 면을 만나면 `not_reached` 오류를 낸다. 어디까지인지 짐작하지 않는다.
 - `widen = "2 mm"`는 윤곽을 바깥으로 띄운다. 음수이면 안으로 줄인다. 윤곽 안의 구멍은 반대로 바뀐다. 모퉁이는 둥글게 잇는다. `widen_corners = "sharp"`이면 뾰족하게 잇는다.
-- 예제: `examples/cad/tutorials/`의 `build123d_intro/ex36_until_next.toml`, `cadquery/until_face.toml`, `build123d_intro/ex25_offset_outlines.toml`, `cadquery/split.toml`.
+- `band = "2 mm"`는 윤곽의 바깥 테두리를 따라 도는 그 폭의 띠만 민다. 띠는 테두리의 안쪽이다. 음수이면 바깥쪽이다. 구멍은 보지 않는다. `outline`과 함께 쓰면 면의 가장자리에 턱을 파거나 두른다. `widen`을 함께 쓰면 먼저 띄우고, 그 테두리에 띠를 만든다. `widen_corners`는 띠에도 쓴다.
+- 띠의 옆면 가운데 하나는 테두리의 이름을 그대로 쓴다. 띄워서 생긴 옆면의 이름에는 앞에 `band.`이 붙는다 (보기: `lip.side.band.body.side.left`).
+- 예제: `examples/cad/tutorials/`의 `build123d_intro/ex36_until_next.toml`, `cadquery/until_face.toml`, `build123d_intro/ex25_offset_outlines.toml`, `cadquery/split.toml`, `solidworks/tutor2.toml` (`band`).
 
 각도는 도로 적고 단위를 붙이지 않는다. 도는 방향은 축의 + 방향에 대한 오른손 방향이다.
 

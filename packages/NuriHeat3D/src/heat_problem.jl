@@ -94,7 +94,7 @@ end
     RadiationBC(selector, emissivity, ambient_K; coefficient_W_m2K=0)
 
 주위로 복사하는 경계 k ∂T/∂n = −εσ (T⁴ − T_∞⁴) − h_c (T − T_∞). 온도는 절대 온도 (K)다.
-주위는 표면보다 훨씬 크고 온도가 고르다고 본다 (면끼리 주고받는 복사는 넣지 않는다). `coefficient_W_m2K`를 주면 같은 주위 온도의 대류도 함께 준다.
+주위는 표면보다 훨씬 크고 온도가 고르다고 본다. 면끼리 주고받는 복사는 `CavityRadiationBC`다. `coefficient_W_m2K`를 주면 같은 주위 온도의 대류도 함께 준다.
 """
 struct RadiationBC{S <: BoundarySelector, W} <: ThermalBoundaryCondition
     selector::S
@@ -114,6 +114,30 @@ function RadiationBC(selector::BoundarySelector, emissivity::Real, ambient_K; co
         throw(ArgumentError("the convection coefficient must be nonnegative, got $(coefficient_W_m2K)"))
     end
     return RadiationBC(selector, Float64(emissivity), ambient_K, Float64(coefficient_W_m2K))
+end
+
+"""
+    CavityRadiationBC(selector, emissivity, cavity; ambient_K=nothing)
+
+`cavity`의 이름이 같은 면끼리 주고받는 복사열. 다른 부품의 면도 함께 넣을 수 있다. 부품이 사이를 막으면 서로 보지 못한다.
+
+- `ambient_K`를 주면 열린 공동이다. 다른 면이 보이지 않는 방향으로는 온도가 `ambient_K`인 주위와 주고받는다. 면마다 다른 값을 줄 수 있다.
+- 주지 않으면 닫힌 공동이다. 조각마다 보는 비율의 합을 1로 맞춘다.
+"""
+struct CavityRadiationBC{S <: BoundarySelector, W} <: ThermalBoundaryCondition
+    selector::S
+    emissivity::Float64
+    cavity::String
+    ambient_K::W
+end
+
+function CavityRadiationBC(selector::BoundarySelector, emissivity::Real, cavity::AbstractString="cavity"; ambient_K=nothing)
+    if emissivity <= 0 || emissivity > 1
+        throw(ArgumentError("emissivity must be between 0 and 1, got $(emissivity)"))
+    elseif ambient_K isa Real && ambient_K < 0
+        throw(ArgumentError("radiation needs absolute temperatures in kelvin, got an ambient of $(ambient_K)"))
+    end
+    return CavityRadiationBC(selector, Float64(emissivity), String(cavity), ambient_K)
 end
 
 """
@@ -189,7 +213,7 @@ function reference_temperature(problem::HeatProblem3D)
     for condition in problem.boundary_conditions
         if condition isa TemperatureBC && condition.temperature_K isa Real
             push!(candidates, condition.temperature_K)
-        elseif condition isa Union{ConvectionBC, RadiationBC} && condition.ambient_K isa Real
+        elseif condition isa Union{ConvectionBC, RadiationBC, CavityRadiationBC} && condition.ambient_K isa Real
             push!(candidates, condition.ambient_K)
         end
     end

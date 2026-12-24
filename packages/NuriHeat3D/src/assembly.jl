@@ -155,7 +155,7 @@ function assemble_operator(problem::HeatProblem3D, space::Q1Space; nitsche_penal
 end
 
 # 경계 조건별 요소 행렬 기여. 복사 조건은 함께 준 대류만 여기서 더한다 (복사는 `radiation.jl`). 함수 경계 (dispatch)로 나눠 타입이 정해진 반복문이 되게 한다.
-add_boundary_matrix!(element_matrix, condition::HeatFluxBC, xi, x, h, weight, normal, k, penalty_factor) = nothing
+add_boundary_matrix!(element_matrix, condition::Union{HeatFluxBC, CavityRadiationBC}, xi, x, h, weight, normal, k, penalty_factor) = nothing
 
 function add_boundary_matrix!(element_matrix, condition::Union{ConvectionBC, RadiationBC}, xi, x, h, weight, normal, k, penalty_factor)
     coefficient = evaluate_data(condition.coefficient_W_m2K, x, 0.0)
@@ -253,6 +253,8 @@ function add_boundary_load!(load_all, nodes, condition::Union{ConvectionBC, Radi
     end
     return nothing
 end
+
+add_boundary_load!(load_all, nodes, condition::CavityRadiationBC, xi, x, t, h, weight, normal, k, penalty_factor) = nothing
 
 function add_boundary_load!(load_all, nodes, condition::TemperatureBC, xi, x, t, h, weight, normal, k, penalty_factor)
     temperature = evaluate_data(condition.temperature_K, x, t)

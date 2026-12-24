@@ -107,7 +107,8 @@ end
         add_block!(system, "input", Constant(1.0))
         add_block!(system, "net", NetworkBlock(network))
         connect!(system, ("input", 1), ("net", 1))
-        @test_throws ArgumentError("dependent states driven by inputs are not supported (input derivatives are unknown)") simulate(
+        @test_throws ArgumentError("dependent states driven by inputs are not supported (input derivatives are unknown); " *
+            "set input_filter on the component that receives the signal (for example 1e-3 s)") simulate(
             system, slider_crank_test_method(); t_end=2.0, n_steps=100)
     end
 

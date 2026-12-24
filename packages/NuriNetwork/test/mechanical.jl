@@ -120,7 +120,8 @@ end
         add_component!(network, "mass", Mass(), "m")
         add_component!(network, "source", ControlledVelocitySource(), "m", "ground")
         system = mechanical_test_system(network, 0.5)
-        @test_throws ArgumentError("dependent states driven by inputs are not supported (input derivatives are unknown)") simulate(
+        @test_throws ArgumentError("dependent states driven by inputs are not supported (input derivatives are unknown); " *
+            "set input_filter on the component that receives the signal (for example 1e-3 s)") simulate(
             system, method; t_end=1.0, n_steps=100)
     end
 end

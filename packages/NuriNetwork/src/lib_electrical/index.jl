@@ -550,6 +550,7 @@ include("modular_multilevel.jl")
 include("rc_servo.jl")
 include("igbt.jl")
 include("ldmos.jl")
+include("spice_nigbt.jl")
 include("case_registry_312k.jl")
 include("case_registry_312l.jl")
 include("case_registry_312m.jl")
@@ -561,6 +562,7 @@ include("case_registry_312r.jl")
 include("case_registry_312u.jl")
 include("case_registry_312v.jl")
 include("case_registry_312x.jl")
+include("case_registry_312y.jl")
 
 export SimplifiedInductionMotor, SynchronousMachineFieldCircuit, MachineMeasurement, DCCable, ACCableThreePhase,
     OverheadLineFrequencyDependent, GateMultiplexer, NodeArrayConnector, FuelCell, Electrolyzer,
@@ -568,4 +570,5 @@ export SimplifiedInductionMotor, SynchronousMachineFieldCircuit, MachineMeasurem
     DynamicLoad, DynamicLoadDC, DynamicLoadAC, StepperMotorDriver, UnipolarStepperMotorDriver, MagneticCore,
     ModularMultilevelConverterArm, ModularMultilevelConverterLeg, ModularMultilevelConverterThreePhase,
     ModularMultilevelConverter, EEMMCArmEquivalent, RCServo,
-    NChannelIGBT, EEIGBTCore, LDMOSFET, NChannelLDMOS, PChannelLDMOS, EELDMOSCore
+    NChannelIGBT, EEIGBTCore, LDMOSFET, NChannelLDMOS, PChannelLDMOS, EELDMOSCore,
+    SpiceNIGBT, EENIGBTCore
