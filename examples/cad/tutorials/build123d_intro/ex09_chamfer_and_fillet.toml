@@ -1,0 +1,30 @@
+# 튜토리얼: build123d Introductory Examples 9. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex09_chamfer_and_fillet.toml
+
+[model]
+name = "ex09_chamfer_and_fillet"
+
+[parameters]
+length = "80 mm"
+width = "60 mm"
+thickness = "10 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+offset = "-thickness / 2"
+rectangle = { corner = ["-length / 2", "-width / 2"], size = ["length", "width"] }
+distance = "thickness"
+
+[[feature]]
+id = "bevel"
+type = "chamfer"
+around = ["body.end"]
+distance = "4 mm"
+
+[[feature]]
+id = "corners"
+type = "fillet"
+between = [["body.side.left", "body.side.top"], ["body.side.top", "body.side.right"], ["body.side.right", "body.side.bottom"], ["body.side.bottom", "body.side.left"]]
+radius = "5 mm"

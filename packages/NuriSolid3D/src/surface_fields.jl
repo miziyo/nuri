@@ -75,7 +75,7 @@ function sample_surface(sampler::SurfaceSampler, point::Point3, normal::Point3)
     solution = sampler.solution
     material = solution.problem.material
     sample = sample_with(sampler, solution.u, point, normal) do gradient, _
-        von_mises_stress(cauchy_stress(material, gradient, solution.nonlinear))
+        von_mises_stress(cauchy_stress(material, gradient, solution.nonlinear, thermal_pressure_at(solution.problem, point)))
     end
     if sample === nothing
         return nothing

@@ -325,7 +325,69 @@ function remove_seams(loops::Vector{Vector{LoopEdge}})
     return result
 end
 
-function read_face!(builder::SolidBuilder, reference::StepReference)
+# 면의 경계에 쓰인 모서리의 (번호, 방향). 두 번 쓰는 이음선은 뺀다.
+function boundary_uses(file::StepFile, face::StepReference)
+    uses = Tuple{Int, Bool}[]
+    for bound in main_record(file, face).arguments[2]
+        bound_record = main_record(file, bound)
+        loop = main_record(file, bound_record.arguments[2])
+        if loop.name == "EDGE_LOOP"
+            for oriented in loop.arguments[2]
+                record = main_record(file, oriented)
+                push!(uses, (record.arguments[4].id, is_true(record.arguments[5]) == is_true(bound_record.arguments[3])))
+            end
+        end
+    end
+    return filter(use -> count(other -> other[1] == use[1], uses) == 1, uses)
+end
+
+"""
+    turned_faces(file, faces) -> Set{Int}
+
+경계의 방향이 이웃과 어긋나게 적힌 면의 번호. 이웃한 두 면은 같이 쓰는 모서리를 서로 반대 방향으로 지나야 한다.
+OpenCASCADE는 축의 밑동을 빙 두른 오목한 둥글기의 경계를 거꾸로 적는다. 그대로 읽으면 원환면의 반대쪽을 면으로 본다.
+이어진 면을 두 편으로 나누고, 수가 적은 편을 거꾸로 적힌 것으로 본다. 수가 같으면 고치지 않는다.
+"""
+function turned_faces(file::StepFile, faces)
+    plain = [face for face in faces if main_record(file, face).name in ("ADVANCED_FACE", "FACE_SURFACE")]
+    users = Dict{Int, Vector{Tuple{Int, Bool}}}()
+    for (index, face) in enumerate(plain), (edge, forward) in boundary_uses(file, face)
+        push!(get!(users, edge, Tuple{Int, Bool}[]), (index, forward))
+    end
+    neighbors = [Tuple{Int, Bool}[] for _ in plain]
+    for pair in values(users)
+        if length(pair) == 2
+            (a, forward_a), (b, forward_b) = pair
+            push!(neighbors[a], (b, forward_a == forward_b))
+            push!(neighbors[b], (a, forward_a == forward_b))
+        end
+    end
+    side = zeros(Int, length(plain))
+    turned = Set{Int}()
+    for start in eachindex(plain)
+        if side[start] != 0
+            continue
+        end
+        side[start] = 1
+        group = [start]
+        for current in group, (other, conflict) in neighbors[current]
+            if side[other] == 0
+                side[other] = conflict ? -side[current] : side[current]
+                push!(group, other)
+            end
+        end
+        odd = filter(index -> side[index] == -1, group)
+        if 2 * length(odd) > length(group)
+            odd = setdiff(group, odd)
+        elseif 2 * length(odd) == length(group)
+            continue
+        end
+        union!(turned, [plain[index].id for index in odd])
+    end
+    return turned
+end
+
+function read_face!(builder::SolidBuilder, reference::StepReference; is_turned::Bool=false)
     file = builder.file
     record = main_record(file, reference)
     if record.name == "ORIENTED_FACE"
@@ -354,7 +416,7 @@ function read_face!(builder::SolidBuilder, reference::StepReference)
     for bound in bounds
         bound_record = main_record(file, bound)
         # 자연 법선 쪽에서 볼 때 면이 왼쪽에 오도록, 면 방향이 반대면 고리도 뒤집는다.
-        keep_direction = is_true(bound_record.arguments[3]) == same_normal
+        keep_direction = (is_true(bound_record.arguments[3]) == same_normal) != is_turned
         push!(loops, read_loop_edges!(builder, bound_record.arguments[2], keep_direction))
     end
     boundary = remove_seams(loops)
@@ -438,8 +500,10 @@ function build_shell!(builder::SolidBuilder, shell::StepReference)
     triangles = NTuple{3, Int}[]
     parameters = NTuple{3, Point2}[]
     triangle_face = Int[]
-    for face_reference in shell_faces(builder.file, shell)
-        face, face_triangles = read_face!(builder, face_reference)
+    face_references = shell_faces(builder.file, shell)
+    turned = turned_faces(builder.file, face_references)
+    for face_reference in face_references
+        face, face_triangles = read_face!(builder, face_reference; is_turned=face_reference.id in turned)
         push!(faces, face)
         for index in eachindex(face_triangles.triangles)
             triangle = face_triangles.triangles[index]
@@ -502,7 +566,7 @@ function build_solid_once(file, units, reference, name, tolerance_m, size_m)
             throw(FaceMeshError("the surface of shell #$(shell.id) is not closed ($(open_edges) open edges)"))
         end
         # 바깥 껍질은 부피가 양수, 속 빈 껍질은 음수가 되도록 방향을 맞춘다.
-        volume = enclosed_volume(TriangleMesh(builder.vertices.points, shell_triangles))
+        volume = signed_volume(builder.vertices.points, shell_triangles)
         flip = (volume > 0) != (shell_index == 1)
         for index in eachindex(shell_triangles)
             triangle = shell_triangles[index]

@@ -1,0 +1,39 @@
+# 튜토리얼: build123d Introductory Examples 34. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex34_raised_text.toml
+
+[model]
+name = "ex34_raised_text"
+
+[parameters]
+length = "80 mm"
+width = "60 mm"
+thickness = "10 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+offset = "-thickness / 2"
+rectangle = { corner = ["-length / 2", "-width / 2"], size = ["length", "width"] }
+distance = "thickness"
+
+[[feature]]
+id = "hello"
+type = "text"
+face = "body.end"
+text = "Hello"
+font = "Arial"
+size = "25 mm"
+at = [0, "9.4 mm"]
+depth = "4 mm"
+
+[[feature]]
+id = "world"
+type = "text"
+operation = "cut"
+face = "body.end"
+text = "World"
+font = "Arial"
+size = "25 mm"
+at = [0, "-9.4 mm"]
+depth = "4 mm"

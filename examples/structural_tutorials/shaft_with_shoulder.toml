@@ -1,0 +1,44 @@
+# FreeCAD FEM ccx_axisymm_shaft
+# 굵기가 바뀌는 축 (반지름 37.5 → 25 mm, 필렛 5 mm)의 끝을 0.509 MPa로 당긴다. 원본은 축 대칭 2D이고, 여기서는 4분의 1 입체다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/shaft_with_shoulder.toml
+[case]
+name = "shaft_with_shoulder"
+solver = "solid3d_static"
+
+[geometry]
+step = "examples/structural_tutorials/shapes/shaft_shoulder.step"
+
+[material]
+youngs_modulus = 210e9
+poisson_ratio = 0.0
+
+[mesh]
+element_size = 0.0025
+
+[[fixed]]
+face = "x_min"
+components = ["x"]
+
+[[fixed]]
+face = "y_min"
+components = ["y"]
+
+[[fixed]]
+face = "z_min"
+components = ["z"]
+
+[[load]]
+face = "z_max"
+pressure = -0.509e6
+
+[analysis]
+geometric_nonlinearity = "off"
+buckling_check = "off"
+
+[[point]]
+name = "fillet"
+position = [0.01779814, 0.01779814, 0.053705905]
+
+[[point]]
+name = "end"
+position = [0, 0, 0.1]

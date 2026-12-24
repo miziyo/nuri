@@ -180,7 +180,7 @@ end
 
 `factorization`은 K (`stiffness`)의 분해다. 분해 한 번으로 끝난다. `coarse`의 모드에 남은 오차 가운데 높은 모드 j의 몫은 ω_k² / ω_j²배로 준다.
 """
-function refined_modes(coarse::ModalResult{SolidProblem}, problem::SolidProblem, stiffness, factorization, free_map)
+function refined_modes(coarse::ModalResult, problem::SolidSystem, stiffness, factorization, free_map)
     mass = assemble_mass(problem)
     moved = moved_to_finer(coarse.problem, problem, coarse.modes)
     moved = free_map === nothing ? moved : moved[free_dofs(problem), :]
@@ -191,6 +191,10 @@ function refined_modes(coarse::ModalResult{SolidProblem}, problem::SolidProblem,
 end
 
 # 절점 자유도의 벡터 (열마다 하나)를, 같은 격자에서 요소를 나눈 격자의 절점으로 옮긴다. 두 격자의 모양 함수가 겹치므로 값이 그대로 옮겨진다.
+moved_to_finer(coarse::SolidAssembly, fine::SolidAssembly, vectors::AbstractMatrix) =
+    reduce(vcat, [moved_to_finer(before.problem, after.problem, vectors[range, :])
+                  for (before, after, range) in zip(coarse.parts, fine.parts, part_dof_ranges(coarse))])
+
 function moved_to_finer(coarse::SolidProblem, fine::SolidProblem, vectors::AbstractMatrix)
     moved = zeros(dof_count(fine), size(vectors, 2))
     position_of = Dict(element => position for (position, element) in enumerate(coarse.mesh.active_elements))

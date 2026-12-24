@@ -1,0 +1,38 @@
+# 튜토리얼: CadQuery Assembly tutorial. https://cadquery.readthedocs.io/en/stable/assy.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/door/panel.toml
+
+[model]
+name = "panel"
+
+[parameters]
+slot = "6 mm"
+width = "200 mm + 2 * slot"
+height = "400 mm + 2 * slot"
+handle = "50 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xz"
+distance = "3 mm"
+lines = [
+  { id = "bottom", to = ["width / 2 - slot", "-height / 2"] },
+  { id = "a1", to = ["width / 2 - slot", "slot - height / 2"] },
+  { id = "a2", to = ["width / 2", "slot - height / 2"] },
+  { id = "right", to = ["width / 2", "height / 2 - slot"] },
+  { id = "b1", to = ["width / 2 - slot", "height / 2 - slot"] },
+  { id = "b2", to = ["width / 2 - slot", "height / 2"] },
+  { id = "top", to = ["slot - width / 2", "height / 2"] },
+  { id = "c1", to = ["slot - width / 2", "height / 2 - slot"] },
+  { id = "c2", to = ["-width / 2", "height / 2 - slot"] },
+  { id = "left", to = ["-width / 2", "slot - height / 2"] },
+  { id = "d1", to = ["slot - width / 2", "slot - height / 2"] },
+  { id = "d2", to = ["slot - width / 2", "-height / 2"] },
+]
+
+[[feature]]
+id = "screw"
+type = "hole"
+face = "body.start"
+at = [["-width / 3", "handle / 2"], ["-width / 3", "-handle / 2"]]
+diameter = "3 mm"

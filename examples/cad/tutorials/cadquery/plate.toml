@@ -1,0 +1,13 @@
+# 튜토리얼: CadQuery Examples, Simple Rectangular Plate. https://cadquery.readthedocs.io/en/stable/examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/cadquery/plate.toml
+
+[model]
+name = "plate"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+offset = "-0.5 mm / 2"
+distance = "0.5 mm"
+rectangle = { corner = ["-2 mm / 2", "-2 mm / 2"], size = ["2 mm", "2 mm"] }

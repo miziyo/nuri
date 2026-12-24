@@ -1,0 +1,20 @@
+# 튜토리얼: build123d Introductory Examples 3. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex03_disc_with_window.toml
+
+[model]
+name = "ex03_disc_with_window"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+distance = "20 mm"
+circle = { center = [0, 0], diameter = "120 mm" }
+
+[[feature]]
+id = "window"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+rectangle = { corner = ["-20 mm", "-15 mm"], size = ["40 mm", "30 mm"] }
+distance = "through"

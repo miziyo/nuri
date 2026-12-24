@@ -1,0 +1,56 @@
+# 튜토리얼: build123d 0.15 Tutorials, combining_solids. https://build123d.readthedocs.io/en/latest/index.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_steps/knob.toml
+
+[model]
+name = "knob"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+distance = "20 mm"
+circle = { center = [0, 0], diameter = "30 mm" }
+
+[[feature]]
+id = "flute"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+distance = "through"
+circle = { center = ["15 mm", 0], diameter = "5 mm" }
+
+[[feature]]
+id = "flutes"
+type = "pattern"
+features = ["flute"]
+axis = "z"
+count = 12
+
+[[feature]]
+id = "flange"
+type = "extrude"
+plane = "xy"
+distance = "3 mm"
+circle = { center = [0, 0], diameter = "36 mm" }
+
+[[feature]]
+id = "dome"
+type = "revolve"
+operation = "common"
+plane = "xz"
+axis = "z"
+lines = [
+  { id = "round", to = [0, "20 mm"], through = ["25 mm", "-5 mm"] },
+  { id = "center", to = [0, "-30 mm"] },
+]
+
+[[feature]]
+id = "shaft"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+distance = "12 mm"
+lines = [
+  { id = "round", to = ["1.5 mm", "-3 mm * cos(30)"], through = ["-3 mm", 0] },
+  { id = "flat", to = ["1.5 mm", "3 mm * cos(30)"] },
+]

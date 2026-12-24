@@ -1,0 +1,52 @@
+# FreeCAD FEM buckling_platebuckling
+# 네 변을 받친 8 × 6 m, 두께 50 mm 판을 17162 kN으로 누른다. 이론의 하중 계수는 1이다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/plate_buckling.toml
+[case]
+name = "plate_buckling"
+solver = "solid3d_static"
+
+[[geometry.shapes]]
+type = "box"
+center = [4, 3, 0.025]
+size = [8, 6, 0.05]
+
+[material]
+youngs_modulus = 210e9
+poisson_ratio = 0.3
+
+[mesh]
+element_size = 0.25
+fictitious_weight = 1e-6   # 판이 요소보다 5배 얇다
+
+[[fixed]]
+edge = [[0.0, 0.0, 0.025], [8.0, 0.0, 0.025]]
+components = ["z"]
+
+[[fixed]]
+edge = [[8.0, 0.0, 0.025], [8.0, 6.0, 0.025]]
+components = ["z"]
+
+[[fixed]]
+edge = [[8.0, 6.0, 0.025], [0.0, 6.0, 0.025]]
+components = ["z"]
+
+[[fixed]]
+edge = [[0.0, 6.0, 0.025], [0.0, 0.0, 0.025]]
+components = ["z"]
+
+[[fixed]]
+edge = [[0.0, 0.0, 0.025], [0.0, 6.0, 0.025]]
+components = ["x"]
+
+[[fixed]]
+point = [0.0, 0.0, 0.025]
+components = ["y"]
+
+[[load]]
+face = "x_max"
+force = [-17162160.0, 0.0, 0.0]
+
+[analysis]
+geometric_nonlinearity = "off"
+buckling_check = "on"
+buckling_mode_count = 3

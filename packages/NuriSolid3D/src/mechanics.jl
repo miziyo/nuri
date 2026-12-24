@@ -12,6 +12,8 @@
 - `hanging_map`: 걸린 절점을 큰 요소에 맞추는 행렬 T (`hanging_node_map`). 걸린 절점이 없으면 `nothing`.
 - `boundary_faces`: 고정과 하중을 준 면 (defeaturing 영향 추정이 이 면에 닿는 특징을 가려낸다).
 - `supports`: 고정 조건 (최대 응력에서 뺄 고정 면을 찾을 때 쓴다).
+- `temperature_rise`: 응력이 없던 때보다 오른 온도 x -> ΔT (K). 온도 변화가 없으면 `nothing`.
+- `thermal_pressures`, `thermal_force`: 적분점마다의 열 압력 (`thermal_pressure`)과 그 등가 절점 힘.
 - `fictitious_weight`: 적분점 `rules`를 만들 때 쓴 형상 밖 가중치 α (질량에서 형상 밖 부분을 뺄 때 쓴다).
 """
 struct SolidProblem
@@ -26,12 +28,31 @@ struct SolidProblem
     hanging_map::Union{Nothing, SparseMatrixCSC{Float64, Int}}
     supports::Vector{FixedSupport}
     fictitious_weight::Float64
+    temperature_rise::Any
+    thermal_pressures::Union{Nothing, Vector{Vector{Float64}}}
+    thermal_force::Vector{Float64}
 end
+
+SolidProblem(mesh, material, rules, element_dofs, penalty_stiffness, penalty_force, external_force, boundary_faces, hanging_map, supports, fictitious_weight) =
+    SolidProblem(mesh, material, rules, element_dofs, penalty_stiffness, penalty_force, external_force, boundary_faces, hanging_map, supports,
+                 fictitious_weight, nothing, nothing, zeros(length(external_force)))
+
+# 점 x의 열 압력 (Pa).
+function thermal_pressure_at(problem::SolidProblem, x)::Float64
+    if problem.temperature_rise === nothing
+        return 0.0
+    end
+    return thermal_pressure(problem.material, problem.temperature_rise(x))
+end
+
+# 선형 평형식의 하중: 외력 + 온도 변화 + 정해진 변위.
+linear_load(problem::SolidProblem) = problem.external_force .+ problem.thermal_force .+ problem.penalty_force
 
 # 형상, 재료, 고정이 같은 문제인지. 하중만 다르면 한쪽의 정적 해를 다른 쪽의 하중을 받은 상태로 쓸 수 있다.
 is_same_structure(first::SolidProblem, second::SolidProblem) =
     first === second || (first.mesh === second.mesh && first.material == second.material &&
-                         first.penalty_stiffness == second.penalty_stiffness && first.penalty_force == second.penalty_force)
+                         first.penalty_stiffness == second.penalty_stiffness && first.penalty_force == second.penalty_force &&
+                         first.thermal_force == second.thermal_force)
 
 dof_count(problem::SolidProblem) = 3 * problem.mesh.node_count
 
@@ -46,7 +67,7 @@ function element_dof_list(mesh::SolidMesh, element::Integer)
 end
 
 """
-    SolidProblem(mesh, material; supports, loads, gravity_m_s2=(0,0,0), penalty_factor=1e4,
+    SolidProblem(mesh, material; supports, loads, gravity_m_s2=(0,0,0), rotation=nothing, temperature_rise=nothing, penalty_factor=1e4,
                  subdivision_depth=DEFAULT_SUBDIVISION_DEPTH, fictitious_weight=DEFAULT_FICTITIOUS_WEIGHT, previous=nothing,
                  allow_free=false)
 
@@ -54,12 +75,14 @@ end
 `previous`에 요소를 나누기 전의 문제를 주면 바뀌지 않은 요소의 적분점을 다시 쓴다 (`mesh_quadrature`).
 고정이 없으면 정적 해가 정해지지 않으므로 오류를 낸다. 진동 해석은 고정이 없어도 되므로 `allow_free=true`를 준다.
 
-외력: f_ai = ∫_Γ N_a tᵢ dA (면 하중) + ∫_Ω ρ gᵢ N_a dV (중력).
+외력: f_ai = ∫_Γ N_a tᵢ dA (면 하중) + ∫_Ω ρ (gᵢ + ω² r⊥ᵢ) N_a dV (중력과 `rotation`의 원심력).
+`temperature_rise`는 온도 변화 (`TemperatureRise` 또는 함수 x -> ΔT)다.
 """
 function SolidProblem(mesh::SolidMesh, material::LinearElastic;
                       supports::Vector{FixedSupport}=FixedSupport[],
                       loads::Vector{SurfaceLoad}=SurfaceLoad[],
                       gravity_m_s2=(0.0, 0.0, 0.0),
+                      rotation::Union{Nothing, Rotation}=nothing, temperature_rise=nothing,
                       penalty_factor::Real=1e4,
                       subdivision_depth::Integer=DEFAULT_SUBDIVISION_DEPTH,
                       fictitious_weight::Real=DEFAULT_FICTITIOUS_WEIGHT,
@@ -73,19 +96,24 @@ function SolidProblem(mesh::SolidMesh, material::LinearElastic;
     N = 3 * mesh.node_count
 
     # 고정 조건의 벌칙 항: K_pen[(a,i),(b,i)] = β ∫ N_a N_b dA, f_pen[(a,i)] = β ∫ N_a gᵢ dA, β = (벌칙 계수) E / h_e.
+    # 법선만 고정하면 K_pen[(a,i),(b,j)] = β ∫ nᵢ nⱼ N_a N_b dA다.
     rows = Int[]
     columns = Int[]
     entries = Float64[]
     penalty_force = zeros(N)
     for support in supports
         face = support.face
+        if support.along_normal
+            add_normal_penalty!(rows, columns, entries, penalty_force, support, mesh, element_dofs, penalty_factor * material.youngs_modulus_pa)
+            continue
+        end
         # 굽은 면은 요소마다 적분점이 많으므로 ∫ N_a N_b dA를 요소마다 먼저 더한다.
         element_integrals = Dict{Int, Matrix{Float64}}()
         for point in eachindex(face.weights_m2)
             position = face.element_positions[point]
             dofs = element_dofs[position]
             values = face.shape_values[point]
-            penalty_pa_m = penalty_factor * material.youngs_modulus_pa / element_size(mesh, mesh.active_elements[position])
+            penalty_pa_m = support_penalty(face.selector, penalty_factor, material.youngs_modulus_pa, element_size(mesh, mesh.active_elements[position]))
             weight = penalty_pa_m * face.weights_m2[point]
             integral = get!(() -> zeros(Q2_NODE_COUNT, Q2_NODE_COUNT), element_integrals, position)
             for b in 1:Q2_NODE_COUNT
@@ -130,16 +158,21 @@ function SolidProblem(mesh::SolidMesh, material::LinearElastic;
         end
     end
     gravity = point3(gravity_m_s2)
-    if material.density_kg_m3 > 0 && any(gravity .!= 0)
+    if material.density_kg_m3 <= 0 && rotation !== nothing && rotation.speed_rad_s != 0
+        throw(ArgumentError("a rotating body needs the material density"))
+    end
+    if material.density_kg_m3 > 0 && (any(gravity .!= 0) || rotation !== nothing)
         for (position, rule) in enumerate(rules)
             dofs = element_dofs[position]
             # 경계 요소의 맞춘 가중치는 형상 안 부피를 이미 나타내므로 모든 점을 쓴다 (밖 부분은 α배로 작다).
             for point in eachindex(rule.weights_m3)
                 mass_kg = material.density_kg_m3 * rule.weights_m3[point]
                 values = rule.shape_values[point]
+                place = reference_to_physical(mesh, mesh.active_elements[position], rule.reference_points[point])
+                acceleration = add3(gravity, centrifugal_acceleration(rotation, place))
                 for a in 1:Q2_NODE_COUNT
                     for i in 1:3
-                        external_force[dofs[3 * (a - 1) + i]] += mass_kg * gravity[i] * values[a]
+                        external_force[dofs[3 * (a - 1) + i]] += mass_kg * acceleration[i] * values[a]
                     end
                 end
             end
@@ -152,8 +185,38 @@ function SolidProblem(mesh::SolidMesh, material::LinearElastic;
     for load in loads
         push!(boundary_faces, load.face.selector)
     end
+    if temperature_rise === nothing
+        return SolidProblem(mesh, material, rules, element_dofs, penalty_stiffness, penalty_force, external_force,
+                            boundary_faces, hanging_node_map(mesh), supports, Float64(fictitious_weight))
+    end
+    pressures = thermal_pressures(mesh, material, rules, temperature_rise)
     return SolidProblem(mesh, material, rules, element_dofs, penalty_stiffness, penalty_force, external_force,
-                        boundary_faces, hanging_node_map(mesh), supports, Float64(fictitious_weight))
+                        boundary_faces, hanging_node_map(mesh), supports, Float64(fictitious_weight),
+                        temperature_rise, pressures, thermal_force(mesh.node_count, element_dofs, rules, pressures))
+end
+
+# 법선 방향만 고정하는 벌칙 항. 굽은 면에서는 적분점마다 법선이 달라 세 성분이 서로 이어진다.
+function add_normal_penalty!(rows, columns, entries, penalty_force, support::FixedSupport, mesh::SolidMesh, element_dofs, penalty_pa)
+    face = support.face
+    element_matrices = Dict{Int, Matrix{Float64}}()
+    for point in eachindex(face.weights_m2)
+        position = face.element_positions[point]
+        weight = penalty_pa / element_size(mesh, mesh.active_elements[position]) * face.weights_m2[point]
+        # 법선 방향 변위 n · u = Σ_a Σ_i (N_a nᵢ) u_ai
+        normal_values = vec([values * component for component in face.normals[point], values in face.shape_values[point]])
+        matrix = get!(() -> zeros(3 * Q2_NODE_COUNT, 3 * Q2_NODE_COUNT), element_matrices, position)
+        BLAS.ger!(weight, normal_values, normal_values, matrix)
+        view(penalty_force, element_dofs[position]) .+= weight * dot3(face.normals[point], support.displacement_m) .* normal_values
+    end
+    for position in sort!(collect(keys(element_matrices)))
+        dofs = element_dofs[position]
+        for (b, column) in enumerate(dofs), (a, row) in enumerate(dofs)
+            push!(rows, row)
+            push!(columns, column)
+            push!(entries, element_matrices[position][a, b])
+        end
+    end
+    return nothing
 end
 
 """
@@ -287,7 +350,7 @@ function voigt_elasticity(material::LinearElastic)
 end
 
 """
-    element_force_and_tangent(material, rule, element_displacement, nonlinear) -> (f_int, K_T)
+    element_force_and_tangent(material, rule, element_displacement, nonlinear, thermal_pressures=nothing) -> (f_int, K_T)
 
 요소 내력과 접선 강성 (전체 라그랑주, St. Venant–Kirchhoff):
 
@@ -295,10 +358,11 @@ end
     f_ai = Σ_q w_q Σ_J P_iJ ∂N_a/∂X_J
     K = Σ_q w_q [Bᵀ D B + (∇N S ∇Nᵀ) ⊗ I]
 
+`thermal_pressures` (적분점마다의 p_T)를 주면 S에서 p_T I를 뺀다. 큰 변형에서만 준다: 선형에서는 온도 변화를 등가 힘 (`thermal_force`)으로 넣는다.
 B는 δE = sym(Fᵀ ∇δu)의 Voigt 행렬이다. 선형이면 F = I, E = ε, 두 번째 (기하) 항이 없다.
 """
 function element_force_and_tangent(material::LinearElastic, rule::ElementQuadrature,
-                                   element_displacement::AbstractMatrix, nonlinear::Bool)
+                                   element_displacement::AbstractMatrix, nonlinear::Bool, thermal_pressures=nothing)
     dof_total = 3 * Q2_NODE_COUNT
     force = zeros(dof_total)
     tangent = zeros(dof_total, dof_total)
@@ -311,7 +375,8 @@ function element_force_and_tangent(material::LinearElastic, rule::ElementQuadrat
         gradients = rule.shape_gradients[point]
         displacement_grad = displacement_gradient(element_displacement, gradients)
         deformation_grad = nonlinear ? identity3 + displacement_grad : identity3
-        stress = second_piola_stress(material, strain_measure(displacement_grad, nonlinear))
+        thermal_pressure_pa = thermal_pressures === nothing ? 0.0 : thermal_pressures[point]
+        stress = second_piola_stress(material, strain_measure(displacement_grad, nonlinear), thermal_pressure_pa)
         first_piola = deformation_grad * stress
         # 내력: f_ai = w Σ_J P_iJ ∂N_a/∂X_J.
         point_force = gradients * transpose(first_piola)
@@ -362,19 +427,21 @@ function element_displacement_matrix(u::AbstractVector, dofs::Vector{Int})
 end
 
 """
-    assemble_system(problem, u, nonlinear) -> (K_T, f_int)
+    assemble_system(problem, u, nonlinear; load_factor=1) -> (K_T, f_int)
 
 전체 접선 강성 K_T = Σ_e K_e + K_pen와 내력 f_int = Σ_e f_e + K_pen u − f_pen.
 평형식은 r(u) = f_int(u) − λ f_ext = 0이다.
 선형 해석에서 크기가 같은 안 요소는 모두 같은 강성을 가지므로 한 번만 계산한다.
 
+큰 변형의 내력에는 온도 변화의 λ (`load_factor`)배가 들어 있다. 선형의 내력에는 온도 변화가 없다 (`linear_load`가 더한다).
+
 걸린 절점도 자유도로 센 행렬이다. 분해할 행렬은 `assemble_reduced`가 만든다.
 """
-function assemble_system(problem::SolidProblem, u::AbstractVector, nonlinear::Bool)
+function assemble_system(problem::SolidProblem, u::AbstractVector, nonlinear::Bool; load_factor::Real=1.0)
     mesh = problem.mesh
     element_nodes_of = [collect(element_nodes(mesh, element)) for element in mesh.active_elements]
     couplings = Vector{Union{Nothing, Matrix{Float64}}}(nothing, length(element_nodes_of))
-    return assemble_elements(problem, u, nonlinear, element_nodes_of, couplings, mesh.node_count, problem.penalty_stiffness)
+    return assemble_elements(problem, u, nonlinear, element_nodes_of, couplings, mesh.node_count, problem.penalty_stiffness, load_factor)
 end
 
 """
@@ -414,25 +481,25 @@ function free_element_nodes(mesh::SolidMesh)
 end
 
 """
-    assemble_reduced(problem, u, nonlinear, free_map) -> (K̂, f_int)
+    assemble_reduced(problem, u, nonlinear, free_map; load_factor=1) -> (K̂, f_int)
 
 걸린 절점을 없앤 접선 강성 K̂ = Tᵀ K_T T와 (걸린 절점도 센) 내력. T는 `free_dof_map`이고, 없으면 K_T 그대로다.
 K_T를 만들지 않고 요소마다 K̂_e = Q_eᵀ K_e Q_e를 더한다. Q_e는 요소 절점의 변위를 걸리지 않은 절점의 변위로 나타낸 가중치다.
 """
-function assemble_reduced(problem::SolidProblem, u::AbstractVector, nonlinear::Bool, free_map)
+function assemble_reduced(problem::SolidProblem, u::AbstractVector, nonlinear::Bool, free_map; load_factor::Real=1.0)
     if free_map === nothing
-        return assemble_system(problem, u, nonlinear)
+        return assemble_system(problem, u, nonlinear; load_factor=load_factor)
     end
     element_nodes_of, couplings, free_count = free_element_nodes(problem.mesh)
     penalty_stiffness = transpose(free_map) * problem.penalty_stiffness * free_map
-    return assemble_elements(problem, u, nonlinear, element_nodes_of, couplings, free_count, penalty_stiffness)
+    return assemble_elements(problem, u, nonlinear, element_nodes_of, couplings, free_count, penalty_stiffness, load_factor)
 end
 
 # 요소 강성과 내력을 더한다. `element_nodes_of[e]`는 요소 e의 강성이 들어갈 행렬의 절점 번호, `couplings[e]`는 Q_e (`nothing`이면 단위 행렬)다.
 # 행렬의 자리 (`stiffness_pattern`)를 먼저 만들고 값을 바로 더한다. 요소 강성을 모두 모아 두지 않으므로 메모리가 적게 든다.
 # 요소 강성은 묶음 (`ASSEMBLY_BATCH`개)마다 스레드로 나눠 계산하고, 더하는 순서는 언제나 같다.
 function assemble_elements(problem::SolidProblem, u::AbstractVector, nonlinear::Bool, element_nodes_of, couplings,
-                           node_count::Integer, penalty_stiffness::SparseMatrixCSC)
+                           node_count::Integer, penalty_stiffness::SparseMatrixCSC, load_factor::Real)
     stiffness = stiffness_pattern(element_nodes_of, node_count)
     internal_force = zeros(dof_count(problem))
     shared = nonlinear ? IdDict{ElementQuadrature, Matrix{Float64}}() : shared_tangents(problem)
@@ -448,7 +515,8 @@ function assemble_elements(problem::SolidProblem, u::AbstractVector, nonlinear::
                 tangents[slot] = shared[rule]
                 forces[slot] = tangents[slot] * vec(transpose(element_displacement))
             else
-                forces[slot], tangents[slot] = element_force_and_tangent(problem.material, rule, element_displacement, nonlinear)
+                forces[slot], tangents[slot] = element_force_and_tangent(problem.material, rule, element_displacement, nonlinear,
+                                                                          nonlinear ? scaled_pressures(problem, position, load_factor) : nothing)
             end
             coupling = couplings[position]
             if coupling !== nothing
@@ -466,6 +534,45 @@ function assemble_elements(problem::SolidProblem, u::AbstractVector, nonlinear::
 end
 
 const ASSEMBLY_BATCH = 256
+
+scaled_pressures(problem::SolidProblem, position::Integer, load_factor::Real) =
+    problem.thermal_pressures === nothing ? nothing : load_factor .* problem.thermal_pressures[position]
+
+"""
+    fictitious_energy_share(problem, u) -> Float64
+
+선형 변형 에너지 ∫ ε : C : ε dV 가운데 형상 밖 (가중치 α의 가상 영역)이 맡은 비율. 잘린 요소 K에서 형상 밖의 몫은
+
+    α ∫_{K \\ Ω} = α (∫_K − ∫_{Ω ∩ K}),   ∫_{Ω ∩ K} = (∫_rule − α ∫_K) / (1 − α).
+
+요소보다 아주 얇은 판이 휘면 요소의 빈 자리도 함께 휜다. 그 강성은 약 α (h/t)³배라서 h/t = 10이면 판보다 뻣뻣함이 30% 는다.
+"""
+function fictitious_energy_share(problem::SolidProblem, u::AbstractVector)
+    mesh = problem.mesh
+    alpha = problem.fictitious_weight
+    full_rules = full_element_rules(mesh)
+    totals = zeros(length(mesh.active_elements))
+    outside = zeros(length(mesh.active_elements))
+    Threads.@threads for position in eachindex(mesh.active_elements)
+        element = mesh.active_elements[position]
+        displacement = element_displacement_matrix(u, problem.element_dofs[position])
+        totals[position] = strain_energy(problem.material, problem.rules[position], displacement)
+        if mesh.state[element] == :cut
+            whole = strain_energy(problem.material, full_rules[mesh.elements[element].level], displacement)
+            outside[position] = alpha * (whole - totals[position]) / (1 - alpha)
+        end
+    end
+    return sum(totals) > 0 ? max(sum(outside), 0.0) / sum(totals) : 0.0
+end
+
+function strain_energy(material::LinearElastic, rule::ElementQuadrature, element_displacement::AbstractMatrix)
+    energy = 0.0
+    for (gradients, weight_m3) in zip(rule.shape_gradients, rule.weights_m3)
+        strain = strain_measure(displacement_gradient(element_displacement, gradients), false)
+        energy += weight_m3 * (material.lame_lambda_pa * tr(strain)^2 + 2 * material.shear_modulus_pa * sum(abs2, strain))
+    end
+    return energy
+end
 
 # 여러 안 요소가 함께 쓰는 적분점의 선형 강성
 function shared_tangents(problem::SolidProblem)

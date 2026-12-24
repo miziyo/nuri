@@ -1,0 +1,39 @@
+# 튜토리얼: build123d 0.15 Tutorials, drawing_outlines. https://build123d.readthedocs.io/en/latest/index.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_steps/wire_hook.toml
+
+[model]
+name = "wire_hook"
+
+[[feature]]
+id = "section"
+type = "sketch"
+plane = "xz"
+circle = { center = [0, 0], diameter = "6 mm" }
+
+[[feature]]
+id = "road"
+type = "sketch"
+plane = "xy"
+[feature.sketch]
+points = { a = [0, 0], b = [0, "-50 mm"], m = ["17 mm", "-50 mm"], c = ["34 mm", "-50 mm"], d = ["34 mm", "-38 mm"] }
+edges = [
+  { id = "down", from = "a", to = "b" },
+  { id = "bend", from = "b", to = "c", center = "m" },
+  { id = "up", from = "c", to = "d" },
+]
+rules = [
+  { rule = "fixed", of = ["a"] },
+  { rule = "vertical", of = ["down"] },
+  { rule = "length", of = ["down"], value = "50 mm" },
+  { rule = "tangent", of = ["down", "bend"] },
+  { rule = "radius", of = ["bend"], value = "17 mm" },
+  { rule = "vertical", of = ["up"] },
+  { rule = "tangent", of = ["bend", "up"] },
+  { rule = "length", of = ["up"], value = "12 mm" },
+]
+
+[[feature]]
+id = "wire"
+type = "sweep"
+profile = "section"
+path = "road"

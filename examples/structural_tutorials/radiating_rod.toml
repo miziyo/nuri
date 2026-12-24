@@ -1,0 +1,35 @@
+# FreeCAD FEM ccx_radiation_benchmark, NAFEMS T2
+# 지름 10 mm, 길이 100 mm 막대의 한 끝이 1000 K이고 다른 끝은 300 K의 주위로 복사한다. 목표: 끝의 온도 927.0 K.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/radiating_rod.toml
+[case]
+name = "radiating_rod"
+solver = "heat3d_steady"
+
+[[geometry.shapes]]
+type = "cylinder"
+center = [0.05, 0.0, 0.0]
+axis = [1.0, 0.0, 0.0]
+radius = 0.005
+length = 0.1
+
+[material]
+conductivity = 55.6
+
+[[boundary]]
+kind = "temperature"
+temperature = 1000.0
+region = { type = "box", center = [0.0, 0, 0], size = [1e-09, 3.0, 3.0] }
+
+[[boundary]]
+kind = "radiation"
+emissivity = 0.98
+ambient = 300.0
+region = { type = "box", center = [0.1, 0, 0], size = [1e-09, 3.0, 3.0] }
+
+[[probe]]
+name = "end"
+point = [0.0999999, 0.0, 0.0]
+
+[[probe]]
+name = "middle"
+point = [0.05, 0.0, 0.0]

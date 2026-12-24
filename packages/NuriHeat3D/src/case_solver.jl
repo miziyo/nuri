@@ -19,6 +19,7 @@ end
 `heat3d_steady`, `heat3d_transient` 솔버의 결과.
 
 - `problem`: 마지막에 푼 문제 (defeaturing을 적용했으면 지운 형상).
+  부품이 여럿이면 (`[[part]]`) `HeatAssembly`이고, `space`는 `AssemblySpace`, `mesh_settings`는 부품마다의 설정이다 (`run_heat_assembly_case`).
 - `space`: 마지막 격자의 Q1 공간. `temperature_K`: 마지막 (정상) 또는 끝 시각 (비정상) 절점 온도.
 - `steady`: 정상이면 `HeatSolution`, 비정상이면 `nothing`. `mesh_settings`: 처음 격자의 설정.
 - `transient`: 비정상이면 `TransientHeatResult`, 정상이면 `nothing`. `time_step_change`: 시간 간격을 두 배로 했을 때의 변화 (재지 않았으면 `nothing`).
@@ -28,8 +29,8 @@ end
 - `decisions`: 판단 기록.
 """
 struct Heat3DCaseResult
-    problem::HeatProblem3D
-    space::Q1Space
+    problem::Union{HeatProblem3D, HeatAssembly}
+    space::Union{Q1Space, AssemblySpace}
     temperature_K::Vector{Float64}
     steady::Union{Nothing, HeatSolution}
     transient::Union{Nothing, TransientHeatResult}
@@ -40,7 +41,7 @@ struct Heat3DCaseResult
     probe_names::Vector{String}
     probe_points_m::Vector{NTuple{3, Float64}}
     probe_values_K::Vector{Float64}
-    mesh_settings::Heat3DMeshSettings
+    mesh_settings::Union{Heat3DMeshSettings, Vector{Heat3DMeshSettings}}
     decisions::NuriCore.DecisionLog
 end
 
@@ -129,6 +130,7 @@ end
 - `"temperature"`: `temperature` (K).
 - `"heat_flux"`: `flux` (W/m², 몸으로 들어가는 방향이 양).
 - `"convection"`: `h` (W/m²K), `ambient` (K).
+- `"radiation"`: `emissivity` (방사율 ε, 0~1), `ambient` (K). `h`를 함께 적으면 같은 주위 온도의 대류도 준다.
 
 자리는 둘 가운데 하나로 고른다. 둘 다 없으면 모든 경계다.
 - `region`: 기본 도형 표 (`type`, `center`, `size` …).
@@ -136,7 +138,7 @@ end
   인수 `faces`는 면 목록 (`FaceCatalog`)을 돌려주는 함수다.
 
 시간에 따라 변하는 값은 `time_profile` 표로 준다 (비정상 해석, `NuriCore.signal_from_table`). `label`은 오류 글에 쓰는 자리의 이름이다.
-- 온도와 대류: `temperature`나 `ambient` 대신 적는다. 표의 `values` (K)가 그 온도다.
+- 온도, 대류, 복사: `temperature`나 `ambient` 대신 적는다. 표의 `values` (K)가 그 온도다.
 - 열유속: `flux`에 표의 `factors`를 곱한다.
 
 경계 점은 적힌 순서대로 처음 맞는 조건을 쓴다. 어느 조건에도 맞지 않는 경계는 단열이다.
@@ -150,8 +152,11 @@ function boundary_condition_from_table(entry::AbstractDict; faces=nothing, label
         return HeatFluxBC(selector, timed_heat(entry, "flux", label))
     elseif kind == "convection"
         return ConvectionBC(selector, Float64(required_entry(entry, "h")), timed_temperature(entry, "ambient", label))
+    elseif kind == "radiation"
+        return RadiationBC(selector, Float64(required_entry(entry, "emissivity")), timed_temperature(entry, "ambient", label);
+                           coefficient_W_m2K=Float64(get(entry, "h", 0.0)))
     end
-    throw(ArgumentError("unknown boundary kind $(repr(kind)); available: temperature, heat_flux, convection"))
+    throw(ArgumentError("unknown boundary kind $(repr(kind)); available: temperature, heat_flux, convection, radiation"))
 end
 
 # 온도 `entry[key]` (K). `time_profile`이 있으면 그 값이 온도다.
@@ -245,8 +250,8 @@ function heat3d_problem_from_case(params::AbstractDict; transient::Bool=false,
     return problem, protected, goal
 end
 
-# 들어오는 열만 정하면 온도의 높이가 정해지지 않는다. 온도나 대류 경계가 하나는 있어야 정상 상태의 답이 하나다.
-fixes_temperature_level(problem::HeatProblem3D) = any(condition -> condition isa Union{TemperatureBC, ConvectionBC}, problem.boundary_conditions)
+# 들어오는 열만 정하면 온도의 높이가 정해지지 않는다. 온도나 대류, 복사 경계가 하나는 있어야 정상 상태의 답이 하나다.
+fixes_temperature_level(problem::HeatProblem3D) = any(condition -> condition isa Union{TemperatureBC, ConvectionBC, RadiationBC}, problem.boundary_conditions)
 
 """
     run_heat3d_case(params; transient=false) -> Heat3DCaseResult
@@ -264,7 +269,7 @@ function run_heat3d_case(params::AbstractDict; transient::Bool=false)
     problem, protected, goal = heat3d_problem_from_case(params; transient=transient, log=log)
     mesh_params = get(params, "mesh", Dict{String, Any}())
     if !transient && !fixes_temperature_level(problem)
-        throw(ArgumentError("steady heat conduction needs a temperature or convection boundary; heat flux alone does not fix the temperature level"))
+        throw(ArgumentError("steady heat conduction needs a temperature, convection or radiation boundary; heat flux alone does not fix the temperature level"))
     end
     settings = decide_heat3d_mesh!(log, problem.shape, mesh_params)
 
@@ -348,8 +353,9 @@ function run_heat3d_case(params::AbstractDict; transient::Bool=false)
     return Heat3DCaseResult(problem, space, temperature, solution, transient_result, step_change, evaluation, steps, plan, names, points, values, settings, log)
 end
 
-run_heat3d_steady_case(case::NuriCore.Case) = run_heat3d_case(case.params; transient=false)
-run_heat3d_transient_case(case::NuriCore.Case) = run_heat3d_case(case.params; transient=true)
+run_heat3d_steady_case(case::NuriCore.Case) = run_any_heat_case(case.params; transient=false)
+run_heat3d_transient_case(case::NuriCore.Case) = run_any_heat_case(case.params; transient=true)
+run_any_heat_case(params; transient) = is_heat_assembly(params) ? run_heat_assembly_case(params; transient=transient) : run_heat3d_case(params; transient=transient)
 
 """
     heat3d_summary(result) -> String

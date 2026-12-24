@@ -11,6 +11,7 @@
 - `decisions`: 설정 판단 기록 (`NuriCore.DecisionLog`).
 - `defeaturing`: 영향 기준 defeaturing 판단 (`SolidDefeaturingPlan`). 케이스에 목표와 `[defeaturing]`이 없으면 `nothing`.
 - `stress_refinement`: 최대 응력 근처의 요소를 나눈 기록 (`StressRefinement`). 나누지 않았으면 `nothing`.
+- `points`: 정한 점 (`[[point]]`)의 변위와 응력 (`PointValues`).
 """
 struct StaticResult
     solution::SolidSolution
@@ -20,7 +21,11 @@ struct StaticResult
     decisions::NuriCore.DecisionLog
     defeaturing::Union{Nothing, SolidDefeaturingPlan}
     stress_refinement::Union{Nothing, StressRefinement}
+    points::Vector{PointValues}
 end
+
+StaticResult(solution, linear_solution, assessment, buckling, decisions, defeaturing, stress_refinement) =
+    StaticResult(solution, linear_solution, assessment, buckling, decisions, defeaturing, stress_refinement, PointValues[])
 
 StaticResult(solution, linear_solution, assessment, buckling, decisions) =
     StaticResult(solution, linear_solution, assessment, buckling, decisions, nothing, nothing)
@@ -44,7 +49,8 @@ const BUCKLING_CHECK_VALUES = ("auto", "off", "on")
    가까운 경우는 이 확인으로 잡는다. `"off"`이면 계산하지 않는다.
 """
 function solve_static(problem::SolidProblem; geometric_nonlinearity="auto", tolerance::Real=0.01,
-                      buckling_check="auto", solver::AbstractLinearSolver=MultifrontalLDLT(),
+                      buckling_check="auto", buckling_mode_count::Integer=1, max_buckling_load_factor::Real=BUCKLING_SEARCH_LIMIT,
+                      solver::AbstractLinearSolver=MultifrontalLDLT(),
                       linear_solution::Union{Nothing, SolidSolution}=nothing,
                       log::NuriCore.DecisionLog=NuriCore.DecisionLog())
     if geometric_nonlinearity ∉ GEOMETRIC_NONLINEARITY_VALUES
@@ -80,16 +86,35 @@ function solve_static(problem::SolidProblem; geometric_nonlinearity="auto", tole
         ("on", "압축이 있으면 좌굴할 수 있으므로 좌굴 하중 계수를 계산함")
     end
     if check == "on"
-        buckling = linear_buckling(linear_solution; max_load_factor=BUCKLING_SEARCH_LIMIT, solver=solver)
+        buckling = linear_buckling(linear_solution; mode_count=buckling_mode_count, max_load_factor=max_buckling_load_factor, solver=solver)
         warning, reason = buckling_reason(buckling)
         factor = isempty(buckling.load_factors) ? Inf : buckling.load_factors[1]
         push!(log, NuriCore.SettingDecision("analysis.buckling_load_factor", factor, :auto,
                                             warning ? "경고: " * reason : reason))
     end
+    record_fictitious_stiffness!(log, linear_solution, buckling)
     if choice == "on"
         solution = solve_large_deformation(problem; solver=solver)
     else
         solution = linear_solution
     end
     return StaticResult(solution, linear_solution, assessment, buckling, log)
+end
+
+# 형상 밖의 가상 강성이 변형 에너지의 이 비율을 넘으면 알린다.
+const FICTITIOUS_ENERGY_LIMIT = 0.01
+
+# 정적 해와 첫 좌굴 모드에서 가상 강성의 몫을 잰다. 판이 요소보다 아주 얇으면 답이 너무 뻣뻣하다.
+function record_fictitious_stiffness!(log::NuriCore.DecisionLog, solution::SolidSolution, buckling)
+    problem = solution.problem
+    share = fictitious_energy_share(problem, solution.u)
+    if buckling !== nothing && !isempty(buckling.load_factors)
+        share = max(share, fictitious_energy_share(problem, view(buckling.modes, :, 1)))
+    end
+    if share > FICTITIOUS_ENERGY_LIMIT
+        push!(log, NuriCore.SettingDecision("mesh.fictitious_stiffness", smallest_element_size(problem.mesh) / 2, :suggest,
+            "경고: 얇은 곳에 견줘 요소가 너무 큼. 요소의 빈 자리에 둔 작은 강성이 변형 에너지의 $(solid_percent_text(share))를 맡아서 답이 그만큼 뻣뻣함. " *
+            "[mesh] element_size를 절반으로 줄이거나, 선형 해석이면 fictitious_weight를 1e-6으로 줄여야 함"; estimate=share))
+    end
+    return log
 end

@@ -1,0 +1,35 @@
+# FreeCAD FEM constraint_transform_torque
+# 관 (반지름 4~5 mm)의 바깥 면에 원둘레 방향의 힘 2500 N을 준다. 토크로는 12.5 N·m다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/tube_torque.toml
+[case]
+name = "tube_torque"
+solver = "solid3d_static"
+
+[geometry]
+step = "examples/structural_tutorials/shapes/torque_tube.step"
+
+[material]
+youngs_modulus = 210e9
+poisson_ratio = 0.3
+
+[mesh]
+element_size = 0.0015
+
+[[fixed]]
+face = "z_min"
+
+[[load]]
+faces = [1]
+torque = [0.0, 0.0, 12.5]
+
+[analysis]
+geometric_nonlinearity = "off"
+buckling_check = "off"
+
+[[point]]
+name = "end"
+position = [0.005, 0, 0.05]
+
+[[point]]
+name = "middle"
+position = [0.0045, 0, 0.025]

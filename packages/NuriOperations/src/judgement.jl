@@ -259,16 +259,21 @@ end
 function assembly_shaking_checks(result, decided)
     changes = [max(part.total_change, part.fatigue_change) for part in result.parts]
     change, weakest = findmax(changes)
-    text = "요소를 $(NuriSolid3D.SIZE_CHECK_RATIO)배 크게 하면 부품의 최대 응력이 많아야 $(round(100 * change; sigdigits=2))% 바뀝니다 (부품 $(result.parts[weakest].name))."
-    is_small = change <= LARGEST_VIBRATION_STRESS_CHANGE
+    refined = [(part.name, length(part.check.refinement.steps) - 1) for part in result.parts if part.check.refinement !== nothing && length(part.check.refinement.steps) > 1]
+    text = isempty(refined) ? "요소를 $(NuriSolid3D.SIZE_CHECK_RATIO)배 크게 하면" :
+           "최대 응력 근처의 요소를 나눴습니다 ($(join(["$(name) $(count)번" for (name, count) in refined], ", "))). 요소의 크기를 마지막으로 바꿀 때"
+    text *= " 부품의 최대 응력이 많아야 $(round(100 * change; sigdigits=2))% 바뀝니다 (부품 $(result.parts[weakest].name))."
+    is_small = all(part -> is_stress_settled(part.check.change, part.check.refinement), result.parts)
     found = [record("name" => "part_stress_convergence", "status" => is_small ? "ok" : "warning",
-                    "text" => is_small ? text : "$(text) 많이 바뀌는 부품은 그 변화의 $(UNSETTLED_ERROR_FACTOR)배를 오차로 보고도 견딜 때만 견딘다고 판정합니다.",
+                    "text" => is_small ? text : "$(text) 응력이 아직 정해지지 않은 부품은 그 변화의 $(UNSETTLED_ERROR_FACTOR)배를 오차로 보고도 견딜 때만 견딘다고 판정합니다.",
                     "parts" => part_stress_record.(result.parts))]
     if !isempty(decided("result.overloaded_contact"))
         push!(found, record("name" => "joints", "status" => "warning", "text" => "크게 흔들릴 때 맞닿은 자리가 떨어지거나 미끄러질 만큼 힘을 받습니다. 볼트를 더 조이거나 흔드는 하중을 줄이십시오."))
     end
     if any(is_warning, decided("result.load_stiffening"))
-        push!(found, record("name" => "load_stiffening", "status" => "warning", "text" => "일정한 하중이 진동수를 많이 바꾸는데, 조립품에서는 그 효과를 넣지 않았습니다. 응답이 부정확할 수 있습니다."))
+        text = result.response.modal.problem.loaded_parts === nothing ? "일정한 하중이 진동수를 많이 바꾸는데, 그 효과를 넣지 않고 풀었습니다. 응답이 부정확할 수 있습니다." :
+               "일정한 하중이 부품을 눌러 진동수를 많이 낮춥니다. 일정한 하중의 응력이 실제보다 작게 나올 수 있습니다."
+        push!(found, record("name" => "load_stiffening", "status" => "warning", "text" => text))
     end
     return found
 end
@@ -276,8 +281,10 @@ end
 function part_stress_record(part::NuriSolid3D.PartVibration)
     check = part.check
     stresses = check.combined === nothing ? () : combined_entries(check.combined)
+    refinements = check.refinement === nothing ? 0 : length(check.refinement.steps) - 1
     return record("name" => part.name, "max_von_mises_Pa" => check.stress_pa, "frequency_Hz" => check.frequency_hz, "half_damping_stress_Pa" => check.half_damping_stress_pa,
                   "total_change" => part.total_change, "fatigue_change" => part.fatigue_change,
+                  "refinements" => refinements, "is_settled" => is_stress_settled(check.change, check.refinement),
                   "is_at_excluded_edge" => is_at_excluded_edge(check), stresses...)
 end
 
@@ -369,10 +376,19 @@ function judge_shaken_part(params, stresses, changes, doubts)
     return record("verdict" => verdict, "safety_factor" => margin, "required" => required, "fatigue" => fatigue, "reasons" => reasons)
 end
 
-# 요소를 크게 할 때 응력이 `LARGEST_VIBRATION_STRESS_CHANGE`보다 많이 바뀌면, 변화의 이 배수를 오차로 본다. 요소 크기에 비례해 줄어드는 오차는 변화의 2배다.
+# 응력이 아직 정해지지 않았으면 (`is_stress_settled`), 변화의 이 배수를 오차로 본다. 요소 크기에 비례해 줄어드는 오차는 변화의 2배다.
 const UNSETTLED_ERROR_FACTOR = 3
-is_unsettled(change) = change > LARGEST_VIBRATION_STRESS_CHANGE
-assembly_stress_error(change) = is_unsettled(change) ? UNSETTLED_ERROR_FACTOR * change : max(change, SMALLEST_VIBRATION_STRESS_ERROR)
+
+# 조립품의 부품 하나에서 판정할 때 보는 응력의 오차. `part`는 `part_stress_record`의 기록, `change`는 그 응력의 변화다.
+function assembly_stress_error(part, change)
+    # 요소를 나누기 전의 옛 결과에는 뒤의 두 칸이 없다.
+    is_refined = get(part, "refinements", 0) > 0
+    is_settled = is_refined ? part["is_settled"] : change <= LARGEST_VIBRATION_STRESS_CHANGE
+    smallest = is_refined && is_settled ? SMALLEST_REFINED_STRESS_ERROR : SMALLEST_VIBRATION_STRESS_ERROR
+    return max(is_settled ? change : UNSETTLED_ERROR_FACTOR * change, smallest)
+end
+
+is_part_settled(part) = get(part, "is_settled", max(part["total_change"], part["fatigue_change"]) <= LARGEST_VIBRATION_STRESS_CHANGE)
 
 """
     judge_shaken_assembly(params, stored, parts, doubts) -> JsonRecord
@@ -392,11 +408,11 @@ function judge_shaken_assembly(params, stored, parts, doubts)
         name = part["name"]
         stresses = stored_stresses(haskey(part, "pairs") ? part : nothing, part["max_von_mises_Pa"], part["frequency_Hz"],
                                    is_damping_assumed ? part["half_damping_stress_Pa"] : 0.0)
-        changes = (total=assembly_stress_error(part["total_change"]), fatigue=assembly_stress_error(part["fatigue_change"]))
+        changes = (total=assembly_stress_error(part, part["total_change"]), fatigue=assembly_stress_error(part, part["fatigue_change"]))
         part_doubts = part["is_at_excluded_edge"] ? [doubts; EXCLUDED_EDGE_TEXT] : doubts
         answer = judge_shaken_part(merge(params, Dict("material" => materials[name])), stresses, changes, part_doubts)
         verdict = answer["verdict"]
-        if verdict == "fail" && any(is_unsettled, (part["total_change"], part["fatigue_change"]))
+        if verdict == "fail" && !is_part_settled(part)
             verdict = "unknown"
             push!(answer["reasons"], "요소의 크기를 바꾸면 이 부품의 응력이 많이 바뀌어서 오차를 크게 보았습니다. 요소의 크기를 줄여 다시 푸십시오. 오목한 모서리에 둥글기가 없으면 줄여도 응력이 정해지지 않으니, 형상에 둥글기를 넣으십시오.")
         elseif verdict == "ok" && name in bolts

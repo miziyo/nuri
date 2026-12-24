@@ -1,0 +1,69 @@
+# 튜토리얼: CadQuery Assembly tutorial. https://cadquery.readthedocs.io/en/stable/assy.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/door/rail_long.toml
+
+[model]
+name = "rail_long"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+distance = "400 mm"
+lines = [
+  { id = "top_outer_right", to = ["4.95 mm", "10 mm"] },
+  { id = "top_lip_right", to = ["3.1 mm", "8.15 mm"] },
+  { id = "top_undercut_right", to = ["6 mm", "8.15 mm"] },
+  { id = "top_post_right", to = ["6 mm", "7.0607 mm"] },
+  { id = "top_slope_right", to = ["2.8393 mm", "3.9 mm"] },
+  { id = "top_floor", to = ["-2.8393 mm", "3.9 mm"] },
+  { id = "top_slope_left", to = ["-6 mm", "7.0607 mm"] },
+  { id = "top_post_left", to = ["-6 mm", "8.15 mm"] },
+  { id = "top_undercut_left", to = ["-3.1 mm", "8.15 mm"] },
+  { id = "top_lip_left", to = ["-4.95 mm", "10 mm"] },
+  { id = "top_outer_left", to = ["-9.9 mm", "10 mm"] },
+  { id = "top_corner", to = ["-10 mm", "9.9 mm"], through = ["-9.9707 mm", "9.9707 mm"] },
+  { id = "left_outer_right", to = ["-10 mm", "4.95 mm"] },
+  { id = "left_lip_right", to = ["-8.15 mm", "3.1 mm"] },
+  { id = "left_undercut_right", to = ["-8.15 mm", "6 mm"] },
+  { id = "left_post_right", to = ["-7.0607 mm", "6 mm"] },
+  { id = "left_slope_right", to = ["-3.9 mm", "2.8393 mm"] },
+  { id = "left_floor", to = ["-3.9 mm", "-2.8393 mm"] },
+  { id = "left_slope_left", to = ["-7.0607 mm", "-6 mm"] },
+  { id = "left_post_left", to = ["-8.15 mm", "-6 mm"] },
+  { id = "left_undercut_left", to = ["-8.15 mm", "-3.1 mm"] },
+  { id = "left_lip_left", to = ["-10 mm", "-4.95 mm"] },
+  { id = "left_outer_left", to = ["-10 mm", "-9.9 mm"] },
+  { id = "left_corner", to = ["-9.9 mm", "-10 mm"], through = ["-9.9707 mm", "-9.9707 mm"] },
+  { id = "bottom_outer_right", to = ["-4.95 mm", "-10 mm"] },
+  { id = "bottom_lip_right", to = ["-3.1 mm", "-8.15 mm"] },
+  { id = "bottom_undercut_right", to = ["-6 mm", "-8.15 mm"] },
+  { id = "bottom_post_right", to = ["-6 mm", "-7.0607 mm"] },
+  { id = "bottom_slope_right", to = ["-2.8393 mm", "-3.9 mm"] },
+  { id = "bottom_floor", to = ["2.8393 mm", "-3.9 mm"] },
+  { id = "bottom_slope_left", to = ["6 mm", "-7.0607 mm"] },
+  { id = "bottom_post_left", to = ["6 mm", "-8.15 mm"] },
+  { id = "bottom_undercut_left", to = ["3.1 mm", "-8.15 mm"] },
+  { id = "bottom_lip_left", to = ["4.95 mm", "-10 mm"] },
+  { id = "bottom_outer_left", to = ["9.9 mm", "-10 mm"] },
+  { id = "bottom_corner", to = ["10 mm", "-9.9 mm"], through = ["9.9707 mm", "-9.9707 mm"] },
+  { id = "right_outer_right", to = ["10 mm", "-4.95 mm"] },
+  { id = "right_lip_right", to = ["8.15 mm", "-3.1 mm"] },
+  { id = "right_undercut_right", to = ["8.15 mm", "-6 mm"] },
+  { id = "right_post_right", to = ["7.0607 mm", "-6 mm"] },
+  { id = "right_slope_right", to = ["3.9 mm", "-2.8393 mm"] },
+  { id = "right_floor", to = ["3.9 mm", "2.8393 mm"] },
+  { id = "right_slope_left", to = ["7.0607 mm", "6 mm"] },
+  { id = "right_post_left", to = ["8.15 mm", "6 mm"] },
+  { id = "right_undercut_left", to = ["8.15 mm", "3.1 mm"] },
+  { id = "right_lip_left", to = ["10 mm", "4.95 mm"] },
+  { id = "right_outer_left", to = ["10 mm", "9.9 mm"] },
+  { id = "right_corner", to = ["9.9 mm", "10 mm"], through = ["9.9707 mm", "9.9707 mm"] },
+]
+
+[[feature]]
+id = "bore"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+distance = "through"
+circle = { center = [0, 0], diameter = "4.2 mm" }

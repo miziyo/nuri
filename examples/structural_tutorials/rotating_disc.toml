@@ -1,0 +1,45 @@
+# FreeCAD FEM ccx_disc_cyclic_symm_centrif
+# 초당 50번 도는 원판 (반지름 200~400 mm)의 45도 조각. 자른 두 면은 법선 방향만 잡는다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/rotating_disc.toml
+[case]
+name = "rotating_disc"
+solver = "solid3d_static"
+
+[geometry]
+step = "examples/structural_tutorials/shapes/disc_sector.step"
+
+[material]
+youngs_modulus = 210e9
+poisson_ratio = 0.3
+density = 8000.0
+
+[mesh]
+element_size = 0.02
+
+[[fixed]]
+faces = [3, 5]
+components = ["normal"]
+
+[[fixed]]
+face = "z_min"
+components = ["z"]
+
+[body]
+rotation_speed = 314.15926535897933
+rotation_axis = [0.0, 0.0, 1.0]
+
+[analysis]
+geometric_nonlinearity = "off"
+buckling_check = "off"
+
+[[point]]
+name = "inside"
+position = [0.2, 0, 0.025]
+
+[[point]]
+name = "outside"
+position = [0.4, 0, 0.025]
+
+[[point]]
+name = "middle"
+position = [0.27716386, 0.11480503, 0.025]

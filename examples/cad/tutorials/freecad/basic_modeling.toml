@@ -1,0 +1,20 @@
+# 튜토리얼: FreeCAD Basic_modeling_tutorial. https://wiki.freecad.org/Basic_modeling_tutorial
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/freecad/basic_modeling.toml
+
+[model]
+name = "basic_modeling"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+distance = "750 mm"
+rectangle = { corner = [0, 0], size = ["50 mm", "50 mm"] }
+
+[[feature]]
+id = "corner"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+distance = "through"
+rectangle = { corner = ["10 mm", "10 mm"], size = ["40 mm", "40 mm"] }

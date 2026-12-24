@@ -1,0 +1,57 @@
+# 튜토리얼: FreeCAD Toothbrush_Head_Stand. https://wiki.freecad.org/Toothbrush_Head_Stand
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/freecad/toothbrush_stand_open.toml
+
+[model]
+name = "toothbrush_stand_open"
+
+[[feature]]
+id = "plate"
+type = "extrude"
+plane = "xy"
+distance = "4 mm"
+rectangle = { corner = [0, 0], size = ["80 mm", "80 mm"] }
+
+[[feature]]
+id = "corner"
+type = "fillet"
+between = [["plate.side.left", "plate.side.top"], ["plate.side.top", "plate.side.right"], ["plate.side.right", "plate.side.bottom"], ["plate.side.bottom", "plate.side.left"]]
+radius = "20 mm"
+
+[[feature]]
+id = "top_edge"
+type = "chamfer"
+around = ["plate.end"]
+distance = "1 mm"
+
+[[feature]]
+id = "bottom_edge"
+type = "chamfer"
+around = ["plate.start"]
+distance = "0.5 mm"
+
+[[feature]]
+id = "peg"
+type = "extrude"
+face = "plate.end"
+distance = "25 mm"
+circle = { center = ["20 mm", "20 mm"], diameter = "3 mm" }
+
+[[feature]]
+id = "pegs"
+type = "pattern"
+features = ["peg"]
+count = 2
+move = ["40 mm", 0, 0]
+
+[[feature]]
+id = "more_pegs"
+type = "pattern"
+features = ["peg", "pegs"]
+count = 2
+move = [0, "40 mm", 0]
+
+[[feature]]
+id = "peg_base"
+type = "chamfer"
+between = [["peg.side.round", "plate.end"], ["pegs.2.peg.side.round", "plate.end"], ["more_pegs.2.peg.side.round", "plate.end"], ["more_pegs.2.pegs.2.peg.side.round", "plate.end"]]
+distance = "2 mm"

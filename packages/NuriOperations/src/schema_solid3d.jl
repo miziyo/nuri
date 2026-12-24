@@ -9,26 +9,32 @@ solid_selector_keys() = [
     number("value", "m", "그 축의 좌표"),
     vector3("region_min", "m", "면에서 쓸 구역의 작은 쪽 꼭짓점 (`face`나 `axis`와 함께)"),
     vector3("region_max", "m", "면에서 쓸 구역의 큰 쪽 꼭짓점"),
+    key("edge", :points, "면 대신 표면의 선분: 양 끝의 두 점. 점을 더 적으면 차례로 잇는 꺾은선이다. 그 둘레의 응력은 이론에서 무한대다"),
+    vector3("point", "m", "면 대신 표면의 점 하나. 그 둘레의 응력은 이론에서 무한대다"),
     key("part", :string, "부품 이름 (부품이 여럿일 때)"),
 ]
 
+const SOLID_SELECTORS = ["faces", "face", "axis", "edge", "point"]
+
 const SOLID_SELECTOR_NEEDS = ["axis" => ["value"], "value" => ["axis"], "region_min" => ["region_max"], "region_max" => ["region_min"]]
 
-solid_material_key(; density_required=false, required=true) = table("material", [
+solid_material_key(; density_required=false, required=true, table_required=required, text="재료") = table("material", [
     number("youngs_modulus", "Pa", "영률 E"; required=required, positive=true),
     number("poisson_ratio", "", "푸아송 비 ν (0.5 미만)"; required=required),
-    number("density", "kg/m³", density_required ? "밀도" : "밀도 (중력이나 진동에 필요)"; required=required && density_required, positive=true),
+    number("density", "kg/m³", density_required ? "밀도" : "밀도 (중력, 회전, 진동에 필요)"; required=required && density_required, positive=true),
+    number("thermal_expansion", "1/K", "선팽창 계수. [temperature]에 필요"),
     key("name", :string, "재질의 이름. 풀이에는 쓰지 않는다"),
     number("yield_strength", "Pa", "항복 강도. 풀이에는 쓰지 않고 결과를 판정할 때 쓴다"; positive=true),
     number("tensile_strength", "Pa", "인장 강도. 풀이에는 쓰지 않고 피로를 판정할 때 쓴다"; positive=true),
     choice("fatigue_group", ["steel", "stainless_steel", "aluminium"], "피로 강도를 구하는 재질 묶음: 압연한 강, 스테인리스강, 알루미늄. `tensile_strength`와 함께 쓴다"),
     number("surface_roughness", "m", "표면 거칠기 Rz. 거칠수록 피로 강도가 작다. 기본값은 압연한 그대로의 표면"; default=200e-6, positive=true),
     number("fatigue_strength", "Pa", "시험한 피로 강도 (평균 응력이 0일 때 견디는 응력의 크기). 적으면 인장 강도와 표면 거칠기 대신 쓴다"; positive=true),
-], "재료"; required=required)
+], text; required=table_required)
 
 solid_mesh_key(text="격자. 비워 두면 툴이 정한다"; max_dofs_key=key("max_dofs", :integer, "자유도의 한도"; default=300000, positive=true)) = table("mesh", [
     number("element_size", "m", "요소의 크기"; auto=true, default="auto", positive=true),
     key("subdivision_depth", :integer, "잘린 요소의 적분을 나누는 깊이"; default=2),
+    number("fictitious_weight", "", "요소의 빈 자리에 둔 강성의 비율. 요소보다 아주 얇은 판의 선형 해석과 좌굴에서는 1e-6으로 줄이면 더 정확하다"; default=NuriSolid3D.DEFAULT_FICTITIOUS_WEIGHT, positive=true),
     max_dofs_key,
     key("stress_refinement", :bool, "정적 해석과 흔들리는 하중의 응답에서만 켤 수 있다. 여기서는 false나 \"auto\"만 쓴다"; auto=true, default="auto"),
 ], text)
@@ -36,7 +42,8 @@ solid_mesh_key(text="격자. 비워 두면 툴이 정한다"; max_dofs_key=key("
 refined_mesh_key() = table("mesh", [
     number("element_size", "m", "요소의 크기"; auto=true, default="auto", positive=true),
     key("subdivision_depth", :integer, "잘린 요소의 적분을 나누는 깊이"; default=2),
-    key("stress_refinement", :bool, "최대 응력 근처를 나눠 다시 푼다. 자동: 요소 크기가 자동이면 켠다. 부품이 여럿이면 쓰지 않는다"; auto=true, default="auto"),
+    number("fictitious_weight", "", "요소의 빈 자리에 둔 강성의 비율. 요소보다 아주 얇은 판의 선형 해석과 좌굴에서는 1e-6으로 줄이면 더 정확하다"; default=NuriSolid3D.DEFAULT_FICTITIOUS_WEIGHT, positive=true),
+    key("stress_refinement", :bool, "최대 응력 근처를 나눠 다시 푼다. 자동: 요소 크기가 자동이면 켠다. 부품이 여럿이면 접촉이 모두 붙임일 때만 켠다"; auto=true, default="auto"),
     number("stress_tolerance", "", "최대 응력이 이 비율보다 적게 바뀌면 멈춘다"; default=0.03, positive=true),
     key("max_refinements", :integer, "나누는 횟수의 한도"; default=4),
     key("max_dofs", :integer, "자유도의 한도"; default=300000, positive=true),
@@ -45,30 +52,52 @@ refined_mesh_key() = table("mesh", [
 
 solid_fixed_key() = tables("fixed", [
     solid_selector_keys();
-    key("components", :strings, "묶을 방향"; default=["x", "y", "z"], choices=["x", "y", "z"]);
+    key("components", :strings, "묶을 방향. [\"normal\"]이면 면의 법선 방향만 잡고 면을 따라 미끄러지게 둔다 (기울어진 대칭면, 구멍 속의 핀)"; default=["x", "y", "z"], choices=["x", "y", "z", "normal"]);
     vector3("displacement", "m", "묶은 방향의 정해진 변위"; default=[0.0, 0.0, 0.0])
-], "고정한 면"; exactly_one=[["faces", "face", "axis"]], needs=SOLID_SELECTOR_NEEDS)
+], "고정한 면"; exactly_one=[SOLID_SELECTORS], needs=SOLID_SELECTOR_NEEDS)
 
 function solid_load_key(; with_steady=false)
     keys = [
         solid_selector_keys();
         vector3("force", "N", "면 전체에 고르게 주는 힘");
         vector3("traction", "Pa", "면적당 힘");
-        number("pressure", "Pa", "누르는 압력. 음수면 당긴다")
+        number("pressure", "Pa", "누르는 압력. 음수면 당긴다");
+        vector3("torque", "N·m", "면 전체에 주는 토크 (비틀림이나 굽힘 모멘트). 화살표 방향은 오른손 규칙");
+        vector3("torque_center", "m", "토크를 재는 중심. 비워 두면 면의 넓이 중심")
     ]
     if with_steady
         push!(keys, key("steady", :bool, "참이면 흔들리지 않는 일정한 하중"; default=false))
     end
-    return tables("load", keys, "하중"; exactly_one=[["faces", "face", "axis"], ["force", "traction", "pressure"]], needs=SOLID_SELECTOR_NEEDS)
+    return tables("load", keys, "하중"; exactly_one=[SOLID_SELECTORS, ["force", "traction", "pressure", "torque"]],
+                  needs=[SOLID_SELECTOR_NEEDS; "torque_center" => ["torque"]])
 end
 
-function solid_body_key(; with_steady=false)
+function solid_body_key(; with_steady=false, with_rotation=false)
     keys = [vector3("gravity", "m/s²", "중력 가속도"; default=[0.0, 0.0, 0.0])]
     if with_steady
         push!(keys, key("steady", :bool, "참이면 흔들리지 않는 일정한 중력"; default=false))
     end
+    if with_rotation
+        append!(keys, [number("rotation_speed", "rad/s", "도는 빠르기. 원심력을 준다 (분당 회전수 × 2π / 60)"; default=0.0),
+                       vector3("rotation_axis", "", "도는 축의 방향"; default=[0.0, 0.0, 1.0]),
+                       vector3("rotation_center", "m", "도는 축 위의 점"; default=[0.0, 0.0, 0.0])])
+    end
     return table("body", keys, "몸 전체에 주는 힘")
 end
+
+solid_temperature_key() = table("temperature", [
+    number("rise", "K", "응력이 없던 때보다 오른 온도. 식었으면 음수"; default=0.0),
+    vector3("gradient", "K/m", "자리에 따라 온도가 바뀌는 기울기"; default=[0.0, 0.0, 0.0]),
+    number("radial_gradient", "K/m", "축에서 멀어질 때의 온도 기울기"; default=0.0),
+    vector3("axis", "", "radial_gradient의 축 방향"; default=[0.0, 0.0, 1.0]),
+    vector3("center", "m", "기울기의 기준점이자 축 위의 점"; default=[0.0, 0.0, 0.0]),
+    key("heat_case", :string, "온도를 풀 3D 열전도 케이스 (.toml)의 경로. 같은 형상을 같은 자리에 둔다. reference가 있어야 하고 rise, gradient와 함께 쓰지 않는다"),
+    number("reference", "K", "heat_case를 쓸 때 응력이 없던 온도"),
+    number("time", "s", "heat_case가 비정상일 때 온도를 가져올 시각. 없으면 마지막 시각"),
+], "온도 변화 (열팽창). 재료에 thermal_expansion을 적는다")
+
+solid_point_key() = tables("point", [key("name", :string, "이름"), vector3("position", "m", "재는 점"; required=true), key("part", :string, "부품 이름 (부품이 여럿일 때)")],
+                           "변위와 응력의 여섯 성분을 재는 점")
 
 solid_goal_key() = table("goal", [
     choice("type", ["displacement", "stress_pnorm"], "관심 값의 종류"; default="displacement"),
@@ -126,16 +155,26 @@ load_stress_key() = on_off_key("load_stress", "하중의 응력이 진동수를 
 
 const SOLID_NEEDS_SHAPE = "형상. 부품을 [[part]]로 모두 적으면 생략한다"
 
+# 부품이 여럿일 수 있는 솔버의 재료: 부품마다 [part.material]이 있으면 생략한다.
+shared_material_key(; density_required=false) = solid_material_key(; density_required=density_required, table_required=false, text="재료. 부품마다 [part.material]을 적으면 생략한다")
+
 function register_solid_schemas!()
     output = table("output", [vtk_key()], "결과 파일")
     static_keys = [
-        geometry_key(), solid_material_key(), refined_mesh_key(), solid_fixed_key(), solid_load_key(), solid_body_key(),
-        table("analysis", [nonlinear_keys(); on_off_key("buckling_check", "좌굴 하중 계수를 구한다"); penalty_key()], "해석 방법"),
+        geometry_key(), solid_material_key(), refined_mesh_key(), solid_fixed_key(), solid_load_key(), solid_body_key(; with_rotation=true),
+        solid_temperature_key(), solid_point_key(),
+        table("analysis", [
+            nonlinear_keys();
+            on_off_key("buckling_check", "좌굴 하중 계수를 구한다");
+            key("buckling_mode_count", :integer, "구할 좌굴 하중 계수의 수"; default=1, positive=true);
+            number("max_buckling_load_factor", "", "이보다 큰 좌굴 하중 계수는 찾지 않는다"; default=NuriSolid3D.BUCKLING_SEARCH_LIMIT, positive=true);
+            penalty_key()
+        ], "해석 방법"),
         solid_criteria_key(), solid_goal_key(), defeaturing_key(), protect_key(), output,
     ]
     modal_keys = [
-        geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), solid_material_key(; density_required=true), solid_mesh_key(),
-        solid_fixed_key(), solid_load_key(), solid_body_key(),
+        geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), shared_material_key(; density_required=true), solid_mesh_key(),
+        solid_fixed_key(), solid_load_key(), solid_body_key(), solid_temperature_key(),
         table("criteria", [
             number("avoid_frequency", "Hz", "부품을 흔드는 진동수. 도는 기계는 분당 회전수 / 60이다"; positive=true),
             number("frequency_margin", "", "고유 진동수가 그 진동수에서 떨어져야 하는 비율"; default=0.2, positive=true),
@@ -148,7 +187,7 @@ function register_solid_schemas!()
         assembly_keys()..., output,
     ]
     harmonic_keys = [
-        geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), solid_material_key(; density_required=true), refined_mesh_key(),
+        geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), shared_material_key(; density_required=true), refined_mesh_key(),
         solid_fixed_key(), solid_load_key(; with_steady=true), solid_body_key(; with_steady=true),
         table("analysis", [
             key("frequency_range", :vector, "흔드는 진동수의 범위 [처음, 끝]"; unit="Hz", count=2, required=true);
@@ -167,7 +206,8 @@ function register_solid_schemas!()
     contact_dofs_key = key("max_dofs", :integer, "모든 부품의 자유도 합의 한도. 마찰이나 볼트가 있으면 기본값이 $(NuriSolid3D.DEFAULT_FRICTION_DOFS)이다";
                            default=NuriSolid3D.DEFAULT_ASSEMBLY_DOFS, positive=true)
     contact_keys = [
-        geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), solid_material_key(), solid_mesh_key(; max_dofs_key=contact_dofs_key), solid_fixed_key(), solid_load_key(), solid_body_key(),
+        geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), shared_material_key(), solid_mesh_key(; max_dofs_key=contact_dofs_key), solid_fixed_key(), solid_load_key(), solid_body_key(; with_rotation=true),
+        solid_temperature_key(), solid_point_key(),
         table("analysis", [contact_analysis_keys(); penalty_key()], "해석 방법"),
         solid_criteria_key(), assembly_keys()..., output,
     ]

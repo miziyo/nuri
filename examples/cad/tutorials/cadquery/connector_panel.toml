@@ -1,0 +1,382 @@
+# 튜토리얼: CadQuery Examples, Panel With Various Connector Holes. https://cadquery.readthedocs.io/en/stable/examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/cadquery/connector_panel.toml
+
+[model]
+name = "connector_panel"
+
+[[feature]]
+id = "panel"
+type = "extrude"
+plane = "xy"
+offset = "-2 mm / 2"
+distance = "2 mm"
+rectangle = { corner = ["-400 mm / 2", "-500 mm / 2"], size = ["400 mm", "500 mm"] }
+
+[[feature]]
+id = "wide_a"
+type = "extrude"
+operation = "cut"
+face = "panel.end"
+distance = "through"
+lines = [
+  { id = "bottom", to = ["174.038896 mm", "204.3 mm"] },
+  { id = "low_right", to = ["177.438896 mm", "207.7 mm"], through = ["176.44306 mm", "205.29584 mm"] },
+  { id = "right", to = ["178.25 mm", "212.3 mm"] },
+  { id = "high_right", to = ["174.85 mm", "215.7 mm"], through = ["177.25416 mm", "214.70416 mm"] },
+  { id = "top", to = ["139.15 mm", "215.7 mm"] },
+  { id = "high_left", to = ["135.75 mm", "212.3 mm"], through = ["136.74584 mm", "214.70416 mm"] },
+  { id = "left", to = ["136.561104 mm", "207.7 mm"] },
+  { id = "low_left", to = ["139.961104 mm", "204.3 mm"], through = ["137.55694 mm", "205.29584 mm"] },
+]
+
+[[feature]]
+id = "wide_a_screw"
+type = "extrude"
+operation = "cut"
+face = "panel.end"
+distance = "through"
+circle = { center = ["133.5 mm", "210 mm"], diameter = "3.2 mm" }
+
+[[feature]]
+id = "wide_a_screws"
+type = "pattern"
+features = ["wide_a_screw"]
+count = 2
+move = ["47 mm", 0, 0]
+
+[[feature]]
+id = "wide_a_rows"
+type = "pattern"
+features = ["wide_a", "wide_a_screw", "wide_a_screws"]
+count = 4
+move = [0, "-60 mm", 0]
+
+[[feature]]
+id = "small_a"
+type = "extrude"
+operation = "cut"
+face = "panel.end"
+distance = "through"
+lines = [
+  { id = "bottom", to = ["167.1889 mm", "-35.7 mm"] },
+  { id = "low_right", to = ["170.5889 mm", "-32.3 mm"], through = ["169.59306 mm", "-34.70416 mm"] },
+  { id = "right", to = ["171.4 mm", "-27.7 mm"] },
+  { id = "high_right", to = ["168 mm", "-24.3 mm"], through = ["170.40416 mm", "-25.29584 mm"] },
+  { id = "top", to = ["146 mm", "-24.3 mm"] },
+  { id = "high_left", to = ["142.6 mm", "-27.7 mm"], through = ["143.59584 mm", "-25.29584 mm"] },
+  { id = "left", to = ["143.4111 mm", "-32.3 mm"] },
+  { id = "low_left", to = ["146.8111 mm", "-35.7 mm"], through = ["144.40694 mm", "-34.70416 mm"] },
+]
+
+[[feature]]
+id = "small_a_screw"
+type = "extrude"
+operation = "cut"
+face = "panel.end"
+distance = "through"
+circle = { center = ["140.35 mm", "-30 mm"], diameter = "3.2 mm" }
+
+[[feature]]
+id = "small_a_screws"
+type = "pattern"
+features = ["small_a_screw"]
+count = 2
+move = ["33.3 mm", 0, 0]
+
+[[feature]]
+id = "small_a_rows"
+type = "pattern"
+features = ["small_a", "small_a_screw", "small_a_screws"]
+count = 4
+move = [0, "-60 mm", 0]
+
+[[feature]]
+id = "nine_a"
+type = "extrude"
+operation = "cut"
+face = "panel.end"
+distance = "through"
+lines = [
+  { id = "bottom", to = ["97.038896 mm", "219.3 mm"] },
+  { id = "low_right", to = ["100.438896 mm", "222.7 mm"], through = ["99.44306 mm", "220.29584 mm"] },
+  { id = "right", to = ["101.25 mm", "227.3 mm"] },
+  { id = "high_right", to = ["97.85 mm", "230.7 mm"], through = ["100.25416 mm", "229.70416 mm"] },
+  { id = "top", to = ["84.15 mm", "230.7 mm"] },
+  { id = "high_left", to = ["80.75 mm", "227.3 mm"], through = ["81.74584 mm", "229.70416 mm"] },
+  { id = "left", to = ["81.561104 mm", "222.7 mm"] },
+  { id = "low_left", to = ["84.961104 mm", "219.3 mm"], through = ["82.55694 mm", "220.29584 mm"] },
+]
+
+[[feature]]
+id = "nine_a_screw"
+type = "extrude"
+operation = "cut"
+face = "panel.end"
+distance = "through"
+circle = { center = ["78.5 mm", "225 mm"], diameter = "3.2 mm" }
+
+[[feature]]
+id = "nine_a_screws"
+type = "pattern"
+features = ["nine_a_screw"]
+count = 2
+move = ["25 mm", 0, 0]
+
+[[feature]]
+id = "nine_a_rows"
+type = "pattern"
+features = ["nine_a", "nine_a_screw", "nine_a_screws"]
+count = 8
+move = [0, "-30 mm", 0]
+
+[[feature]]
+id = "wide_b"
+type = "extrude"
+operation = "cut"
+face = "panel.end"
+distance = "through"
+lines = [
+  { id = "bottom", to = ["42.038896 mm", "204.3 mm"] },
+  { id = "low_right", to = ["45.438896 mm", "207.7 mm"], through = ["44.44306 mm", "205.29584 mm"] },
+  { id = "right", to = ["46.25 mm", "212.3 mm"] },
+  { id = "high_right", to = ["42.85 mm", "215.7 mm"], through = ["45.25416 mm", "214.70416 mm"] },
+  { id = "top", to = ["7.15 mm", "215.7 mm"] },
+  { id = "high_left", to = ["3.75 mm", "212.3 mm"], through = ["4.74584 mm", "214.70416 mm"] },
+  { id = "left", to = ["4.561104 mm", "207.7 mm"] },
+  { id = "low_left", to = ["7.961104 mm", "204.3 mm"], through = ["5.55694 mm", "205.29584 mm"] },
+]
+
+[[feature]]
+id = "wide_b_screw"
+type = "extrude"
+operation = "cut"
+face = "panel.end"
+distance = "through"
+circle = { center = ["1.5 mm", "210 mm"], diameter = "3.2 mm" }
+
+[[feature]]
+id = "wide_b_screws"
+type = "pattern"
+features = ["wide_b_screw"]
+count = 2
+move = ["47 mm", 0, 0]
+
+[[feature]]
+id = "wide_b_rows"
+type = "pattern"
+features = ["wide_b", "wide_b_screw", "wide_b_screws"]
+count = 4
+move = [0, "-60 mm", 0]
+
+[[feature]]
+id = "small_b"
+type = "extrude"
+operation = "cut"
+face = "panel.end"
+distance = "through"
+lines = [
+  { id = "bottom", to = ["35.1889 mm", "-35.7 mm"] },
+  { id = "low_right", to = ["38.5889 mm", "-32.3 mm"], through = ["37.59306 mm", "-34.70416 mm"] },
+  { id = "right", to = ["39.4 mm", "-27.7 mm"] },
+  { id = "high_right", to = ["36 mm", "-24.3 mm"], through = ["38.40416 mm", "-25.29584 mm"] },
+  { id = "top", to = ["14 mm", "-24.3 mm"] },
+  { id = "high_left", to = ["10.6 mm", "-27.7 mm"], through = ["11.59584 mm", "-25.29584 mm"] },
+  { id = "left", to = ["11.4111 mm", "-32.3 mm"] },
+  { id = "low_left", to = ["14.8111 mm", "-35.7 mm"], through = ["12.40694 mm", "-34.70416 mm"] },
+]
+
+[[feature]]
+id = "small_b_screw"
+type = "extrude"
+operation = "cut"
+face = "panel.end"
+distance = "through"
+circle = { center = ["8.35 mm", "-30 mm"], diameter = "3.2 mm" }
+
+[[feature]]
+id = "small_b_screws"
+type = "pattern"
+features = ["small_b_screw"]
+count = 2
+move = ["33.3 mm", 0, 0]
+
+[[feature]]
+id = "small_b_rows"
+type = "pattern"
+features = ["small_b", "small_b_screw", "small_b_screws"]
+count = 4
+move = [0, "-60 mm", 0]
+
+[[feature]]
+id = "nine_b"
+type = "extrude"
+operation = "cut"
+face = "panel.end"
+distance = "through"
+lines = [
+  { id = "bottom", to = ["-34.961104 mm", "219.3 mm"] },
+  { id = "low_right", to = ["-31.561104 mm", "222.7 mm"], through = ["-32.55694 mm", "220.29584 mm"] },
+  { id = "right", to = ["-30.75 mm", "227.3 mm"] },
+  { id = "high_right", to = ["-34.15 mm", "230.7 mm"], through = ["-31.74584 mm", "229.70416 mm"] },
+  { id = "top", to = ["-47.85 mm", "230.7 mm"] },
+  { id = "high_left", to = ["-51.25 mm", "227.3 mm"], through = ["-50.25416 mm", "229.70416 mm"] },
+  { id = "left", to = ["-50.438896 mm", "222.7 mm"] },
+  { id = "low_left", to = ["-47.038896 mm", "219.3 mm"], through = ["-49.44306 mm", "220.29584 mm"] },
+]
+
+[[feature]]
+id = "nine_b_screw"
+type = "extrude"
+operation = "cut"
+face = "panel.end"
+distance = "through"
+circle = { center = ["-53.5 mm", "225 mm"], diameter = "3.2 mm" }
+
+[[feature]]
+id = "nine_b_screws"
+type = "pattern"
+features = ["nine_b_screw"]
+count = 2
+move = ["25 mm", 0, 0]
+
+[[feature]]
+id = "nine_b_rows"
+type = "pattern"
+features = ["nine_b", "nine_b_screw", "nine_b_screws"]
+count = 8
+move = [0, "-30 mm", 0]
+
+[[feature]]
+id = "wide_c"
+type = "extrude"
+operation = "cut"
+face = "panel.end"
+distance = "through"
+lines = [
+  { id = "bottom", to = ["-89.961104 mm", "204.3 mm"] },
+  { id = "low_right", to = ["-86.561104 mm", "207.7 mm"], through = ["-87.55694 mm", "205.29584 mm"] },
+  { id = "right", to = ["-85.75 mm", "212.3 mm"] },
+  { id = "high_right", to = ["-89.15 mm", "215.7 mm"], through = ["-86.74584 mm", "214.70416 mm"] },
+  { id = "top", to = ["-124.85 mm", "215.7 mm"] },
+  { id = "high_left", to = ["-128.25 mm", "212.3 mm"], through = ["-127.25416 mm", "214.70416 mm"] },
+  { id = "left", to = ["-127.438896 mm", "207.7 mm"] },
+  { id = "low_left", to = ["-124.038896 mm", "204.3 mm"], through = ["-126.44306 mm", "205.29584 mm"] },
+]
+
+[[feature]]
+id = "wide_c_screw"
+type = "extrude"
+operation = "cut"
+face = "panel.end"
+distance = "through"
+circle = { center = ["-130.5 mm", "210 mm"], diameter = "3.2 mm" }
+
+[[feature]]
+id = "wide_c_screws"
+type = "pattern"
+features = ["wide_c_screw"]
+count = 2
+move = ["47 mm", 0, 0]
+
+[[feature]]
+id = "wide_c_rows"
+type = "pattern"
+features = ["wide_c", "wide_c_screw", "wide_c_screws"]
+count = 4
+move = [0, "-60 mm", 0]
+
+[[feature]]
+id = "nine_c"
+type = "extrude"
+operation = "cut"
+face = "panel.end"
+distance = "through"
+lines = [
+  { id = "bottom", to = ["-166.961104 mm", "219.3 mm"] },
+  { id = "low_right", to = ["-163.561104 mm", "222.7 mm"], through = ["-164.55694 mm", "220.29584 mm"] },
+  { id = "right", to = ["-162.75 mm", "227.3 mm"] },
+  { id = "high_right", to = ["-166.15 mm", "230.7 mm"], through = ["-163.74584 mm", "229.70416 mm"] },
+  { id = "top", to = ["-179.85 mm", "230.7 mm"] },
+  { id = "high_left", to = ["-183.25 mm", "227.3 mm"], through = ["-182.25416 mm", "229.70416 mm"] },
+  { id = "left", to = ["-182.438896 mm", "222.7 mm"] },
+  { id = "low_left", to = ["-179.038896 mm", "219.3 mm"], through = ["-181.44306 mm", "220.29584 mm"] },
+]
+
+[[feature]]
+id = "nine_c_screw"
+type = "extrude"
+operation = "cut"
+face = "panel.end"
+distance = "through"
+circle = { center = ["-185.5 mm", "225 mm"], diameter = "3.2 mm" }
+
+[[feature]]
+id = "nine_c_screws"
+type = "pattern"
+features = ["nine_c_screw"]
+count = 2
+move = ["25 mm", 0, 0]
+
+[[feature]]
+id = "nine_c_rows"
+type = "pattern"
+features = ["nine_c", "nine_c_screw", "nine_c_screws"]
+count = 8
+move = [0, "-30 mm", 0]
+
+[[feature]]
+id = "round"
+type = "extrude"
+operation = "cut"
+face = "panel.end"
+distance = "through"
+circle = { center = ["-107 mm", "-30 mm"], diameter = "28 mm" }
+
+[[feature]]
+id = "round_screw"
+type = "extrude"
+operation = "cut"
+face = "panel.end"
+distance = "through"
+circle = { center = ["-107 mm - 12.37435 mm", "-30 mm - 12.37435 mm"], diameter = "3.2 mm" }
+
+[[feature]]
+id = "round_screws"
+type = "pattern"
+features = ["round_screw"]
+count = 2
+move = ["24.7487 mm", 0, 0]
+
+[[feature]]
+id = "round_screws_up"
+type = "pattern"
+features = ["round_screw", "round_screws"]
+count = 2
+move = [0, "24.7487 mm", 0]
+
+[[feature]]
+id = "round_rows"
+type = "pattern"
+features = ["round", "round_screw", "round_screws", "round_screws_up"]
+count = 4
+move = [0, "-60 mm", 0]
+
+[[feature]]
+id = "flat"
+type = "extrude"
+operation = "cut"
+face = "panel.end"
+distance = "through"
+lines = [
+  { id = "left", to = ["-175.9176 mm", "-24.7 mm"], through = ["-179.05 mm", "-30 mm"] },
+  { id = "top", to = ["-170.0824 mm", "-24.7 mm"] },
+  { id = "right", to = ["-170.0824 mm", "-35.3 mm"], through = ["-166.95 mm", "-30 mm"] },
+  { id = "bottom", to = ["-175.9176 mm", "-35.3 mm"] },
+]
+
+[[feature]]
+id = "flat_rows"
+type = "pattern"
+features = ["flat"]
+count = 4
+move = [0, "-60 mm", 0]

@@ -1,0 +1,73 @@
+# 튜토리얼: CadQuery Examples, Lego Brick. https://cadquery.readthedocs.io/en/stable/examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/cadquery/lego_plate.toml
+
+[model]
+name = "lego_plate"
+
+[parameters]
+long = 6
+wide = 2
+pitch = "8 mm"
+gap = "0.1 mm"
+stud = "4.8 mm"
+height = "3.2 mm"
+wall = "(pitch - 2 * gap - stud) / 2"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+offset = "-height / 2"
+rectangle = { corner = ["gap - long * pitch / 2", "gap - wide * pitch / 2"], size = ["long * pitch - 2 * gap", "wide * pitch - 2 * gap"] }
+distance = "height"
+
+[[feature]]
+id = "hollow"
+type = "shell"
+open = ["body.start"]
+thickness = "wall"
+
+[[feature]]
+id = "stud"
+type = "extrude"
+face = "body.end"
+circle = { center = ["(1 - long) * pitch / 2", "(1 - wide) * pitch / 2"], diameter = "stud" }
+distance = "1.8 mm"
+
+[[feature]]
+id = "stud_row"
+type = "pattern"
+features = ["stud"]
+count = "long"
+move = ["pitch", 0, 0]
+
+[[feature]]
+id = "studs"
+type = "pattern"
+features = ["stud", "stud_row"]
+count = "wide"
+move = [0, "pitch", 0]
+
+[[feature]]
+id = "tube"
+type = "extrude"
+plane = "xy"
+offset = "-height / 2"
+circle = { center = ["(2 - long) * pitch / 2", 0], diameter = "pitch - wall" }
+distance = "height - wall"
+
+[[feature]]
+id = "tube_bore"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+offset = "-height / 2"
+circle = { center = ["(2 - long) * pitch / 2", 0], diameter = "stud" }
+distance = "height - wall"
+
+[[feature]]
+id = "tubes"
+type = "pattern"
+features = ["tube", "tube_bore"]
+count = "long - 1"
+move = ["pitch", 0, 0]

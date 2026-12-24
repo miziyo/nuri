@@ -202,6 +202,7 @@ include("surface_exchange_test.jl")
 include("temperature_check_test.jl")
 include("time_stepping_test.jl")
 include("time_values_test.jl")
+include("radiation_test.jl")
 
 @testset "온전한 칸의 요소 행렬" begin
     # 변 h, 전도도 k인 칸: K = k h K₁, M = ρc h³ M₁. 적분점에서 바로 더한 값과 같아야 한다.
@@ -216,3 +217,4 @@ include("time_values_test.jl")
     @test unit_stiffness[1, 1] ≈ 1 / 3 rtol=1e-13
     @test sum(unit_mass) ≈ 1 rtol=1e-13
 end
+include("heat_assembly_test.jl")

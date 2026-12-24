@@ -73,6 +73,22 @@ element_size = "auto"
             end
             call("case_create"; path="echo.toml", text="[case]\nname = \"a\"\nsolver = \"echo\"\n")
             @test isempty(call("case_settings"; path="echo.toml")["settings"])
+            # 흔들리는 조립품은 접촉이 모두 붙임일 때만 저절로 요소를 나눈다.
+            cp(joinpath(REPOSITORY, "examples", "step", "lap_joint.step"), joinpath(folder, "joint.step"))
+            shaken = "[case]\nname = \"s\"\nsolver = \"solid3d_harmonic\"\n[geometry]\nstep = \"joint.step\"\n[material]\nyoungs_modulus = 2e11\npoisson_ratio = 0.3\ndensity = 7800.0\n[analysis]\nfrequency_range = [1.0, 2.0]\n"
+            contact = "[[part]]\nsolid = 1\nname = \"a\"\n[[part]]\nsolid = 2\nname = \"b\"\n[[contact]]\nparts = [\"a\", \"b\"]\ntype = \"frictionless\"\n"
+            for (text, refines) in ((shaken, true), (shaken * contact, false))
+                write(joinpath(folder, "shaken.toml"), text)
+                entry = only(filter(entry -> entry["path"] == "mesh.stress_refinement", call("case_settings"; path="shaken.toml")["settings"]))
+                @test entry["value"] == refines && (refines || occursin("접촉", entry["reason"]))
+            end
+            # 일정한 하중의 응력을 강성에 넣는지도 풀기 전에 보인다. 마찰 없는 접촉이 있으면 넣지 못한다.
+            pull = "[[load]]\nfaces = [1]\nforce = [1.0, 0.0, 0.0]\nsteady = true\n"
+            for (text, value, reason) in ((shaken, "off", "하중이 없음"), (shaken * pull, "on", "당기면"), (shaken * contact * pull, "off", "마찰 없는 접촉"))
+                write(joinpath(folder, "shaken.toml"), text)
+                entry = only(filter(entry -> entry["path"] == "analysis.load_stress", call("case_settings"; path="shaken.toml")["settings"]))
+                @test entry["value"] == value && occursin(reason, entry["reason"])
+            end
         end
 
         @testset "고친 기록" begin
