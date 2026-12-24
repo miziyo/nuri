@@ -32,7 +32,7 @@ history_key(text) = key("history", :string, text)
 
 function external_flow_keys()
     boundary_keys = [
-        choice("type", ["wall", "slip", "outflow", "inflow", "inflow_parabolic"], "조건의 종류"; required=true),
+        choice("type", ["wall", "slip", "outflow", "inflow", "inflow_parabolic", "periodic"], "조건의 종류"; required=true),
         vector3("velocity", "m/s", "벽이나 유입의 속도"),
         number("temperature", "K", "벽의 온도 또는 들어오는 유체의 온도"),
         number("heat_flux", "W/m²", "벽에서 유체로 들어가는 열유속"),
@@ -41,14 +41,14 @@ function external_flow_keys()
         table("time_profile", [choice("type", ["steady", "sine"], "시간에 따른 모양"; required=true), number("frequency_hz", "Hz", "진동수"; positive=true)],
               "유입 속도의 시간 변화"; selector="type", variants=["steady" => variant(), "sine" => variant("frequency_hz")]),
     ]
-    variants = ["wall" => variant(; optional=["velocity", "temperature", "heat_flux"]), "slip" => variant(; optional=["temperature", "heat_flux"]), "outflow" => variant(),
+    variants = ["wall" => variant(; optional=["velocity", "temperature", "heat_flux"]), "slip" => variant(; optional=["temperature", "heat_flux"]), "outflow" => variant(), "periodic" => variant(),
                 "inflow" => variant("velocity"; optional=["time_profile", "temperature"]),
                 "inflow_parabolic" => variant("peak_velocity"; optional=["profile_axes", "time_profile", "temperature"])]
     return [
         fluid_key(; with_heat=true, with_buoyancy=true), domain_key(),
         geometry_key(; required=false, text="유체 안에 놓인 몸"),
         geometry_key(; name="fixed_geometry", required=false, text="motion으로 움직이는 몸과 함께 있는 멈춘 몸 (통의 벽, 방해판). 균일 격자에서만 푼다"),
-        table("boundary", boundary_side_keys(boundary_keys, variants, "이 면의 조건: \"wall\", \"slip\", \"outflow\" 또는 표"), "상자 여섯 면의 조건"),
+        table("boundary", boundary_side_keys(boundary_keys, variants, "이 면의 조건: \"wall\", \"slip\", \"outflow\", \"periodic\" (마주 보는 두 면에 함께. 균일 격자에서만) 또는 표"), "상자 여섯 면의 조건"),
         table("temperature", [
             number("initial", "K", "처음 온도. 자동: 들어오는 유체의 온도, 없으면 벽 온도의 가운데"; auto=true, default="auto"),
             number("reference", "K", "부력이 0인 온도. 자동: 처음 온도"; auto=true, default="auto"),
@@ -73,6 +73,10 @@ function external_flow_keys()
                       "carreau" => variant("zero_shear", "infinite_shear", "time_constant", "exponent"),
                       "power_law" => variant("consistency", "exponent", "minimum", "maximum"),
                       "herschel_bulkley" => variant("zero_shear", "yield_stress", "consistency", "exponent")]),
+        table("polymer", [number("viscosity", "m²/s", "고분자가 더하는 점성. 용매의 점성은 fluid.viscosity다"; required=true, positive=true),
+                          number("relaxation_time", "s", "응력이 풀리는 시간"; required=true, positive=true)],
+              "점탄성 유체 (Oldroyd-B). 몸이나 온도와 함께 풀지 않는다. 균일 격자에서만 푼다"),
+        table("driving", [vector3("acceleration", "m/s²", "미는 힘을 밀도로 나눈 값. 되풀이되는 관로의 압력 기울기를 대신한다"; required=true)], "유체 전체를 미는 힘"),
         tables("porous", [key("name", :string, "이름. 결과 이름의 앞에 붙는다"), vector3("lower", "m", "작은 쪽 꼭짓점"; required=true), vector3("upper", "m", "큰 쪽 꼭짓점"; required=true),
                           vector3("darcy", "1/m²", "방향마다의 점성 저항 D: 투과율의 역수. Δp = ρ (ν D U + F U²/2) L"),
                           vector3("forchheimer", "1/m", "방향마다의 관성 저항 F")], "다공질 구역. 균일 격자에서만 푼다"),
@@ -101,7 +105,7 @@ function external_flow_keys()
             key("force_box_margin", :integer, "힘을 재는 상자와 몸 사이의 칸 수"; default=4),
             report_point_keys()...,
         ], "보고할 값"),
-        table("output", [vtk_key(), history_key("단계마다 힘을 적을 CSV의 경로")], "결과 파일"),
+        table("output", [vtk_key(), history_key("단계마다 힘을 적을 CSV의 경로. 몸이 없으면 probes의 속도를 적는다")], "결과 파일"),
     ]
 end
 
