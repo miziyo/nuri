@@ -1,4 +1,4 @@
-# 작업 508e Condenser Evaporator (2P-G, TL-2P, 2P-MA)의 시험:
+# 작업 508e Condenser Evaporator (2P-G, TL-2P, 2P-MA), Plate Condenser Evaporator (TL-2P)의 시험:
 # 매개변수 검사, 열 계산 (부호, 영역, 배치), 야코비안 (차분 비교), 회로망 정상 상태, 케이스 파일.
 # Simscape 기록 비교는 benchmarks/lib_fluid_systems/bench_condenser_evaporators_2p.jl.
 using NuriNetwork
@@ -412,5 +412,66 @@ end
         @test component.air_geometry.kind === :tubes
         @test component.initial_humidity == 0.3
         @test component.two_phase.flow.area_m2 ≈ 10 * π * 0.05^2 / 4
+    end
+end
+
+function plate_ce_component(; keywords...)
+    component = PlateCondenserEvaporatorTL2P(; keywords...)
+    return NuriNetwork.with_domain_parameters(component, (CE_WATER, CE_WATER, CE_WATER, CE_WATER, CE_R134A,
+        CE_R134A, CE_R134A, CE_R134A))
+end
+
+@testset "508e. Plate Condenser Evaporator (TL-2P)" begin
+    @testset "1. 매개변수와 기하" begin
+        component = PlateCondenserEvaporatorTL2P()
+        @test component isa CondenserEvaporator2P
+        @test component.flow_arrangement === :counter
+        # 판 25장, 길이 1 m, 폭 0.5 m, φ = 1.17: A = φ N L W, D = 2b/φ, V = (N + 1)/2 b L W.
+        @test NuriNetwork.heat_exchanger_geometry_area(component.two_phase.flow) ≈ 1.17 * 25 * 0.5
+        @test component.two_phase.flow.hydraulic_diameter_m ≈ 2 * 5e-3 / 1.17
+        @test component.two_phase.volume_m3 ≈ 13 * 5e-3 * 0.5
+        @test NuriNetwork.two_phase_mixture_multiplier(component.two_phase.flow) ≈ 1.17
+        @test_throws ArgumentError PlateCondenserEvaporatorTL2P(; flow_arrangement=:cross)
+    end
+
+    @testset "2. 영역 걷기: 대향류와 병행류" begin
+        counter = plate_ce_component()
+        parallel = plate_ce_component(; flow_arrangement=:parallel)
+        arguments = (0.1, 417e3, 1e6, 230e3, 0.5, 293.15, 303.0, 101325.0)
+        counter_heat = NuriNetwork.ce_2p_heat(counter, arguments...)
+        parallel_heat = NuriNetwork.ce_2p_heat(parallel, arguments...)
+        @test counter_heat.heat_W > parallel_heat.heat_W > 0
+        @test sum(counter_heat.fractions) ≈ 1
+        # 대향류 고정점: 영역마다 본 물 온도가 맞는지 영역 열로 다시 본다.
+        convection = NuriNetwork.ce_2p_convection(counter, 0.1, 417e3, 1e6, 230e3, 2090.0, 1e-4, 293.15)
+        @test sum(convection.zone_heats) ≈ convection.heat_W
+    end
+
+    @testset "3. 야코비안 (차분 비교)" begin
+        component = plate_ce_component()
+        for (flow_1, flow_2, pressure, energy) in ((0.5, 0.1, 1e6, 417e3), (0.5, -0.1, 0.3e6, 250e3))
+            z, x = ce_tl2p_point(flow_1, flow_2, pressure, energy, 293.15)
+            @test isempty(ce_2pg_jacobian_mismatches(component, z, x))
+        end
+    end
+
+    @testset "4. 회로망 정상 상태" begin
+        condensing = ce_tl2p_network_outputs(plate_ce_component(; energy_spec=:enthalpy, initial_pressure_Pa=1e6,
+            initial_enthalpy_J_kg=440e3); flow_1=0.5, flow_2=0.1, pressure_Pa=1e6, enthalpy_J_kg=440e3,
+            water_K=293.15)
+        @test condensing[1] + condensing[2] ≈ 0 atol = 1e-8
+        @test condensing[1] > 1e4
+        @test sum(condensing[3:5]) ≈ 1
+    end
+
+    @testset "5. 케이스 파일" begin
+        component = NuriNetwork.network_component_from_params(Dict{String, Any}(
+            "type" => "plate_condenser_evaporator_tl_2p", "flow_arrangement" => "parallel", "plate_count" => 11,
+            "tp_heat_spec" => "colburn", "tl_fouling_m2K_W" => 0.0))
+        @test component isa PlateCondenserEvaporatorTL2P
+        @test component.flow_arrangement === :parallel
+        @test component.two_phase.flow.heat_spec === :colburn
+        @test component.other.flow.fouling_m2K_W == 0
+        @test component.two_phase.volume_m3 ≈ 6 * 5e-3 * 0.5
     end
 end

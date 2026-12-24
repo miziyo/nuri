@@ -1,11 +1,12 @@
-# 작업 508e Condenser Evaporator (2P-G, TL-2P, 2P-MA)를 PC Simscape 기록 (R2026a, 2026-12-24)과 비교한다.
+# 작업 508e Condenser Evaporator (2P-G, TL-2P, 2P-MA)와 Plate Condenser Evaporator (TL-2P)를 PC Simscape 기록
+# (R2026a, 2026-12-24)과 비교한다.
 # 원본은 보호된 .sscp라 문서 식과 블랙박스 기록으로 식을 맞췄다 (docs/reports/508e-condenser-evaporator.md).
-# 기록: benchmarks/data/simscape_lib_fluid_systems_508e_ce_{2pg,tl2p,2pma}.csv (38, 38, 42행). R-134a와 물은 Nuri 표
+# 기록: benchmarks/data/simscape_lib_fluid_systems_508e_ce_{2pg,tl2p,2pma}.csv (38, 38, 42행), ..._508e_plate_tl2p.csv (32행). R-134a와 물은 Nuri 표
 # (two_phase_predefined_fluid(:r134a), air_free_water())를 Simscape에 넣었고, 기체는 Simscape 기본 공기
 # (Nuri DEFAULT_GAS와 같은 상수), 습공기는 Nuri 표다. 2P-G, 2P-MA는 2상이 쪽 1, TL-2P는 열액체가 쪽 1이다.
 # Simscape 회로 (쪽마다): 저장조 (p_in, 상태, 면적 100 m²) → 유량원 (ṁ) → 블록 → 저장조 (p_in − Δp).
 # ṁ < 0이면 B가 입구다. 정상 열 Q2 [W] (쪽 2로 들어가는 열)를 비교한다.
-# 뺀 행: 벽 열용량 (wall_thermal_mass, 아직 없음).
+# 뺀 행: 벽 열용량 (wall_thermal_mass, plate_thermal_mass, 아직 없음).
 module CondenserEvaporator2PBenchmark
 
 using NuriNetwork
@@ -35,6 +36,11 @@ const TL2P_LIMIT = 7e-3
 const MA_LIMITS = Dict("m2Px0.1" => 3.5e-2)
 const MA_LIMIT = 7e-3
 const MA_WET_LIMIT = 2e-2
+# Plate TL-2P: 27행 최대 1.84e-2 (응축 명목 1.56e-2, 증발 명목 8.8e-3). 2상 유량이 작은 행은 차이가 크다
+# (0.05 kg/s 3.0e-2, 0.03 kg/s 5.0e-2, 0.01 kg/s 0.25). Simscape 영역 열이 ṁ Δh보다 2상 쪽 포트 에너지와 전도만큼 커서다
+# (보고서 Plate 절).
+const PLATE_LIMITS = Dict("m2Px0.5" => 4.5e-2, "m2Px0.3" => 7.5e-2, "m2Px0.1" => 0.35)
+const PLATE_LIMIT = 2.8e-2
 # 2P-MA에서 뺀 행: Simscape 내장 습공기 표 행 (Nuri 표와 다름), 과냉 증발 행 (PC 풀이 시간 제한 900 s에 걸려
 # 정상 상태가 아님, 기록 2P 유량 A 0.1, B 0.96 kg/s).
 const MA_SKIPPED_TAGS = ("simscape_default_table_nominal", "evap_in2P_sub5K")
@@ -90,6 +96,20 @@ function block_keywords(record, kind)
             two_phase[:fouling_m2K_W] = 1e-3 * parse(Float64, text)
         elseif key == "flow_geometry_G" || key == "flow_geometry_TL"
             other[:flow_geometry] = :bank
+        elseif key == "plate_thermal_mass"
+            return nothing
+        elseif key == "plate_corrugation_spec"
+            keywords[:corrugation] = :chevron_geometry
+        elseif key == "plate_thermal_resistance"
+            keywords[:plate_resistance] = true
+        elseif key == "plate_heat_coeff_spec_TL"
+            other[:heat_spec] = :colburn
+        elseif key == "plate_heat_coeff_spec_2P"
+            two_phase[:heat_spec] = :colburn
+        elseif key == "plate_pressure_loss_spec_TL"
+            other[:loss_spec] = :friction_factor
+        elseif key == "plate_pressure_loss_spec_2P"
+            two_phase[:loss_spec] = :friction_factor
         elseif key == "flow_geometry_MA"
             other[:flow_geometry] = :tubes
         elseif key == "bank_pressure_loss_spec_MA"
@@ -101,7 +121,7 @@ function block_keywords(record, kind)
         end
     end
     keywords[:two_phase] = (; two_phase...)
-    keywords[Dict("2pg" => :gas, "tl2p" => :liquid, "2pma" => :air)[kind]] = (; other...)
+    keywords[Dict("2pg" => :gas, "tl2p" => :liquid, "2pma" => :air, "plate_tl2p" => :liquid)[kind]] = (; other...)
     return keywords
 end
 
@@ -186,7 +206,7 @@ end
 
 function steady_heat(record, keywords, kind)
     network = PhysicalNetwork()
-    two_phase_side = kind == "tl2p" ? 2 : 1
+    two_phase_side = kind in ("tl2p", "plate_tl2p") ? 2 : 1
     other_side = 3 - two_phase_side
     add_two_phase_side!(network, record, two_phase_side)
     add_other_side!(network, record, other_side, kind)
@@ -195,6 +215,9 @@ function steady_heat(record, keywords, kind)
     if kind == "2pma"
         component = CondenserEvaporator2PMA(; air_initial_pressure_Pa=pressure, air_initial_temperature_K=temperature,
             initial_humidity=record["in_RH$other_side"], keywords...)
+    elseif kind == "plate_tl2p"
+        component = PlateCondenserEvaporatorTL2P(; liquid_initial_pressure_Pa=pressure,
+            liquid_initial_temperature_K=temperature, keywords...)
     elseif kind == "2pg"
         component = CondenserEvaporator2PG(; gas_initial_pressure_Pa=pressure, gas_initial_temperature_K=temperature,
             keywords...)
@@ -222,7 +245,9 @@ function steady_heat(record, keywords, kind)
 end
 
 function row_limit(kind, tag)
-    if kind == "2pma"
+    if kind == "plate_tl2p"
+        return get(PLATE_LIMITS, tag, PLATE_LIMIT)
+    elseif kind == "2pma"
         return get(MA_LIMITS, tag, startswith(tag, "evap") ? MA_WET_LIMIT : MA_LIMIT)
     elseif kind == "tl2p"
         return get(TL2P_LIMITS, tag, TL2P_LIMIT)
@@ -232,7 +257,7 @@ end
 
 function compare(kind)
     worst = (0.0, "")
-    for record in csv_records("ce_$kind")
+    for record in csv_records(kind == "plate_tl2p" ? kind : "ce_$kind")
         keywords = block_keywords(record, kind)
         if keywords === nothing || record["tag"] in MA_SKIPPED_TAGS
             continue
@@ -258,7 +283,7 @@ function compare(kind)
 end
 
 # 진단용: BENCH_KINDS="tl2p"이면 그 종류만 돈다.
-const KINDS = split(get(ENV, "BENCH_KINDS", "2pg,tl2p,2pma"), ',')
+const KINDS = split(get(ENV, "BENCH_KINDS", "2pg,tl2p,2pma,plate_tl2p"), ',')
 
 if get(ENV, "BENCH_ROWS_ONLY", "") != "1"
 @testset "508e. Condenser Evaporator (2P-G) Simscape 기록" begin
@@ -274,6 +299,11 @@ end
 @testset "508e. Condenser Evaporator (2P-MA) Simscape 기록" begin
     if "2pma" in KINDS
         compare("2pma")
+    end
+end
+@testset "508e. Plate Condenser Evaporator (TL-2P) Simscape 기록" begin
+    if "plate_tl2p" in KINDS
+        compare("plate_tl2p")
     end
 end
 end

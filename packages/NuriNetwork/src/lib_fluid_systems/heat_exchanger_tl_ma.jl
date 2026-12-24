@@ -205,6 +205,13 @@ heat_exchanger_geometry_area(model::HeatExchangerGeometry) = model.wall_area_m2 
 
 heat_exchanger_port_area(model::HeatExchangerGeometry) = model.port_area_m2
 
+# 두 체적 사이 전도의 한 쪽 저항 L_c/(k A_W) [K/W].
+heat_exchanger_conduction_resistance(model::HeatExchangerGeometry, conductivity) =
+    model.conduction_length_m / (conductivity * model.wall_area_m2)
+
+# 2상 혼합 영역 Nu에 곱하는 수: 관은 1, 판은 면적 확대 계수 φ.
+two_phase_mixture_multiplier(model::HeatExchangerGeometry) = 1.0
+
 heat_exchanger_reynolds(model::HeatExchangerGeometry, mass_flow, viscosity) =
     abs(mass_flow) * model.hydraulic_diameter_m / (model.area_m2 * viscosity)
 

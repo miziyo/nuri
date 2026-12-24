@@ -13,8 +13,8 @@
 2상 열교환기 인터페이스다 (`two_phase_heat_exchanger_interface(geometry; ...)`로 만든다).
 포트는 (A, A 에너지, B, B 에너지, H), 상태는 (p_I, u_I, ρ_c), 내부 미지수는 (ṁ_A, Φ_A, ṁ_B, Φ_B, Q_H)다.
 """
-struct TwoPhaseHeatExchangerInterface <: Component
-    flow::HeatExchangerGeometry
+struct TwoPhaseHeatExchangerInterface{F} <: Component
+    flow::F
     volume_m3::Float64
     time_constant_s::Float64
     energy_spec::Symbol
@@ -25,13 +25,14 @@ struct TwoPhaseHeatExchangerInterface <: Component
 end
 
 """
-    two_phase_heat_exchanger_interface(geometry; time_constant_s=0.1, energy_spec=:temperature,
-        initial_pressure_Pa=101325, initial_temperature_K=293.15, initial_quality=0.5, initial_enthalpy_J_kg=1.5e6)
+    two_phase_heat_exchanger_interface(geometry; volume_m3=geometry.volume_m3, time_constant_s=0.1,
+        energy_spec=:temperature, initial_pressure_Pa=101325, initial_temperature_K=293.15, initial_quality=0.5,
+        initial_enthalpy_J_kg=1.5e6)
 
-쪽 기하 geometry의 2상 인터페이스다. 체적 V는 geometry.volume_m3다. 처음 에너지는 `Pipe2P`와 같은 지정 방식이다
+쪽 유동 모델 geometry (`HeatExchangerGeometry` 또는 판 `PlateFlowModel`)의 2상 인터페이스다. 체적 V는 volume_m3다. 처음 에너지는 `Pipe2P`와 같은 지정 방식이다
 (`:temperature`, `:quality`, `:enthalpy`).
 """
-function two_phase_heat_exchanger_interface(geometry::HeatExchangerGeometry; time_constant_s=0.1,
+function two_phase_heat_exchanger_interface(geometry; volume_m3=geometry.volume_m3, time_constant_s=0.1,
         energy_spec=:temperature, initial_pressure_Pa=101325, initial_temperature_K=293.15, initial_quality=0.5,
         initial_enthalpy_J_kg=1.5e6)
     energy_value = Dict(:temperature => initial_temperature_K, :quality => initial_quality,
@@ -40,7 +41,7 @@ function two_phase_heat_exchanger_interface(geometry::HeatExchangerGeometry; tim
         throw(ArgumentError("energy_spec must be :temperature, :quality or :enthalpy"))
     end
     fluid = DEFAULT_TWO_PHASE_FLUID
-    return TwoPhaseHeatExchangerInterface(geometry, geometry.volume_m3,
+    return TwoPhaseHeatExchangerInterface(geometry, positive_liquid_parameter(volume_m3, :volume_m3),
         positive_liquid_parameter(time_constant_s, :time_constant_s), energy_spec,
         positive_liquid_parameter(initial_pressure_Pa, :initial_pressure_Pa), Float64(energy_value[energy_spec]),
         fluid, three_zone_viscosity_table(fluid))
