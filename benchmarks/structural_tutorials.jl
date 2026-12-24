@@ -44,7 +44,7 @@ const TOLERANCES = [
     "bent_rod_squeeze" => (0.025, false),
     "loaded_beam_frequency" => (6e-3, true),
     "nafems_le1" => (0.02, false),
-    "nafems_le10" => (0.025, false),
+    "nafems_le10" => (0.02, false),
     "nafems_fv32" => (5e-4, true),
     "nafems_fv52" => (0.01, true),
 ]

@@ -18,7 +18,7 @@ const SOLID_SELECTORS = ["faces", "face", "axis", "edge", "point"]
 
 const SOLID_SELECTOR_NEEDS = ["axis" => ["value"], "value" => ["axis"], "region_min" => ["region_max"], "region_max" => ["region_min"]]
 
-solid_material_key(; density_required=false, required=true) = table("material", [
+solid_material_key(; density_required=false, required=true, table_required=required, text="재료") = table("material", [
     number("youngs_modulus", "Pa", "영률 E"; required=required, positive=true),
     number("poisson_ratio", "", "푸아송 비 ν (0.5 미만)"; required=required),
     number("density", "kg/m³", density_required ? "밀도" : "밀도 (중력, 회전, 진동에 필요)"; required=required && density_required, positive=true),
@@ -29,7 +29,7 @@ solid_material_key(; density_required=false, required=true) = table("material", 
     choice("fatigue_group", ["steel", "stainless_steel", "aluminium"], "피로 강도를 구하는 재질 묶음: 압연한 강, 스테인리스강, 알루미늄. `tensile_strength`와 함께 쓴다"),
     number("surface_roughness", "m", "표면 거칠기 Rz. 거칠수록 피로 강도가 작다. 기본값은 압연한 그대로의 표면"; default=200e-6, positive=true),
     number("fatigue_strength", "Pa", "시험한 피로 강도 (평균 응력이 0일 때 견디는 응력의 크기). 적으면 인장 강도와 표면 거칠기 대신 쓴다"; positive=true),
-], "재료"; required=required)
+], text; required=table_required)
 
 solid_mesh_key(text="격자. 비워 두면 툴이 정한다"; max_dofs_key=key("max_dofs", :integer, "자유도의 한도"; default=300000, positive=true)) = table("mesh", [
     number("element_size", "m", "요소의 크기"; auto=true, default="auto", positive=true),
@@ -152,6 +152,9 @@ load_stress_key() = on_off_key("load_stress", "하중의 응력이 진동수를 
 
 const SOLID_NEEDS_SHAPE = "형상. 부품을 [[part]]로 모두 적으면 생략한다"
 
+# 부품이 여럿일 수 있는 솔버의 재료: 부품마다 [part.material]이 있으면 생략한다.
+shared_material_key(; density_required=false) = solid_material_key(; density_required=density_required, table_required=false, text="재료. 부품마다 [part.material]을 적으면 생략한다")
+
 function register_solid_schemas!()
     output = table("output", [vtk_key()], "결과 파일")
     static_keys = [
@@ -167,7 +170,7 @@ function register_solid_schemas!()
         solid_criteria_key(), solid_goal_key(), defeaturing_key(), protect_key(), output,
     ]
     modal_keys = [
-        geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), solid_material_key(; density_required=true), solid_mesh_key(),
+        geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), shared_material_key(; density_required=true), solid_mesh_key(),
         solid_fixed_key(), solid_load_key(), solid_body_key(), solid_temperature_key(),
         table("criteria", [
             number("avoid_frequency", "Hz", "부품을 흔드는 진동수. 도는 기계는 분당 회전수 / 60이다"; positive=true),
@@ -181,7 +184,7 @@ function register_solid_schemas!()
         assembly_keys()..., output,
     ]
     harmonic_keys = [
-        geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), solid_material_key(; density_required=true), refined_mesh_key(),
+        geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), shared_material_key(; density_required=true), refined_mesh_key(),
         solid_fixed_key(), solid_load_key(; with_steady=true), solid_body_key(; with_steady=true),
         table("analysis", [
             key("frequency_range", :vector, "흔드는 진동수의 범위 [처음, 끝]"; unit="Hz", count=2, required=true);
@@ -200,7 +203,7 @@ function register_solid_schemas!()
     contact_dofs_key = key("max_dofs", :integer, "모든 부품의 자유도 합의 한도. 마찰이나 볼트가 있으면 기본값이 $(NuriSolid3D.DEFAULT_FRICTION_DOFS)이다";
                            default=NuriSolid3D.DEFAULT_ASSEMBLY_DOFS, positive=true)
     contact_keys = [
-        geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), solid_material_key(), solid_mesh_key(; max_dofs_key=contact_dofs_key), solid_fixed_key(), solid_load_key(), solid_body_key(; with_rotation=true),
+        geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), shared_material_key(), solid_mesh_key(; max_dofs_key=contact_dofs_key), solid_fixed_key(), solid_load_key(), solid_body_key(; with_rotation=true),
         solid_temperature_key(), solid_point_key(),
         table("analysis", [contact_analysis_keys(); penalty_key()], "해석 방법"),
         solid_criteria_key(), assembly_keys()..., output,

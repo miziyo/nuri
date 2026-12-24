@@ -127,6 +127,7 @@
 | 193 | 일정한 하중이 함께 있을 때의 항복과 피로 판정, 화면에서 일정한 하중 정하기 (2026-12-24) | NuriSolid3D, NuriOperations, NuriScreen | `docs/reports/193-fatigue-with-steady-load.md`. 합친 응력은 CalculiX와 0.2% 안 |
 | 194 | 일정한 하중과 합친 응력을 3D 색으로 보기, 1D 블록 목록의 준비 시간 줄이기 (2026-12-24) | NuriOperations, NuriScreen, NuriSolid3D, NuriDiagram | `docs/reports/194-combined-stress-colors.md`. 블록 목록 준비 319초 → 82초 |
 | 195 | 상자 유동의 온도와 부력, OpenFOAM 튜토리얼 비교 (2026-12-24) | NuriFlow3D, NuriOperations | 공동 3종 속도 1.2~1.6 %, Bénard 대류 열전달 0.3 %, 댐 붕괴 물 자리 5 % (0.2초) (`long_openfoam_tutorials.jl`) |
+| 196 | 구조 해석 툴의 기본 예제 43개를 CalculiX와 비교, 원심력, 법선 고정, 토크, 모서리와 점의 하중, 온도 변화 (2026-12-24) | NuriSolid3D, NuriOperations | 케이스 32개 가운데 27개가 1.5% 안, 가장 큰 차이 4.6% (I 단면 보의 좌굴) |
 | 170 | 1D 블록 연결 화면: 블록을 끌어 놓고, 선으로 잇고, 풀고, 그래프를 본다 (2026-12-23) | NuriDiagram (새 패키지), NuriScreen | 화면에서만 만든 RC 회로가 V(1 − e^(−t/RC))와 5.4 µV (5 V의 1.1e-6) 안. 예제 1D 케이스 73개를 모두 읽음 |
 
 - defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
@@ -304,6 +305,25 @@
 - 구조와 유동은 스레드를 쓴다. `julia -t auto --project=. bin/nuri.jl run 케이스`로 켠다. 안 켜면 답은 같고 더 느리다.
 - 구조의 `StressExclusion`은 안에 사전을 고쳐 쓰므로 여러 스레드에서 함께 부르면 안 된다. 거리 계산 (`signed_distance`)은 함께 불러도 된다.
 - 희소 행렬 덧셈 (`A + B`)은 값이 0인 자리를 지운다. 강성 행렬에 쓰면 한 절점의 세 성분이 다른 자리를 갖게 되어 분해가 느려진다 (`column_groups`).
+
+#### 구조 기본 예제 이어서 하기 (작업 196 다음, 2026-12-24)
+
+목표 (사용자): 다른 구조 해석 툴의 기본 예제를 Nuri가 모두 푼다. 예제마다의 상태와 만들 순서는 [`structural-tutorials.md`](structural-tutorials.md)에 있다.
+
+- 지금: 43개 맞음, 6개 아직 풀지 않음, 15개 기능이 빠짐. 보고서 `reports/196-structural-tutorials.md`.
+- 새 키: `[body] rotation_speed` (원심력), `components = ["normal"]`, `torque`, `edge`, `point`, `[temperature]`, `[[point]]`, `buckling_mode_count`, `[mesh] fictitious_weight`. 코드: `body_loads.jl`, `edge_quadrature.jl`, `point_values.jl`.
+- 새 예제를 더하는 법:
+  1. `benchmarks/calculix/structural_tutorials/run_references.py`에 `@case` 함수를 더하고 돌린다.
+  2. 나온 값을 `references.toml`에 옮긴다.
+  3. `examples/structural_tutorials/이름.toml`을 쓰고 `benchmarks/structural_tutorials.jl`의 `TOLERANCES`에 더한다.
+- 다음: 주위로 나가는 복사열 (NuriHeat3D, NAFEMS T2) → 여러 재료의 열전도와 열응력 → 소성. 아직 풀지 않은 열전도 예제 (NAFEMS T3, T4)도 함께 푼다.
+- 화면 (NuriScreen)에는 새 키가 아직 없다. 케이스 파일과 조작에서만 쓴다.
+
+주의점:
+
+- 요소보다 아주 얇은 판은 빈 자리의 가상 강성 (α = 1e-4) 때문에 뻣뻣해진다. 몫이 1 %를 넘으면 `mesh.fictitious_stiffness`로 알린다. `fictitious_weight = 1e-6`으로 줄이면 맞는다.
+- 요소 하나가 웹과 플랜지를 함께 덮으면 I 단면 보가 비틀림에 뻣뻣해진다 (요소 50 mm에서 +30 %). 요소를 웹의 두께에 가깝게 줄여야 한다. 근본 해결은 껍질 요소나 그 자리만 나누기다.
+- 구멍의 핀 (`components = ["normal"]`)은 CAD 곡면의 정확한 법선을 쓴다. 삼각형의 법선을 쓰면 회전이 막혀 4.6배 뻣뻣해진다.
 
 #### 구조 이어서 하기 (작업 103l 다음, 2026-12-23)
 

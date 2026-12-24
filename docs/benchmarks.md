@@ -306,6 +306,16 @@
 | 100 MPa로 누른 STEP 판의 끝 변위, 진동수 4개: 크기 5e-3, 복소 변위 5e-3 (공진에서 2e-2) (V2) | 공개 코드 | CalculiX C3D10 (`benchmarks/calculix/solid3d_harmonic/`) | 클라우드에서 실행함 |
 | 눌러 맞댄 막대의 첫 공진: 크기와 진동수 5e-3. 이음을 넘는 비율: 한계의 0.9배에서 0, 1.1배에서 1 (V3) | 해석해 | 한 덩어리 막대의 모드 급수 | 해석해 |
 
+## 구조 해석 툴의 기본 예제 (작업 196, 2026-12-24)
+
+`benchmarks/bench_solid3d_tutorials.jl` (23개, 약 1분), `benchmarks/long_structural_tutorials.jl` (9개, `run.jl`은 돌리지 않음). 예제마다의 내용과 차이는 `docs/structural-tutorials.md`에 있다. 허용 차이는 `benchmarks/structural_tutorials.jl`의 `TOLERANCES`다.
+
+| 벤치마크 | 종류 | 출처 | 기준값 확인 |
+|---|---|---|---|
+| FreeCAD FEM 예제 27개 케이스, 허용 1e-3 ~ 5e-2 | 공개 코드 | CalculiX C3D10 (`benchmarks/calculix/structural_tutorials/`) | 클라우드에서 실행함 (2.21) |
+| CalculiX 설명서 5.2, 허용 6e-3 | 공개 코드 | 같음 | 클라우드에서 실행함 |
+| NAFEMS LE1, LE10, FV32, FV52, 허용 2e-2, 2e-2, 5e-4, 1e-2 | 공개 코드 | 같음. NAFEMS의 목표값은 문서에만 적음 | 클라우드에서 실행함 |
+
 ## 충돌 해석 (작업 130 ~ 132, 134, 2026-12-23)
 
 `benchmarks/bench_crash3d.jl`. 따로 설치한 OpenCourant가 있을 때만 푼다 (`docs/crash.md`).

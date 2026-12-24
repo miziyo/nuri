@@ -30,7 +30,7 @@ function point_values(solution::SolidSolution, point; name::AbstractString="")
         throw(ArgumentError("point $(x) is outside the shape"))
     end
     position_of = Dict(element => position for (position, element) in enumerate(mesh.active_elements))
-    positions = touching_positions(mesh, position_of, x)
+    positions = touching_positions(mesh, position_of, x, 1e-6)
     fraction(position) = mesh.volume_fraction[mesh.active_elements[position]]
     if isempty(positions) || maximum(fraction, positions) < TOUCHING_VOLUME_FRACTION
         throw(ArgumentError("point $(x) is not in an element that overlaps the shape"))

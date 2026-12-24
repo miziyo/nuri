@@ -88,7 +88,7 @@ end
         mesh = solid_mesh(tube, 0.005)
         lo = bounding_box(tube).lo
         support(selector) = normal_support(mesh, face_quadrature(mesh, selector))
-        sides = [face.number for face in catalog.faces if !(face.kind == "plane" && abs(face.direction[3]) > 0.5)]
+        sides = [face.number for face in catalog.faces if face.kind != "plane" || abs(face.direction[3]) < 0.5]
         problem = SolidProblem(mesh, LinearElastic(E_PA, 0.3; thermal_expansion_1_K=1e-5); temperature_rise=TemperatureRise(; rise_K=100.0),
                                supports=[support(CadFaceSelector(catalog, sides)), support(FaceSelector(3, lo[3]))])
         solution, _ = solve_linear(problem)
@@ -162,6 +162,12 @@ end
         @test sum(edge.weights_m2) ≈ 0.05
         corner = face_quadrature(mesh, EdgeSelector([(0.2, 0.0, 0.05), (0.2, 0.05, 0.05), (0.15, 0.05, 0.05)]))
         @test sum(corner.weights_m2) ≈ 0.1
+        # 굽은 면이 요소를 스치기만 하면 그 요소를 쓰지 않는다. 면 위의 점은 옆 요소에 잇는다.
+        rod = Cylinder((0.0, 0.0, 0.05), (0.0, 0.0, 1.0), 0.1001, 0.1)
+        rod_mesh = solid_mesh(rod, 0.05; origin=(-0.15, -0.15, 0.0))
+        positions = Dict(element => position for (position, element) in enumerate(rod_mesh.active_elements))
+        @test isempty(NuriSolid3D.touching_positions(rod_mesh, positions, (0.1001, 0.0, 0.05), 1e-6))
+        @test only(face_quadrature(rod_mesh, PointSelector((0.1001, 0.0, 0.05))).weights_m2) == 1.0
         # 단순 지지 보: 양 끝의 아래 모서리만 잡고 위를 민다. δ = 5 q L⁴ / (384 E I) + 전단 q L² / (8 κ G A)
         beam = Box((0.5, 0.025, 0.025), (1.0, 0.05, 0.05))
         mesh = solid_mesh(beam, 0.05)

@@ -92,7 +92,11 @@ function place_quadrature(mesh::SolidMesh, selector::SurfaceSelector, places, we
     position_of = Dict(element => position for (position, element) in enumerate(mesh.active_elements))
     result = FaceQuadrature(Int[], Float64[], Point3[], Vector{Float64}[], selector)
     for (place, weight) in zip(places, weights)
-        positions = touching_positions(mesh, position_of, place)
+        positions = touching_positions(mesh, position_of, place, 1e-6)
+        if isempty(positions)
+            # 꺾은선은 굽은 면에서 조금 떠 있어서, 재료가 없어 쓰지 않는 요소에 들어갈 수 있다. 옆의 쓰이는 요소를 찾는다.
+            positions = touching_positions(mesh, position_of, place, EDGE_SURFACE_TOLERANCE)
+        end
         if isempty(positions) || abs(signed_distance(mesh.shape, place)) > EDGE_SURFACE_TOLERANCE * smallest_element_size(mesh)
             throw(ArgumentError("point $(place) of the chosen edge or point is not on the surface of the shape"))
         end
@@ -106,9 +110,9 @@ function place_quadrature(mesh::SolidMesh, selector::SurfaceSelector, places, we
     return result
 end
 
-# 점을 담거나 점에 닿은 쓰이는 요소들의 위치 (`mesh.active_elements` 순서).
-function touching_positions(mesh::SolidMesh, position_of::Dict{Int, Int}, point::Point3)
-    nudge_m = 1e-6 * smallest_element_size(mesh)
+# 점을 담거나 점에서 요소 크기의 `reach`배 안에 있는 쓰이는 요소들의 위치 (`mesh.active_elements` 순서).
+function touching_positions(mesh::SolidMesh, position_of::Dict{Int, Int}, point::Point3, reach::Real)
+    nudge_m = reach * smallest_element_size(mesh)
     positions = Int[]
     for k in (-1, 1), j in (-1, 1), i in (-1, 1)
         moved = ntuple(axis -> clamp(point[axis] + (i, j, k)[axis] * nudge_m, mesh.origin[axis],
