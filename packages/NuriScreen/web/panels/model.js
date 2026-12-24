@@ -1,7 +1,7 @@
 // 패널 "CAD 모델": 치수를 고치고, 작업의 차례를 보고, 작업을 더하거나 지운다. 작업 하나의 칸은 panels/feature.js에 있다.
 
 import { facts, make, short } from '../dom.js';
-import { errorTexts } from '../model.js';
+import { errorTexts } from '../built_file.js';
 import { analysisStart } from '../new_analysis.js';
 
 export const TYPE_TEXTS = { sketch: '스케치', import: 'STEP 가져오기', extrude: '돌출', revolve: '회전', loft: '두 스케치 잇기', hole: '구멍', fillet: '둥글기', chamfer: '모따기', shell: '껍질', pattern: '되풀이', mirror: '거울', remove: '면 지우기', inner_space: '속 공간 뽑기' };
@@ -189,7 +189,7 @@ export function show(body, app) {
       make('div', { className: 'row' }, ...actionsOn(names, names.length > 0 && Boolean(app.face(app.selected[0])?.normal)).map(([text, type, values]) => button(text, () => (type === 'sketch' ? app.guide.place(values) : model.startFeature(type, values))))));
   }
 
-  // 다른 칸을 적는 동안에는 치수 칸을 다시 만들지 않는다. 적던 글이 지워지기 때문이다.
+  // 치수 칸을 고른 동안에는 치수 칸을 다시 만들지 않는다. 고른 자리나 적던 글을 잃기 때문이다.
   let isWaiting = false;
   function draw() {
     if (!question.hidden && model.read?.revision !== askedRevision) closeQuestion(); // 그 사이에 파일이 바뀌었다.
@@ -198,7 +198,7 @@ export function show(body, app) {
     drawFeatures();
     drawActions();
     drawAnalyses();
-    isWaiting = parameters.contains(document.activeElement) && document.activeElement.value !== document.activeElement.defaultValue;
+    isWaiting = parameters.contains(document.activeElement) && document.activeElement.matches('input');
     if (!isWaiting) drawParameters();
   }
 

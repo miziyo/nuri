@@ -1,6 +1,6 @@
 # OpenFOAM ASCII 결과에서 경계면마다 유량, 넓이 평균 압력, 힘을 구한다. OpenFOAM의 function object를 쓰지 않는다.
 # 까닭: Ubuntu 24.04 apt의 OpenFOAM 1912는 점성력을 맞게 풀지만 function object를 켜면 멈춘다 (IOstream "sha1" 오류).
-# 쓰임: julia benchmarks/openfoam/patch_values.jl <작업 폴더> <동점성 계수>
+# 쓰임: julia benchmarks/openfoam/patch_values.jl <작업 폴더> <동점성 계수> [시각 폴더의 이름, 기본은 가장 늦은 시각]
 # 압력은 경계 옆 칸 중심의 값이다 (기울기 0 경계의 값과 같다). 압력을 정한 경계는 정한 값이 아니라 옆 칸의 값이 나온다.
 # 힘 (밀도 1): 압력 p S + 마찰 ν (u_칸 − u_면)의 접선 성분 |S| / (칸 중심에서 면까지 수직 거리). 벽에서만 뜻이 있다.
 using LinearAlgebra
@@ -59,7 +59,7 @@ function read_patches(path)
     return [(name=m[1], faces=(parse(Int, m[3]) + 1):(parse(Int, m[3]) + parse(Int, m[2]))) for m in eachmatch(pattern, text)]
 end
 
-function main(case, viscosity)
+function main(case, viscosity, time_name=nothing)
     mesh = joinpath(case, "constant", "polyMesh")
     points = [numbers(Float64, line) for line in list_lines(joinpath(mesh, "points"))]
     faces = [numbers(Int, last(split(line, '('))) .+ 1 for line in list_lines(joinpath(mesh, "faces"))]
@@ -68,7 +68,7 @@ function main(case, viscosity)
     geometry = [face_geometry(points[face]) for face in faces]
     areas, centers = first.(geometry), last.(geometry)
     cells = cell_centers(areas, centers, owner, neighbour)
-    folder = latest_time_directory(case)
+    folder = time_name === nothing ? latest_time_directory(case) : joinpath(case, time_name)
     pressure = only.(read_internal_field(joinpath(folder, "p")))
     velocity = read_internal_field(joinpath(folder, "U"))
     println("time ", basename(folder), " cells ", length(cells))
@@ -92,4 +92,4 @@ function main(case, viscosity)
     end
 end
 
-main(ARGS[1], parse(Float64, ARGS[2]))
+main(ARGS[1], parse(Float64, ARGS[2]), get(ARGS, 3, nothing))

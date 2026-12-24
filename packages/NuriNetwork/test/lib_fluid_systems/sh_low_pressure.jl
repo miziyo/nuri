@@ -129,6 +129,48 @@ const SH_LP_PIPE_COLUMNS = ("q_A_m3_s" => 1, "q_B_m3_s" => 3, "p_A_Pa" => 5, "p_
         @test fluid.fluid.kinematic_viscosity_m2_s ≈ 2e-5
     end
 
+    @testset "공개 물성 표 (505l)" begin
+        @test length(sh_fluid_names()) == 24
+        # 측정점은 그대로 돌려준다 (Eastman Skydrol 자료, Shell Tellus S2 M 자료, IAPWS-95).
+        skydrol = sh_fluid_properties(1; temperature_C=38)
+        @test skydrol.kinematic_viscosity_m2_s ≈ 11.10e-6 rtol = 1e-12
+        @test sh_fluid_properties(1; temperature_C=25).density_kg_m3 ≈ 1008.0 rtol = 1e-12
+        @test skydrol.bulk_modulus_Pa ≈ 231000 * 6894.757293168 * exp(-0.0055 * 0.2) rtol = 1e-12
+        @test sh_fluid_properties(15; temperature_C=0).kinematic_viscosity_m2_s ≈ 338e-6 rtol = 1e-12
+        @test sh_fluid_properties(15; temperature_C=15).density_kg_m3 ≈ 875.0 rtol = 1e-12
+        water = sh_fluid_properties(24; temperature_C=20)
+        @test water.density_kg_m3 ≈ 998.20715 rtol = 1e-12
+        @test water.kinematic_viscosity_m2_s ≈ 1.0033951e-6 rtol = 1e-12
+        @test water.bulk_modulus_Pa ≈ 2.1790627e9 rtol = 1e-12
+        # 측정점 사이: Walther 직선이 두 측정점 사이의 값을 준다.
+        middle = sh_fluid_properties(14; temperature_C=20).kinematic_viscosity_m2_s
+        @test 22e-6 < middle < 180e-6
+        # API 팽창 식과 따로 잰 디젤 밀도 (ULSD, 70 °C 801.3 kg/m³)의 차이는 0.2 % 안이다.
+        @test sh_fluid_properties(21; temperature_C=70).density_kg_m3 ≈ 801.3 rtol = 2e-3
+        # 온도가 오르면 ρ, ν, β가 준다.
+        for number in 1:24
+            cold = sh_fluid_properties(number; temperature_C=0)
+            hot = sh_fluid_properties(number; temperature_C=90)
+            @test hot.density_kg_m3 < cold.density_kg_m3
+            @test hot.kinematic_viscosity_m2_s < cold.kinematic_viscosity_m2_s
+        end
+        @test_throws ArgumentError sh_fluid_properties(0)
+        @test_throws ArgumentError sh_fluid_properties(25)
+        @test_throws ArgumentError sh_fluid_properties(1; temperature_C=-70)
+        @test_throws ArgumentError sh_fluid_properties(1; temperature_C=260)
+        @test_throws ArgumentError sh_fluid_properties(23; temperature_C=150)
+        @test_throws ArgumentError sh_fluid_properties(24; temperature_C=-5)
+        block = HydraulicFluidSH(; fluid=24, temperature_C=20, trapped_air_fraction=0)
+        @test block.fluid.density_kg_m3 ≈ 998.20715 rtol = 1e-12
+        @test block.fluid.bulk_modulus_Pa ≈ 2.1790627e9 rtol = 1e-12
+        default = HydraulicFluidSH()
+        expected = sh_fluid_properties(1; temperature_C=60)
+        @test default.fluid.kinematic_viscosity_m2_s ≈ expected.kinematic_viscosity_m2_s
+        override = HydraulicFluidSH(; fluid=3, bulk_modulus_Pa=1.2e9)
+        @test override.fluid.bulk_modulus_Pa == 1.2e9
+        @test override.fluid.density_kg_m3 ≈ sh_fluid_properties(3).density_kg_m3
+    end
+
     @testset "Simscape 탐침 (식)" begin
         custom = (CustomHydraulicFluid().fluid,)
         noncircular = (; cross_section=:noncircular, area_m2=2e-4, hydraulic_diameter_m=8e-3, shape_factor=50,

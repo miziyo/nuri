@@ -51,7 +51,7 @@ buckling_check = "off"
     @test judge(params, stored(1e6, checked("ok"); more=[quantity("buckling_load_factor", -3.0)]))["verdict"] == "ok"
     excluded = judge(params, stored(1e6, checked("ok"); more=[quantity("excluded_von_mises_1", 9e9)]))
     @test excluded["verdict"] == "ok" && any(occursin("1곳", reason) for reason in excluded["reasons"])
-    @test judge(Dict("case" => Dict("solver" => "heat3d_transient")), stored(1.0, checked("ok"))) === nothing
+    @test judge(Dict("case" => Dict("solver" => "heat1d_transient")), stored(1.0, checked("ok"))) === nothing
 end
 
 @testset "온도의 판정" begin
@@ -110,6 +110,107 @@ faces = [COLD]"""
     @test high["verdict"] == "unknown" && any(occursin("mode_count", reason) for reason in high["reasons"])
 end
 
+@testset "흔들리는 하중의 판정" begin
+    settled(change, status, step_count) = NuriOperations.is_stress_settled(change, status === nothing ? nothing : (; steps=1:step_count, status))
+    @test settled(0.10, nothing, 0) && !settled(0.20, nothing, 0)
+    @test settled(0.01, :converged, 3)
+    # 나누다가 한도에서 멈추면 마지막 변화가 작아도 아직 정해지지 않은 값이다.
+    @test !settled(0.10, :limit, 2) && !settled(0.01, :growing, 4)
+    # 한 번도 나누지 못했으면 두 격자의 차이로 본다.
+    @test settled(0.10, :limit, 1) && !settled(0.20, :limit, 1)
+    function stored(stress_pa; half_pa=nothing, status="ok")
+        damping = record("name" => "damping", "status" => half_pa === nothing ? "ok" : "unknown", "text" => "감쇠", "half_damping_stress_Pa" => half_pa)
+        return Dict("quantities" => [record("name" => "max_von_mises", "value" => stress_pa)],
+                    "checks" => [record("name" => "stress_convergence", "status" => status, "text" => "이유", "change" => 0.1), damping])
+    end
+    params = Dict("case" => Dict("solver" => "solid3d_harmonic"), "material" => Dict("yield_strength" => 330e6, "fatigue_strength" => 330e6))
+    good = judge(params, stored(100e6))
+    @test good["verdict"] == "ok" && good["safety_factor"] ≈ 3.0
+    @test any(occursin("피로", reason) for reason in good["reasons"])
+    @test judge(params, stored(250e6))["verdict"] == "fail"
+    # 감쇠비를 가정했으면 절반일 때의 응력으로도 견뎌야 한다.
+    @test judge(params, stored(100e6; half_pa=190e6))["verdict"] == "ok"
+    @test judge(params, stored(100e6; half_pa=250e6))["verdict"] == "unknown"
+    @test judge(params, stored(250e6; half_pa=500e6))["verdict"] == "fail"
+    @test judge(params, stored(100e6; status="warning"))["verdict"] == "unknown"
+    @test judge(Dict("case" => Dict("solver" => "solid3d_harmonic")), stored(100e6))["verdict"] == "unknown"
+end
+
+@testset "피로 판정" begin
+    strength(; values...) = NuriOperations.fatigue_strength(Dict{String, Any}(String(key) => value for (key, value) in values))
+    steel(; roughness=2e-4) = strength(tensile_strength=470e6, fatigue_group="steel", surface_roughness=roughness)
+    aluminium = strength(tensile_strength=290e6, fatigue_group="aluminium", surface_roughness=1e-6)
+    at = NuriOperations.strength_at
+
+    @testset "FKM 식의 손계산" begin
+        # 1 µm보다 매끈하면 표면의 영향이 없다: 0.45 · 470 MPa.
+        @test steel(roughness=1e-7).limit_pa ≈ 0.45 * 470e6 rtol = 1e-12
+        # K_R = 1 − 0.22 · 2.30103 · lg(2 · 470 / 400) = 1 − 0.22 · 2.30103 · 0.371068 = 0.812154
+        @test steel().limit_pa ≈ 0.45 * 470e6 * 0.812154 rtol = 1e-5
+        @test strength(tensile_strength=470e6, fatigue_group="steel").limit_pa == steel().limit_pa
+        # 강은 백만 번 뒤로 그대로이고, 알루미늄은 1억 번까지 (1/100)^(1/15) = 0.7356배로 준다.
+        @test at(steel(), 1e9) == at(steel(), 1e6) == at(steel(), Inf)
+        @test at(aluminium, 1e6) ≈ 0.3 * 290e6
+        @test at(aluminium, 1e8) ≈ 0.3 * 290e6 * 0.735642 rtol = 1e-5
+        @test at(aluminium, Inf) == at(aluminium, 1e8)
+        # 기울기 5: 10만 번은 10^(1/5) = 1.584893배. 1만 번보다 적으면 1만 번의 값이다.
+        @test at(steel(), 1e5) / steel().limit_pa ≈ 1.584893 rtol = 1e-6
+        @test at(steel(), 10) == at(steel(), 1e4)
+    end
+    @testset "횟수는 강도의 거꾸로다" begin
+        for strength in (steel(), aluminium), cycles in (2e4, 5e5, 1e6, 3e7)
+            if cycles <= 1e6 || strength.group.has_late_knee
+                @test NuriOperations.cycles_to_failure(strength, at(strength, cycles) * (1 + 1e-12)) ≈ cycles rtol = 1e-6
+            end
+        end
+        @test NuriOperations.cycles_to_failure(steel(), 0.9 * steel().limit_pa) == Inf
+        @test NuriOperations.cycles_to_failure(steel(), 3 * steel().limit_pa) === nothing
+        @test NuriOperations.cycles_to_failure(strength(fatigue_strength=100e6), 101e6) === nothing
+    end
+    @testset "재질" begin
+        table = Dict(entry.name => entry for entry in NuriOperations.MATERIALS)
+        @test all(entry -> entry.tensile_strength_pa > entry.yield_strength_pa, values(table))
+        # 앞에서 만든 케이스에는 이름과 항복 강도만 있다. 항복 강도를 고쳤으면 표의 재질이 아니다.
+        @test strength(name="S355", yield_strength=355e6).limit_pa == steel().limit_pa
+        @test strength(name="S355", yield_strength=400e6) === nothing
+        # 티타늄은 FKM 식에 없다. 시험한 값이 있어야 한다.
+        @test strength(name="Ti-6Al-4V", yield_strength=828e6, tensile_strength=895e6) === nothing
+        @test strength(tensile_strength=895e6, fatigue_strength=400e6).limit_pa == 400e6
+    end
+    @testset "판정" begin
+        stored(stress_pa; half_pa=nothing) = Dict("quantities" => [record("name" => "max_von_mises", "value" => stress_pa), record("name" => "max_von_mises_frequency", "value" => 100.0)],
+            "checks" => [record("name" => "stress_convergence", "status" => "ok", "text" => "이유", "change" => 0.0),
+                         record("name" => "damping", "status" => "ok", "text" => "감쇠", "half_damping_stress_Pa" => half_pa)])
+        params(; time_s=nothing, changes...) = Dict("case" => Dict("solver" => "solid3d_harmonic"), "criteria" => time_s === nothing ? Dict() : Dict("shaking_time" => time_s),
+            "material" => merge(Dict{String, Any}("yield_strength" => 355e6, "tensile_strength" => 470e6, "fatigue_group" => "steel"),
+                                Dict{String, Any}(String(key) => value for (key, value) in changes)))
+        limit_pa = steel().limit_pa # 171.8 MPa
+        @test judge(params(), stored(limit_pa / 1.51))["verdict"] == "ok"
+        weak = judge(params(), stored(limit_pa / 1.49))
+        # 항복으로는 여유가 3배인데 피로로 약하다.
+        @test weak["verdict"] == "fail" && weak["safety_factor"] > 3 && weak["fatigue"]["safety_factor"] ≈ 1.49
+        # 짧게 흔들면 견딘다: 1만 초 · 100 Hz = 백만 번, 1000초 = 10만 번.
+        long = judge(params(), stored(limit_pa))
+        @test long["fatigue"]["life_s"] ≈ 1e6 / 1.5^5 / 100 && any(occursin("22분", reason) for reason in long["reasons"])
+        @test judge(params(time_s=1000), stored(limit_pa))["verdict"] == "ok"
+        @test judge(params(time_s=10000), stored(limit_pa))["verdict"] == "fail"
+        # 견디는 시간은 다른 기준도 만족할 때만 알린다. 항복이 약하면 짧게 흔들어도 안전하지 않다.
+        yielding = judge(params(yield_strength=235e6), stored(200e6))
+        @test yielding["verdict"] == "fail" && yielding["fatigue"]["life_s"] === nothing && !any(occursin("흔들 수 있는 시간", reason) for reason in yielding["reasons"])
+        # 감쇠비를 가정했으면 절반일 때의 응력으로 시간을 구한다.
+        assumed = judge(params(), stored(limit_pa / 2; half_pa=limit_pa))
+        @test assumed["fatigue"]["life_s"] ≈ long["fatigue"]["life_s"]
+        @test judge(params(time_s=0.99 * assumed["fatigue"]["life_s"]), stored(limit_pa / 2; half_pa=limit_pa))["verdict"] == "ok"
+        @test judge(params(), stored(limit_pa / 2; half_pa=300e6))["fatigue"]["life_s"] === nothing
+        # 감쇠비가 절반일 때의 응력이 피로로 약하면 만족하지 않는다.
+        @test judge(params(), stored(limit_pa / 2; half_pa=limit_pa))["verdict"] == "unknown"
+        # 피로 강도를 모르면 항복의 여유가 커도 만족이라고 하지 않는다.
+        unknown = judge(Dict("case" => Dict("solver" => "solid3d_harmonic"), "material" => Dict("yield_strength" => 355e6)), stored(10e6))
+        @test unknown["verdict"] == "unknown" && any(occursin("material.fatigue_strength", reason) for reason in unknown["reasons"])
+        @test judge(params(), stored(300e6))["verdict"] == "fail"
+    end
+end
+
 const SHAKEN_PLATE = """
 [case]
 name = "떨리는 판"
@@ -163,6 +264,67 @@ frequency_tolerance = 0.05   # 시험 시간을 줄이려고 요소를 크게 �
     end
 end
 
+@testset "흔들리는 부품의 표면 값" begin
+    mktempdir() do folder
+        project = Project(folder)
+        call(name; input...) = call_operation(project, name, Dict{String, Any}(String(key) => value for (key, value) in input))
+        cp(joinpath(REPOSITORY, "examples", "step", "plate_hole.step"), joinpath(folder, "plate.step"))
+        shaken = replace(SHAKEN_PLATE, "solid3d_modal" => "solid3d_harmonic", r"mode_count.*\n.*" => "frequency_range = [100.0, 1500.0]\nresponse_tolerance = 0.2\n[base]\nacceleration = [0.0, 0.0, 10.0]")
+        write(joinpath(folder, "a.toml"), shaken)
+        settings = Dict(entry["path"] => entry for entry in call("case_settings"; path="a.toml")["settings"])
+        @test settings["analysis.damping_ratio"]["value"] == 0.02 && occursin("가정", settings["analysis.damping_ratio"]["reason"])
+        run_id = call("run_start"; path="a.toml", threads=1)["run_id"]
+        @test wait_for_run(project, run_id)["state"] == "done"
+        result = call("result_read"; run_id=run_id, series=["max_displacement", "peak_point_von_mises"])
+        amount(name) = only(entry for entry in result["quantities"] if entry["name"] == name)
+        @test [check["name"] for check in result["checks"]] == ["response_convergence", "stress_convergence", "damping"]
+        # 그래프의 가장 큰 값이 표의 값과 같다.
+        for (series, name) in zip(result["series"], ("max_displacement", "max_von_mises"))
+            @test maximum(series["values"]) ≈ amount(name)["value"] rtol = 1e-3
+        end
+        field = call("result_field"; run_id=run_id)
+        @test all(entry["frequency_Hz"] > 700 for entry in field["fields"])
+        probed(name, place) = only(entry for entry in only(call("result_probe"; run_id=run_id, points=[Dict{String, Any}("point_m" => place)])["points"])["values"] if entry["name"] == name)
+        @test probed("displacement", amount("max_displacement")["location_m"])["value"] ≈ amount("max_displacement")["value"] rtol = 1e-3
+        @test probed("von_mises", amount("max_von_mises")["location_m"])["value"] ≈ amount("max_von_mises")["value"] rtol = 0.05
+    end
+    # 일정한 하중의 응력은 강성에 넣지 않아도 (load_stress = "off") 있다고 알리고 판정하지 않는다.
+    mktempdir() do folder
+        text = replace(SHAKEN_PLATE, "solid3d_modal" => "solid3d_harmonic", "density = 7800.0" => "density = 7800.0\nyield_strength = 355e6",
+                       r"mode_count.*\n.*" => "frequency_range = [100.0, 1500.0]\nresponse_tolerance = 0.2\ndamping_ratio = 0.02\nload_stress = \"off\"\n[base]\nacceleration = [0.0, 0.0, 1.0]")
+        shape = "plate.step" => joinpath(REPOSITORY, "examples", "step", "plate_hole.step")
+        steady = "\n[[load]]\nface = \"x_max\"\nforce = [1.0e6, 0.0, 0.0]\nsteady = true\n"
+        steady_statuses = map((text, text * steady)) do case_text
+            write(joinpath(folder, "a.toml"), replace(case_text, shape))
+            case = NuriCore.load_case(joinpath(folder, "a.toml"))
+            checks = NuriOperations.result_checks(NuriOperations.NuriSolid3D.run_solid3d_harmonic_case(case))
+            return [check["status"] for check in checks if check["name"] == "steady_stress"]
+        end
+        @test steady_statuses == (String[], ["unknown"]) # "ok"가 아닌 근거가 있으면 judge_shaking이 판정하지 않는다.
+    end
+    # 두 방향이 90° 어긋나 돌면서 떨리는 점도 가장 멀리 간 순간을 찾는다.
+    for displacement in ((1.0 + 2.0im, 0.5im, -1.0 + 0.0im), (0.0im, 3.0 + 0.0im, 1.0im))
+        size_at(turn) = sqrt(sum(value -> abs2(real(value * turn)), displacement))
+        @test size_at(NuriOperations.farthest_turn(displacement)) ≈ maximum(size_at(cispi(step / 1000)) for step in 0:2000) rtol = 1e-5
+    end
+end
+
+@testset "부품 안쪽의 표본" begin
+    shape = NuriGeometry.Box((0.0, 0.0, 0.0), (0.1, 0.05, 0.01))
+    # 굽힘 응력처럼 두께에 비례하는 값. x가 0.03보다 큰 쪽은 지운 특징이라서 재료가 없다.
+    value(point) = point[1] > 0.03 ? nothing : (1.0 + 100 * point[3],)
+    samples = NuriOperations.inner_samples(shape, value, 1)
+    @test prod(samples.counts) <= 300_000 && samples.counts[3] > 15
+    volume = Dict("lower_m" => samples.lower_m, "spacing_m" => samples.spacing_m, "counts" => samples.counts)
+    read_at(point, list) = NuriOperations.blend(list, NuriOperations.sample_cell(volume, point)...)
+    for z in (-0.005, -0.0021, 0.0, 0.0033, 0.005) # 표면에서도 맞는 값이 나온다.
+        @test read_at((0.01, 0.01, z), vec(samples.values)) ≈ 1 + 100z atol = 1e-6
+    end
+    @test read_at((0.01, 0.01, 0.0), samples.distance_m) < 0
+    @test read_at((0.04, 0.01, 0.0), samples.distance_m) > 0 # 재료가 없는 자리는 바깥이다.
+    @test read_at((0.0299, 0.0, 0.002), vec(samples.values)) ≈ 1.2 atol = 0.02 # 경계에서 0으로 흐려지지 않는다.
+end
+
 @testset "열전도의 표면 온도와 믿을 근거" begin
     mktempdir() do folder
         project = Project(folder)
@@ -195,14 +357,63 @@ end
         temperatures = read_floats("temperature")
         @test length(x) == length(temperatures) == field["vertex_count"]
         @test all(item -> item["name"] != "displacement", field["arrays"])
-        only_field = only(field["fields"])
+        only_field, inner_field = field["fields"]
+        # 안쪽: 단면이 고른 판의 앞쪽에서는 온도가 x에만 달렸다. 표본을 이은 값이 표면의 값과 같다.
+        @test inner_field["name"] == "temperature_inside"
+        at(x) = call("result_probe"; run_id=run_id, points=Any[Dict{String, Any}("point_m" => [x, 0.0, z]) for z in (0.0, maximum(face["center_m"][3] for face in faces))])["points"]
+        inside, outside = at(0.05)
+        inner_K(entry) = only(value["value"] for value in entry["values"] if value["name"] == "temperature_inside")
+        @test inner_K(inside) ≈ only(value["value"] for value in outside["values"] if value["name"] == "temperature") atol = 0.3
         @test only_field["lowest"] ≈ minimum(temperatures) atol = 1e-3
         @test only_field["limit"] ≈ maximum(temperatures) atol = 1e-3
         # 뜨거운 끝은 400 K다. 식는 끝은 나간 열 / (h A)만큼 주위보다 뜨겁다.
         @test all(isapprox(400.0; atol=0.5), temperatures[x .< minimum(x) + 1e-6])
         cold_ends = temperatures[x .> maximum(x) - 1e-6]
+        ends = [Dict{String, Any}("point_m" => collect(only(face["center_m"] for face in faces if face["number"] == number))) for number in (hot, cold)]
+        probed = [first(entry["values"]) for entry in call("result_probe"; run_id=run_id, points=Any[ends...])["points"]]
+        @test all(value -> value["name"] == "temperature" && value["unit"] == "K", probed)
+        @test probed[1]["value"] ≈ 400.0 atol = 0.5
+        @test minimum(cold_ends) <= probed[2]["value"] <= maximum(cold_ends)
         area_m2 = only(face["area_m2"] for face in faces if face["number"] == cold)
         @test sum(cold_ends) / length(cold_ends) ≈ 300 + amount("heat_in_1") / (1000 * area_m2) atol = 0.5
+    end
+end
+
+@testset "시간에 따라 변하는 온도" begin
+    mktempdir() do folder
+        project = Project(folder)
+        call(name; input...) = call_operation(project, name, Dict{String, Any}(String(key) => value for (key, value) in input))
+        cp(joinpath(REPOSITORY, "examples", "step", "stepped_plate.step"), joinpath(folder, "plate.step"))
+        # 좁은 쪽 끝을 갑자기 400 K로 만든다. 열이 넓은 쪽에 닿기 전에는 끝없이 긴 막대와 같다: T = T₀ + (T₁ − T₀) erfc(x / (2√(αt))).
+        faces = call("shape_inspect"; path="plate.step")["faces"]
+        hot = argmax(face -> haskey(face, "normal") ? face["center_m"][1] : -Inf, faces)
+        case = replace(split(HEATED_BLOCK, "[[boundary]]")[1], "heat3d_steady" => "heat3d_transient", "root_cells = 4" => "root_cells = 8", "conductivity = 50.0" => "conductivity = 50.0\ndensity = 7850.0\nspecific_heat = 480.0") *
+               "[[boundary]]\nkind = \"temperature\"\ntemperature = 400.0\nfaces = [$(hot["number"])]\n[time]\nend_time = 20.0\ninitial_temperature = 300.0\n[criteria]\nmax_temperature = 390.0\n" *
+               "[[probe]]\nname = \"끝 옆\"\npoint = [$(hot["center_m"][1] - 0.01), 0.0, 0.0]\n"
+        write(joinpath(folder, "a.toml"), case)
+        @test call("case_check"; path="a.toml")["ok"]
+        settings = Dict(entry["path"] => entry for entry in call("case_settings"; path="a.toml")["settings"])
+        @test settings["time.time_step"]["automatic"] && !haskey(settings, "time.save_every")
+
+        run_id = call("run_start"; path="a.toml", threads=1)["run_id"]
+        @test wait_for_run(project, run_id)["state"] == "done"
+        result = call("result_read"; run_id=run_id, series=["max_temperature", "끝 옆"])
+        @test all(check -> check["status"] == "ok", result["checks"]) && length(result["checks"]) == 2
+        @test result["judgement"]["verdict"] == "fail"
+        series = Dict(entry["name"] => entry for entry in result["series"])
+        @test issorted(series["끝 옆"]["values"]) && series["끝 옆"]["along_values"][end] == 20.0
+
+        point = [hot["center_m"][1] - 0.01, 0.0, 0.0]
+        probed = call("result_probe"; run_id=run_id, points=Any[Dict{String, Any}("point_m" => point)])
+        inner = only(value for value in only(probed["points"])["values"] if value["name"] == "temperature_inside")
+        @test length(inner["history"]) == length(probed["times_s"]) == 51 && inner["history"][end] ≈ inner["value"]
+        # erfc(0.01 / (2√(αt)))의 값, α = 50 / (7850 · 480)
+        for (time_s, share) in ((4.0, 0.3319), (10.0, 0.5394), (20.0, 0.6642))
+            number = findfirst(value -> isapprox(value, time_s), probed["times_s"])
+            @test inner["history"][number] ≈ 300 + 100 * share atol = 1.0
+            @test series["끝 옆"]["values"][number] ≈ 300 + 100 * share atol = 1.0
+        end
+        @test only(inner["history"][1:1]) ≈ 300.0 atol = 0.01
     end
 end
 
@@ -235,6 +446,31 @@ end
             # 고르게 당긴 곳의 변형률은 σ / E다.
             @test sum(at(0.06)) / length(at(0.06)) > 100e6 / 210e9 * 0.06
             @test maximum(abs, at(-0.06)) < 1e-7
+        end
+        @testset "정한 자리의 응력과 변위" begin
+            probe(points...) = call("result_probe"; run_id=run_id, points=Any[Dict{String, Any}("point_m" => collect(point)) for point in points])["points"]
+            top_m = maximum(point -> point[3], points) + field["origin_m"][3]
+            middle_m = field["origin_m"][2]
+            pulled, near, far = probe((0.045, middle_m, top_m), (0.045, middle_m, top_m + 1e-4), (0.045, middle_m, top_m + 0.02))
+            stress, move = pulled["values"]
+            @test [stress["name"], move["name"]] == ["von_mises", "displacement"]
+            # 부품 안: 고르게 당긴 곳의 응력은 안쪽도 100 MPa다.
+            inner = Dict(value["name"] => value for value in only(probe((0.045, middle_m, 0.6 * top_m)))["values"])
+            @test inner["von_mises_inside"]["value"] ≈ 100e6 rtol = 0.02
+            @test inner["displacement_inside"]["vector"][1] ≈ move["vector"][1] rtol = 0.02
+            @test stress["value"] ≈ 100e6 rtol = 0.03
+            @test pulled["surface_distance_m"] < 1e-8
+            @test near["surface_distance_m"] ≈ 1e-4 rtol = 1e-3
+            @test near["values"][1]["value"] ≈ stress["value"] rtol = 1e-9
+            @test move["value"] ≈ sqrt(sum(abs2, move["vector"])) && move["vector"][1] > 0
+            # 두 자리의 변위 차이는 고른 변형률 σ / E에서 나온다.
+            other = only(probe((0.035, middle_m, top_m)))["values"][2]
+            @test move["vector"][1] - other["vector"][1] ≈ 100e6 / 210e9 * 0.01 rtol = 0.03
+            @test isempty(far["values"]) && occursin("표면에서", far["message"])
+            # 꼭짓점에서는 화면에 그린 값과 같다.
+            at = argmax(stresses .* (stresses .<= field["fields"][1]["limit"]))
+            @test only(probe(points[at] .+ field["origin_m"]))["values"][1]["value"] ≈ stresses[at] rtol = 1e-3
+            @test failure_code(project, "result_probe", Dict("run_id" => run_id, "points" => Any[Dict{String, Any}("point_m" => [1.0, 2.0])])) == "invalid_input"
         end
         @testset "면이 만나는 모서리가 벌어지지 않는다" begin
             groups = Dict{NTuple{3, Int}, Vector{Int}}()

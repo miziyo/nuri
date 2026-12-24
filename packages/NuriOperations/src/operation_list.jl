@@ -60,6 +60,9 @@ function register_run_operations!()
         result_read; read_only=true))
     register_operation!(Operation("result_field", "표면의 값 (응력과 변위, 온도, 진동 모양)을 화면에 그릴 배열로 준다. 큰 배열은 data_file (이진 파일)에 있다. 숫자를 알고 싶으면 result_read를 쓴다.",
         [RUN_FIELD], result_field; read_only=true))
+    register_operation!(Operation("result_probe", "끝난 풀이의 정한 자리에서 값을 읽는다. 구조는 응력과 변위 (방향도), 열전도는 온도, 진동은 모양의 크기, 관 속 흐름은 속도와 압력. 이름이 _inside로 끝나는 값은 부품 안의 그 자리에서, 나머지 고체의 값은 가장 가까운 표면의 점에서 읽는다. 표면까지의 거리도 알린다. 시간에 따라 변하는 열전도면 시각 (times_s)마다의 값 (history)도 준다.",
+        [RUN_FIELD, InputField("points", :objects, "읽을 자리. 예: [{\"point_m\": [0.01, 0.0, 0.005]}]. $(LARGEST_PROBE_COUNT)곳까지"; required=true)],
+        result_probe; read_only=true))
 end
 
 function register_model_operations!()
@@ -95,6 +98,31 @@ function register_model_operations!()
         [model_field, InputField("output", :string, "STEP 파일의 경로. 적지 않으면 모델 파일 옆의 같은 이름")], model_build; read_only=false))
 end
 
+function register_assembly_operations!()
+    path_field = InputField("path", :string, "조립품 파일 (.toml)의 경로 (프로젝트 폴더 기준)"; required=true)
+    register_operation!(Operation("assembly_describe", "조립품 파일에 쓸 수 있는 키, 부품을 맞추는 방법 (맞대기, 나란히, 축 맞추기, 각도), 예제를 본다. 조립품을 만들기 전에 부른다.",
+        InputField[], assembly_describe; read_only=true))
+    register_operation!(Operation("assembly_create", "조립품 파일을 새로 만들고 검사한다. 부품은 CAD 모델 (.toml)이나 STEP이다.",
+        [path_field, InputField("text", :string, "파일에 쓸 TOML 글"; required=true),
+         InputField("overwrite", :boolean, "있는 파일을 통째로 바꾼다"; default=false), AUTHOR_FIELD], assembly_create; read_only=false))
+    register_operation!(Operation("assembly_read", "조립품 파일의 글, 부품과 맞춤, 부품마다의 자리와 아직 움직일 수 있는 방향의 수, revision, 옆에 있는 STEP의 상태를 읽는다.",
+        [path_field, InputField("data", :boolean, "파일의 내용을 객체로도 보인다"; default=false)], assembly_read; read_only=true))
+    register_operation!(Operation("part_set", "조립품에 부품을 더한다. 같은 id가 있으면 그 부품을 통째로 바꾼다. 첫 부품은 저절로 고정된다.",
+        [path_field, REVISION_FIELD, InputField("part", :object, "부품 하나: {id, file, fixed, at, turn}"; required=true), AUTHOR_FIELD],
+        one_at_a_time(part_set); read_only=false))
+    register_operation!(Operation("mate_set", "조립품에 맞춤을 더한다. 같은 id가 있으면 통째로 바꾼다. 다른 맞춤과 어긋나면 파일을 바꾸지 않고, 어느 맞춤과 어긋나는지 알려 준다.",
+        [path_field, REVISION_FIELD, InputField("mate", :object, "맞춤 하나 (assembly_describe의 키)"; required=true), AUTHOR_FIELD],
+        one_at_a_time(mate_set); read_only=false))
+    register_operation!(Operation("assembly_remove", "조립품에서 부품이나 맞춤 하나를 지운다. 부품을 지우면 그 부품의 맞춤도 함께 지운다.",
+        [path_field, REVISION_FIELD, InputField("id", :string, "지울 부품이나 맞춤의 id"; required=true), AUTHOR_FIELD],
+        one_at_a_time(assembly_remove); read_only=false))
+    register_operation!(Operation("assembly_build", "맞춤을 풀어 부품마다 입체가 하나씩 있는 STEP을 만들고, 서로 파고든 부품과 겹친 부피를 알려 준다. 접촉 해석 (solid3d_contact)이 이 STEP을 읽는다. 모델 파일을 고친 부품은 먼저 다시 만든다.",
+        [path_field, InputField("output", :string, "STEP 파일의 경로. 적지 않으면 조립품 파일 옆의 같은 이름"),
+         InputField("find_overlaps", :boolean, "겹친 부품을 찾는다. 부품이 많으면 오래 걸린다"; default=true)], assembly_build; read_only=false))
+    register_operation!(Operation("contact_find", "조립품에서 맞닿은 (touching), 겹친 (overlapping, 억지 끼움), 가까운 (near) 부품의 쌍과 그 면, 틈, 넓이를 찾는다. 접촉 해석의 [[contact]]를 적기 전에 부른다. automatic은 [[contact]]에 적지 않으면 툴이 하는 일이다 (bonded: 붙임, none: 잇지 않음). 겹친 쌍을 붙이면 조이는 압력이 생기지 않는다.",
+        [InputField("path", :string, "입체가 여럿인 STEP이나 접촉 해석의 케이스 파일"; required=true)], contact_find; read_only=true))
+end
+
 function __init__()
     empty!(OPERATIONS)
     empty!(CASE_SCHEMAS)
@@ -103,6 +131,7 @@ function __init__()
     register_flow_schemas!()
     register_solver_operations!()
     register_model_operations!()
+    register_assembly_operations!()
     register_case_operations!()
     register_run_operations!()
 end

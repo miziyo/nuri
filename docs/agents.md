@@ -66,10 +66,14 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl run start plate.toml
 | `feature_switch`, `feature_move`, `model_rewind` | CAD 작업을 끄고 켜고, 차례를 바꾸고, 고른 작업까지만 만든다 | 모델 파일 |
 | `model_read` | CAD 모델의 치수와 작업 순서 | 없음 |
 | `model_build` | CAD 모델로 STEP을 만든다 (OpenCASCADE 필요) | STEP 파일 |
+| `assembly_describe`, `assembly_create`, `assembly_read` | 조립품 파일의 키와 예제를 보고, 만들고, 부품의 자리를 읽는다 | 만들 때 파일 |
+| `part_set`, `mate_set`, `assembly_remove` | 부품과 맞춤을 넣고, 바꾸고, 지운다 | 조립품 파일 |
+| `assembly_build` | 맞춤을 풀어 STEP을 만들고, 겹친 부품을 찾는다 (OpenCASCADE 필요) | STEP 파일 |
+| `contact_find` | 조립품의 STEP이나 케이스에서 맞닿거나, 겹치거나, 가까운 부품의 쌍과 그 면을 찾는다. `[[contact]]`를 적기 전에 본다 | 없음 |
 | `shape_image` | 형상을 면 번호가 적힌 그림 (PNG)으로 그린다. MCP에서는 그림이 답에 함께 온다 | 없음 |
 | `case_create`, `case_edit`, `case_undo`, `case_redo` | 케이스 파일을 쓰고, 고치고, 되돌리고, 다시 한다 | 케이스 파일 |
-| `case_read`, `case_check` | 케이스를 읽고 검사한다 | 없음 |
-| `material_list` | 재질 표: 영률, 푸아송 비, 밀도, 항복 강도, 열전도율, 비열과 출처 | 없음 |
+| `case_read`, `case_check` | 케이스를 읽고 검사한다. 형상이 CAD 모델보다 오래되면 경고 `old_shape`와, 차례로 부를 조작 (`old_shapes`)을 준다 | 없음 |
+| `material_list` | 재질 표: 영률, 푸아송 비, 밀도, 항복 강도, 인장 강도, 피로의 재질 묶음, 열전도율, 비열과 출처 | 없음 |
 | `fluid_list` | 유체 표: 밀도, 동점성 계수, 열전도율, 비열과 출처 | 없음 |
 | `case_settings` | 자동으로 둘 수 있는 설정: 툴이 고른 값, 이유, 사용자가 정했는지 | 없음 |
 | `case_history` | 케이스를 누가 언제 어떻게 고쳤는지 | 없음 |
@@ -78,6 +82,7 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl run start plate.toml
 | `run_status`, `run_list` | 풀이의 상태. `run_list`에 `path`를 주면 지금 내용을 푼 것인지 (`is_current`)도 준다 | 없음 |
 | `result_read` | 결과: 판정 (`judgement`), 믿을 근거 (`checks`), 값, 경고, 자동으로 지운 작은 특징 (`features`) | 없음 |
 | `result_field` | 화면에 그릴 표면의 값 (응력과 변위, 온도, 진동 모양, 관 속 흐름의 3D 표본). 숫자가 필요하면 `result_read`를 쓴다 | 없음 |
+| `result_probe` | 정한 자리 (`points`의 `point_m`, m)의 값: 응력과 변위, 온도, 관 속 흐름의 속도와 압력. 이름이 `_inside`로 끝나면 부품 안쪽의 값이다. 나머지 고체의 값은 가장 가까운 표면의 점에서 읽고 거리 (`surface_distance_m`)를 알린다 | 없음 |
 | `ui_read`, `ui_edit` | 사용자가 보는 화면의 배치, 색, 글자를 읽고 바꾼다 | `ui/` |
 | `file_list` | 프로젝트 폴더의 형상 파일과 케이스 파일을 찾는다 | 없음 |
 | `file_watch`, `shape_mesh` | 화면이 쓰는 조작: 파일이 바뀌기를 기다리고, 형상을 삼각형으로 바꾼다 | 없음 (`.nuri/view/`에 사본) |

@@ -1,6 +1,7 @@
-# 103e. 흔들리는 하중의 응답: 막대의 정확한 해 (끝을 당길 때와 바닥을 흔들 때, 격자 3개), 구멍 뚫린 판의 CalculiX를 검사한다.
+# 103e. 흔들리는 하중의 응답: 막대의 정확한 해 (끝을 당길 때와 바닥을 흔들 때, 격자 3개), 구멍 뚫린 판의 CalculiX (변위와 응력)를 검사한다.
 module Solid3DHarmonicBenchmark
 
+using NuriCore
 using NuriGeometry
 using NuriSolid3D
 using Printf
@@ -96,6 +97,21 @@ end
     @test all(<=(5e-3), differences[[1, 3, 4]])
     @test differences[2] <= 2e-2
     @test all(<=(5e-3), size_differences)
+
+    # V4. V3의 판을 케이스 파일처럼 자동 요소로 푼다 (최대 응력 근처의 요소를 나눈다). 구멍 가장자리의 최대 응력 (한 주기의 최대)과 CalculiX의 차이. 허용 5e-2.
+    # 요소 나누기는 수렴해야 하고, 그때의 허용은 1e-2다.
+    table(; values...) = Dict{String, Any}(string(key) => value for (key, value) in values)
+    result = run_solid3d_harmonic_case(NuriCore.Case("plate", "solid3d_harmonic", table(
+        geometry=table(step=joinpath(@__DIR__, "..", "examples", "step", "plate_hole.step")), material=table(youngs_modulus=E, poisson_ratio=0.3, density=DENSITY),
+        fixed=Any[table(faces=[1])], load=Any[table(axis="x", value=0.05, force=[0.0, 0.0, 100.0])],
+        analysis=table(frequency_range=[100.0, 1500.0], damping_ratio=DAMPING))))
+    check = result.stress_check
+    stress_difference = check.stress_pa / 371.22e6 - 1
+    @printf("SOLID3D_HARMONIC V4 plate stress=%.2f MPa difference=%.2e change=%.2e at (%.4f, %.4f, %.4f)\n",
+            check.stress_pa / 1e6, stress_difference, check.change, check.point...)
+    @test abs(stress_difference) <= 5e-2
+    @test check.refinement.status == :converged && abs(stress_difference) <= 1e-2
+    @test abs(check.point[1] + 0.0206) < 2e-3 && abs(check.point[2] - 0.013) < 1e-3
 end
 
 end

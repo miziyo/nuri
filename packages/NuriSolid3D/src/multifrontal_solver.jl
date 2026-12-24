@@ -37,10 +37,13 @@ end
     MultifrontalFactorization
 
 `permutation[k]` = 새 번호 k의 원래 번호. `fronts`는 소거 순서 (자식이 부모보다 먼저)다.
+`subtrees`와 `top_nodes`는 `EliminationPlan`과 같다.
 """
 struct MultifrontalFactorization
     permutation::Vector{Int}
     fronts::Vector{FrontNode}
+    subtrees::Vector{UnitRange{Int}}
+    top_nodes::Vector{Int}
 end
 
 # 분해 나무를 만드는 동안의 마디: 소거할 묶음 (그래프 꼭짓점)과 자식 마디 번호
@@ -395,6 +398,8 @@ end
     EliminationPlan
 
 행렬의 0이 아닌 자리만으로 정하는 것: 소거 순서와 프런트의 크기. 자리가 같고 값만 바뀌는 행렬들은 이것을 함께 쓴다.
+`first_pivots[k]`는 마디 k가 소거하는 첫 새 번호다. `subtrees`는 서로 무관해서 CPU마다 나눠 소거하는 가지 (마디 번호의 범위)이고,
+`top_nodes`는 그 뒤에 차례로 소거하는 나머지 마디다.
 """
 struct EliminationPlan
     tree::Vector{DissectionNode}
@@ -402,9 +407,13 @@ struct EliminationPlan
     permutation::Vector{Int}
     new_number::Vector{Int}
     boundaries::Vector{Vector{Int}}
+    first_pivots::Vector{Int}
+    subtrees::Vector{UnitRange{Int}}
+    top_nodes::Vector{Int}
 end
 
-function elimination_plan(solver::MultifrontalLDLT, stiffness::SparseMatrixCSC)
+# `thread_count`개의 CPU로 나눠 소거한다. 나누는 방법만 바뀌고 소거 순서는 같다.
+function elimination_plan(solver::MultifrontalLDLT, stiffness::SparseMatrixCSC; thread_count::Integer=Threads.nthreads())
     N = size(stiffness, 1)
     if size(stiffness, 2) != N
         throw(ArgumentError("stiffness matrix must be square"))
@@ -419,27 +428,97 @@ function elimination_plan(solver::MultifrontalLDLT, stiffness::SparseMatrixCSC)
     end
     new_number = zeros(Int, N)
     new_number[permutation] = 1:N
-    return EliminationPlan(tree, starts, permutation, new_number, front_boundaries(stiffness, tree, sizes, permutation, new_number))
+    boundaries = front_boundaries(stiffness, tree, sizes, permutation, new_number)
+    pivot_counts = [sum(group -> sizes[group], node.vertices) for node in tree]
+    first_pivots = [1; 1 .+ cumsum(pivot_counts)[1:(end - 1)]]
+    subtrees = independent_subtrees(tree, pivot_counts, boundaries, thread_count)
+    top_nodes = setdiff(eachindex(tree), subtrees...)
+    return EliminationPlan(tree, starts, permutation, new_number, boundaries, first_pivots, subtrees, top_nodes)
+end
+
+# CPU마다 이만큼의 가지로 나눈다. 가지의 계산량이 고르지 않아도 CPU가 놀지 않는다.
+const SUBTREES_PER_THREAD = 4
+
+# 서로 무관한 가지. 계산량이 가장 많은 가지를 되풀이해 자식으로 나누고, 계산량이 많은 것부터 돌려준다. CPU가 하나면 나누지 않는다.
+function independent_subtrees(tree, pivot_counts, boundaries, thread_count::Integer)
+    if thread_count == 1 || isempty(tree)
+        return UnitRange{Int}[]
+    end
+    # 자식이 부모보다 먼저 오므로 가지는 마디 번호가 이어진 범위다.
+    first_nodes = collect(eachindex(tree))
+    work = [Float64(pivots) * (pivots + length(boundary))^2 for (pivots, boundary) in zip(pivot_counts, boundaries)]
+    is_root = trues(length(tree))
+    for (number, node) in enumerate(tree), child in node.children
+        first_nodes[number] = min(first_nodes[number], first_nodes[child])
+        work[number] += work[child]
+        is_root[child] = false
+    end
+    roots = findall(is_root)
+    while length(roots) < SUBTREES_PER_THREAD * thread_count
+        largest = argmax(root -> work[root], roots)
+        if isempty(tree[largest].children)
+            break
+        end
+        roots = [filter(!=(largest), roots); tree[largest].children]
+    end
+    return [first_nodes[root]:root for root in sort(roots; by=root -> -work[root])]
+end
+
+# 행렬 곱이 쓰는 CPU 수를 `count`로 바꿔 `work`를 하고 되돌린다. 작은 곱을 여럿 나눠서 할 때는 곱마다 1개가 가장 빠르다.
+function with_blas_threads(work, count::Integer)
+    count_before = BLAS.get_num_threads()
+    BLAS.set_num_threads(count)
+    try
+        return work()
+    finally
+        BLAS.set_num_threads(count_before)
+    end
 end
 
 factorize_stiffness(solver::MultifrontalLDLT, stiffness::SparseMatrixCSC) =
     factorize_stiffness(solver, stiffness, elimination_plan(solver, stiffness))
 
 function factorize_stiffness(::MultifrontalLDLT, stiffness::SparseMatrixCSC, plan::EliminationPlan)
-    (; tree, permutation, new_number, boundaries) = plan
-    sizes = diff(plan.group_starts)
+    (; subtrees, top_nodes) = plan
+    fronts = Vector{FrontNode}(undef, length(plan.tree))
+    subtree_updates = Vector{Vector{Float64}}(undef, length(subtrees))
+    failures = Vector{Union{Nothing, ArgumentError}}(nothing, length(subtrees))
+    with_blas_threads(isempty(subtrees) ? BLAS.get_num_threads() : 1) do
+        Threads.@threads :greedy for index in eachindex(subtrees)
+            try
+                subtree_updates[index] = eliminate_nodes!(fronts, stiffness, plan, subtrees[index], Dict{Int, Vector{Float64}}())
+            catch failure
+                # 실패한 까닭을 스레드의 오류로 감싸지 않고 그대로 알린다.
+                failures[index] = failure isa ArgumentError ? failure : rethrow()
+            end
+        end
+    end
+    failure = findfirst(!isnothing, failures)
+    if failure !== nothing
+        throw(failures[failure])
+    end
+    with_blas_threads(max(BLAS.get_num_threads(), Threads.nthreads())) do
+        eliminate_nodes!(fronts, stiffness, plan, top_nodes, Dict(zip(last.(subtrees), subtree_updates)))
+    end
+    return MultifrontalFactorization(plan.permutation, fronts, subtrees, top_nodes)
+end
+
+# `numbers`의 마디를 차례로 소거해 `fronts`에 적는다. 먼저 소거한 가지가 넘긴 부분 행렬은 `finished_updates`에 뿌리 번호로 들어 있다.
+# 마지막 마디가 넘기는 부분 행렬이 돌려주는 배열의 앞에 남는다.
+function eliminate_nodes!(fronts, stiffness, plan::EliminationPlan, numbers, finished_updates)
+    (; tree, permutation, new_number, boundaries, first_pivots) = plan
     rows = rowvals(stiffness)
     matrix_values = nonzeros(stiffness)
-    fronts = Vector{FrontNode}(undef, length(tree))
     # 부모에게 넘길 부분 행렬은 배열 하나에 차례로 쌓는다. 자식이 부모보다 먼저 오므로 자식의 행렬은 언제나 맨 위에 있다.
-    update_stack = zeros(update_stack_length(tree, boundaries))
+    update_stack = zeros(update_stack_length(tree, boundaries, numbers, finished_updates))
     stack_top = 0
     local_index = zeros(Int, length(permutation))
-    first_pivot = 1
-    for (number, node) in enumerate(tree)
-        pivot_count = sum(group -> sizes[group], node.vertices)
-        last_pivot = first_pivot + pivot_count - 1
+    for number in numbers
+        node = tree[number]
         boundary = boundaries[number]
+        first_pivot = first_pivots[number]
+        last_pivot = (number == length(tree) ? length(permutation) : first_pivots[number + 1] - 1)
+        pivot_count = last_pivot - first_pivot + 1
         for pivot in first_pivot:last_pivot
             local_index[pivot] = pivot - first_pivot + 1
         end
@@ -464,8 +543,12 @@ function factorize_stiffness(::MultifrontalLDLT, stiffness::SparseMatrixCSC, pla
         for child in Iterators.reverse(node.children)
             child_boundary = boundaries[child]
             child_size = length(child_boundary)
-            stack_top -= child_size^2
-            child_update = reshape(view(update_stack, (stack_top + 1):(stack_top + child_size^2)), child_size, child_size)
+            if haskey(finished_updates, child)
+                child_update = reshape(view(pop!(finished_updates, child), 1:child_size^2), child_size, child_size)
+            else
+                stack_top -= child_size^2
+                child_update = reshape(view(update_stack, (stack_top + 1):(stack_top + child_size^2)), child_size, child_size)
+            end
             add_child_update!(factor, update, child_update, child_boundary, local_index, pivot_count)
         end
         eliminate_front!(factor, update, pivot_count, view(permutation, first_pivot:last_pivot))
@@ -473,9 +556,8 @@ function factorize_stiffness(::MultifrontalLDLT, stiffness::SparseMatrixCSC, pla
         copyto!(update_stack, stack_top + 1, update_stack, first(update_range), length(update_range))
         stack_top += length(update_range)
         fronts[number] = FrontNode(first_pivot, pivot_count, boundary, factor)
-        first_pivot = last_pivot + 1
     end
-    return MultifrontalFactorization(permutation, fronts)
+    return update_stack
 end
 
 # 마디마다 소거가 닿는 뒤쪽 새 번호 (오름차순): 행렬의 원래 값과 자식이 넘긴 부분
@@ -509,13 +591,13 @@ function front_boundaries(stiffness::SparseMatrixCSC, tree, sizes, permutation, 
 end
 
 # 넘길 행렬을 쌓는 데 필요한 가장 큰 길이. 부모의 행렬을 만드는 동안은 자식의 행렬도 남아 있다.
-function update_stack_length(tree, boundaries)
+function update_stack_length(tree, boundaries, numbers, finished_updates)
     current = 0
     largest = 0
-    for (number, node) in enumerate(tree)
+    for number in numbers
         current += length(boundaries[number])^2
         largest = max(largest, current)
-        current -= sum(child -> length(boundaries[child])^2, node.children; init=0)
+        current -= sum(child -> haskey(finished_updates, child) ? 0 : length(boundaries[child])^2, tree[number].children; init=0)
     end
     return largest
 end
@@ -602,8 +684,85 @@ end
 
 앞으로 대입 (잎 → 뿌리), 대각 나누기, 뒤로 대입 (뿌리 → 잎). `f`가 행렬이면 열마다의 해를 한꺼번에 구한다.
 """
-solve_factored(factorization::MultifrontalFactorization, rhs::AbstractVector) =
-    vec(solve_factored(factorization, reshape(rhs, :, 1)))
+function solve_factored(factorization::MultifrontalFactorization, rhs::AbstractVector)
+    (; permutation, fronts, subtrees, top_nodes) = factorization
+    x = Vector{Float64}(rhs[permutation])
+    # 가지마다 자기 피벗의 값은 `x`에서 바로 고치고, 가지 밖의 값에서 뺄 몫은 따로 모았다가 차례로 뺀다.
+    changes = [zeros(length(fronts[last(subtree)].boundary)) for subtree in subtrees]
+    solve_each_subtree(subtrees) do index
+        outside = zeros(length(x))
+        own_last = fronts[last(subtrees[index])].first_pivot + fronts[last(subtrees[index])].pivot_count - 1
+        solve_forward!(x, view(fronts, subtrees[index]), own_last, outside)
+        changes[index] .= view(outside, fronts[last(subtrees[index])].boundary)
+    end
+    for (subtree, change) in zip(subtrees, changes)
+        view(x, fronts[last(subtree)].boundary) .+= change
+    end
+    solve_forward!(x, view(fronts, top_nodes), length(x), x)
+    for front in fronts, k in 1:front.pivot_count
+        x[front.first_pivot + k - 1] /= front.factor[k, k]
+    end
+    solve_backward!(x, view(fronts, top_nodes))
+    solve_each_subtree(index -> solve_backward!(x, view(fronts, subtrees[index])), subtrees)
+    u = similar(x)
+    u[permutation] = x
+    return u
+end
+
+function solve_each_subtree(work, subtrees)
+    if isempty(subtrees)
+        return nothing
+    end
+    with_blas_threads(1) do
+        Threads.@threads :greedy for index in eachindex(subtrees)
+            work(index)
+        end
+    end
+    return nothing
+end
+
+largest_boundary(fronts) = maximum(front -> length(front.boundary), fronts; init=0)
+
+# 앞으로 대입. 새 번호가 `own_last`보다 큰 자리의 몫은 `outside`에 더한다.
+function solve_forward!(x, fronts, own_last::Int, outside)
+    below = zeros(largest_boundary(fronts))
+    for front in fronts
+        part, triangle, panel = front_blocks(front, x)
+        ldiv!(triangle, part)
+        change = view(below, 1:length(front.boundary))
+        mul!(change, panel, part)
+        for (index, row) in enumerate(front.boundary)
+            if row <= own_last
+                x[row] -= change[index]
+            else
+                outside[row] -= change[index]
+            end
+        end
+    end
+    return x
+end
+
+# 뒤로 대입
+function solve_backward!(x, fronts)
+    below = zeros(largest_boundary(fronts))
+    for front in Iterators.reverse(fronts)
+        part, triangle, panel = front_blocks(front, x)
+        known = view(below, 1:length(front.boundary))
+        for (index, row) in enumerate(front.boundary)
+            known[index] = x[row]
+        end
+        mul!(part, transpose(panel), known, -1.0, 1.0)
+        ldiv!(transpose(triangle), part)
+    end
+    return x
+end
+
+# 프런트의 피벗 자리의 값, L의 대각 삼각형, 그 아래 부분
+function front_blocks(front::FrontNode, x::Vector{Float64})
+    pivots = front.first_pivot:(front.first_pivot + front.pivot_count - 1)
+    triangle = UnitLowerTriangular(view(front.factor, 1:front.pivot_count, 1:front.pivot_count))
+    return view(x, pivots), triangle, view(front.factor, (front.pivot_count + 1):size(front.factor, 1), :)
+end
 
 function solve_factored(factorization::MultifrontalFactorization, rhs::AbstractMatrix)
     permutation = factorization.permutation

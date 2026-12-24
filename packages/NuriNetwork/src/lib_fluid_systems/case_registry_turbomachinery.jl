@@ -142,6 +142,22 @@ register_network_component!("system_level_heat_exchanger_ma_ma", SystemLevelHeat
 register_network_component!("system_level_heat_exchanger_tl_ma", SystemLevelHeatExchangerTLMA,
     identity_case_mapping(SYSTEM_LEVEL_MA_CASE_KEYWORDS); symbol_keywords=(:flow_arrangement,))
 
+# 508e System-Level 2상 열교환기 (2P-2P, Condenser Evaporator 2P-TL, 2P-G, 2P-MA). 물성은 R-134a 기본 (케이스 파일은 매질을 바꾸지 않는다).
+const SYSTEM_LEVEL_2P_SYMBOL_KEYWORDS = (:flow_arrangement, :outlet_spec_1, :inlet_spec_1, :inlet_spec_2,
+    :pressure_spec_1, :pressure_spec_2)
+register_network_component!("system_level_heat_exchanger_2p_2p", SystemLevelHeatExchanger2P2P,
+    identity_case_mapping(Tuple(sort(collect(SYSTEM_LEVEL_2P2P_KEYWORDS))));
+    symbol_keywords=SYSTEM_LEVEL_2P_SYMBOL_KEYWORDS)
+register_network_component!("system_level_condenser_evaporator_2p_tl", SystemLevelCondenserEvaporator2PTL,
+    identity_case_mapping(Tuple(sort(collect(SYSTEM_LEVEL_2PTL_KEYWORDS))));
+    symbol_keywords=(:flow_arrangement, :outlet_spec_1, :inlet_spec_1, :pressure_spec_1))
+register_network_component!("system_level_condenser_evaporator_2p_g", SystemLevelCondenserEvaporator2PG,
+    identity_case_mapping(Tuple(sort(collect(SYSTEM_LEVEL_2PG_KEYWORDS))));
+    symbol_keywords=(:flow_arrangement, :outlet_spec_1, :inlet_spec_1, :pressure_spec_1))
+register_network_component!("system_level_condenser_evaporator_2p_ma", SystemLevelCondenserEvaporator2PMA,
+    identity_case_mapping(Tuple(sort(collect(SYSTEM_LEVEL_2PMA_KEYWORDS))));
+    symbol_keywords=(:flow_arrangement, :outlet_spec_1, :inlet_spec_1, :pressure_spec_1))
+
 # 508c 판 열교환기 (TL-TL): 판 키워드 + 쪽 키워드 (side_1_…, side_2_…).
 const PLATE_CASE_KEYWORDS = (:flow_arrangement, :plate_count, :plate_length_m, :plate_width_m, :plate_spacing_m,
     :corrugation, :enlargement_factor, :chevron_angle_deg, :depth_pitch_ratio, :plate_resistance,
@@ -171,7 +187,12 @@ const HEAT_EXCHANGER_TL_MA_CASE_KEYWORDS = (:flow_arrangement, :cross_flow_arran
     :initial_pressure_Pa, :initial_temperature_K, :humidity_spec, :initial_humidity)
 const HEAT_EXCHANGER_TL_MA_SIDE_PREFIXES = ("tl_" => :liquid, "ma_" => :air)
 
-# 케이스 키워드 (tl_…, ma_… 포함)를 생성자 키워드로 나눈다.
+"""
+    heat_exchanger_tl_ma_from_case(; keywords...)
+
+열액체와 습공기 사이의 열교환기 (TL-MA)를 케이스 키워드로 만든다. 키워드 tl_…는 열액체 쪽, ma_…는 습공기 쪽
+기하 (`heat_exchanger_geometry`)로, 나머지는 `HeatExchangerTLMA`로 보낸다.
+"""
 function heat_exchanger_tl_ma_from_case(; keywords...)
     sides = Dict(:liquid => Pair{Symbol, Any}[], :air => Pair{Symbol, Any}[])
     top = Pair{Symbol, Any}[]
@@ -195,3 +216,16 @@ register_network_component!("heat_exchanger_tl_ma", heat_exchanger_tl_ma_from_ca
     symbol_keywords=(:flow_arrangement, :cross_flow_arrangement, :humidity_spec,
         (Symbol(prefix, keyword) for (prefix, _) in HEAT_EXCHANGER_TL_MA_SIDE_PREFIXES
             for keyword in HEAT_EXCHANGER_GEOMETRY_SYMBOL_KEYWORDS)...))
+
+const COOLING_TOWER_TL_MA_CASE_KEYWORDS = (:flow_arrangement, :capacity_spec, :nominal_mass_flow_kg_s,
+    :nominal_volumetric_flow_m3_h, :nominal_tower_heat_W, :nominal_evaporator_heat_W, :nominal_inlet_temperature_K,
+    :nominal_outlet_temperature_K, :basin, :basin_area_m2, :area_A1_m2, :area_B1_m2, :drift_fraction,
+    :auto_replenish, :makeup_temperature_K, :nominal_initial_temperature, :initial_temperature_K, :initial_level_m,
+    :gravity_m_s2, :air_flow_spec, :nominal_fan_power_W, :humidity_spec, :full_nominal_condition,
+    :nominal_air_flow_spec, :nominal_air_mass_flow_kg_s, :nominal_air_volumetric_flow_m3_s, :nominal_air_pressure_Pa,
+    :nominal_air_temperature_K, :nominal_humidity_spec, :nominal_humidity, :saturation_humidity)
+
+register_network_component!("cooling_tower_tl_ma", CoolingTowerTLMA,
+    identity_case_mapping(COOLING_TOWER_TL_MA_CASE_KEYWORDS);
+    symbol_keywords=(:flow_arrangement, :capacity_spec, :air_flow_spec, :humidity_spec, :nominal_air_flow_spec,
+        :nominal_humidity_spec))

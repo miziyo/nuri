@@ -438,13 +438,27 @@ function system_level_moist_steady_solution(sides, flows, inlets, pressures, ord
             jacobian[:, k] = (first(residuals(shifted)) - rows) / step
         end
         change = jacobian \ rows
+        # 쪽마다 한 걸음의 보정량 한도 (2상 내부 에너지). 넘으면 걸음 전체를 줄인다.
+        limits = vcat(system_level_steady_step_limits(sides[1]), system_level_steady_step_limits(sides[2]),
+            fill(Inf, n))
+        ratio = maximum(abs.(change) ./ limits)
+        if ratio > 1
+            change ./= ratio
+        end
         norm0 = sum(abs2, rows)
         damping = 1.0
+        decreased = false
         while damping > 1e-4
             if sum(abs2, first(residuals(unknowns - damping * change))) < norm0
+                decreased = true
                 break
             end
             damping /= 2
+        end
+        # 2상 쪽 (걸음 한도가 있는 쪽)은 영역 경계에서 잔차가 꺾여 줄어드는 걸음이 없을 수 있다.
+        # 그때는 한도 안의 온 걸음을 간다 (꺾인 점에 멈춘 가짜 해를 피한다).
+        if !decreased && any(isfinite, limits)
+            damping = 1.0
         end
         unknowns -= damping * change
         if maximum(abs, damping * change) < 1e-11
@@ -455,19 +469,30 @@ function system_level_moist_steady_solution(sides, flows, inlets, pressures, ord
     return sum(heats[1, :]), unknowns
 end
 
+# 정상 모델 Newton 한 걸음의 보정량 한도 (기체·열액체·습공기는 없음).
+system_level_steady_step_limits(side::SystemLevelSide) = fill(Inf, system_level_steady_count(side))
+
 # 정상 모델 시작값: 구간은 입구 상태, 벽은 두 입구 온도 평균.
 function system_level_steady_start(sides, inlets)
     n = SYSTEM_LEVEL_SEGMENTS
     start = Float64[]
     for index in 1:2
-        append!(start, fill(inlets[index][1], n))
-        if sides[index] isa SystemLevelSideMA
-            append!(start, fill(inlets[index][2], n))
-        end
+        append!(start, system_level_steady_initial(sides[index], inlets[index]))
     end
-    append!(start, fill((inlets[1][1] + inlets[2][1]) / 2, n))
+    wall_K = (system_level_inlet_temperature(sides[1], inlets[1]) +
+              system_level_inlet_temperature(sides[2], inlets[2])) / 2
+    append!(start, fill(wall_K, n))
     return start
 end
+
+# 쪽 하나의 정상 모델 시작값 (구간 입구 상태)과 입구 온도 [K].
+system_level_steady_initial(side::SystemLevelSide, inlet) = fill(inlet[1], SYSTEM_LEVEL_SEGMENTS)
+system_level_steady_initial(side::SystemLevelSideMA, inlet) =
+    vcat(fill(inlet[1], SYSTEM_LEVEL_SEGMENTS), fill(inlet[2], SYSTEM_LEVEL_SEGMENTS))
+system_level_inlet_temperature(side::SystemLevelSide, inlet) = inlet[1]
+
+# 명목점 맞춤의 이분법에서 앞 정상 해를 다음 시작값으로 쓸지 여부.
+system_level_warm_fit(side::SystemLevelSide) = true
 
 # 명목 구간 UA (G = 1, 입구 물성) [W/K].
 system_level_unit_conductance(side::SystemLevelSide, flow, inlet, pressure) =
@@ -501,7 +526,10 @@ function system_level_moist_fit(sides, heat_W, flows, inlets, pressures, arrange
     function transferred(conductance)
         heat, unknowns = system_level_moist_steady_solution(scaled(conductance), flows, inlets, pressures, orders;
             start=warm[])
-        warm[] = unknowns
+        # 2상 쪽은 정상 해가 여럿일 수 있어 매번 입구 상태에서 시작한다 (앞 해에서 시작하면 Q가 단조롭지 않다).
+        if system_level_warm_fit(sides[1]) && system_level_warm_fit(sides[2])
+            warm[] = unknowns
+        end
         return abs(heat)
     end
     capacity = min(system_level_capacity(sides[1], flows[1], inlets[1], pressures[1]),

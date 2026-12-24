@@ -21,10 +21,10 @@ end
 - `problem`: 마지막에 푼 문제 (defeaturing을 적용했으면 지운 형상).
 - `space`: 마지막 격자의 Q1 공간. `temperature_K`: 마지막 (정상) 또는 끝 시각 (비정상) 절점 온도.
 - `steady`: 정상이면 `HeatSolution`, 비정상이면 `nothing`. `mesh_settings`: 처음 격자의 설정.
-- `transient`: 비정상이면 `TransientHeatResult`, 정상이면 `nothing`.
+- `transient`: 비정상이면 `TransientHeatResult`, 정상이면 `nothing`. `time_step_change`: 시간 간격을 두 배로 했을 때의 변화 (재지 않았으면 `nothing`).
 - `goal`: 목표값 계산 (목표가 없으면 `nothing`). `adaptive_steps`: 목표 기준 세분화 단계 기록.
 - `defeaturing`: `DefeaturingPlan` (목표가 없거나 꺼졌으면 `nothing`).
-- `probe_names`, `probe_values_K`: 측정점 이름과 온도.
+- `probe_names`, `probe_points_m`, `probe_values_K`: 측정점의 이름, 자리, 온도 (비정상이면 끝 시각).
 - `decisions`: 판단 기록.
 """
 struct Heat3DCaseResult
@@ -33,10 +33,12 @@ struct Heat3DCaseResult
     temperature_K::Vector{Float64}
     steady::Union{Nothing, HeatSolution}
     transient::Union{Nothing, TransientHeatResult}
+    time_step_change::Union{Nothing, TimeStepChange}
     goal::Union{Nothing, GoalEvaluation}
     adaptive_steps::Vector{AdaptiveStep}
     defeaturing::Union{Nothing, DefeaturingPlan}
     probe_names::Vector{String}
+    probe_points_m::Vector{NTuple{3, Float64}}
     probe_values_K::Vector{Float64}
     mesh_settings::Heat3DMeshSettings
     decisions::NuriCore.DecisionLog
@@ -121,7 +123,7 @@ function initial_heat_octree(shape::Shape, settings::Heat3DMeshSettings)
 end
 
 """
-    boundary_condition_from_table(entry; faces=nothing) -> ThermalBoundaryCondition
+    boundary_condition_from_table(entry; faces=nothing, label="boundary") -> ThermalBoundaryCondition
 
 `[[boundary]]` 표 하나. `kind`:
 - `"temperature"`: `temperature` (K).
@@ -133,19 +135,39 @@ end
 - `faces`: STEP·STL 면의 번호나 이름 목록 (예 `[1, 4]`). 번호는 `nuri.jl faces <파일>`로 본다.
   인수 `faces`는 면 목록 (`FaceCatalog`)을 돌려주는 함수다.
 
+시간에 따라 변하는 값은 `time_profile` 표로 준다 (비정상 해석, `NuriCore.signal_from_table`). `label`은 오류 글에 쓰는 자리의 이름이다.
+- 온도와 대류: `temperature`나 `ambient` 대신 적는다. 표의 `values` (K)가 그 온도다.
+- 열유속: `flux`에 표의 `factors`를 곱한다.
+
 경계 점은 적힌 순서대로 처음 맞는 조건을 쓴다. 어느 조건에도 맞지 않는 경계는 단열이다.
 """
-function boundary_condition_from_table(entry::AbstractDict; faces=nothing)
+function boundary_condition_from_table(entry::AbstractDict; faces=nothing, label::AbstractString="boundary")
     selector = boundary_selector_from_table(entry, faces)
     kind = get(entry, "kind", nothing)
     if kind == "temperature"
-        return TemperatureBC(selector, Float64(required_entry(entry, "temperature")))
+        return TemperatureBC(selector, timed_temperature(entry, "temperature", label))
     elseif kind == "heat_flux"
-        return HeatFluxBC(selector, Float64(required_entry(entry, "flux")))
+        return HeatFluxBC(selector, timed_heat(entry, "flux", label))
     elseif kind == "convection"
-        return ConvectionBC(selector, Float64(required_entry(entry, "h")), Float64(required_entry(entry, "ambient")))
+        return ConvectionBC(selector, Float64(required_entry(entry, "h")), timed_temperature(entry, "ambient", label))
     end
     throw(ArgumentError("unknown boundary kind $(repr(kind)); available: temperature, heat_flux, convection"))
+end
+
+# 온도 `entry[key]` (K). `time_profile`이 있으면 그 값이 온도다.
+function timed_temperature(entry::AbstractDict, key::AbstractString, label::AbstractString)
+    if !haskey(entry, "time_profile")
+        return Float64(required_entry(entry, key))
+    elseif haskey(entry, key)
+        throw(ArgumentError("$(label): write either $(key) or time_profile, not both"))
+    end
+    return TimedValue(1.0, NuriCore.signal_from_table(entry["time_profile"], label; values_key="values", jumps=true))
+end
+
+# 열 `entry[key]`. `time_profile`이 있으면 그 계수를 곱한다.
+function timed_heat(entry::AbstractDict, key::AbstractString, label::AbstractString; default=nothing)
+    value = Float64(default === nothing ? required_entry(entry, key) : get(entry, key, default))
+    return haskey(entry, "time_profile") ? TimedValue(value, NuriCore.signal_from_table(entry["time_profile"], label; jumps=true)) : value
 end
 
 function boundary_selector_from_table(entry::AbstractDict, faces)
@@ -173,7 +195,7 @@ end
 """
     heat3d_problem_from_case(params; transient=false, log=DecisionLog()) -> (problem, protected, goal)
 
-`[geometry]`, `[material]` (`conductivity`, 비정상이면 `density`, `specific_heat`), `[source]` (`volumetric`, 선택),
+`[geometry]`, `[material]` (`conductivity`, 비정상이면 `density`, `specific_heat`), `[source]` (`volumetric`, `time_profile`, 선택),
 `[[boundary]]`, `[[protect]]`, `[goal]` (`region` 기본 도형 표, `name`, 선택), `[time]` (`initial_temperature`)를 읽는다.
 """
 function heat3d_problem_from_case(params::AbstractDict; transient::Bool=false,
@@ -188,13 +210,13 @@ function heat3d_problem_from_case(params::AbstractDict; transient::Bool=false,
                                 Float64(required_entry(material, "specific_heat"))
         initial_temperature = Float64(get(required_entry(params, "time"), "initial_temperature", 0.0))
     end
-    source = Float64(get(get(params, "source", Dict{String, Any}()), "volumetric", 0.0))
+    source = timed_heat(get(params, "source", Dict{String, Any}()), "volumetric", "source"; default=0.0)
     # 면 목록은 `faces`를 쓰는 경계 조건이 있을 때 한 번만 만든다.
     catalog = nothing
     faces = () -> catalog === nothing ? (catalog = boundary_faces(shape)) : catalog
     conditions = ThermalBoundaryCondition[]
     for (index, entry) in enumerate(get(params, "boundary", Any[]))
-        condition = boundary_condition_from_table(entry; faces=faces)
+        condition = boundary_condition_from_table(entry; faces=faces, label="boundary $(index)")
         push!(conditions, condition)
         if haskey(entry, "faces")
             push!(log, NuriCore.SettingDecision("boundary.$(index).faces", entry["faces"], :user,
@@ -204,6 +226,9 @@ function heat3d_problem_from_case(params::AbstractDict; transient::Bool=false,
     problem = HeatProblem3D(shape; conductivity_W_mK=conductivity, source_W_m3=source,
                             boundary_conditions=conditions, density_heat_capacity_J_m3K=density_heat_capacity,
                             initial_temperature_K=initial_temperature)
+    if !transient && isfinite(shortest_change(problem))
+        throw(ArgumentError("time_profile needs heat3d_transient; a steady case has no time"))
+    end
     protected = ProtectedRegion[]
     for entry in get(params, "protect", Any[])
         name = get(entry, "name", "protect $(length(protected) + 1)")
@@ -231,7 +256,7 @@ fixes_temperature_level(problem::HeatProblem3D) = any(condition -> condition isa
 3. `[defeaturing]` (`mode` 기본 `"suggest"`, `feature_radius`, `tolerance` 기본 0.01):
    목표가 있으면 `plan_defeaturing_by_impact!`로 영향 기준 판단. 목표가 없으면 영향을 잴 수 없으므로 찾기만 하고 추천도 하지 않는다.
 4. 정상: `[mesh] goal_refinement` (자동: 목표가 있으면 켬)과 `goal_tolerance` (기본 0.01)로 `solve_goal_adaptive`.
-   비정상: 처음 격자에서 `[time] end_time`, `time_step`, `save_every`로 `solve_transient`.
+   비정상: 처음 격자에서 `[time] end_time`, `time_step`, `save_every`로 `solve_with_time_step!`.
 5. `[[probe]]` (`name`, `point`)의 온도를 잰다.
 """
 function run_heat3d_case(params::AbstractDict; transient::Bool=false)
@@ -258,7 +283,7 @@ function run_heat3d_case(params::AbstractDict; transient::Bool=false)
         else
             tolerance = Float64(get(defeaturing, "tolerance", 0.01))
             mesh = shape -> initial_heat_octree(shape, settings)
-            plan = plan_defeaturing_by_impact!(log, problem, goal, scan; mesh=mesh, tolerance=tolerance, mode=mode)
+            plan = plan_defeaturing_by_impact!(log, with_farthest_values(problem), goal, scan; mesh=mesh, tolerance=tolerance, mode=mode)
             if plan.applied
                 problem = with_shape(problem, accelerate_shape(plan.shape))
             end
@@ -271,15 +296,13 @@ function run_heat3d_case(params::AbstractDict; transient::Bool=false)
     steps = AdaptiveStep[]
     evaluation = nothing
     solution = nothing
-    transient_result = nothing
+    transient_result, step_change = nothing, nothing
     if transient
         push!(log, NuriCore.SettingDecision("mesh.goal_refinement", false, :auto,
             "비정상 해석은 처음 격자를 그대로 씀 (목표 기준 세분화는 정상 해석만)"))
         time = required_entry(params, "time")
         space = Q1Space(problem, tree)
-        transient_result = solve_transient(problem, space; end_time_s=Float64(required_entry(time, "end_time")),
-                                           time_step_s=Float64(required_entry(time, "time_step")),
-                                           save_every=Int(get(time, "save_every", 1)))
+        transient_result, step_change = solve_with_time_step!(log, problem, space, time)
         temperature = transient_result.temperatures_K[end]
     else
         refine = NuriCore.decide_setting!(log, mesh_params, "goal_refinement"; name="mesh.goal_refinement") do
@@ -309,6 +332,7 @@ function run_heat3d_case(params::AbstractDict; transient::Bool=false)
     end
 
     names = String[]
+    points = NTuple{3, Float64}[]
     values = Float64[]
     for entry in get(params, "probe", Any[])
         point = Tuple(Float64.(required_entry(entry, "point")))
@@ -318,9 +342,10 @@ function run_heat3d_case(params::AbstractDict; transient::Bool=false)
             throw(ArgumentError("probe '$(name)' at $(point) is outside the body"))
         end
         push!(names, name)
+        push!(points, point)
         push!(values, field[1])
     end
-    return Heat3DCaseResult(problem, space, temperature, solution, transient_result, evaluation, steps, plan, names, values, settings, log)
+    return Heat3DCaseResult(problem, space, temperature, solution, transient_result, step_change, evaluation, steps, plan, names, points, values, settings, log)
 end
 
 run_heat3d_steady_case(case::NuriCore.Case) = run_heat3d_case(case.params; transient=false)

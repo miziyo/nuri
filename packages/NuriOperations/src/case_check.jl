@@ -22,7 +22,8 @@ end
 """
     check_case_text(project, text) -> JsonRecord
 
-케이스 글을 검사한다. 결과: `ok`, `solver`, `variant`, `keys_checked` (키 표가 있는 솔버인지), `errors`, `warnings`.
+케이스 글을 검사한다. 결과: `ok`, `solver`, `variant`, `keys_checked` (키 표가 있는 솔버인지), `errors`, `warnings`,
+`old_shapes` (케이스보다 먼저 다시 만들 CAD 모델), `shape_sources` (형상을 만든 모델과 그 모델이 가져온 파일).
 문제마다 `code`, `message`, `where`, `line`, `hint`가 있다. 풀이는 돌리지 않는다.
 """
 function check_case_text(project::Project, text::AbstractString)
@@ -49,7 +50,12 @@ function check_case_text(project::Project, text::AbstractString)
         push!(warnings, CaseIssue("keys_not_checked", "$(solver) 솔버의 키는 아직 검사하지 못합니다. 틀린 키가 조용히 무시될 수 있습니다",
                                   ["case", "solver"]; hint="예제 파일의 키와 견주어 보십시오."))
     end
-    return check_record(solver, schema, [issue_record(issue, statements) for issue in errors], [issue_record(issue, statements) for issue in warnings])
+    builds, sources = old_shapes(project, params)
+    if !isempty(builds)
+        push!(warnings, old_shape_issue(params, builds))
+    end
+    checked = check_record(solver, schema, [issue_record(issue, statements) for issue in errors], [issue_record(issue, statements) for issue in warnings])
+    return push!(checked, "old_shapes" => builds, "shape_sources" => sources)
 end
 
 check_record(solver, schema, errors, warnings) =

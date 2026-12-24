@@ -3,10 +3,13 @@
 
 import { call } from '../operations.js';
 import { make, refill } from '../dom.js';
-import { button, group, numberInput, numberRow, weak } from '../condition_cards.js';
+import { button, group, numberInput, numberRow, oldShapeNote, weak } from '../condition_cards.js';
 import { canRemoveFeatures, featureSettings } from '../small_features.js';
 import { analysisStart } from '../new_analysis.js';
 import { ANALYSES, analysisOf, missingOf, SUBSTANCES, substanceTable } from '../analyses.js';
+
+// 재질마다 있거나 없는 강도
+const STRENGTH_KEYS = ['yield_strength', 'tensile_strength', 'fatigue_group', 'fatigue_strength'];
 
 export function show(body, app) {
   const substances = { material: [], fluid: [] };
@@ -18,14 +21,18 @@ export function show(body, app) {
   // ---- 재질이나 유체 ----
 
   function drawMaterial(analysis) {
-    const { materialCase, materialSource, materialKeys, materialNote, materialLimits } = analysis;
+    const { materialCase, materialSource, materialKeys, materialNote, materialLimits, materialRows } = analysis;
     const table = substanceTable(analysis), title = SUBSTANCES[table], materials = substances[table];
     const now = file.data[table] ?? {};
     const matching = materials.filter((entry) => materialKeys.every(([key]) => entry[materialCase][key] === now[key]));
     const same = matching.find((entry) => entry.name === now.name) ?? matching[0]; // 값이 같은 재질이 여럿이면 이름으로 가린다.
     const choose = (event) => {
       const chosen = materials.find((entry) => entry.name === event.target.value);
-      if (chosen) file.edit(...Object.entries(chosen[materialCase]).map(([key, value]) => ({ set: `${table}.${key}`, value })));
+      if (!chosen) return;
+      const values = chosen[materialCase];
+      // 앞 재질의 강도가 남으면 새 재질을 그 값으로 판정한다. 표면은 재질이 아니라 부품의 것이라 남긴다.
+      file.edit(({ [table]: before = {} }) => [...STRENGTH_KEYS.filter((key) => before[key] !== undefined && values[key] === undefined).map((key) => ({ remove: `${table}.${key}` })),
+        ...Object.entries(values).map(([key, value]) => ({ set: `${table}.${key}`, value }))]);
     };
     const select = make('select', { 'aria-label': title, className: 'grow', onchange: choose },
       make('option', { value: '', selected: !same, disabled: true }, file.data[table] ? '직접 적은 값' : '목록에서 고르십시오'),
@@ -37,8 +44,9 @@ export function show(body, app) {
     });
     const values = make('details', { open: Boolean(file.data[table]) && !same }, make('summary', {}, '값 보기와 고치기'),
       ...materialKeys.map(([key, text, unit, scale]) => numberRow(`${text}${unit ? ` (${unit})` : ''}`, numberInput(text, now[key], { scale, min: 0 }, save(key)))),
+      ...(materialRows?.values(now, save) ?? []),
       same ? weak(`${materialLimits(same)}. 출처: ${same[materialSource]}`) : weak(materialNote));
-    return group(title, select, values);
+    return group(title, select, materialRows?.shown(now, file) ?? null, values);
   }
 
   // ---- 남은 일 ----
@@ -46,9 +54,10 @@ export function show(body, app) {
   function drawState(analysis) {
     const { data, check } = file;
     const todo = missingOf(app), cautions = analysis.cautions?.(app) ?? [];
-    const problems = check.errors.filter((problem) => !(problem.where === substanceTable(analysis) && !data[problem.where]));
+    const problems = check.errors.filter((problem) => !(problem.where === substanceTable(analysis) && !data[problem.where]) && !(todo.length && analysis.asked?.includes(problem.where)));
     const undo = make('div', { className: 'row' }, button('되돌리기', () => file.undo(), { title: '이 케이스의 마지막 고치기를 되돌립니다' }));
     const cautionLines = cautions.map((text) => make('p', { className: 'warning' }, text));
+    if (file.oldShapes.length) cautionLines.unshift(oldShapeNote(file));
     if (!todo.length && !problems.length) return group('상태', make('p', {}, '빠진 조건이 없습니다.'), ...cautionLines, undo);
     return group('남은 일', make('ul', { className: 'todo' }, ...todo.map((text) => make('li', {}, text)),
       ...problems.map((problem) => make('li', { className: 'warning' }, `${problem.where}: ${problem.message}. ${problem.hint}`))), ...cautionLines, undo);

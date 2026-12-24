@@ -1,0 +1,61 @@
+508e 2상 열교환기 8종 Simscape 정상 상태 탐침 (R2026a, 2026-12-24)
+
+1. 회로 (simscape_lib_fluid_systems_508e_probe.m)
+   쪽마다: 입구 저장조 (면적 100 m^2) -> 일정 질량 유량원 -> [2P이면 유량 센서 (2P)] -> 블록 A
+           블록 B -> [2P이면 유량 센서 (2P)] -> 출구 저장조 (입구보다 dp 낮은 압력).
+   유량이 음수면 두 저장조 압력을 바꿔 B가 입구다. 2P와 G 유량원은 일을 넣지 않는다 (power_spec none).
+   풀이기 ode15s, 기본 RelTol 1e-9, AbsTol 1e-10. 각 CSV의 reltol_abstol 열이 실제 값이다.
+   기록: 유체에 쓰지 않은 블록 포트는 모두 PS 출력으로 읽고 (PS_L3 ...), 마지막 10 % 구간의 변화 (_drift_last10pct)를 함께 적는다.
+         블록 simlog에 공개로 나오는 변수는 모두 적는다 (이름 경로의 '.'은 '__').
+         2P 쪽 유량 센서: portA<쪽>__M_kg_s, portA<쪽>__PHI_kW (A로 들어가는 질량, 에너지 흐름), portB<쪽>__... (B에서 나가는 흐름).
+         포트 엔탈피 = PHI / M. 블록 포트 절점의 u (A2__u_kJ_kg 등)는 저장조 쪽 상태라서 블록이 내보내는 엔탈피가 아니다.
+   물성: 2P는 Nuri R-134a 표 (packages/NuriNetwork/src/lib_fluid_systems/predefined_fluids/two_phase_r134a.csv),
+         TL은 Nuri 물 표, MA는 Nuri 습공기 표 (simscape_default_table_nominal 행만 Simscape 기본 표), G는 Simscape 기본 공기 (Gas Properties 블록 없음).
+
+2. R-134a 표 확인
+   0.5 MPa (simscape_lib_fluid_systems_508e_saturation_check.m): 포화 온도 288.835825544 K, 포화 액 밀도 1240.86708125 kg/m^3,
+   포화 증기 밀도 24.2204810329 kg/m^3. Nuri two_phase_predefined_fluid(:r134a)와 12자리 같다.
+   0.9996623 MPa와 0.0996409 MPa (System-Level 2P-2P 명목 행 simlog): T_sat 312.4661733 K, 246.6962449 K,
+   h_sat 255.4038952 / 419.2060141, 165.3240335 / 382.5696422 kJ/kg. Nuri와 10자리 같다.
+
+3. 파일과 행 수
+   sl_2p2p (System-Level Heat Exchanger (2P-2P)) 32행, sl_2pg 34행, sl_2pma 41행, sl_2ptl 34행:
+     쪽 1 = 2P (1 MPa, 440 kJ/kg, 0.001 kg/s, 블록 명목값과 같음), 쪽 2 유량은 음수 (B2 입구).
+   ce_2pg (Condenser Evaporator (2P-G)) 38행, ce_tl2p (Condenser Evaporator (TL-2P)) 38행, ce_2pma (Condenser Evaporator (2P-MA)) 42행,
+   plate_tl2p (Plate Condenser Evaporator (TL-2P)) 32행:
+     2P 응축 1 MPa, 440 kJ/kg, 0.1 kg/s; 증발 0.3 MPa, 250 kJ/kg; 다른 쪽 0.5 kg/s, 293.15 K. 블록 초기 상태도 같은 p, h.
+   행 종류: 명목, 쪽마다 유량 x0.1/0.3/0.5/2, 2P 입구 상태 (과냉 5 K, 건도 0.1, 0.5, 과열 10 K),
+   응축·증발 두 방향, 역류 행, 흐름 배치, 명목 지정 방식 (열량 또는 출구 상태, 포화 온도 지정, 입구 지정 방식), 상관식 선택.
+
+4. 실패와 우회
+   - Condenser Evaporator (2P-MA): 공기가 A2 (R1)로 들어가고 관 다발 압력 손실이 기본 (Martin)이면 t = 0에
+     "B2 온도가 유효 최대 온도 이하" 어설션이 난다. Euler 압력 손실이거나 공기가 B2 (R3)로 들어가면 된다.
+     그래서 이 블록은 공기를 B2로 넣고, MA_forward_euler 행에 A2 입구 결과를 따로 둔다.
+     reverse_MA 행 (공기 A2 입구, Martin)은 같은 어설션으로 실패해 CSV에 없다 (로그에 있음).
+   - Condenser Evaporator (2P-MA) evap_in2P_sub5K 행은 풀이 시간 제한 900 s에 걸렸다 (stop_event Timeout). 그 시각의 값이라 정상 상태가 아니다.
+   - Condenser Evaporator (2P-MA): RelTol 1e-9에서 냉매 0.1 kg/s 명목 행이 t 약 1.6e-7 s에 최소 걸음에 걸려 멈춘다.
+     이 블록 전체를 RelTol 1e-7, AbsTol 1e-9로 풀었다 (같은 행의 1e-6/1e-8 결과와 열 흐름 9자리 같음).
+   - Condenser Evaporator (2P-G), (TL-2P): 2P 역류 행 (reverse_2P)이 RelTol 1e-9에서 초기화 뒤 진행하지 않는다 (6분 넘게).
+     RelTol 1e-7로 따로 풀어 CSV 끝에 붙였다. 같은 허용오차로 푼 명목 행은 1e-9 결과와 열 흐름 13자리 같다.
+
+5. 관찰 (해석 없이 숫자만)
+   - Plate (TL-2P): A2 센서의 PHI / M이 저장조 엔탈피 440 kJ/kg와 다르다. 0.1 kg/s에서 441.0, 0.01 kg/s에서 510.6 kJ/kg.
+     CE 3종은 블록 simlog의 Phi_A와 센서 값이 같고 h_in이 440.0 kJ/kg다. 블록 Q1 = Q2 크기와 PHI_A - PHI_B는 행마다 맞는다.
+     낮은 유량에서는 PHI / M로 구한 출구 엔탈피가 물 입구 온도보다 낮은 온도에 해당한다 (m2Px0.1).
+   - Plate의 PS_L5 (simlog Z_1과 같은 값)는 열 흐름이 1e-12까지 고정된 행에서도 마지막 10 %에 크게 바뀐다. 정상 상태 판정에 쓰지 않는다.
+   - CE (2P-G), (2P-MA)의 PS_L3, PS_L2와 CE (TL-2P)의 PS_L5는 0 또는 1만 낸다 (명목 응축 1, 증발 0).
+   - 정상 상태가 덜 된 행 (열 흐름 변화 / 값 > 1e-5 또는 2P 질량 유량 차 / 유량 > 1e-6):
+     sl_2p2p in2_sub5K (질량 차 큼), sl_2pma evap_RH2=0.9_T2=303 (마지막 10 %의 열 흐름 변화가 값의 70 %), ce_2pg와 ce_tl2p의 과냉 입구 행 (1e-5 수준).
+   - System-Level 블록은 Q_nominal 0.1 kW 명목인데 명목 행 열 흐름이 56.6 W (2P-2P), 73.0 W (2P-G, 2P-MA), 87.3 W (2P-TL)다.
+
+6. 작은 포트 면적 추가 탐침 (sl_2p2p_smallport 23행, sl_2ptl_smallport 13행)
+   2P 쪽의 블록 포트 면적 (2P-2P는 area_A1, area_B1, area_A2, area_B2, 2P-TL은 area_A1, area_B1)과 2P 저장조·유량원 면적을
+   모두 1e-5 m^2로 두었다 (sl_rows의 small_area 변수). TL 쪽 면적은 그대로다. 1e-5 m^2에서 모두 풀려 1e-4 m^2는 쓰지 않았다.
+   명목 열 흐름: 2P-2P 99.963 W, 2P-TL 99.988 W (블록 Q_nominal 100 W). 기본 면적 0.01 m^2에서는 56.6 W, 87.3 W였다.
+   Q_nominal 사례 (2P-2P 명목 행): 0.05 kW -> 49.978 W, 0.1 kW -> 99.963 W, 0.2 kW -> 진동 (마지막 10 % 평균 140.0 W).
+   0.3, 0.4 kW는 블록이 컴파일 단계에서 거절한다 (명목 조건으로 열교환기 크기를 정하지 못함, 명목 출구 온도 조건 위반).
+   마지막 10 % 변화가 큰 행은 끝 시간 10배로 다시 풀어 바꿨다 (stop_time 열). 그래도 진동이 남는 행은
+   PS_L3_mean_last10pct, _min_, _max_ 열에 마지막 10 % 시간 평균, 최솟값, 최댓값을 적었다:
+   2P-2P m1x0.3, in2_sub5K, capacity_outlet_h250, capacity_outlet_sub5K, capacity_outlet_x0, Q_nominal=0.2;
+   2P-TL m1x0.5, in1_x0.5. 진동 폭이 크다 (예: capacity_outlet_h250 평균 -140.1 W, 범위 -404.5 ~ -82.7 W).
+   2P-2P m2x0.1 (끝 시간 10배)은 마지막 10 %에 1 W (값의 6 %) 바뀐다.

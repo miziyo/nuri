@@ -1,6 +1,7 @@
 // 케이스의 고정, 하중, 열 조건, 유체가 드나드는 곳을 읽어, 어느 면인지와 화면에 쓸 글을 만든다.
 
 import { short } from './dom.js';
+import { profileRange } from './time_profile.js';
 
 export const AXES = ['x', 'y', 'z'];
 const dot = (a, b) => a.reduce((sum, value, axis) => sum + value * b[axis], 0);
@@ -46,9 +47,18 @@ export function loadText(entry) {
 }
 
 export const KELVIN = 273.15; // 0 °C
+// 시간의 단위: [이름, 초]
+export const TIME_UNITS = [['초', 1], ['분', 60], ['시간', 3600]];
+export const timeUnitOf = (seconds) => TIME_UNITS[seconds >= 7200 ? 2 : seconds >= 120 ? 1 : 0];
+export const timeText = (seconds) => { const [name, size] = timeUnitOf(seconds); return `${short(seconds / size)}${name}`; };
 export const temperatureText = (kelvin) => `${short(kelvin - KELVIN)} °C`;
 
 export function heatText(entry) {
+  if (entry.time_profile) {
+    const isHeat = entry.kind === 'heat_flux', [low, high] = profileRange(entry.time_profile, isHeat ? entry.flux ?? 0 : 1), offset = isHeat ? 0 : KELVIN;
+    const range = `${[...new Set([short(low - offset), short(high - offset)])].join('~')} ${isHeat ? 'W/m²' : '°C'} (시간에 따라)`;
+    return entry.kind === 'convection' && typeof entry.h === 'number' ? `${range}, ${short(entry.h)} W/m²K` : range;
+  }
   if (entry.kind === 'temperature') return typeof entry.temperature === 'number' ? temperatureText(entry.temperature) : '온도';
   if (entry.kind === 'heat_flux') return typeof entry.flux === 'number' ? `${short(entry.flux)} W/m²` : '열';
   return typeof entry.ambient === 'number' && typeof entry.h === 'number' ? `${temperatureText(entry.ambient)}, ${short(entry.h)} W/m²K` : '식음';
@@ -57,6 +67,12 @@ export function heatText(entry) {
 export const LITER_PER_MINUTE = 1e-3 / 60; // m³/s
 
 export function flowText(entry) {
+  if (entry.time_profile) {
+    const isInflow = entry.type === 'inflow', isRate = typeof entry.flow_rate === 'number';
+    const range = profileRange(entry.time_profile, isInflow ? entry.flow_rate ?? entry.velocity : entry.pressure ?? 0);
+    const texts = range.map((value) => (isInflow ? short(isRate ? value / LITER_PER_MINUTE : value) : pressureText(value)));
+    return `${isInflow ? '' : '압력 '}${[...new Set(texts)].join('~')}${isInflow ? (isRate ? ' L/min' : ' m/s') : ''} (시간에 따라)`;
+  }
   if (entry.type !== 'inflow') return `압력 ${pressureText(entry.pressure ?? 0)}`;
   if (typeof entry.flow_rate === 'number') return `${short(entry.flow_rate / LITER_PER_MINUTE)} L/min`;
   return typeof entry.velocity === 'number' ? `${short(entry.velocity)} m/s` : '들어옴';

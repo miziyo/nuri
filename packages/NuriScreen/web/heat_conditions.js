@@ -1,8 +1,9 @@
 // 열전도 해석의 조건: 정해진 온도, 들어오는 열, 공기나 물로 식음. 화면은 °C로 보이고 케이스에는 K로 적는다.
 
 import { make, short } from './dom.js';
-import { boundariesOf, facesOf, facesText, heatText, KELVIN } from './conditions.js';
+import { boundariesOf, facesOf, facesText, heatText, KELVIN, timeUnitOf, TIME_UNITS } from './conditions.js';
 import { conditionCards, exact, group, numberInput, numberRow, weak } from './condition_cards.js';
+import { changingValue } from './changing_value.js';
 
 const KINDS = { temperature: '정해진 온도', heat_flux: '들어오는 열', convection: '공기나 물로 식음' };
 // 열전달 계수의 어림값 (W/m²K). 교과서의 범위 안에서 고른 값이다: 가만있는 기체 2~25, 부는 기체 25~250, 흐르는 액체 100~20000 (Incropera, 표 1.1).
@@ -21,6 +22,42 @@ export const heat = {
   sections,
 };
 
+// 시간에 따라 변하는 열전도. 열이 쌓이는 빠르기를 알아야 하므로 밀도와 비열도 쓴다.
+export const transientHeat = {
+  ...heat,
+  title: '시간에 따른 온도 해석',
+  about: '데우거나 식힐 때 시간마다의 온도',
+  materialKeys: [...heat.materialKeys, ['density', '밀도', 'kg/m³', 1], ['specific_heat', '비열', 'J/kg·K', 1]],
+  materialNote: '열전도율이 클수록 열이 잘 퍼지고, 밀도와 비열이 클수록 온도가 천천히 바뀝니다.',
+  firstLines: `\n[time]\ninitial_temperature = ${20 + KELVIN}\n`,
+  asked: ['time', 'time.end_time'], // missing이 글로 알리는 자리
+  missing: missingInTime,
+  sections: (app, redraw) => {
+    const drawConditions = sections(app, redraw, { isTimed: true }), drawTime = timeSection(app, redraw);
+    return () => [drawTime(), ...drawConditions()];
+  },
+};
+
+function missingInTime(app) {
+  const { time, source } = app.case.data, isDriven = boundariesOf(app).length || source?.volumetric;
+  return [...(time?.end_time ? [] : ['푸는 시간을 적으십시오.']), ...(isDriven ? [] : ['면을 골라 온도, 들어오는 열, 식는 곳을 정하십시오.'])];
+}
+
+function timeSection(app, redraw) {
+  let chosen = null; // 사용자가 고른 단위의 이름
+  return () => {
+    const file = app.case, time = file.data.time ?? {};
+    const unit = TIME_UNITS.find(([name]) => name === chosen) ?? timeUnitOf(time.end_time ?? 0);
+    const units = make('select', { 'aria-label': '시간의 단위', onchange: (event) => { chosen = event.target.value; redraw(); } }, ...TIME_UNITS.map(([name]) => make('option', { value: name, selected: name === unit[0] }, name)));
+    const saveEnd = (value) => (value > 0 ? file.edit({ set: 'time.end_time', value }) : app.notice('푸는 시간은 0보다 커야 합니다.', true));
+    const saveFirst = (value) => (value === null ? app.notice('처음 온도를 적으십시오.', true) : file.edit({ set: 'time.initial_temperature', value }));
+    const length = numberRow('푸는 시간', numberInput('푸는 시간', time.end_time, { scale: unit[1], min: 0 }, saveEnd));
+    length.append(units);
+    return group('시간', numberRow('처음 온도 (°C)', numberInput('처음 온도', time.initial_temperature ?? 0, { offset: KELVIN }, saveFirst)), length,
+      weak('처음에는 부품 전체가 처음 온도입니다. 풀고 나서 온도가 아직 바뀌고 있으면 푸는 시간을 늘리십시오.'));
+  };
+}
+
 // 풀기 전에 꼭 정할 것. 들어오는 열만 있으면 온도의 높이가 정해지지 않는다.
 function missing(app) {
   const entries = boundariesOf(app);
@@ -34,20 +71,25 @@ function cautions(app) {
   return repeated.size ? [`면 ${[...repeated].join(', ')}에 조건이 둘 이상입니다. 앞에 있는 조건만 씁니다.`] : [];
 }
 
-function sections(app, redraw) {
+function sections(app, redraw, { isTimed = false } = {}) {
   const file = app.case, { chosenFaces, append, editEntry, card } = conditionCards(app);
   const areaOf = (faces) => faces.reduce((sum, face) => sum + face.area_m2, 0);
+
+  // 시간에 따라 변하는 값. 온도는 표에 값 자체를, 열은 가장 큰 값과 그 값에 곱하는 수를 적는다.
+  const changing = ({ key, ...rest }) => changingValue({ app, key, isScaled: key === 'flux' || key === 'volumetric', canStart: isTimed, end: file.data.time?.end_time, ...rest });
 
   function drawEntry(entry, index) {
     const label = `열 조건 ${index + 1}`;
     const edit = (key) => (value) => value !== null && editEntry('boundary', entry, index, () => [{ set: `boundary[${index + 1}].${key}`, value }]);
     const area = areaOf(facesOf(app, entry).map((place) => app.face(place)));
+    const isChanging = Boolean(entry.time_profile), degrees = { unit: '°C', offset: KELVIN };
+    const inTime = (key, name, shown) => changing({ entry, place: `boundary[${index + 1}]`, key, label: `${label}의 ${name}`, shown, edit: (editsFrom) => editEntry('boundary', entry, index, editsFrom) });
+    const heatRow = () => (area ? [numberRow('열 (W, 면 전체의 합)', numberInput(`${label}의 열`, entry.flux, { scale: 1 / area }, edit('flux'))), weak(`면적당 ${short(entry.flux)} W/m²`)]
+      : [numberRow('면적당 열 (W/m²)', numberInput(`${label}의 열`, entry.flux, {}, edit('flux')))]);
     const rows = {
-      temperature: () => [numberRow('온도 (°C)', numberInput(`${label}의 온도`, entry.temperature, { offset: KELVIN }, edit('temperature')))],
-      heat_flux: () => (area
-        ? [numberRow('열 (W, 면 전체의 합)', numberInput(`${label}의 열`, entry.flux, { scale: 1 / area }, edit('flux'))), weak(`면적당 ${short(entry.flux)} W/m²`)]
-        : [numberRow('면적당 열 (W/m²)', numberInput(`${label}의 열`, entry.flux, {}, edit('flux')))]),
-      convection: () => [numberRow('주위 온도 (°C)', numberInput(`${label}의 주위 온도`, entry.ambient, { offset: KELVIN }, edit('ambient'))),
+      temperature: () => [isChanging ? null : numberRow('온도 (°C)', numberInput(`${label}의 온도`, entry.temperature, { offset: KELVIN }, edit('temperature'))), ...inTime('temperature', '온도', degrees)],
+      heat_flux: () => [...(isChanging ? [area ? weak('열은 면 전체의 합입니다.') : null] : heatRow()), ...inTime('flux', '열', area ? { unit: 'W', scale: 1 / area } : { unit: 'W/m²' })],
+      convection: () => [isChanging ? null : numberRow('주위 온도 (°C)', numberInput(`${label}의 주위 온도`, entry.ambient, { offset: KELVIN }, edit('ambient'))), ...inTime('ambient', '주위 온도', degrees),
         numberRow('열전달 계수 (W/m²K)', numberInput(`${label}의 열전달 계수`, entry.h, { min: 0 }, edit('h')))],
     }[entry.kind];
     return card({ kind: 'boundary', entry, index, name: '열 조건', look: entry.kind }, make('span', {}, `${KINDS[entry.kind] ?? entry.kind}: ${heatText(entry)}`), ...(rows?.() ?? []));
@@ -92,10 +134,12 @@ function sections(app, redraw) {
   }
 
   function drawSource() {
+    const source = file.data.source ?? {};
     const save = (value) => file.edit(value ? { set: 'source.volumetric', value } : { remove: 'source.volumetric' });
-    const now = file.data.source?.volumetric;
+    const now = source.volumetric;
     return make('details', { open: Boolean(now) }, make('summary', {}, '부품 안에서 나는 열'),
-      numberRow('부피당 열 (W/m³)', numberInput('부피당 열', now, {}, (value) => (value || now !== undefined) && save(value))));
+      source.time_profile ? null : numberRow('부피당 열 (W/m³)', numberInput('부피당 열', now, {}, (value) => (value || now !== undefined) && save(value))),
+      ...changing({ entry: source, place: 'source', key: 'volumetric', label: '부피당 열', shown: { unit: 'W/m³' }, edit: (editsFrom) => file.edit((data) => (data.source ? editsFrom(data.source) : [])) }));
   }
 
   return () => {

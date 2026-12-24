@@ -30,11 +30,23 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "sequential_logic_fixture
         old_flip_flop = DFlipFlop(; initial_output=:high, ideal_complement=false)
         @test component_states(old_flip_flop) == 4
         @test initial_states(old_flip_flop) == [0.0, 0.0, 5.0, 0.0]
-        @test NuriNetwork.initial_mode(flip_flop) == 4 + 8
+        # 예전 문턱 모델 (edge_rule = :threshold): 모드 비트 = 확정 입력 값 + Q.
+        threshold_flip_flop = DFlipFlop(; initial_output=:high, edge_rule=:threshold)
+        @test NuriNetwork.initial_mode(threshold_flip_flop) == 4 + 8
         # 모드 3 = D 1, Clk 1, Q 0. 감시 함수 2 (Clk)가 지나면 하강 가장자리 → Q = 1 (모드 1 + 4).
-        @test NuriNetwork.next_mode(flip_flop, 3, 2) == 5
+        @test NuriNetwork.next_mode(threshold_flip_flop, 3, 2) == 5
         # 모드 5에서 D가 바뀌어도 Q는 그대로다.
-        @test NuriNetwork.next_mode(flip_flop, 5, 1) == 4
+        @test NuriNetwork.next_mode(threshold_flip_flop, 5, 1) == 4
+        @test threshold_flip_flop.stage.output_capacitance_F ≈ 25e-9 / 25
+        # Simscape 규칙 (기본): 감시 함수 7개, 모드 1 = 시작 기록, 유지 시간 5 ns, C_out = (t_pd − t_hold)/R_out.
+        @test NuriNetwork.initial_mode(flip_flop) == 1
+        @test NuriNetwork.component_guards(flip_flop) == 7
+        @test flip_flop.hold_time_s == 5e-9
+        @test flip_flop.stage.output_capacitance_F ≈ 20e-9 / 25
+        @test DFlipFlop(; propagation_delay_s=2e-9).hold_time_s == 2e-9
+        @test_throws ArgumentError DFlipFlop(; edge_rule=:threshold, hold_time_s=1e-9)
+        @test_throws ArgumentError DFlipFlop(; hold_time_s=30e-9)
+        @test_throws ArgumentError DFlipFlop(; edge_rule=:other)
         sr = SRLatch(; input_capacitance_F=0, propagation_delay_s=0)
         @test port_domains(sr) == (Electrical, Electrical, Electrical)
         @test component_states(sr) == 0
@@ -70,6 +82,9 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "sequential_logic_fixture
         flip_flop = NuriNetwork.network_component_from_params(params)
         @test flip_flop.rising_edge
         @test flip_flop.stage.output_capacitance_F == 0
+        rule = Dict{String, Any}("name" => "g", "type" => "d_flip_flop", "nodes" => ["d", "c", "q", "qn"],
+            "edge_rule" => "threshold")
+        @test !(NuriNetwork.network_component_from_params(rule).simscape_rule)
         latch = Dict{String, Any}("name" => "l", "type" => "d_latch", "nodes" => ["d", "e", "q", "qn"], "VIH" => 4)
         @test NuriNetwork.network_component_from_params(latch).threshold_V == 3
         sr = Dict{String, Any}("name" => "s", "type" => "sr_latch", "nodes" => ["s", "r", "q"],
@@ -90,5 +105,31 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "sequential_logic_fixture
             outputs = result.outputs["net"][1:size(reference, 1), :]
             @test ElectricalSequentialLogicFixtures.sequential_relative_error(outputs, reference) <= 1e-8
         end
+    end
+
+    @testset "4. S-R Latch 되먹임 모델 (Simscape)" begin
+        latch = SRLatch()
+        # u = (1 − f(v_R)) min(1, f(v_S) + f(v_Q)), 둘 다 V_IL 위면 0.
+        @test latch.output_feedback
+        @test !NuriNetwork.is_linear(latch)
+        @test NuriNetwork.ee_latch_level(latch, 2.5) ≈ 0.5
+        @test NuriNetwork.ee_latch_level(latch, 1.0) == 0
+        @test NuriNetwork.next_mode(latch, 0, 2) == 2
+        @test NuriNetwork.next_mode(latch, 3, 1) == 2
+        old = SRLatch(; output_feedback=false)
+        @test NuriNetwork.is_linear(old)
+        @test NuriNetwork.initial_mode(old) == 8
+    end
+
+    @testset "6. D Flip-Flop Simscape 규칙 (PC 탐침, 기준해)" begin
+        # rising_sine_VIL1: 활성 에지 뒤 기다리는 동안 같은 방향 클록 사건을 막는 규칙이 쓰인다.
+        fixtures = ElectricalSequentialLogicFixtures
+        case = fixtures.FLIP_FLOP_PROBES[findfirst(c -> c.name == "rising_sine_VIL1", fixtures.FLIP_FLOP_PROBES)]
+        grid = collect(range(0.0, case.stop_s; length=1601))
+        reference = fixtures.flip_flop_probe_outputs(case, grid)
+        @test count(diff(reference[1, :] .> 2.5) .!= 0) >= 3
+        method = DormandPrince(; relative_tolerance=1e-10, absolute_tolerance=1e-12, maximum_step_s=0.5e-6)
+        result = simulate(fixtures.flip_flop_probe_system(case), method; t_end=case.stop_s, n_steps=1600)
+        @test maximum(abs, result.outputs["net"] .- reference) / 5 <= 1e-8
     end
 end

@@ -68,19 +68,19 @@ const SAME_FACE_COSINE = 0.9
 const CONTACT_SUBDIVISION_DEPTH = 1
 
 """
-    find_contact(parts, a, b; kind=:frictionless, friction_coefficient=0, search_distance_m, gap_tolerance_m=0,
+    find_contact(parts, a, b; kind=:frictionless, friction_coefficient=0, search_distance_m, overlap_distance_m=search_distance_m, gap_tolerance_m=0,
                  penalty_factor=nothing, allow_empty=false) -> ContactPair
 
 부품 a와 b의 마주 보는 표면을 찾는다. 접촉면의 요소가 작은 부품의 표면에 적분점을 놓는다 (그 부품이 `part_a`가 된다).
 
 A의 표면 점 x마다 A의 바깥 법선 n을 따라 B의 표면까지 잰 거리가 처음 틈 g₀이고 (B 안에 있으면 음수), 짝이 되는 B의 점은 y = x + g₀ n이다.
-|g₀| ≤ `search_distance_m`이고 두 표면이 마주 보는 점만 쓴다. |g₀| ≤ `gap_tolerance_m`이면 0으로 본다
+−`overlap_distance_m` ≤ g₀ ≤ `search_distance_m`이고 두 표면이 마주 보는 점만 쓴다. |g₀| ≤ `gap_tolerance_m`이면 0으로 본다
 (CAD 좌표의 반올림이 만든 가짜 틈을 없앤다). STEP 표면은 삼각형이 아니라 CAD 곡면에서 잰다 (`exact_surface_plane`).
 마주 보는 표면이 없으면 오류를 내고, `allow_empty=true`면 조각이 없는 접촉을 돌려준다. `penalty_factor`의 기본값은 종류마다 다르다 (`CONTACT_PENALTY_FACTORS`).
 `kind=:friction`이면 `friction_coefficient`를 0보다 크게 적는다.
 """
 function find_contact(parts::Vector{SolidPart}, a::Integer, b::Integer; kind::Symbol=:frictionless,
-                      friction_coefficient::Real=0.0, search_distance_m::Real, gap_tolerance_m::Real=0.0,
+                      friction_coefficient::Real=0.0, search_distance_m::Real, overlap_distance_m::Real=search_distance_m, gap_tolerance_m::Real=0.0,
                       penalty_factor::Union{Nothing, Real}=nothing, allow_empty::Bool=false)
     if kind ∉ CONTACT_KINDS
         throw(ArgumentError("contact kind must be one of $(CONTACT_KINDS), got $(repr(kind))"))
@@ -95,11 +95,12 @@ function find_contact(parts::Vector{SolidPart}, a::Integer, b::Integer; kind::Sy
         mesh_a = parts[a].problem.mesh
         locator_b = FieldLocator(parts[b].problem)
         region = shape_region(mesh_a)
-        box_b = expand_box(bounding_box(parts[b].problem.mesh.shape), search_distance_m)
+        box_b = expand_box(bounding_box(parts[b].problem.mesh.shape), max(search_distance_m, overlap_distance_m))
         # A의 요소마다 (B의 요소 위치 → 점 목록)
         found = Vector{Vector{ContactPatch}}(undef, length(mesh_a.active_elements))
         Threads.@threads :greedy for position in eachindex(found)
-            found[position] = contact_patches(mesh_a, position, region, locator_b, box_b, Float64(search_distance_m), Float64(gap_tolerance_m), kind)
+            found[position] = contact_patches(mesh_a, position, region, locator_b, box_b, Float64(search_distance_m), Float64(overlap_distance_m),
+                                              Float64(gap_tolerance_m), kind)
         end
         return reduce(vcat, found)
     end
@@ -132,7 +133,7 @@ function touching_element_size(part::SolidPart, patches::Vector{ContactPatch}, s
     return minimum(patch -> element_size(mesh, mesh.active_elements[getfield(patch, side)]), patches)
 end
 
-function contact_patches(mesh_a, position, region, locator_b, box_b, search_distance_m, gap_tolerance_m, kind)
+function contact_patches(mesh_a, position, region, locator_b, box_b, search_distance_m, overlap_distance_m, gap_tolerance_m, kind)
     mesh_b = locator_b.problem.mesh
     element = mesh_a.active_elements[position]
     h = element_size(mesh_a, element)
@@ -146,13 +147,14 @@ function contact_patches(mesh_a, position, region, locator_b, box_b, search_dist
     end
     cut = NuriGrid3D.element_quadrature(region, corner, h; subdivisions=CONTACT_SUBDIVISION_DEPTH)
     step_m = FACE_SIDE_FRACTION * smallest_element_size(mesh_b)
+    limit_m = max(search_distance_m, overlap_distance_m)
     points_of = Dict{Int, Vector{NamedTuple{(:x, :normal, :gap_m, :weight_m2, :values_a, :values_b),
                                             Tuple{Point3, Point3, Float64, Float64, Vector{Float64}, Vector{Float64}}}}}()
     for (xi, weight_m2, outward) in zip(cut.surface_points, cut.surface_weights, cut.surface_normals)
         flat = add3(corner, scale3(xi, h))
         x, normal = point_on_surface(mesh_a.shape, flat, outward, h, step_m)
-        gap_m = gap_along(mesh_b.shape, x, normal, search_distance_m, step_m)
-        if gap_m === nothing
+        gap_m = gap_along(mesh_b.shape, x, normal, limit_m, step_m)
+        if gap_m === nothing || !(-overlap_distance_m <= gap_m <= search_distance_m)
             continue
         end
         gap_m += exact_surface_shift(mesh_b.shape, add3(x, scale3(normal, gap_m)), normal)
@@ -174,10 +176,14 @@ end
 # 자른 면은 평면 조각이라 굽은 표면에서 조금 벗어난다. 진짜 표면의 점과 그 바깥 법선을 돌려준다.
 function point_on_surface(shape, flat, outward, h, step_m)
     depth_m = gap_along(shape, flat, scale3(outward, -1.0), h, step_m)
-    x = depth_m === nothing ? flat : sub3(flat, scale3(outward, depth_m))
+    # 요소보다 작은 둥글기에서는 자른 면이 표면을 크게 벗어나고 방향도 다르다. 그대로 두면 없는 겹침이 생기므로 가장 가까운 표면으로 옮긴다.
+    x = depth_m === nothing ? sub3(flat, scale3(surface_normal(shape, flat, step_m), signed_distance(shape, flat))) : sub3(flat, scale3(outward, depth_m))
     plane = exact_surface_plane(shape, x, outward)
-    if plane !== nothing && dot3(plane[2], outward) > SAME_FACE_COSINE
-        return add3(x, scale3(outward, dot3(sub3(plane[1], x), plane[2]) / dot3(outward, plane[2]))), plane[2]
+    if plane !== nothing
+        cosine = dot3(outward, plane[2])
+        # 자른 면과 방향이 비슷하면 그 법선을 따라, 아니면 곡면의 법선을 따라 옮긴다.
+        along = cosine > SAME_FACE_COSINE ? scale3(outward, 1 / cosine) : plane[2]
+        return add3(x, scale3(along, dot3(sub3(plane[1], x), plane[2]))), plane[2]
     end
     smooth_normal = surface_normal(shape, x, step_m)
     # 모서리 바로 옆에서는 두 면의 법선이 섞이므로 자른 면의 법선을 그대로 쓴다.
@@ -521,7 +527,7 @@ function solve_contact_history(parts::Vector{SolidPart}, pairs::Vector{ContactPa
     bolt_loads_n = [pulled_side_load(parts[section.part].problem, section) for section in bolts]
 
     # 반복마다 값만 바뀌고 0이 아닌 자리는 그대로이므로 소거 순서는 한 번만 정한다.
-    plan = elimination_plan(solver, base)
+    tangent_solver = TangentSolver(solver, elimination_plan(solver, base), nothing)
     state = zeros(size(base, 1) + length(bolts))
     # 처음에는 맞닿은 점이 미끄러지지 않는다고 보고 압력을 구한다.
     limits_n = [[gap_m <= 0 ? Inf : 0.0 for gap_m in rows.gaps_m[1:rows_per_point(rows.kind):end]] for rows in all_rows]
@@ -532,9 +538,11 @@ function solve_contact_history(parts::Vector{SolidPart}, pairs::Vector{ContactPa
         is_tightening = number == 1 && !isempty(bolts)
         # 조일 때는 볼트의 축력이 정해지고, 그 뒤에는 조인 길이가 정해진다.
         full_force = [factor .* force; is_tightening ? [section.force_n for section in bolts] : zeros(length(bolts))]
-        limits_n, iterations = solve_load_step!(state, system, full_force, is_tightening, limits_n, solver, plan,
-                                                max_iterations, max_friction_updates, tolerance, friction_tolerance)
-        push!(steps, contact_solution(parts, pairs, numberings, maps, contacts, springs, factor, state, iterations))
+        limits_n, iterations = with_blas_threads(Threads.nthreads()) do
+            solve_load_step!(state, system, full_force, is_tightening, limits_n, tangent_solver,
+                             max_iterations, max_friction_updates, tolerance, friction_tolerance)
+        end
+        push!(steps, contact_solution(parts, pairs, numberings, maps, contacts, springs, bolts, factor, state, iterations))
         push!(bolt_forces_n, bolt_forces(system, state, limits_n) .+ factor .* bolt_loads_n)
         carry_friction!(all_rows, state, limits_n)
     end
@@ -552,7 +560,7 @@ end
 function linear_product(system::ContactSystem, state)
     size_u = size(system.base, 1)
     u, shortenings = view(state, 1:size_u), view(state, (size_u + 1):length(state))
-    return [system.base * u .+ system.bolt_couplings * shortenings;
+    return [symmetric_product(system.base, u) .+ system.bolt_couplings * shortenings;
             transpose(system.bolt_couplings) * u .+ system.bolt_stiffness * shortenings]
 end
 
@@ -584,14 +592,19 @@ function carry_friction!(all_rows, state, limits_n)
 end
 
 # 하중 한 단계를 풀어 `state`를 바꾼다. (마찰력의 한도, 뉴턴 반복 수)를 돌려준다.
-function solve_load_step!(state, system, force, bolts_are_free, limits_n, solver, plan, max_iterations, max_friction_updates,
+function solve_load_step!(state, system, force, bolts_are_free, limits_n, tangent_solver, max_iterations, max_friction_updates,
                           tolerance, friction_tolerance)
     has_friction = any(rows -> rows.kind == :friction, system.rows)
-    # 마찰의 한도를 바꿀 때마다 다시 풀므로, 한 번의 풀이는 한도의 오차보다 100배만 정확하면 된다.
-    newton_tolerance = has_friction ? max(tolerance, 0.01 * friction_tolerance) : tolerance
+    # 마지막 한도에서는 한도의 오차보다 100배 정확하게 푼다. 그 전에는 한도가 틀린 만큼만 정확하면 된다.
+    # 그렇게 해서 한도가 모이지 않으면 (약한 스프링만으로 미끄러지는 부품) 그 뒤로는 늘 정확하게 푼다.
+    final_tolerance = has_friction ? max(tolerance, 0.01 * friction_tolerance) : tolerance
+    newton_tolerance = has_friction ? LOOSEST_NEWTON_TOLERANCE : final_tolerance
+    is_careful = !has_friction
+    previous_change = Inf
     iterations = 0
     for _ in 1:(has_friction ? max_friction_updates : 1)
-        iterations += minimize_contact_energy!(state, system, force, bolts_are_free, limits_n, solver, plan, max_iterations, newton_tolerance)
+        iterations += minimize_contact_energy!(state, system, force, bolts_are_free, limits_n, tangent_solver, max_iterations, newton_tolerance;
+                                               direction_tolerance=is_careful ? EXACT_DIRECTION_TOLERANCE : LOOSE_DIRECTION_TOLERANCE)
         if !has_friction
             return limits_n, iterations
         end
@@ -603,47 +616,38 @@ function solve_load_step!(state, system, force, bolts_are_free, limits_n, solver
         end
         total_n = sum(sum, next_limits_n; init=0.0)
         limits_n = next_limits_n
-        if changed_n <= friction_tolerance * total_n
+        is_settled = changed_n <= friction_tolerance * total_n
+        if is_settled && newton_tolerance == final_tolerance
             return limits_n, iterations
         end
+        change = changed_n / total_n
+        is_careful |= change > previous_change / 2
+        previous_change = change
+        newton_tolerance = is_settled || is_careful ? final_tolerance : clamp(0.1 * change, final_tolerance, max(final_tolerance, LOOSEST_NEWTON_TOLERANCE))
     end
     throw(ErrorException("friction forces did not settle in $(max_friction_updates) updates"))
 end
+
+# 마찰의 한도가 아직 틀릴 때 뉴턴 반복을 멈추는 상대 변화 가운데 가장 느슨한 값.
+const LOOSEST_NEWTON_TOLERANCE = 1e-2
 
 # 뉴턴 반복의 상대 변화가 이보다 작은데 더 줄지 않으면 반올림 오차에 닿은 것으로 본다.
 const ROUNDOFF_CHANGE = 1e-6
 
 # 마찰력의 한도를 고정하고 Π를 가장 작게 하는 상태를 찾는다. `bolts_are_free`가 아니면 조인 길이는 그대로 둔다. 뉴턴 반복 수를 돌려준다.
-function minimize_contact_energy!(state, system, force, bolts_are_free, limits_n, solver, plan, max_iterations, tolerance)
-    base = system.base
+function minimize_contact_energy!(state, system, force, bolts_are_free, limits_n, tangent_solver, max_iterations, tolerance; direction_tolerance)
     # 첫 반복에서는 막 닿은 점 (틈 0)도 미는 것으로 본다.
     pressed = [is_pressed(rows, gaps_at(rows, state) .- eps()) for rows in system.rows]
     previous_change = Inf
+    has_friction = any(rows -> rows.kind == :friction, system.rows)
     for iteration in 1:max_iterations
-        tangent = SparseMatrixCSC(size(base)..., base.colptr, rowvals(base), copy(nonzeros(base)))
-        couplings = copy(system.bolt_couplings)
-        bolt_stiffness = copy(system.bolt_stiffness)
-        rhs = force .- linear_product(system, state)
-        bolt_range = (size(base, 1) + 1):length(state)
-        for (rows, is_active, limits) in zip(system.rows, pressed, limits_n)
-            gaps = gaps_at(rows, state)
-            dofs = patch_dofs(rows)
-            forces = row_forces(rows, gaps, limits)
-            add_element_stiffness!(tangent, rows.nodes, transpose(rows.rows) * weighted_rows(rows, rows.rows, gaps, is_active, limits))
-            view(rhs, dofs) .-= transpose(rows.rows) * forces
-            if bolts_are_free
-                weighted_shifts = weighted_rows(rows, rows.shifts, gaps, is_active, limits)
-                view(couplings, dofs, :) .+= transpose(rows.rows) * weighted_shifts
-                bolt_stiffness .+= transpose(rows.shifts) * weighted_shifts
-                view(rhs, bolt_range) .-= transpose(rows.shifts) * forces
-            end
-        end
-        direction = newton_direction(factorize_stiffness(solver, tangent, plan), couplings, bolt_stiffness, rhs, bolts_are_free)
+        tangent = contact_tangent(system, state, pressed, limits_n)
+        direction = solve_tangent!(tangent_solver, tangent, energy_descent(system, force, limits_n, state), bolts_are_free, direction_tolerance)
         step = energy_minimizing_step(system, force, limits_n, state, direction)
         state .+= step .* direction
         next_pressed = [is_pressed(rows, gaps_at(rows, state)) for rows in system.rows]
         # 마찰이 없으면, 밀고 있는 점이 그대로이고 끝까지 움직인 자리가 정확한 해다.
-        is_exact = next_pressed == pressed && step == 1 && all(rows -> rows.kind != :friction, system.rows)
+        is_exact = next_pressed == pressed && step == 1 && !has_friction
         change = norm(step .* direction) / norm(state)
         # 부품이 약한 스프링만으로 멀리 미끄러지면 반올림 오차 때문에 변화가 작은 값에서 더 줄지 않는다.
         is_stalled = change <= ROUNDOFF_CHANGE && change > previous_change / 2
@@ -656,17 +660,175 @@ function minimize_contact_energy!(state, system, force, bolts_are_free, limits_n
     throw(ErrorException("contact iteration did not converge in $(max_iterations) steps"))
 end
 
-# [K G; Gᵀ C] [d_u; d_δ] = [r_u; r_δ]를 K의 분해로 푼다 (d_δ를 먼저 구한다). 조인 길이가 고정이면 d_δ = 0이다.
-function newton_direction(factorization, couplings, bolt_stiffness, rhs, bolts_are_free)
-    size_u = size(couplings, 1)
-    if !bolts_are_free
-        return [solve_factored(factorization, rhs[1:size_u]); zeros(size(couplings, 2))]
+# −∂Π/∂(상태)
+function energy_descent(system::ContactSystem, force, limits_n, state)
+    descent = force .- linear_product(system, state)
+    bolt_range = (size(system.base, 1) + 1):length(state)
+    for (rows, limits) in zip(system.rows, limits_n)
+        forces = row_forces(rows, gaps_at(rows, state), limits)
+        view(descent, patch_dofs(rows)) .-= transpose(rows.rows) * forces
+        view(descent, bolt_range) .-= transpose(rows.shifts) * forces
     end
-    solved = solve_factored(factorization, [rhs[1:size_u] couplings])
-    from_force, from_bolts = solved[:, 1], solved[:, 2:end]
-    condensed = Symmetric(bolt_stiffness .- transpose(couplings) * from_bolts)
-    shortenings = condensed \ (rhs[(size_u + 1):end] .- transpose(couplings) * from_force)
-    return [from_force .- from_bolts * shortenings; shortenings]
+    return descent
+end
+
+# Π의 두 번째 미분 [K G; Gᵀ C]: K는 변위, C는 볼트마다의 조인 길이의 몫이다.
+struct ContactTangent
+    stiffness::SparseMatrixCSC{Float64, Int}
+    couplings::Matrix{Float64}
+    bolt_stiffness::Matrix{Float64}
+end
+
+# 선형 항 + Σ_접촉 (행)ᵀ D (행)
+function contact_tangent(system::ContactSystem, state, pressed, limits_n)
+    base = system.base
+    stiffness = SparseMatrixCSC(size(base)..., base.colptr, rowvals(base), copy(nonzeros(base)))
+    couplings = copy(system.bolt_couplings)
+    bolt_stiffness = copy(system.bolt_stiffness)
+    # 접촉마다의 행렬 곱은 서로 무관하므로 나눠서 한다. 더하는 일은 차례로 한다.
+    blocks = Vector{NTuple{3, Matrix{Float64}}}(undef, length(system.rows))
+    with_blas_threads(1) do
+        Threads.@threads :greedy for number in eachindex(blocks)
+            rows = system.rows[number]
+            gaps = gaps_at(rows, state)
+            weighted = weighted_rows(rows, rows.rows, gaps, pressed[number], limits_n[number])
+            weighted_shifts = weighted_rows(rows, rows.shifts, gaps, pressed[number], limits_n[number])
+            # 힘을 내지 않는 점의 행은 모두 0이므로 곱하지 않는다. 대개 점의 절반이 넘는다.
+            used = [row for row in axes(weighted, 1) if any(!=(0), view(weighted, row, :))]
+            used_rows = transpose(rows.rows[used, :])
+            blocks[number] = (used_rows * weighted[used, :], used_rows * weighted_shifts[used, :], transpose(rows.shifts) * weighted_shifts)
+        end
+    end
+    # 스레드마다 다른 절점의 열만 고치므로 서로 부딪히지 않는다.
+    Threads.@threads for part in 1:Threads.nthreads()
+        for (rows, (block, _, _)) in zip(system.rows, blocks)
+            add_element_stiffness!(stiffness, rows.nodes, block; column_part=(part, Threads.nthreads()))
+        end
+    end
+    for (rows, (_, block_coupling, block_bolts)) in zip(system.rows, blocks)
+        view(couplings, patch_dofs(rows), :) .+= block_coupling
+        bolt_stiffness .+= block_bolts
+    end
+    return ContactTangent(stiffness, couplings, bolt_stiffness)
+end
+
+# 접선 강성 × `direction`. 조인 길이가 고정이면 그 성분은 0이다.
+function tangent_product(tangent::ContactTangent, direction, bolts_are_free::Bool)
+    size_u, bolt_count = size(tangent.couplings)
+    u, shortenings = view(direction, 1:size_u), view(direction, (size_u + 1):length(direction))
+    if !bolts_are_free
+        return [symmetric_product(tangent.stiffness, u); zeros(bolt_count)]
+    end
+    return [symmetric_product(tangent.stiffness, u) .+ tangent.couplings * shortenings;
+            transpose(tangent.couplings) * u .+ tangent.bolt_stiffness * shortenings]
+end
+
+# 대칭 희소 행렬 × 벡터. 행 대신 열을 쓰면 답의 성분마다 따로 셈할 수 있다.
+function symmetric_product(matrix::SparseMatrixCSC, x)
+    rows, entries = rowvals(matrix), nonzeros(matrix)
+    product = zeros(size(matrix, 2))
+    Threads.@threads for column in axes(matrix, 2)
+        total = 0.0
+        @inbounds @simd for entry in nzrange(matrix, column)
+            total += entries[entry] * x[rows[entry]]
+        end
+        product[column] = total
+    end
+    return product
+end
+
+# 분해한 접선 강성: K의 분해, G, K⁻¹G, 조인 길이만 남긴 행렬 C − Gᵀ K⁻¹ G의 분해 (볼트가 없으면 쓰지 않는다).
+struct FactoredTangent{F, C}
+    factorization::F
+    couplings::Matrix{Float64}
+    from_bolts::Matrix{Float64}
+    condensed::C
+end
+
+function factorize_tangent(solver::AbstractLinearSolver, plan, tangent::ContactTangent)
+    factorization = factorize_stiffness(solver, tangent.stiffness, plan)
+    couplings = tangent.couplings
+    from_bolts = solve_factored(factorization, couplings)
+    condensed = lu(tangent.bolt_stiffness .- transpose(couplings) * from_bolts; check=false)
+    return FactoredTangent(factorization, couplings, from_bolts, condensed)
+end
+
+# [K G; Gᵀ C] [d_u; d_δ] = [r_u; r_δ]: d_δ를 먼저 구한다. 조인 길이가 고정이면 d_δ = 0이다.
+function solve_factored(factored::FactoredTangent, rhs::Vector{Float64}, bolts_are_free::Bool)
+    size_u, bolt_count = size(factored.couplings)
+    from_force = solve_factored(factored.factorization, rhs[1:size_u])
+    if !bolts_are_free
+        return [from_force; zeros(bolt_count)]
+    end
+    shortenings = factored.condensed \ (rhs[(size_u + 1):end] .- transpose(factored.couplings) * from_force)
+    return [from_force .- factored.from_bolts * shortenings; shortenings]
+end
+
+"""
+    TangentSolver
+
+접선 강성의 연립방정식을 되풀이해 푸는 도구. 마지막 분해 (`last_factored`)를 다음 풀이의 앞처리로 다시 쓴다.
+"""
+mutable struct TangentSolver{S <: AbstractLinearSolver, P}
+    const solver::S
+    const plan::P
+    last_factored::Union{Nothing, FactoredTangent}
+end
+
+# 앞 분해로 이 횟수 안에 풀리지 않을 것 같으면 새로 분해한다. 분해 한 번은 켤레기울기 약 20~30번의 시간이다.
+const MAX_REUSE_STEPS = 15
+# 켤레기울기법을 멈추는 잔차의 크기 (처음과의 비율, 앞처리한 노름). 엄밀한 값은 직접 풀이의 반올림 오차와 비슷하다.
+const EXACT_DIRECTION_TOLERANCE = 1e-11
+# 느슨한 값은 다음 반복이 남은 오차를 줄일 때 쓴다.
+const LOOSE_DIRECTION_TOLERANCE = 1e-4
+
+# 접선 강성 × 방향 = `rhs`를 푼다. 뉴턴 반복 사이에는 접촉점의 강성만 바뀌므로,
+# 앞 분해로 앞처리한 켤레기울기법이 대개 몇 번 만에 답에 닿는다. 닿지 않으면 새로 분해해서 푼다.
+function solve_tangent!(solver::TangentSolver, tangent::ContactTangent, rhs, bolts_are_free::Bool, tolerance::Real)
+    if solver.last_factored !== nothing
+        direction = solve_with_old_factors(solver.last_factored, tangent, rhs, bolts_are_free, tolerance)
+        if direction !== nothing
+            return direction
+        end
+    end
+    solver.last_factored = factorize_tangent(solver.solver, solver.plan, tangent)
+    return solve_factored(solver.last_factored, rhs, bolts_are_free)
+end
+
+# 앞처리 켤레기울기법. 줄어드는 빠르기로 보아 `MAX_REUSE_STEPS` 안에 풀리지 않으면 `nothing`이다.
+function solve_with_old_factors(factored::FactoredTangent, tangent::ContactTangent, rhs, bolts_are_free::Bool, tolerance::Real)
+    direction = zeros(length(rhs))
+    residual = copy(rhs)
+    if !bolts_are_free
+        residual[(size(tangent.couplings, 1) + 1):end] .= 0.0
+    end
+    corrected = solve_factored(factored, residual, bolts_are_free)
+    search = copy(corrected)
+    first_size = size_now = dot(residual, corrected)
+    for step_count in 1:MAX_REUSE_STEPS
+        product = tangent_product(tangent, search, bolts_are_free)
+        curvature = dot(search, product)
+        # 앞처리나 강성이 양이 아니면 (반올림 오차) 켤레기울기법을 쓸 수 없다.
+        is_positive = size_now > 0 && curvature > 0
+        if !is_positive
+            return nothing
+        end
+        step = size_now / curvature
+        direction .+= step .* search
+        residual .-= step .* product
+        corrected = solve_factored(factored, residual, bolts_are_free)
+        size_next = dot(residual, corrected)
+        reduction = sqrt(abs(size_next) / first_size)
+        if reduction <= tolerance
+            return direction
+        end
+        if step_count >= 4 && log(tolerance) / log(min(reduction, 0.99)) * step_count > MAX_REUSE_STEPS
+            return nothing
+        end
+        search .= corrected .+ (size_next / size_now) .* search
+        size_now = size_next
+    end
+    return nothing
 end
 
 # 부품을 약하게 잡는 스프링: 단위 부피마다 WEAK_SPRING_RATIO E / L². 질량 행렬과 같은 모양이다.
@@ -705,12 +867,15 @@ function energy_minimizing_step(system, force, limits_n, state, direction)
     return (low + high) / 2
 end
 
-function contact_solution(parts, pairs, numberings, maps, contacts, springs, load_factor, state, iterations)
+function contact_solution(parts, pairs, numberings, maps, contacts, springs, bolts, load_factor, state, iterations)
     solutions = SolidSolution[]
     spring_forces = Float64[]
-    for (part, numbering, free_map, spring) in zip(parts, numberings, maps, springs)
+    shortenings_m = state[(end - length(bolts) + 1):end]
+    for (number, (part, numbering, free_map, spring)) in enumerate(zip(parts, numberings, maps, springs))
         reduced = state[dof_range(numbering)]
-        push!(solutions, SolidSolution(part.problem, free_map === nothing ? reduced : free_map * reduced, false, 1, iterations))
+        tightenings = BoltTightening[BoltTightening(section.axis, section.position_m, shortening_m)
+                                     for (section, shortening_m) in zip(bolts, shortenings_m) if section.part == number]
+        push!(solutions, SolidSolution(part.problem, free_map === nothing ? reduced : free_map * reduced, false, 1, iterations, tightenings))
         pull = spring * reduced
         push!(spring_forces, resultant_size(part, pull))
     end

@@ -32,9 +32,21 @@ struct EngineReport
 end
 
 """
-    run_engine(engine, plan, step_path) -> EngineReport
+    run_engine(engine, plan::BuildPlan, step_path) -> EngineReport
+    run_engine(engine, plan::AssemblyPlan, step_path; find_overlaps=true) -> (EngineReport, Vector{PartOverlap})
 
 `plan`대로 형상을 만들어, 면마다 이름을 적은 STEP 파일 (단위 mm)을 `step_path`에 쓴다.
+조립품이면 부품을 정한 자리에 놓고, 부품마다 입체를 하나씩 쓴다. 입체의 이름은 부품의 id, 면의 이름은 `"부품/면 이름"`이다.
 만들 수 없으면 실패한 작업의 자리를 담은 `ModelError`를 던진다.
 """
 function run_engine end
+
+"""
+    PartOverlap(parts, volume_mm3)
+
+서로 파고든 부품 두 개와 겹친 부피.
+"""
+struct PartOverlap
+    parts::NTuple{2, String}
+    volume_mm3::Float64
+end

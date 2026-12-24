@@ -98,6 +98,36 @@ async function main() {
       await settings.getByLabel('자동: 좌굴 하중 계수를 구한다').uncheck();
       await written((data) => data.analysis?.buckling_check === 'off');
     });
+    await step('칸을 고른 뒤 화면이 다시 그려져도 새 숫자가 앞의 숫자에 이어 붙지 않는다', async () => {
+      await page.evaluate(async () => {
+        const [{ make, refill }, { numberInput }] = [await import('/dom.js'), await import('/condition_cards.js')];
+        const box = make('div', { id: 'redrawn' }), field = () => numberInput('시험 칸', 1, {}, () => {});
+        document.body.append(box);
+        refill(box, field());
+        box.firstChild.focus();
+        box.firstChild.select();
+        refill(box, field());
+      });
+      await page.keyboard.type('10');
+      assert.equal(await page.locator('#redrawn input').inputValue(), '10');
+      // 적을 때마다 글을 기억하는 칸: 적는 도중에 다시 그려도 적은 글자가 지워지지 않는다.
+      for (const [type, letters] of [['search', 'abc'], ['number', '123']]) {
+        await page.evaluate(async (type) => {
+          const { make, refill } = await import('/dom.js');
+          const box = document.getElementById('redrawn');
+          let text = '';
+          window.redraw = () => refill(box, make('input', { type, 'aria-label': `시험 ${type}`, value: text, oninput: (event) => { text = event.target.value; } }));
+          window.redraw();
+          box.firstChild.focus();
+        }, type);
+        for (const letter of letters) {
+          await page.keyboard.type(letter);
+          await page.evaluate(() => { window.redraw(); window.redraw(); });
+        }
+        assert.equal(await page.locator('#redrawn input').inputValue(), letters);
+      }
+      await page.evaluate(() => { document.getElementById('redrawn').remove(); delete window.redraw; });
+    });
     await step('하중의 값을 고치고, 고정의 방향을 바꾸고, 지우고, 되돌린다', async () => {
       await conditions.getByLabel('하중 1의 압력').fill('-50');
       await page.keyboard.press('Enter');
@@ -166,9 +196,10 @@ async function main() {
       await conditions.getByRole('button', { name: /고정하기/ }).click();
       await page.waitForFunction((wanted) => window.nuri.case.data.fixed?.[0].faces[0] === wanted, name);
     });
-    await step('입체가 여럿이면 만들 수 없는 이유를 보인다', async () => {
+    await step('입체가 여럿이면 접촉 해석만 만들 수 있다', async () => {
       await page.click('[data-path="parts/lap_joint.step"]');
-      await conditions.getByText('입체가 여럿인 형상입니다').waitFor();
+      await conditions.getByRole('button', { name: '접촉 해석 만들기' }).waitFor();
+      assert.equal(await conditions.getByRole('button', { name: '구조 해석 만들기' }).count(), 0);
     });
     await step('휴대폰에서도 조건을 본다', async () => {
       const context = await browser.newContext(devices['iPhone 13']), phone = await context.newPage();

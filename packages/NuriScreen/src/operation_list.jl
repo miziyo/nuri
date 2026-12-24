@@ -1,6 +1,6 @@
 # 화면이 더하는 조작을 등록한다. 에이전트도 명령줄과 MCP로 같은 조작을 부른다.
 
-const SHAPE_PATH_FIELD = InputField("path", :string, "STEP, STL, 케이스, CAD 모델 파일의 경로 (프로젝트 폴더 기준)"; required=true)
+const SHAPE_PATH_FIELD = InputField("path", :string, "STEP, STL, 케이스, CAD 모델, 조립품 파일의 경로 (프로젝트 폴더 기준)"; required=true)
 
 function screen_operations()
     return [
@@ -10,8 +10,8 @@ function screen_operations()
             [SHAPE_PATH_FIELD, InputField("view", :string, "보는 방향. main은 corner, front, right, top의 네 장이고 opposite는 그 반대쪽 네 장이다"; default="main", choices=VIEW_CHOICES),
              InputField("faces", :strings, "주황색으로 강조할 면의 이름이나 그림에 적힌 번호 (label)"), InputField("numbers", :boolean, "면 번호를 적는다"; default=true),
              InputField("stl_scale", :number, "STL의 길이에 곱할 값 (mm로 쓴 파일이면 0.001)"; default=1.0)], shape_image; read_only=true),
-        Operation("file_list", "프로젝트 폴더에서 열 수 있는 형상 파일, 케이스 파일, CAD 모델 파일을 찾는다.",
-            [InputField("kind", :string, "한 종류만 볼 때"; choices=["shape", "case", "model"]), InputField("search", :string, "경로에 든 글"),
+        Operation("file_list", "프로젝트 폴더에서 열 수 있는 형상 파일, 케이스 파일, CAD 모델 파일, 조립품 파일을 찾는다.",
+            [InputField("kind", :string, "한 종류만 볼 때"; choices=["shape", "case", "model", "assembly"]), InputField("search", :string, "경로에 든 글"),
              InputField("limit", :integer, "보일 개수"; default=MANY_FILES)], file_list; read_only=true),
         Operation("file_watch", "파일들이 바뀔 때까지 기다린다. 처음에는 token 없이 불러 token을 받는다.",
             [InputField("paths", :strings, "볼 파일 (프로젝트 폴더 기준)"; required=true), InputField("token", :string, "앞에서 받은 token"),

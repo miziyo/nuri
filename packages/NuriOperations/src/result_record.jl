@@ -1,12 +1,15 @@
 # 솔버의 결과를 이름, 값, 단위, 위치가 있는 표로 바꾼다. 값은 요약 글과 같은 함수로 잰다.
 
-quantity(name, value, unit; location=nothing, note="") = begin
+quantity(name, value, unit; location=nothing, note="", parts=nothing) = begin
     entry = record("name" => name, "value" => value, "unit" => unit)
     if location !== nothing
         push!(entry, "location_m" => location)
     end
     if !isempty(note)
         push!(entry, "note" => note)
+    end
+    if parts !== nothing
+        push!(entry, "parts" => parts)
     end
     return entry
 end
@@ -143,12 +146,11 @@ function static_stress_quantities(solution, refinement)
         note *= ". 경고: 뺀 구역의 경계라서 뺀 거리에 따라 값이 달라진다"
     end
     found = [quantity("max_von_mises", stress_pa, "Pa"; location=point, note=note)]
-    for (position, spot) in enumerate(exclusion.spots)
-        push!(found, quantity("excluded_von_mises_$(position)", spot.stress_pa, "Pa"; location=spot.point,
-                              note="$(spot.description). 요소를 줄이면 더 커지므로 믿을 수 없는 값"))
-    end
-    return found
+    return append!(found, excluded_quantities(exclusion.spots))
 end
+
+excluded_quantities(spots) = [quantity("excluded_von_mises_$(position)", spot.stress_pa, "Pa"; location=spot.point, note="$(spot.description). 요소를 줄이면 더 커지므로 믿을 수 없는 값")
+                              for (position, spot) in enumerate(spots)]
 
 function result_warnings(result::NuriSolid3D.StaticResult)
     refinement = result.stress_refinement
@@ -174,25 +176,48 @@ function result_series(result::NuriSolid3D.ModalCaseResult)
 end
 
 function result_quantities(result::NuriSolid3D.HarmonicCaseResult)
+    stress_pa, stress_point, stress_hz = judged_vibration_stress(result)
+    spots = result.stress_check === nothing ? NuriSolid3D.ExcludedStress[] : result.stress_check.exclusion.spots
+    note = isempty(spots) ? "" : "요소를 줄이면 끝없이 커지는 자리에서 $(result.stress_check.exclusion.distance_m) m 안을 뺀 값"
     found = [quantity("max_displacement", result.peak_displacement_m, "m"; location=result.peak_point),
              quantity("max_displacement_frequency", result.peak_frequency_hz, "Hz"),
-             quantity("max_von_mises", result.peak_stress_pa, "Pa"; location=result.stress_point),
-             quantity("max_von_mises_frequency", result.stress_frequency_hz, "Hz"),
+             quantity("max_von_mises", stress_pa, "Pa"; location=stress_point, note=note),
+             quantity("max_von_mises_frequency", stress_hz, "Hz"),
              quantity("response_change", result.response_change, ""; note="요소를 줄였을 때 응답이 바뀐 비율")]
     if result.response.loaded_state !== nothing
         push!(found, displacement_quantity("steady_max_displacement", result.response.loaded_state),
               stress_quantity("steady_max_von_mises", result.response.loaded_state))
     end
+    append!(found, excluded_quantities(spots))
     first_hz, last_hz = extrema(result.response.frequencies_hz)
     resonances = filter(frequency -> first_hz <= frequency <= last_hz, result.response.modal.frequencies_hz)
     append!(found, [quantity("resonance_$(position)", value, "Hz") for (position, value) in enumerate(resonances)])
     return found
 end
 
+# 판정하는 최대 응력, 자리, 진동수. 부품이 하나면 이론 응력이 무한대인 자리를 뺀 값이다.
+function judged_vibration_stress(result::NuriSolid3D.HarmonicCaseResult)
+    check = result.stress_check
+    return check === nothing ? (result.peak_stress_pa, result.stress_point, result.stress_frequency_hz) : (check.stress_pa, check.point, check.frequency_hz)
+end
+
+# 최대 응력이 나는 자리에서 진동수마다의 응력 (Pa).
+function stresses_at_peak(result::NuriSolid3D.HarmonicCaseResult)
+    response, point = result.response, result.stress_check.point
+    sampler = NuriSolid3D.vibration_sampler(response)
+    return map(response.frequencies_hz) do frequency_hz
+        u = NuriSolid3D.vibration_at(response, frequency_hz)
+        return NuriSolid3D.sample_vibration(response, sampler, u, point, (0.0, 0.0, 0.0))[2]
+    end
+end
+
 function result_series(result::NuriSolid3D.HarmonicCaseResult)
     frequencies_hz = result.response.frequencies_hz
     along = (along="frequency", along_unit="Hz", along_values=frequencies_hz)
     found = [one_series("max_displacement", "m", result.response.displacement_amplitudes_m; along...)]
+    if result.stress_check !== nothing
+        push!(found, one_series("peak_point_von_mises", "Pa", stresses_at_peak(result); along...))
+    end
     for point in result.points
         displacements_m = [NuriSolid3D.vector_amplitude(value...) for value in point.displacements_m]
         accelerations = [NuriSolid3D.acceleration_amplitude(result, frequency_hz, value)
@@ -204,14 +229,18 @@ end
 
 function result_quantities(result::NuriSolid3D.ContactCaseResult)
     solution = result.solution
-    found = JsonRecord[]
-    for (part, part_solution) in zip(solution.parts, solution.solutions)
-        push!(found, displacement_quantity("$(part.name)_max_displacement", part_solution), stress_quantity("$(part.name)_max_von_mises", part_solution))
+    found = overall_contact_quantities(result)
+    for (part, part_solution, stress) in zip(solution.parts, solution.solutions, result.stresses)
+        push!(found, displacement_quantity("$(part.name)_max_displacement", part_solution), contact_stress_quantity("$(part.name)_max_von_mises", stress))
     end
+    append!(found, excluded_quantities([NuriSolid3D.ExcludedStress("$(part.name): $(spot.description)", spot.stress_pa, spot.point)
+                                        for (part, stress) in zip(solution.parts, result.stresses) for spot in stress.exclusion.spots]))
     for contact in solution.contacts
-        name = "$(solution.parts[contact.pair.part_a].name)-$(solution.parts[contact.pair.part_b].name)"
+        sides = [solution.parts[contact.pair.part_a].name, solution.parts[contact.pair.part_b].name]
+        name = join(sides, "-")
         push!(found, quantity("$(name)_contact_force", contact.force_n, "N"; note="앞 부품이 뒤 부품을 미는 힘"),
               quantity("$(name)_contact_area", contact.area_m2, "m²"),
+              quantity("$(name)_mean_pressure", NuriSolid3D.mean_pressure_pa(contact), "Pa"; note="밀고 있는 넓이의 평균", parts=sides),
               quantity("$(name)_max_pressure", contact.max_pressure_pa, "Pa"; note="접촉 끝 모서리의 압력은 요소를 줄이면 커질 수 있다"))
         if contact.pair.kind == :bonded
             push!(found, quantity("$(name)_max_tension", contact.max_tension_pa, "Pa"))
@@ -230,6 +259,25 @@ function result_quantities(result::NuriSolid3D.ContactCaseResult)
     return found
 end
 
+function contact_stress_quantity(name, stress::NuriSolid3D.PartStress)
+    note = isempty(stress.exclusion.spots) ? "" : "이론 응력이 무한대인 자리에서 $(round(stress.exclusion.distance_m; sigdigits=3)) m 안을 뺀 값"
+    return quantity(name, stress.stress_pa, "Pa"; location=stress.point, note=note)
+end
+
+# 모든 부품에서 가장 큰 변위, 응력, 접촉 압력.
+function overall_contact_quantities(result::NuriSolid3D.ContactCaseResult)
+    solution = result.solution
+    displacement_m, displacement_point = argmax(first, NuriSolid3D.max_displacement.(solution.solutions))
+    found = [quantity("max_displacement", displacement_m, "m"; location=displacement_point),
+             contact_stress_quantity("max_von_mises", argmax(stress -> stress.stress_pa, result.stresses))]
+    pressed = filter(contact -> contact.max_pressure_pa > 0, solution.contacts)
+    if !isempty(pressed)
+        contact = argmax(contact -> contact.max_pressure_pa, pressed)
+        push!(found, quantity("max_contact_pressure", contact.max_pressure_pa, "Pa"; location=NuriSolid3D.highest_pressure_point(contact)))
+    end
+    return found
+end
+
 function result_series(result::NuriSolid3D.ContactCaseResult)
     history = result.history
     return [one_series("$(result.solution.parts[section.part].name)_bolt_force", "N", [forces[bolt] for forces in history.bolt_forces_n];
@@ -240,9 +288,7 @@ end
 # ---- 열 ----
 
 function result_quantities(result::NuriHeat3D.Heat3DCaseResult)
-    extremes = NuriHeat3D.temperature_extremes(result.space, result.temperature_K)
-    found = [quantity("max_temperature", extremes.highest[1], "K"; location=extremes.highest[2]),
-             quantity("min_temperature", extremes.lowest[1], "K"; location=extremes.lowest[2])]
+    found = temperature_quantities(result.transient, result)
     append!(found, [quantity(name, value, "K") for (name, value) in zip(result.probe_names, result.probe_values_K)])
     if result.steady !== nothing
         heat_W, source_W = NuriHeat3D.boundary_heat(result.steady)
@@ -256,10 +302,42 @@ function result_quantities(result::NuriHeat3D.Heat3DCaseResult)
         push!(found, quantity("goal", result.goal.value_K, "K"))
     end
     if result.transient !== nothing
-        push!(found, quantity("time", result.transient.times_s[end], "s"))
+        push!(found, quantity("time", result.transient.times_s[end], "s"; note="끝 시각"))
     end
     push!(found, quantity("element_count", NuriHeat3D.element_count(result.space), ""), quantity("unknown_count", NuriHeat3D.free_count(result.space), ""))
     return found
+end
+
+function temperature_quantities(::Nothing, result)
+    extremes = NuriHeat3D.temperature_extremes(result.space, result.temperature_K)
+    return [quantity("max_temperature", extremes.highest[1], "K"; location=extremes.highest[2]),
+            quantity("min_temperature", extremes.lowest[1], "K"; location=extremes.lowest[2])]
+end
+
+# 비정상: 남긴 모든 시각에서 가장 높은 온도와 낮은 온도, 그리고 끝 시각의 온도.
+function temperature_quantities(transient, result)
+    found = [NuriHeat3D.temperature_extremes(result.space, temperature_K) for temperature_K in transient.temperatures_K]
+    hottest = argmax(number -> found[number].highest[1], eachindex(found))
+    coldest = argmin(number -> found[number].lowest[1], eachindex(found))
+    return [quantity("max_temperature", found[hottest].highest[1], "K"; location=found[hottest].highest[2], note="전체 시간에서 가장 높은 온도"),
+            quantity("max_temperature_time", transient.times_s[hottest], "s"; note="가장 높은 온도가 나온 시각"),
+            quantity("min_temperature", found[coldest].lowest[1], "K"; location=found[coldest].lowest[2], note="전체 시간에서 가장 낮은 온도"),
+            quantity("end_max_temperature", found[end].highest[1], "K"; location=found[end].highest[2], note="끝 시각에 가장 높은 온도"),
+            quantity("end_min_temperature", found[end].lowest[1], "K"; location=found[end].lowest[2], note="끝 시각에 가장 낮은 온도")]
+end
+
+# 시간에 따른 온도: 부품에서 가장 높은 온도와 낮은 온도, 측정점의 온도.
+function result_series(result::NuriHeat3D.Heat3DCaseResult)
+    transient = result.transient
+    if transient === nothing
+        return JsonRecord[]
+    end
+    along = (along="time", along_unit="s", along_values=transient.times_s)
+    found = [NuriHeat3D.temperature_extremes(result.space, temperature_K) for temperature_K in transient.temperatures_K]
+    return [one_series("max_temperature", "K", [entry.highest[1] for entry in found]; along...);
+            one_series("min_temperature", "K", [entry.lowest[1] for entry in found]; along...);
+            [one_series(name, "K", collect(NuriHeat3D.surface_temperatures(result.space, transient.temperatures_K, point)); along...)
+             for (name, point) in zip(result.probe_names, result.probe_points_m)]]
 end
 
 # ---- 유동 ----
@@ -277,21 +355,69 @@ function unit_of_name(name::AbstractString)
 end
 
 function result_quantities(result::NuriFlow3D.FlowCaseResult)
-    found = [internal_flow_extremes(result.simulation); [quantity(name, value, unit_of_name(name)) for (name, value) in result.report]]
+    found = [internal_flow_extremes(result); [quantity(name, value, unit_of_name(name)) for (name, value) in result.report]]
     push!(found, quantity("time", result.run_status.time, "s"), quantity("step_count", result.run_status.steps, ""))
     return found
 end
 
-internal_flow_extremes(simulation) = JsonRecord[]
+is_internal_flow(result::NuriFlow3D.FlowCaseResult) = result.simulation isa NuriFlow3D.AbstractInternalFlow
+changes_in_time(result::NuriFlow3D.FlowCaseResult) = is_internal_flow(result) && result.history !== nothing
 
-function internal_flow_extremes(simulation::NuriFlow3D.AbstractInternalFlow)
-    speed_m_s, point = NuriFlow3D.fastest_point(simulation)
-    fastest = quantity("max_speed", speed_m_s, "m/s"; location=point)
+# 시간에 따라 변하는 흐름의 값은 모든 시각에서 가장 큰 값이다. 되풀이하는 흐름은 마지막 한 주기만 본다 (`judged_from`).
+function internal_flow_extremes(result::NuriFlow3D.FlowCaseResult)
+    if !is_internal_flow(result)
+        return JsonRecord[]
+    end
+    simulation = result.simulation
+    speed_m_s, point, speed_time_s = NuriFlow3D.fastest_moment(result)
+    found = [quantity("max_speed", speed_m_s, "m/s"; location=point)]
+    if changes_in_time(result)
+        push!(found, quantity("max_speed_time", speed_time_s, "s"))
+    end
     if length(simulation.openings) < 2
-        return [fastest]
+        return found
+    end
+    note = "포트의 평균 압력 가운데 가장 큰 값과 가장 작은 값의 차이"
+    if changes_in_time(result)
+        times_s, drops_pa = judged_drops(result)
+        drop_pa, place = findmax(drops_pa)
+        return [[quantity("max_pressure_drop", drop_pa, "Pa"; note=note), quantity("max_pressure_drop_time", times_s[place], "s")]; found]
     end
     pressures_pa = [NuriFlow3D.port_pressure(simulation, number) for number in eachindex(simulation.openings)]
-    return [quantity("max_pressure_drop", maximum(pressures_pa) - minimum(pressures_pa), "Pa"; note="포트의 평균 압력 가운데 가장 큰 값과 가장 작은 값의 차이"), fastest]
+    return [quantity("max_pressure_drop", maximum(pressures_pa) - minimum(pressures_pa), "Pa"; note=note); found]
+end
+
+# 판정에 쓰는 시각 (s)과 그때의 가장 큰 압력 강하 (Pa).
+function judged_drops(result::NuriFlow3D.FlowCaseResult)
+    drops_pa = NuriFlow3D.pressure_drops(NuriFlow3D.port_histories(result.history, length(result.simulation.openings)).pressures)
+    times_s = result.history.times
+    start_s = NuriFlow3D.judged_from(result.run_status.schedule)
+    is_judged = times_s .>= start_s * (1 - 1e-9)
+    return times_s[is_judged], drops_pa[is_judged]
+end
+
+# 그래프에 쓰는 시각의 수. 단계가 더 많으면 고르게 골라낸다. 그림을 남긴 시각과 압력 강하가 가장 큰 시각은 꼭 넣는다.
+const LARGEST_SERIES_LENGTH = 500
+
+# 시간에 따라 변하는 흐름: 가장 큰 압력 강하와 포트마다의 유량, 압력.
+function result_series(result::NuriFlow3D.FlowCaseResult)
+    if !changes_in_time(result) || isempty(result.simulation.openings)
+        return JsonRecord[]
+    end
+    history, openings = result.history, result.simulation.openings
+    times_s, (flow_rates, pressures) = history.times, NuriFlow3D.port_histories(history, length(openings))
+    drops_pa = NuriFlow3D.pressure_drops(pressures)
+    kept_times = Set(frame.time_s for frame in history.frames)
+    push!(kept_times, times_s[findfirst(==(maximum(judged_drops(result)[2])), drops_pa)])
+    stride = cld(length(times_s), LARGEST_SERIES_LENGTH)
+    rows = [row for (row, time_s) in enumerate(times_s) if row % stride == 1 % stride || row == length(times_s) || time_s in kept_times]
+    along = (along="time", along_unit="s", along_values=times_s[rows])
+    found = [one_series("pressure_drop", "Pa", drops_pa[rows]; along...)]
+    for (number, opening) in enumerate(openings)
+        push!(found, one_series("$(opening.port.name)_flow_rate_m3_s", "m³/s", flow_rates[rows, number]; along...),
+              one_series("$(opening.port.name)_pressure_Pa", "Pa", pressures[rows, number]; along...))
+    end
+    return found
 end
 
 function result_warnings(result::NuriFlow3D.FlowCaseResult)

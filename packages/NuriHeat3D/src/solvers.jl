@@ -61,17 +61,22 @@ end
 """
     TransientHeatResult
 
-비정상 해석 결과: 시각 (s), 시각마다 전체 절점 온도 (K), 연산자.
+비정상 해석 결과: 남긴 시각 (s), 시각마다 전체 절점 온도 (K), 연산자, 시간 간격, 남긴 간격 (단계의 수).
 """
 struct TransientHeatResult{O}
     operator::O
     times_s::Vector{Float64}
     temperatures_K::Vector{Vector{Float64}}
+    time_step_s::Float64
+    save_every::Int
 end
 
 """
     solve_transient(problem, space; end_time_s, time_step_s, save_every=1,
                     nitsche_penalty=DEFAULT_NITSCHE_PENALTY) -> TransientHeatResult
+    solve_transient(operator; end_time_s, time_step_s, save_every=1, saved_steps=[], keeps_extremes=false) -> TransientHeatResult
+
+`save_every` 단계마다, `saved_steps`의 단계에, 그리고 끝에 온도를 남긴다. `keeps_extremes`이면 부품이 가장 뜨거웠던 단계와 가장 차가웠던 단계도 남긴다.
 
 M dT/dt + K T = F(t)를 시간 적분한다. 첫 단계는 후방 오일러, 그 뒤는 BDF2 (2차):
 
@@ -82,6 +87,12 @@ M dT/dt + K T = F(t)를 시간 적분한다. 첫 단계는 후방 오일러, 그
 """
 function solve_transient(problem::HeatProblem3D, space::Q1Space; end_time_s::Real, time_step_s::Real,
                          save_every::Integer=1, nitsche_penalty::Real=DEFAULT_NITSCHE_PENALTY)
+    count_time_steps(problem, end_time_s, time_step_s) # 행렬을 만들기 전에 입력을 본다.
+    operator = assemble_operator(problem, space; nitsche_penalty=nitsche_penalty)
+    return solve_transient(operator; end_time_s=end_time_s, time_step_s=time_step_s, save_every=save_every)
+end
+
+function count_time_steps(problem::HeatProblem3D, end_time_s::Real, time_step_s::Real)
     if problem.density_heat_capacity_J_m3K <= 0
         throw(ArgumentError("transient analysis needs density * heat capacity > 0"))
     end
@@ -95,23 +106,30 @@ function solve_transient(problem::HeatProblem3D, space::Q1Space; end_time_s::Rea
     if abs(step_count * time_step_s - end_time_s) > 1e-9 * end_time_s
         throw(ArgumentError("end time $(end_time_s) must be a multiple of the time step $(time_step_s)"))
     end
+    return step_count
+end
+
+function solve_transient(operator::HeatOperator; end_time_s::Real, time_step_s::Real, save_every::Integer=1, saved_steps=Int[],
+                         keeps_extremes::Bool=false)
+    problem, space = operator.problem, operator.space
+    step_count = count_time_steps(problem, end_time_s, time_step_s)
     dt = Float64(time_step_s)
-    operator = assemble_operator(problem, space; nitsche_penalty=nitsche_penalty)
     mass = operator.mass
     stiffness = operator.stiffness
     current = initial_free_values(operator)
     previous = copy(current)
-    times = [0.0]
-    temperatures = [expand_solution(space, current)]
+    saved = Dict(0 => expand_solution(space, current))
+    # (온도, 단계, 절점 온도): 지금까지 가장 뜨거웠던 때와 가장 차가웠던 때
+    hottest, coldest = (-Inf, 0, saved[0]), (Inf, 0, saved[0])
     euler_matrix = mass / dt + stiffness
     euler_preconditioner = incomplete_cholesky(euler_matrix)
     bdf2_matrix = 1.5 * mass / dt + stiffness
     bdf2_preconditioner = incomplete_cholesky(bdf2_matrix)
-    time_dependent = load_depends_on_time(problem)
-    constant_load = time_dependent ? Float64[] : assemble_load(operator, 0.0)
+    constant_load = load_depends_on_time(problem) ? nothing : assemble_load(operator, 0.0)
+    load_at = constant_load === nothing ? load_in_time(operator) : t -> constant_load
     for step in 1:step_count
         t = step * dt
-        load = time_dependent ? assemble_load(operator, t) : constant_load
+        load = load_at(t)
         if step == 1
             rhs = load + mass * current / dt
             next, _ = solve_spd(euler_matrix, rhs; preconditioner=euler_preconditioner, x0=current)
@@ -121,10 +139,22 @@ function solve_transient(problem::HeatProblem3D, space::Q1Space; end_time_s::Rea
         end
         previous = current
         current = next
-        if step % save_every == 0 || step == step_count
-            push!(times, t)
-            push!(temperatures, expand_solution(space, current))
+        is_saved = step % save_every == 0 || step == step_count || step in saved_steps
+        if is_saved || keeps_extremes
+            temperature_K = expand_solution(space, current)
+            if is_saved
+                saved[step] = temperature_K
+            end
+            if keeps_extremes
+                extremes = temperature_extremes(space, temperature_K)
+                hottest = extremes.highest[1] > hottest[1] ? (extremes.highest[1], step, temperature_K) : hottest
+                coldest = extremes.lowest[1] < coldest[1] ? (extremes.lowest[1], step, temperature_K) : coldest
+            end
         end
     end
-    return TransientHeatResult(operator, times, temperatures)
+    if keeps_extremes
+        saved[hottest[2]], saved[coldest[2]] = hottest[3], coldest[3]
+    end
+    steps = sort!(collect(keys(saved)))
+    return TransientHeatResult(operator, steps .* dt, [saved[step] for step in steps], dt, save_every)
 end

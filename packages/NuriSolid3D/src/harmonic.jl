@@ -31,7 +31,7 @@ const EVEN_FREQUENCY_COUNT = 60
 
 """
     solve_harmonic(problem, frequency_range_hz; damping_ratio, base_acceleration_m_s2=(0,0,0), loaded_state=nothing,
-                   solver=MultifrontalLDLT()) -> HarmonicResult
+                   coarse=nothing, solver=MultifrontalLDLT()) -> HarmonicResult
 
 `problem`은 부품 하나 (`SolidProblem`) 또는 이은 부품들 (`SolidAssembly`)이다. 그 하중 (면 하중과 중력)을 크기로 보고, 진동수 범위 (f₁, f₂)에서 같은 박자로 흔들 때의 응답을 구한다.
 `base_acceleration_m_s2`는 고정한 자리를 함께 흔드는 가속도의 크기다. 이때 변위는 바닥에 대한 상대 변위다.
@@ -43,11 +43,13 @@ const EVEN_FREQUENCY_COUNT = 60
 
     u(ω) = u_s + Σ_k φ_k (p_k / m_k) [1 / (ω_k² − ω² + 2 i ζ ω_k ω) − 1 / ω_k²],   K u_s = F.
 
+`coarse`에 요소를 나누기 전 격자의 응답 (같은 하중과 진동수 범위)을 주면 모드를 처음부터 찾지 않고 그 모드를 고친다 (`refined_modes`). 부품 하나에만 쓴다.
+
 모드는 $(MODE_RANGE_FACTOR) f₂까지 넣는다. 바닥이 흔들리면 F = −M r a (r은 모든 절점이 함께 움직이는 벡터)다.
 """
 function solve_harmonic(problem::SolidSystem, frequency_range_hz; damping_ratio::Real,
                         base_acceleration_m_s2=(0.0, 0.0, 0.0), loaded_state::Union{Nothing, SolidSolution}=nothing,
-                        solver::AbstractLinearSolver=MultifrontalLDLT())
+                        coarse::Union{Nothing, HarmonicResult{SolidProblem}}=nothing, solver::AbstractLinearSolver=MultifrontalLDLT())
     first_hz, last_hz = Float64.(frequency_range_hz)
     if first_hz < 0 || last_hz <= first_hz
         throw(ArgumentError("frequency range must satisfy 0 <= f1 < f2, got $(frequency_range_hz)"))
@@ -61,12 +63,16 @@ function solve_harmonic(problem::SolidSystem, frequency_range_hz; damping_ratio:
         throw(ArgumentError("a support with a nonzero displacement is a steady load and needs loaded_state; use the base acceleration to shake the supports"))
     end
     check_loaded_state(problem, loaded_state)
-    modal = modes_up_to(problem, MODE_RANGE_FACTOR * last_hz, loaded_state, solver)
+    free_map = free_dof_map(problem)
+    steady_displacement = loaded_state === nothing ? zeros(dof_count(problem)) : loaded_state.u
+    stiffness = free_stiffness(problem, steady_displacement, loaded_state !== nothing, free_map)
+    factorization = coarse === nothing ? nothing : factorize_stiffness(solver, stiffness)
+    modal = coarse === nothing ? modes_up_to(problem, MODE_RANGE_FACTOR * last_hz, loaded_state, solver) :
+            refined_modes(coarse.modal, problem, stiffness, factorization, free_map)
     if modal.rigid_mode_count > 0
         throw(ArgumentError("harmonic analysis needs supports that stop all rigid body motion ($(modal.rigid_mode_count) rigid modes found)"))
     end
 
-    free_map = free_dof_map(problem)
     to_free(vector) = free_map === nothing ? vector : transpose(free_map) * vector
     acceleration = point3(base_acceleration_m_s2)
     force = to_free(external_force(problem))
@@ -77,9 +83,8 @@ function solve_harmonic(problem::SolidSystem, frequency_range_hz; damping_ratio:
     if all(iszero, force)
         throw(ArgumentError("harmonic analysis needs a load or a base acceleration"))
     end
-    steady_displacement = loaded_state === nothing ? zeros(dof_count(problem)) : loaded_state.u
-    stiffness = free_stiffness(problem, steady_displacement, loaded_state !== nothing, free_map)
-    free_static = solve_factored(factorize_stiffness(solver, stiffness), force)
+    # 모드를 찾을 때 강체 운동이 없음을 확인한 뒤에 분해한다.
+    free_static = solve_factored(factorization === nothing ? factorize_stiffness(solver, stiffness) : factorization, force)
     static_displacement = free_map === nothing ? free_static : free_map * free_static
     free_modes = free_map === nothing ? modal.modes : modal.modes[free_dofs(problem), :]
     modal_loads_n = transpose(free_modes) * force
@@ -192,14 +197,26 @@ end
 const STRESS_PEAK_COUNT = 5
 
 """
-    largest_vibration_stress(result) -> (stress_pa, point, frequency_hz)
+    largest_vibration_stress(result, exclusion=nothing) -> (stress_pa, point, frequency_hz)
 
 진동수 범위 안에서 한 주기의 최대 von Mises 응력이 가장 큰 값, 자리, 진동수.
 변형 에너지가 큰 봉우리 $(STRESS_PEAK_COUNT)개까지 응력을 재서 가장 큰 것을 고른다. 응력은 변위보다 높은 진동수에서 클 수 있기 때문이다.
 흔들림이 만든 응력만 잰다. 일정한 하중의 응력은 더하지 않는다.
+부품 하나의 결과에는 `exclusion` (`StressExclusion`)을 줄 수 있다. 그러면 뺀 자리 밖의 가장 큰 응력이다.
 """
-function largest_vibration_stress(result::HarmonicResult)
+function largest_vibration_stress(result::HarmonicResult, exclusion::Union{Nothing, StressExclusion}=nothing)
     problem = result.modal.problem
+    candidates = map(stress_peak_frequencies(result)) do frequency_hz
+        u = vibration_at(result, frequency_hz)
+        stress_pa, point = argmax(first, [argmax(first, amplitude_stress_peaks(part, u[range], result.loaded_state, exclusion))
+                                          for (part, range) in zip(system_problems(problem), part_dof_ranges(problem))])
+        return stress_pa, point, frequency_hz
+    end
+    return argmax(first, candidates)
+end
+
+# 변형 에너지가 큰 봉우리의 진동수 (Hz), 큰 것부터 많아야 STRESS_PEAK_COUNT개.
+function stress_peak_frequencies(result::HarmonicResult)
     frequencies = result.frequencies_hz
     natural = 2 * pi .* result.modal.frequencies_hz
     # 흔들리는 모드의 변형 에너지 Σ_k ½ ω_k² m_k |q_k|². q_k는 정적 몫까지 더한 모드의 크기다.
@@ -209,28 +226,57 @@ function largest_vibration_stress(result::HarmonicResult)
     end
     is_peak(k) = (k == 1 || energies[k] >= energies[k - 1]) && (k == length(energies) || energies[k] >= energies[k + 1])
     peaks = sort!(filter(is_peak, eachindex(energies)); by=k -> energies[k], rev=true)
-    candidates = map(first(peaks, STRESS_PEAK_COUNT)) do k
-        u = vibration_at(result, frequencies[k])
-        stress_pa, point = argmax(first, [largest_amplitude_stress(part, u[range], result.loaded_state)
-                                          for (part, range) in zip(system_problems(problem), part_dof_ranges(problem))])
-        return stress_pa, point, frequencies[k]
-    end
-    return argmax(first, candidates)
+    return frequencies[first(peaks, STRESS_PEAK_COUNT)]
 end
 
-# 복소 변위 u가 만드는, 한 주기의 최대 von Mises 응력이 가장 큰 값과 자리.
+"""
+    element_stress_peaks(result::HarmonicResult{SolidProblem}, exclusion=nothing) -> Vector{Tuple{Float64, Point3}}
+
+`mesh.active_elements` 순서로 요소마다 한 주기의 최대 von Mises 응력 (Pa)이 가장 큰 값과 그 자리. `largest_vibration_stress`가 보는 진동수를 모두 본다.
+"""
+function element_stress_peaks(result::HarmonicResult{SolidProblem}, exclusion::Union{Nothing, StressExclusion}=nothing)
+    peaks = [amplitude_stress_peaks(result.modal.problem, vibration_at(result, frequency_hz), result.loaded_state, exclusion)
+             for frequency_hz in stress_peak_frequencies(result)]
+    return [argmax(first, candidates) for candidates in zip(peaks...)]
+end
+
+solved_problem(result::HarmonicResult{SolidProblem}) = result.modal.problem
+
+# 복소 변위 기울기 ∇u가 만드는, 한 주기의 최대 von Mises 응력. `steady_gradient`는 일정한 하중의 ∇u₀이다 (없으면 `nothing`).
+function amplitude_stress(material::LinearElastic, gradient, steady_gradient)
+    shaking = steady_gradient === nothing ? gradient : gradient + transpose(steady_gradient) * gradient
+    return von_mises_stress(linear_stress(material, shaking))
+end
+
+"""
+    vibration_sampler(result) -> SurfaceSampler
+
+`sample_vibration`이 쓰는 도구. 부품 하나의 결과에만 쓴다.
+"""
+vibration_sampler(result::HarmonicResult{SolidProblem}) = SurfaceSampler(SolidSolution(result.modal.problem, result.static_displacement, false, 1, 1))
+
+"""
+    sample_vibration(result, sampler, u, point, normal) -> (displacement_m, von_mises_pa) 또는 nothing
+
+`u` (`vibration_at(result, 진동수)`)로 흔들릴 때 표면의 점 (m)의 복소 변위와, 한 주기의 최대 von Mises 응력. `normal`은 바깥 방향이고, 안쪽의 점이면 (0, 0, 0)이다.
+"""
+function sample_vibration(result::HarmonicResult{SolidProblem}, sampler::SurfaceSampler, u::AbstractVector, point::Point3, normal::Point3)
+    material, state = result.modal.problem.material, result.loaded_state
+    return sample_with(sampler, u, point, normal) do gradient, gradient_of
+        amplitude_stress(material, gradient, state === nothing ? nothing : gradient_of(state.u))
+    end
+end
+
+# 복소 변위 u가 만드는, 한 주기의 최대 von Mises 응력의 요소별 최대값과 자리.
 # 하중을 받은 상태 (변위 u₀, F = I + ∇u₀)에서 더 움직이면 둘째 피올라 응력이 C : sym(Fᵀ ∇u)만큼 바뀐다. 재료와 함께 도는 좌표에서 잰 응력이다.
-function largest_amplitude_stress(problem::SolidProblem, u::AbstractVector, loaded_state::Union{Nothing, SolidSolution})
+function amplitude_stress_peaks(problem::SolidProblem, u::AbstractVector, loaded_state::Union{Nothing, SolidSolution},
+                                exclusion::Union{Nothing, StressExclusion}=nothing)
     displacements = [element_displacement_matrix(u, dofs) for dofs in problem.element_dofs]
     steady = loaded_state === nothing ? nothing : [element_displacement_matrix(loaded_state.u, dofs) for dofs in problem.element_dofs]
-    function stress_at(position, gradients)
-        gradient = displacement_gradient(displacements[position], gradients)
-        if steady !== nothing
-            gradient += transpose(displacement_gradient(steady[position], gradients)) * gradient
-        end
-        return von_mises_stress(linear_stress(problem.material, gradient))
-    end
-    return argmax(first, element_stress_peaks(problem, stress_at, nothing))
+    stress_at(position, gradients) =
+        amplitude_stress(problem.material, displacement_gradient(displacements[position], gradients),
+                         steady === nothing ? nothing : displacement_gradient(steady[position], gradients))
+    return element_stress_peaks(problem, stress_at, exclusion)
 end
 
 """

@@ -68,8 +68,10 @@ end
     solve_stress_refined(problem_for, mesh; tolerance=0.03, max_refinements=4, max_dofs=300_000,
                          singular_distance_m=automatic_singular_distance(mesh.shape)[1],
                          solver=MultifrontalLDLT()) -> (solution, StressRefinement)
+    solve_stress_refined(solve, mesh, exclusion; tolerance, max_refinements, max_dofs) -> (solution, StressRefinement)
 
 최대 von Mises 응력을 목표로 요소를 나누며 선형 해를 구한다. `problem_for(mesh)`는 격자에서 `SolidProblem`을 만든다.
+둘째 꼴은 `solve(mesh)`가 준 해 (`SolidSolution`이나 부품 하나의 `HarmonicResult`)를 쓰고, `exclusion`에서 시작한다.
 
 1. 선형 해를 풀고 요소마다 뺀 영역 밖의 최대 응력을 잰다 (`element_stress_peaks`).
 2. 최대 응력이 응력이 무한대인 자리에 있으면 그 둘레 (`singular_distance_m` 안)를 빼고 처음 격자에서 다시 시작한다
@@ -82,10 +84,15 @@ end
 function solve_stress_refined(problem_for, mesh::SolidMesh; tolerance::Real=0.03, max_refinements::Integer=4,
                               max_dofs::Integer=300_000, singular_distance_m::Real=automatic_singular_distance(mesh.shape)[1],
                               solver::AbstractLinearSolver=MultifrontalLDLT())
+    return solve_stress_refined(mesh -> solve_linear(problem_for(mesh); solver=solver)[1], mesh, StressExclusion(mesh.shape, singular_distance_m);
+                                tolerance=tolerance, max_refinements=max_refinements, max_dofs=max_dofs)
+end
+
+function solve_stress_refined(solve, mesh::SolidMesh, exclusion::StressExclusion; tolerance::Real=0.03, max_refinements::Integer=4,
+                              max_dofs::Integer=300_000)
     if tolerance <= 0
         throw(ArgumentError("stress tolerance must be positive, got $(tolerance)"))
     end
-    exclusion = StressExclusion(mesh.shape, singular_distance_m)
     first_mesh = mesh
     steps = StressRefinementStep[]
     limit = "나누기 $(max_refinements)번"
@@ -95,7 +102,7 @@ function solve_stress_refined(problem_for, mesh::SolidMesh; tolerance::Real=0.03
             # 자리를 빼고 다시 시작했다. 처음 격자의 해는 그대로다.
             solution = first_solution
         else
-            solution = solve_linear(problem_for(mesh); solver=solver)[1]
+            solution = solve(mesh)
         end
         if mesh === first_mesh
             first_solution = solution
@@ -145,7 +152,7 @@ free_dof_count(mesh::SolidMesh) = 3 * (mesh.node_count - length(mesh.hanging_nod
 - 면에 나란한 변위를 잡은 고정 면: 응력이 정말로 계속 커질 때만 뺀다. 푸아송 비와 형상에 따라 유한할 수도 있다.
 - 남는 곳이 없으면 빼지 않는다.
 """
-function exclude_singular_spot!(exclusion::StressExclusion, solution::SolidSolution, steps, status::Symbol, max_refinements::Integer)
+function exclude_singular_spot!(exclusion::StressExclusion, solution, steps, status::Symbol, max_refinements::Integer)
     last_step = steps[end]
     trigger_m = exclusion.distance_m / 2
     if last_step.stress_pa <= 0
@@ -165,7 +172,7 @@ function exclude_singular_spot!(exclusion::StressExclusion, solution::SolidSolut
     if status != :growing && !unsettled
         return false
     end
-    supports = solution.problem.supports
+    supports = solved_problem(solution).supports
     numbers = [number for (number, support) in enumerate(supports)
                if restrains_tangent(support) && face_distance(support.face.selector, last_step.point) <= trigger_m]
     if isempty(numbers)
@@ -182,7 +189,8 @@ function exclude_singular_spot!(exclusion::StressExclusion, solution::SolidSolut
     return false
 end
 
-anything_left(exclusion, solution) = largest_von_mises(solution, exclusion)[1] > 0
+solved_problem(solution::SolidSolution) = solution.problem
+anything_left(exclusion, solution) = maximum(first, element_stress_peaks(solution, exclusion)) > 0
 
 function stress_refinement_reason(steps, exclusion, status, tolerance, limit)
     percent(value) = string(value >= 0 ? "+" : "−", round(100 * abs(value); sigdigits=2), "%")

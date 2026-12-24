@@ -193,3 +193,30 @@ end
         @test abs(first(event_times(result, "ball")) - fixed_test_first_drag_bounce_s()) <= 1e-10
     end
 end
+
+# x' = 방향, 감시 함수 x: 0에서 바로 떠난다.
+struct LeavingZeroBlock <: Block
+    direction::Int
+end
+
+NuriSystem.n_inputs(::LeavingZeroBlock) = 0
+NuriSystem.n_outputs(::LeavingZeroBlock) = 1
+NuriSystem.n_states(::LeavingZeroBlock) = 1
+NuriSystem.initial_state(::LeavingZeroBlock) = [0.0]
+NuriSystem.has_direct_feedthrough(::LeavingZeroBlock) = false
+NuriSystem.outputs!(y, ::LeavingZeroBlock, x, u, t) = (y[1] = x[1]; nothing)
+NuriSystem.derivatives!(dx, block::LeavingZeroBlock, x, u, t) = (dx[1] = block.direction; nothing)
+NuriSystem.n_events(::LeavingZeroBlock) = 1
+NuriSystem.event_directions(block::LeavingZeroBlock) = [block.direction]
+NuriSystem.event_terminal(::LeavingZeroBlock) = [false]
+NuriSystem.event_values!(g, block::LeavingZeroBlock, x, u, t, internal) =
+    (g[1] = NuriODE.before_crossing(x[1], block.direction); nothing)
+
+@testset "0에서 떠나는 감시 함수, 방향 $direction" for direction in (-1, 1)
+    system = BlockSystem()
+    add_block!(system, "leaving", LeavingZeroBlock(direction))
+    for method in (Euler(), Heun(), RK4())
+        result = simulate(system, method; t_end=1.0, n_steps=10)
+        @test [event.time_s for event in result.events] ≈ [0.0] atol=1e-12
+    end
+end

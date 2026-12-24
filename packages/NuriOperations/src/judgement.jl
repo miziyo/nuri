@@ -1,4 +1,4 @@
-# 결과의 판정: 구조는 최대 응력을 항복 강도와, 열전도는 가장 높은 온도를 허용 온도와, 고유 진동은 고유 진동수를 흔드는 진동수와, 내부 유동은 압력 강하를 허용 압력 강하와 견준다. 그 값을 얼마나 믿을 수 있는지도 본다.
+# 결과의 판정: 구조는 (흔들릴 때도) 최대 응력을 항복 강도와, 열전도는 가장 높은 온도를 허용 온도와, 고유 진동은 고유 진동수를 흔드는 진동수와, 내부 유동은 압력 강하를 허용 압력 강하와 견준다. 그 값을 얼마나 믿을 수 있는지도 본다.
 
 const DEFAULT_SAFETY_FACTOR = 1.5
 
@@ -26,10 +26,25 @@ const LARGEST_TEMPERATURE_CHANGE = 0.02
 const LARGEST_HEAT_IMBALANCE = 1e-3
 
 function result_checks(result::NuriHeat3D.Heat3DCaseResult)
-    if result.steady === nothing
-        return [record("name" => "temperature_convergence", "status" => "unknown", "text" => "칸과 시간 간격을 바꿔 다시 풀어 보지 않았습니다.")]
+    last_check = result.steady === nothing ? time_step_check(result.time_step_change) : heat_balance_check(result.steady)
+    return [temperature_check(result), last_check]
+end
+
+function time_step_check(change)
+    if change === nothing
+        return record("name" => "time_step", "status" => "unknown", "text" => "시간 간격을 바꿔 다시 풀어 보지 않았습니다. time.time_step을 자동으로 두면 확인합니다.")
     end
-    return [temperature_check(result), heat_balance_check(result.steady)]
+    share = NuriHeat3D.change_share(change)
+    text = "시간 간격 $(round(change.time_step_s; sigdigits=3))초를 두 배로 해서 다시 풀면 온도가 많아야 $(round(change.largest_K; sigdigits=2)) °C 바뀝니다 (온도 범위의 $(round(100 * share; sigdigits=2))%, 처음 10%의 시간은 뺌)."
+    is_missed = NuriHeat3D.misses_change(change)
+    is_small = share <= LARGEST_TEMPERATURE_CHANGE && !is_missed
+    if is_missed
+        text *= " 간격이 조건의 가장 짧은 변화 ($(round(change.shortest_change_s; sigdigits=3))초)의 절반보다 길어서 그 변화를 놓쳤을 수 있습니다."
+    end
+    if !is_small
+        text *= " 자동 설정에서 time.time_step을 줄여 다시 푸십시오."
+    end
+    return record("name" => "time_step", "status" => is_small ? "ok" : "warning", "text" => text, "highest_change_K" => change.largest_K)
 end
 
 function temperature_check(result::NuriHeat3D.Heat3DCaseResult)
@@ -57,7 +72,7 @@ end
 """
     judge_temperature(params, stored) -> JsonRecord
 
-가장 높은 온도를 케이스의 `criteria.max_temperature` (K)와 견준다. 칸을 키웠을 때의 변화만큼 온도를 높여서 본다.
+가장 높은 온도 (비정상이면 전체 시간에서)를 케이스의 `criteria.max_temperature` (K)와 견준다. 칸과 시간 간격을 키웠을 때의 변화만큼 온도를 높여서 본다.
 
 - `verdict`: `"ok"`, `"fail"`, `"unknown"` (허용 온도가 없거나 온도를 확인하지 못함).
 - `limit_K`: 허용 온도. `margin_K`: 허용 온도까지 남은 온도. 없으면 `nothing`이다.
@@ -71,9 +86,11 @@ function judge_temperature(params, stored)
     end
     highest_K = stored["quantities"][position]["value"]
     checks = get(stored, "checks", Any[])
-    error_K = maximum((something(get(check, "highest_change_K", nothing), 0.0) for check in checks); init=0.0)
+    error_K = sum((something(get(check, "highest_change_K", nothing), 0.0) for check in checks); init=0.0)
     doubts = [check["text"] for check in checks if check["status"] != "ok"]
-    reasons = ["가장 뜨거운 곳은 $(celsius_text(highest_K)) °C입니다."]
+    moment = findfirst(entry -> entry["name"] == "max_temperature_time", stored["quantities"])
+    when = moment === nothing ? "" : " ($(round(stored["quantities"][moment]["value"]; sigdigits=4))초일 때)"
+    reasons = ["가장 뜨거운 곳은 $(celsius_text(highest_K)) °C입니다$(when)."]
     if limit_K === nothing
         push!(reasons, "허용 온도를 적으면 판정합니다 (criteria.max_temperature).")
         return record("verdict" => "unknown", "limit_K" => nothing, "margin_K" => nothing, "reasons" => reasons)
@@ -97,6 +114,31 @@ function result_checks(result::NuriSolid3D.ModalCaseResult)
     found = [record("name" => "frequency_convergence", "status" => is_far ? "warning" : "ok", "text" => text, "change" => result.frequency_change)]
     if any(is_warning, decided("result.rigid_modes"))
         push!(found, record("name" => "supports", "status" => "warning", "text" => "고정이 모자라 부품이 통째로 움직일 수 있습니다. 고정한 면과 방향을 확인하십시오."))
+    end
+    return found
+end
+
+
+function result_checks(result::NuriSolid3D.ContactCaseResult)
+    decided(name) = [decision for decision in result.decisions.decisions if decision.name == name]
+    ratio = NuriSolid3D.SIZE_CHECK_RATIO
+    is_far = any(is_warning, decided("mesh.element_size.final"))
+    text = "요소를 $(ratio)배 크게 해서 다시 풀면 최대 변위가 $(round(100 * result.displacement_change; sigdigits=2))% 바뀝니다."
+    found = [record("name" => "displacement_convergence", "status" => is_far ? "warning" : "ok",
+                    "change" => result.displacement_change,
+                    "text" => is_far ? "$(text) 한도 (analysis.displacement_tolerance)보다 큽니다. 요소 크기를 줄이거나 mesh.max_dofs를 늘려 다시 푸십시오." : text)]
+    change, position = findmax(NuriSolid3D.part_stress_changes(result.stresses))
+    name = result.solution.parts[position].name
+    stress_text = "요소를 $(ratio)배 크게 해서 다시 풀면 최대 응력이 많아야 $(round(100 * change; sigdigits=2))% 바뀝니다 (부품 $(name))."
+    is_small = change <= NuriSolid3D.LARGEST_CONTACT_STRESS_CHANGE
+    push!(found, record("name" => "stress_convergence", "status" => is_small ? "ok" : "warning", "change" => change,
+                        "text" => is_small ? stress_text : "$(stress_text) 부품의 모서리나 접촉이 끝나는 자리의 응력은 요소를 줄일수록 커질 수 있습니다."))
+    if !isempty(decided("result.loose_part"))
+        push!(found, record("name" => "supports", "status" => "warning", "text" => "고정과 접촉이 막지 못하는 방향으로 움직인 부품이 있습니다. 고정이나 접촉을 더하십시오."))
+    end
+    turned = [string(decision.value) for decision in decided("result.large_rotation")]
+    if !isempty(turned)
+        push!(found, record("name" => "small_rotation", "status" => "warning", "text" => "많이 돌아간 부품이 있습니다: $(join(turned, ", ")). 접촉 해석은 작은 변형만 다루므로 결과가 틀릴 수 있습니다."))
     end
     return found
 end
@@ -136,6 +178,105 @@ function judge_vibration(params, stored)
     return record("verdict" => verdict, "avoid_Hz" => avoid_hz, "required" => required, "nearest_mode" => nearest, "distance" => distance, "reasons" => reasons)
 end
 
+# 요소를 크게 했을 때 흔들리는 최대 응력이 이 비율보다 많이 바뀌면 믿기 어렵다고 알린다.
+const LARGEST_VIBRATION_STRESS_CHANGE = 0.15
+# 두 격자의 오차가 우연히 비슷하면 변화가 실제 오차보다 작다. 구멍 가장자리의 응력은 CalculiX와 2~4% 다르다 (보고서 183). 그래서 오차를 이보다 작게 보지 않는다.
+const SMALLEST_VIBRATION_STRESS_ERROR = 0.05
+# 최대 응력 근처의 요소를 나눴을 때의 같은 값. 구멍 가장자리의 응력은 CalculiX와 0.4% 다르다 (보고서 188).
+const SMALLEST_REFINED_STRESS_ERROR = 0.03
+
+# 요소를 나눴으면 나누기가 끝까지 수렴해야 한다. 한도에서 멈춘 응력은 아직 정해지지 않은 값이다. 나누지 않았으면 두 격자의 차이로 본다.
+is_stress_settled(change, refinement) = refinement === nothing || length(refinement.steps) == 1 ? change <= LARGEST_VIBRATION_STRESS_CHANGE : refinement.status == :converged
+
+function result_checks(result::NuriSolid3D.HarmonicCaseResult)
+    decided(name) = [decision for decision in result.decisions.decisions if decision.name == name]
+    percent(value) = "$(round(100 * value; sigdigits=2))%"
+    ratio = NuriSolid3D.SIZE_CHECK_RATIO
+    is_far = any(is_warning, decided("mesh.element_size.final"))
+    text = "요소를 $(ratio)배 크게 해서 다시 풀면 공진 진동수와 가장 큰 변위가 많아야 $(percent(result.response_change)) 바뀝니다."
+    if is_far
+        text *= " 한도 (analysis.response_tolerance)보다 큽니다. 요소 크기를 줄이거나 mesh.max_dofs를 늘려 다시 푸십시오."
+    end
+    found = [record("name" => "response_convergence", "status" => is_far ? "warning" : "ok", "text" => text)]
+    if any(is_warning, decided("analysis.mode_count"))
+        push!(found, record("name" => "mode_range", "status" => "warning", "text" => "진동 모양이 너무 많아 다 넣지 못했습니다. 높은 진동수의 값은 부정확할 수 있습니다. 진동수의 범위를 줄이십시오."))
+    end
+    check = result.stress_check
+    if check === nothing
+        push!(found, record("name" => "stress_convergence", "status" => "unknown", "text" => "부품이 여럿이면 최대 응력의 오차를 재지 않습니다."))
+    else
+        steps = check.refinement === nothing ? 0 : length(check.refinement.steps) - 1
+        is_small = is_stress_settled(check.change, check.refinement)
+        error = max(check.change, steps > 0 ? SMALLEST_REFINED_STRESS_ERROR : SMALLEST_VIBRATION_STRESS_ERROR)
+        stress_text = steps > 0 ? "최대 응력 근처의 요소를 $(steps)번 나눴습니다. 마지막으로 나눌 때 최대 응력이 $(percent(check.change)) 바뀌었습니다." :
+                      "요소를 $(ratio)배 크게 하면 최대 응력이 $(percent(check.change)) 바뀝니다."
+        stress_text *= " 판정할 때는 응력의 오차를 $(percent(error))로 봅니다."
+        if !is_small
+            stress_text *= " 응력이 아직 정해지지 않았습니다. 자동 설정에서 요소의 크기를 줄이거나 mesh.max_dofs를 늘려 다시 푸십시오."
+        end
+        push!(found, record("name" => "stress_convergence", "status" => is_small ? "ok" : "warning", "text" => stress_text, "change" => error))
+        if !isempty(check.exclusion.spots) && NuriSolid3D.depends_on_distance(check.exclusion, check.point)
+            push!(found, record("name" => "excluded_stress", "status" => "warning", "text" => "최대 응력이 뺀 구역의 경계에 있습니다. 뺀 거리에 따라 값이 달라집니다."))
+        end
+    end
+    push!(found, damping_check(result, decided("analysis.damping_ratio")))
+    if result.has_steady_load
+        push!(found, record("name" => "steady_stress", "status" => "unknown", "text" => "일정한 하중의 응력은 최대 응력에 넣지 않았습니다."))
+    end
+    return found
+end
+
+# 공진에서 흔들리는 크기는 감쇠비에 반비례한다. 가정한 감쇠비면 절반일 때의 응력도 준다.
+function damping_check(result, decisions)
+    damping = result.response.damping_ratio
+    shown = "$(round(100 * damping; sigdigits=3))%"
+    if all(decision -> decision.mode != :auto, decisions)
+        return record("name" => "damping", "status" => "ok", "text" => "감쇠비는 직접 적은 $(shown)입니다.")
+    end
+    half_pa = result.stress_check === nothing ? nothing : result.stress_check.half_damping_stress_pa
+    text = "감쇠비 $(shown)는 재지 않고 가정한 값입니다."
+    if half_pa !== nothing
+        text *= " 실제 감쇠비가 그 절반이면 최대 응력이 $(megapascal(half_pa)) MPa입니다."
+    end
+    return record("name" => "damping", "status" => "unknown", "text" => text, "half_damping_stress_Pa" => half_pa)
+end
+
+"""
+    judge_shaking(params, stored) -> JsonRecord
+
+흔들릴 때의 최대 응력을 항복 강도, 피로 강도와 견준다. 응력의 오차 (요소를 크게 했을 때의 변화)만큼 키워서 본다.
+감쇠비가 가정한 값이면 절반일 때의 응력으로도 기준을 만족해야 `"ok"`다. 피로 강도를 모르면 `"ok"`가 아니라 `"unknown"`이다.
+칸의 뜻은 `judge`와 같고, `fatigue` 칸에 `judge_fatigue`의 답이 더 있다.
+"""
+function judge_shaking(params, stored)
+    required = get(get(params, "criteria", Dict()), "safety_factor", DEFAULT_SAFETY_FACTOR)
+    strength_pa = get(get(params, "material", Dict()), "yield_strength", nothing)
+    stress_pa = only(entry["value"] for entry in stored["quantities"] if entry["name"] == "max_von_mises")
+    checks = get(stored, "checks", Any[])
+    change = maximum((something(get(check, "change", nothing), 0.0) for check in checks); init=0.0)
+    margin = strength_pa === nothing || stress_pa <= 0 ? nothing : strength_pa / (stress_pa * (1 + change))
+    reasons = [margin === nothing ? "재질의 항복 강도가 없어 판정하지 못합니다. material.yield_strength를 적으십시오." :
+               "항복 강도 $(megapascal(strength_pa)) MPa는 흔들릴 때의 최대 응력 $(megapascal(stress_pa)) MPa의 $(round(margin; sigdigits=3))배입니다 (응력의 오차 $(round(100 * change; sigdigits=2))%를 더해서 잼)."]
+    doubts = isempty(checks) ? ["근거가 없는 옛 결과입니다. 다시 풀면 확인합니다."] : [check["text"] for check in checks if check["status"] != "ok" && check["name"] != "damping"]
+    append!(reasons, ["최대 응력을 확인하지 못해 판정하지 않습니다. 이유: $(text)" for text in first(doubts, 1)])
+    position = findfirst(entry -> entry["name"] == "max_von_mises_frequency", stored["quantities"])
+    half_pa = maximum((something(get(check, "half_damping_stress_Pa", nothing), 0.0) for check in checks); init=0.0)
+    worst_pa = max(stress_pa, half_pa) * (1 + change)
+    # 항복이 약하거나 최대 응력을 믿을 수 없으면 시간을 줄여도 안전하지 않다. 그때는 흔들 수 있는 시간을 알리지 않는다.
+    can_be_shorter = isempty(doubts) && strength_pa !== nothing && strength_pa >= required * worst_pa
+    fatigue, fatigue_reasons = judge_fatigue(params, stress_pa * (1 + change), position === nothing ? nothing : stored["quantities"][position]["value"], required;
+                                             life_stress_pa=can_be_shorter ? worst_pa : nothing)
+    append!(reasons, fatigue_reasons)
+    margins = [value for value in (margin, fatigue["safety_factor"]) if value !== nothing]
+    is_weak = any(<(required), margins)
+    is_damping_open = !is_weak && stress_pa > 0 && any(<(required), margins .* (stress_pa / max(half_pa, stress_pa)))
+    if is_damping_open && isempty(doubts)
+        push!(reasons, "감쇠비가 가정한 값이라 판정하지 않습니다. 실제 감쇠비가 절반이면 기준보다 약합니다. 잰 감쇠비를 자동 설정에 적으십시오 (analysis.damping_ratio).")
+    end
+    verdict = !isempty(doubts) ? "unknown" : is_weak ? "fail" : length(margins) < 2 || is_damping_open ? "unknown" : "ok"
+    return record("verdict" => verdict, "safety_factor" => margin, "required" => required, "fatigue" => fatigue, "reasons" => reasons)
+end
+
 # 칸을 두 배로 키웠을 때 압력 강하나 유량이 이 비율보다 많이 바뀌면 믿기 어렵다고 알린다.
 const LARGEST_FLOW_CHANGE = 0.05
 # 들어온 유량과 나간 유량의 차이가 가장 큰 포트 유량의 이 비율보다 크면 알린다.
@@ -146,7 +287,8 @@ function result_checks(result::NuriFlow3D.FlowCaseResult)
     if !isa(simulation, NuriFlow3D.AbstractInternalFlow)
         return JsonRecord[]
     elseif result.history !== nothing
-        return [turbulence_check(result), record("name" => "flow_convergence", "status" => "unknown", "text" => "시간에 따라 변하는 흐름은 칸을 키워 다시 풀어 보지 않았습니다.")]
+        found = [turbulence_check(result), start_check(result)]
+        return isempty(simulation.openings) ? found : [found; flow_check(result); flow_balance_check(simulation)]
     end
     found = [turbulence_check(result), steady_check(result.run_status)]
     if result.run_status.steady && !isempty(simulation.openings)
@@ -178,13 +320,53 @@ function steady_check(status)
     return record("name" => "steady_flow", "status" => status.steady ? "ok" : "warning", "text" => text)
 end
 
+# 되풀이하는 흐름에서 마지막 두 주기의 압력 강하가 이 비율보다 많이 다르면 처음 상태의 영향이 남아 있다.
+const LARGEST_PERIOD_CHANGE = 0.02
+
+# 답이 처음 상태에 달려 있는지. 되풀이하는 흐름은 마지막 두 주기를 견주고, 나머지는 시각 0의 흐름을 본다.
+function start_check(result::NuriFlow3D.FlowCaseResult)
+    schedule = result.run_status.schedule
+    if schedule.period > 0
+        change = last_period_change(result)
+        if change === nothing
+            return record("name" => "flow_start", "status" => "unknown", "text" => "두 주기보다 짧게 풀어서, 처음 상태의 영향이 사라졌는지 모릅니다. time.end_time을 늘리십시오.")
+        end
+        text = "마지막 두 주기의 압력 강하가 $(round(100 * change; sigdigits=2))% 다릅니다."
+        return change <= LARGEST_PERIOD_CHANGE ? record("name" => "flow_start", "status" => "ok", "text" => "$(text) 처음 상태의 영향은 사라졌습니다.") :
+               record("name" => "flow_start", "status" => "warning", "text" => "$(text) 처음 상태의 영향이 남아 있습니다. time.end_time을 늘리십시오.")
+    elseif !result.run_status.is_start_steady
+        return record("name" => "flow_start", "status" => "warning", "text" => "시각 0의 값으로 풀어도 흐름이 멎지 않고 계속 바뀝니다. 시작할 때의 흐름을 정하지 못했습니다.")
+    end
+    return record("name" => "flow_start", "status" => "ok", "text" => schedule.starts_steady ? "시각 0의 값으로 오래 흐르던 상태에서 시작했습니다." : "멈춘 유체에서 시작했습니다.")
+end
+
+# 마지막 주기와 그 앞 주기의 같은 때를 견줘, 압력 강하의 가장 큰 차이를 가장 큰 압력 강하로 나눈다. 두 주기를 풀지 않았으면 `nothing`이다.
+function last_period_change(result::NuriFlow3D.FlowCaseResult)
+    period_s, times_s = result.run_status.schedule.period, result.history.times
+    if times_s[end] < 2 * period_s * (1 - 1e-9)
+        return nothing
+    elseif length(result.simulation.openings) < 2
+        return 0.0
+    end
+    drops_pa = NuriFlow3D.pressure_drops(NuriFlow3D.port_histories(result.history, length(result.simulation.openings)).pressures)
+    function drop_at(time_s)
+        upper = clamp(searchsortedfirst(times_s, time_s), 2, length(times_s))
+        share = clamp((time_s - times_s[upper - 1]) / (times_s[upper] - times_s[upper - 1]), 0.0, 1.0)
+        return (1 - share) * drops_pa[upper - 1] + share * drops_pa[upper]
+    end
+    rows = findall(>(times_s[end] - period_s), times_s)
+    largest_pa = maximum(drops_pa[rows])
+    return largest_pa > 0 ? maximum(abs(drops_pa[row] - drop_at(times_s[row] - period_s)) for row in rows) / largest_pa : 0.0
+end
+
 function flow_check(result::NuriFlow3D.FlowCaseResult)
     change = NuriFlow3D.coarser_flow_change(result)
     if change === nothing
         return record("name" => "flow_convergence", "status" => "unknown", "text" => "칸의 크기를 두 배로 하면 풀지 못해서 오차를 재지 못했습니다. 자동 설정에서 grid.cell_size를 절반으로 줄여 다시 푸십시오.")
     end
     percent(value) = "$(round(100 * value; sigdigits=2))%"
-    text = "칸의 크기를 두 배로 해서 다시 풀면 압력 강하가 $(percent(change.pressure)), 유량이 $(percent(change.flow_rate)) 바뀝니다."
+    changed = result.history === nothing ? "칸의 크기를" : "칸의 크기와 시간 간격을"
+    text = "$(changed) 두 배로 해서 다시 풀면 압력 강하가 $(percent(change.pressure)), 유량이 $(percent(change.flow_rate)) 바뀝니다."
     is_small = max(change.pressure, change.flow_rate) <= LARGEST_FLOW_CHANGE
     if !is_small
         text *= " 자동 설정에서 grid.cell_size를 줄여 다시 푸십시오."
@@ -215,7 +397,9 @@ function judge_pressure_drop(params, stored)
     end
     drop_pa = stored["quantities"][position]["value"]
     limit_pa = get(get(params, "criteria", Dict()), "max_pressure_drop", nothing)
-    reasons = ["압력 강하는 $(round(drop_pa; sigdigits=4)) Pa입니다."]
+    moment = findfirst(entry -> entry["name"] == "max_pressure_drop_time", stored["quantities"])
+    reasons = [moment === nothing ? "압력 강하는 $(round(drop_pa; sigdigits=4)) Pa입니다." :
+               "압력 강하는 $(round(stored["quantities"][moment]["value"]; sigdigits=4))초에 가장 크고, $(round(drop_pa; sigdigits=4)) Pa입니다."]
     if limit_pa === nothing
         push!(reasons, "허용 압력 강하를 적으면 판정합니다 (criteria.max_pressure_drop).")
         return record("verdict" => "unknown", "limit_Pa" => nothing, "margin_Pa" => nothing, "reasons" => reasons)
@@ -234,10 +418,90 @@ end
 celsius_text(value_K) = string(round(value_K - 273.15; digits=1))
 
 """
+    judge_contact(params, stored) -> JsonRecord
+
+접촉 해석의 판정: 부품마다 항복 강도 / 최대 응력을 재고, 가장 작은 부품으로 판정한다. 맞닿은 면의 평균 압력도 항복 강도와 견준다. 열쇠는 `judge`와 같고 `part` (그 부품의 이름)가 더 있다.
+"""
+function judge_contact(params, stored)
+    required = get(get(params, "criteria", Dict()), "safety_factor", DEFAULT_SAFETY_FACTOR)
+    ending = "_max_von_mises"
+    stresses = [chopsuffix(entry["name"], ending) => entry["value"] for entry in stored["quantities"] if endswith(entry["name"], ending)]
+    strengths = part_strengths(params, first.(stresses))
+    checks = get(stored, "checks", Any[])
+    change = maximum((get(check, "change", 0.0) for check in checks if check["name"] in ("stress_convergence", "displacement_convergence")); init=0.0)
+    unknown_parts = [name for (name, _) in stresses if strengths[name] === nothing]
+    if isempty(stresses) || !isempty(unknown_parts)
+        return record("verdict" => "unknown", "safety_factor" => nothing, "required" => required, "part" => nothing,
+                      "reasons" => ["항복 강도가 없어 판정하지 못합니다: $(join(unknown_parts, ", ")). 재질의 yield_strength를 적으십시오."])
+    end
+    # 오차는 가장 큰 응력에 대한 비율로 쟀다.
+    error_pa = change * maximum(last, stresses)
+    margins = [stress_pa > 0 ? strengths[name] / (stress_pa + error_pa) : Inf for (name, stress_pa) in stresses]
+    margin, weakest = findmin(margins)
+    name, stress_pa = stresses[weakest]
+    reasons = ["가장 여유가 작은 부품은 $(name)입니다. 항복 강도 $(megapascal(strengths[name])) MPa는 최대 응력 $(megapascal(stress_pa)) MPa의 $(round(margin; sigdigits=3))배입니다" *
+               (change > 0 ? " (응력의 오차 $(round(100 * change; sigdigits=2))%를 더해서 잼)." : ".")]
+    pressure_margin, pressure_text = contact_pressure_margin(stored, strengths, change)
+    if pressure_margin < required
+        push!(reasons, pressure_text)
+    end
+    spot_count = count(entry -> startswith(entry["name"], "excluded_von_mises"), stored["quantities"])
+    if spot_count > 0
+        push!(reasons, "이론 응력이 무한대인 자리 $(spot_count)곳의 응력은 판정에 넣지 않았습니다. 그 자리는 따로 확인하십시오.")
+    end
+    doubts = [check["text"] for check in checks if check["status"] != "ok" && !is_small_displacement_change(check)]
+    # 근거를 적지 않던 때의 결과는 확인한 것이 없으므로 판정하지 않는다.
+    if !any(check -> check["name"] == "stress_convergence", checks)
+        push!(doubts, "최대 응력을 확인한 기록이 없습니다. 다시 풀면 나옵니다.")
+    end
+    append!(reasons, ["결과를 확인하지 못해 판정하지 않습니다. 이유: $(text)" for text in first(doubts, 1)])
+    verdict = !isempty(doubts) ? "unknown" : min(margin, pressure_margin) < required ? "fail" : "ok"
+    return record("verdict" => verdict, "safety_factor" => isfinite(margin) ? margin : nothing, "required" => required, "part" => name, "reasons" => reasons)
+end
+
+# 변위의 한도 (기본 2%)는 넘었지만 응력의 한도보다 작은 변화. 강도의 판정에는 이만큼의 오차를 더하면 된다.
+is_small_displacement_change(check) =
+    check["name"] == "displacement_convergence" && get(check, "change", Inf) <= NuriSolid3D.LARGEST_CONTACT_STRESS_CHANGE
+
+# 맞닿은 면마다 약한 쪽의 항복 강도 / 평균 압력. 가장 작은 값과 그 설명을 돌려준다.
+# 접촉이 끝나는 모서리의 응력은 요소를 줄일수록 커져서 판정에 쓸 수 없다. 볼트 머리 밑 같은 자리가 버티는지는 평균 압력으로 본다.
+function contact_pressure_margin(stored, strengths, change)
+    ending = "_mean_pressure"
+    lowest, text = Inf, ""
+    for entry in stored["quantities"]
+        name, pressure_pa = entry["name"], entry["value"]
+        # 부품 이름에도 "-"가 있을 수 있어서, 값의 이름을 나누지 않고 적어 둔 두 부품을 읽는다.
+        if !endswith(name, ending) || !haskey(entry, "parts") || pressure_pa <= 0
+            continue
+        end
+        margin = minimum(part -> strengths[part], entry["parts"]) / (pressure_pa * (1 + change))
+        if margin < lowest
+            lowest = margin
+            text = "맞닿은 면 ($(chopsuffix(name, ending)))의 평균 압력이 $(megapascal(pressure_pa)) MPa라서, 항복 강도가 그 $(round(margin; sigdigits=3))배뿐입니다."
+        end
+    end
+    return lowest, text
+end
+
+# 부품 이름마다 항복 강도 (없으면 nothing). `names`는 풀이가 쓴 차례이고, 조립품의 입체가 앞에 온다.
+function part_strengths(params, names)
+    shared = get(get(params, "material", Dict()), "yield_strength", nothing)
+    strengths = Dict{String, Any}(name => shared for name in names)
+    for entry in get(params, "part", Any[])
+        solid = get(entry, "solid", nothing)
+        name = get(entry, "name", solid isa Integer && solid in eachindex(names) ? names[solid] : solid)
+        if haskey(entry, "material") && haskey(strengths, name)
+            strengths[name] = get(entry["material"], "yield_strength", shared)
+        end
+    end
+    return strengths
+end
+
+"""
     judge(params, stored) -> JsonRecord 또는 nothing
 
-케이스 `params`와 저장한 결과 `stored` (`result.json`)로 판정한다. 구조 정적 해석, 정상 열전도, 고유 진동, 내부 유동이 아니면 `nothing`이다.
-정상 열전도는 `judge_temperature`가, 고유 진동은 `judge_vibration`이, 내부 유동은 `judge_pressure_drop`이 판정한다.
+케이스 `params`와 저장한 결과 `stored` (`result.json`)로 판정한다. 구조 정적 해석, 접촉 해석, 흔들리는 하중의 응답, 열전도, 고유 진동, 내부 유동이 아니면 `nothing`이다.
+흔들리는 하중의 응답은 `judge_shaking`이, 열전도는 `judge_temperature`가, 고유 진동은 `judge_vibration`이, 접촉 해석은 `judge_contact`가, 내부 유동은 `judge_pressure_drop`이 판정한다.
 
 - `verdict`: `"ok"` (여유가 기준보다 큼), `"fail"` (작음), `"unknown"` (항복 강도가 없거나, 최대 응력을 확인하지 못함).
 - `safety_factor`: 항복 강도 / 최대 응력. 마지막으로 요소를 줄였을 때의 변화만큼 응력을 키워서 잰다.
@@ -245,12 +509,16 @@ celsius_text(value_K) = string(round(value_K - 273.15; digits=1))
 """
 function judge(params, stored)
     solver = get(get(params, "case", Dict()), "solver", "")
-    if solver == "heat3d_steady"
+    if solver in ("heat3d_steady", "heat3d_transient")
         return judge_temperature(params, stored)
     elseif solver == "solid3d_modal"
         return judge_vibration(params, stored)
+    elseif solver == "solid3d_harmonic"
+        return judge_shaking(params, stored)
     elseif solver == "flow3d"
         return judge_pressure_drop(params, stored)
+    elseif solver == "solid3d_contact"
+        return judge_contact(params, stored)
     elseif solver != "solid3d_static"
         return nothing
     end

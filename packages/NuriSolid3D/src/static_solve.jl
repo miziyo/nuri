@@ -1,10 +1,23 @@
 # 정적 평형 풀이: 선형 (한 번 풀기)과 큰 변형 (하중 증분 + 뉴턴 반복).
 
 """
+    BoltTightening(axis, position_m, shortening_m)
+
+볼트를 조여서 생긴 어긋남: x · `axis` > `position_m`인 쪽 전체가 축을 따라 −`shortening_m`만큼 옮겨진다 (`bolt.jl`).
+"""
+struct BoltTightening
+    axis::Point3
+    position_m::Float64
+    shortening_m::Float64
+end
+
+"""
     SolidSolution
 
 정적 해. `u`는 절점 변위 (m), `nonlinear`는 큰 변형 해석 여부,
 `load_steps`와 `newton_iterations`는 큰 변형 풀이의 하중 증분 수와 전체 뉴턴 반복 수 (선형이면 1, 1).
+
+볼트면 조인 자리마다 `tightenings`가 있고, `u`는 조인 길이가 들지 않은 탄성 변위다. 응력은 `u`로 재고, 눈에 보이는 변위는 `u`에 `tightening_motion`을 더한 것이다.
 """
 struct SolidSolution
     problem::SolidProblem
@@ -12,6 +25,33 @@ struct SolidSolution
     nonlinear::Bool
     load_steps::Int
     newton_iterations::Int
+    tightenings::Vector{BoltTightening}
+end
+
+SolidSolution(problem, u, nonlinear, load_steps, newton_iterations) = SolidSolution(problem, u, nonlinear, load_steps, newton_iterations, BoltTightening[])
+
+# 볼트를 조이면서 점 x의 재료가 통째로 옮겨진 만큼.
+function tightening_motion(tightenings::Vector{BoltTightening}, x)
+    motion = (0.0, 0.0, 0.0)
+    for tightening in tightenings
+        if dot3(x, tightening.axis) > tightening.position_m
+            motion = motion .- tightening.shortening_m .* tightening.axis
+        end
+    end
+    return motion
+end
+
+# 절점의 눈에 보이는 변위. 자른 면이 지나는 요소 안에서는 어긋남이 요소에 걸쳐 퍼져 보이므로 응력을 재는 데 쓰지 않는다.
+function visible_displacements(solution::SolidSolution)
+    if isempty(solution.tightenings)
+        return solution.u
+    end
+    coordinates = node_coordinates(solution.problem.mesh)
+    u = copy(solution.u)
+    for node in 1:solution.problem.mesh.node_count
+        u[(3 * node - 2):(3 * node)] .+= tightening_motion(solution.tightenings, (coordinates[node, 1], coordinates[node, 2], coordinates[node, 3]))
+    end
+    return u
 end
 
 """
@@ -91,7 +131,7 @@ end
 절점 변위 (node_count × 3, m).
 """
 function nodal_displacements(solution::SolidSolution)
-    return transpose(reshape(solution.u, 3, :)) |> collect
+    return transpose(reshape(visible_displacements(solution), 3, :)) |> collect
 end
 
 """
@@ -99,7 +139,7 @@ end
 
 형상 안에서 |u|가 가장 큰 값과 그 자리 (`largest_physical_displacement`).
 """
-max_displacement(solution::SolidSolution) = largest_physical_displacement(solution.problem, solution.u)
+max_displacement(solution::SolidSolution) = largest_physical_displacement(solution.problem, solution.u; tightenings=solution.tightenings)
 
 """
     vector_amplitude(x, y, z)
@@ -110,19 +150,19 @@ vector_amplitude(x::Real, y::Real, z::Real) = sqrt(x^2 + y^2 + z^2)
 vector_amplitude(x::Complex, y::Complex, z::Complex) = sqrt((abs2(x) + abs2(y) + abs2(z) + abs(x^2 + y^2 + z^2)) / 2)
 
 """
-    largest_physical_displacement(problem, u) -> (magnitude_m, point)
+    largest_physical_displacement(problem, u; tightenings=BoltTightening[]) -> (magnitude_m, point)
 
 형상 안의 절점과 적분점에서 |u|가 가장 큰 값과 그 자리. `u`가 복소수면 한 주기에서 가장 큰 |Re(u e^{iθ})|를 본다 (`vector_amplitude`).
-잘린 요소의 형상 밖 절점은 재료가 없는 곳까지 늘린 값이라 세지 않는다.
+잘린 요소의 형상 밖 절점은 재료가 없는 곳까지 늘린 값이라 세지 않는다. 조인 볼트면 `tightenings`의 어긋남을 더해서 잰다.
 """
-function largest_physical_displacement(problem::SolidProblem, u::AbstractVector)
+function largest_physical_displacement(problem::SolidProblem, u::AbstractVector; tightenings::Vector{BoltTightening}=BoltTightening[])
     mesh = problem.mesh
     coordinates = node_coordinates(mesh)
     best = 0.0
     best_point = (coordinates[1, 1], coordinates[1, 2], coordinates[1, 3])
     for node in 1:mesh.node_count
-        magnitude = vector_amplitude(u[3 * node - 2], u[3 * node - 1], u[3 * node])
         point = (coordinates[node, 1], coordinates[node, 2], coordinates[node, 3])
+        magnitude = vector_amplitude(((u[3 * node - 2], u[3 * node - 1], u[3 * node]) .+ tightening_motion(tightenings, point))...)
         # 큰 값만 형상 거리를 계산한다.
         if magnitude > best && signed_distance(mesh.shape, point) <= 1e-9 * mesh.element_size_m
             best, best_point = magnitude, point
@@ -134,10 +174,11 @@ function largest_physical_displacement(problem::SolidProblem, u::AbstractVector)
             if !rule.is_physical[point]
                 continue
             end
-            magnitude = vector_amplitude((transpose(element_displacement) * rule.shape_values[point])...)
+            place = reference_to_physical(mesh, mesh.active_elements[position], rule.reference_points[point])
+            moved = Tuple(transpose(element_displacement) * rule.shape_values[point]) .+ tightening_motion(tightenings, place)
+            magnitude = vector_amplitude(moved...)
             if magnitude > best
-                best = magnitude
-                best_point = reference_to_physical(mesh, mesh.active_elements[position], rule.reference_points[point])
+                best, best_point = magnitude, place
             end
         end
     end
@@ -178,7 +219,7 @@ function displacement_at(solution::SolidSolution, point)
             result[i] += values[a] * solution.u[dofs[3 * (a - 1) + i]]
         end
     end
-    return (result[1], result[2], result[3])
+    return (result[1], result[2], result[3]) .+ tightening_motion(solution.tightenings, x)
 end
 
 """
@@ -389,7 +430,7 @@ function surface_reference_points(mesh::SolidMesh, element::Integer)
     tolerance_m = 1e-6 * element_size(mesh, element)
     distance(reference) = signed_distance(mesh.shape, reference_to_physical(mesh, element, reference))
     for z in (-1.0, 0.0, 1.0), y in (-1.0, 0.0, 1.0), x in (-1.0, 0.0, 1.0)
-        if !is_cut || distance((x, y, z)) <= tolerance_m
+        if !is_cut || distance((x, y, z)) <= tolerance_m && has_own_material(mesh, element, (x, y, z), distance, tolerance_m)
             push!(points, (x, y, z))
         end
     end
@@ -403,14 +444,31 @@ function surface_reference_points(mesh::SolidMesh, element::Integer)
         lower_distance = distance(along(steps[1]))
         for index in 2:length(steps)
             upper_distance = distance(along(steps[index]))
-            if (lower_distance < 0) != (upper_distance < 0)
+            # 표면이 요소 면에 놓이면 거리가 반올림 오차만큼만 0에서 벗어난다. 지나는 자리가 아니다.
+            is_crossing = (lower_distance < 0) != (upper_distance < 0) && max(abs(lower_distance), abs(upper_distance)) > tolerance_m
+            if is_crossing
                 root = surface_crossing(t -> distance(along(t)), steps[index - 1], steps[index], lower_distance, upper_distance, tolerance_m)
-                push!(points, along(root))
+                if abs(root) < 1 - 1e-6 || has_own_material(mesh, element, along(root), distance, tolerance_m)
+                    push!(points, along(root))
+                end
             end
             lower_distance = upper_distance
         end
     end
     return points
+end
+
+# 요소의 경계에 있는 표면 점의 재료가 이 요소 안에도 있는지. 이웃 요소의 재료가 이 요소의 면에 닿기만 하면 거짓이다.
+# 그런 점에서는 이 요소의 변위가 아무 재료에도 맞춰지지 않아서 응력이 튄다 (볼트 머리 밑면이 요소 면에 놓일 때).
+function has_own_material(mesh, element, reference, distance, tolerance_m)
+    if distance(reference) < -tolerance_m
+        return true
+    end
+    step = 1e-3
+    point = reference_to_physical(mesh, element, reference)
+    normal = surface_normal(mesh.shape, point, step * element_size(mesh, element))
+    # 안쪽으로 조금 간 뒤 요소 밖으로 나간 만큼은 되돌린다.
+    return distance(clamp.(reference .- step .* normal, -1 + step / 10, 1 - step / 10)) < 0
 end
 
 # 부호가 바뀌는 구간 [a, b]에서 φ = 0인 자리. 할선법에 이분법을 섞고 (Illinois), 형상 안쪽 끝을 돌려준다.
