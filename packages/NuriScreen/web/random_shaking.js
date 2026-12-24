@@ -67,7 +67,7 @@ export function spectrumSection(app) {
       make('div', { className: 'row' }, button('줄 더하기', add, { 'aria-label': '흔드는 세기의 줄 더하기' }), same(rows, TRUCK) ? null : button('트럭 운송 표로 바꾸기', () => put(TRUCK))),
       problemOf(rows) ? null : plot.element,
       problemOf(rows) ? null : make('p', {}, `흔들리는 가속도의 1σ: ${short(rmsOf(rows) / STANDARD_GRAVITY, 3)} g`),
-      same(rows, TRUCK) ? weak('MIL-STD-810의 고속도로 트럭 짐칸, 세로 방향의 표입니다. 한 시간을 흔들면 약 1600 km를 달린 것과 같습니다.') : null,
+      same(rows, TRUCK) ? weak('MIL-STD-810의 고속도로 트럭 짐칸, 세로 방향의 표입니다. 한 시간을 흔들면 약 1600 km를 달린 것과 같습니다. 계약이나 인증에 쓰려면 규격의 표와 값을 견주십시오.') : null,
       weak('시험 규격이나 잰 자료에 있는 표를 적으십시오. 엑셀에서 두 칸을 복사해 붙여 넣을 수도 있습니다. 표에 없는 진동수에서는 흔들리지 않는다고 봅니다.')];
   }
 
