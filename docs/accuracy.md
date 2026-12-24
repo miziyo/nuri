@@ -84,6 +84,7 @@
 | Condenser Evaporator (2P-G, TL-2P), 증기 영역 | Nuri가 0.25%, 0.4% 크다 | 비열을 평균하는 방식이 다르다고 본다 | 고칠 것 | docs/reports/508e-condenser-evaporator.md |
 | Condenser Evaporator (TL-2P), 열액체 관군 | 2.4e-2 | | 원인 모름 | docs/reports/508e-condenser-evaporator.md |
 | Condenser Evaporator (2P-MA) | 마른 공기 4.7e-3 안, 젖은 공기 0.8~1.4% 큼, 2상 유량이 작은 행 2.2e-2. 2행은 Simscape가 정상에 닿지 못해 뺌 | 마른 행과 작은 유량은 위와 같음. 젖은 행은 모름 | 원인 모름 | docs/reports/508e-condenser-evaporator.md |
+| Plate Condenser Evaporator (TL-2P) | 27행은 1.84e-2 안 (명목은 응축 1.56e-2, 증발 8.8e-3). 2상 유량 0.05, 0.03, 0.01 kg/s에서 3.0e-2, 5.0e-2, 0.25 | 2상 포트의 에너지와 전도를 다르게 세는 것으로 본다. 고치는 방법은 모름 | 고칠 것 | docs/reports/508e-condenser-evaporator.md |
 | System-Level 열교환기 (MA-MA, TL-MA), 명목 밖 | 4.4e-3, 1.9e-2, 응결 5.3e-2 | 위와 같음 | 고칠 것 | `tasks/508c` |
 | System-Level 열교환기 (G, TL), 명목 밖 | 8.2e-3, 2.3e-2, 작은 유량 0.11 | 위와 같음 | 고칠 것 | 1절, `tasks/508b` |
 | 열교환기 (TL-MA) | 열량 마른 벽 2.8e-3, 젖은 벽 2.8e-2, 응결 3.2e-2. 관군 (Martin 식)의 압력 강하 5.4e-2 | 일부 상수가 추정, 압력 강하는 모름 | 고칠 것 | `tasks/508d` |
@@ -126,10 +127,10 @@
 | Driveline | 191 | 1 | 0 | 4 | 0 |
 | Fluids (Hydraulics) | 92 | 1 | 0 | 1 | 0 |
 | Battery | 14 | 0 | 0 | 2 | 0 |
-| Fluids | 149 | 46 | 9 | 4 | 2 |
-| **합계** | **986** | **58** | **16** | **12** | 24 |
+| Fluids | 149 | 47 | 9 | 4 | 1 |
+| **합계** | **986** | **59** | **16** | **12** | 23 |
 
-끝난 1072개 가운데 **1044개를 Simscape와 직접 비교했고, 그 가운데 58개는 아직 다르다.** System-Level Heat Exchanger (TL-G)는 Simscape 기록이 없다. 나머지 28개에는 기준식이나 이미 맞춘 블록이 있다.
+끝난 1073개 가운데 **1045개를 Simscape와 직접 비교했고, 그 가운데 59개는 아직 다르다.** System-Level Heat Exchanger (TL-G)는 Simscape 기록이 없다. 나머지 28개에는 기준식이나 이미 맞춘 블록이 있다.
 
 읽을 때 주의:
 
