@@ -348,7 +348,7 @@ library,section,group,block,path,benchmark
 "Simscape Electrical","Electromechanical","Asynchronous","Simplified Induction Motor","ee_lib/Electromechanical/Asynchronous/Simplified Induction Motor","lib_electrical/bench_simplified_induction_motor (312k M1~M2, Simscape)"
 "Simscape Electrical","Electromechanical","Brushed Motors","Compound Motor","ee_lib/Electromechanical/Brushed Motors/Compound Motor","lib_electrical/bench_brushed_motors (308a D5~D6)"
 "Simscape Electrical","Electromechanical","Brushed Motors","DC Motor","ee_lib/Electromechanical/Brushed Motors/DC Motor","lib_electrical/bench_brushed_motors (308a D1~D2)"
-"Simscape Electrical","Electromechanical","Brushed Motors","RC Servo","ee_lib/Electromechanical/Brushed Motors/RC Servo",""
+"Simscape Electrical","Electromechanical","Brushed Motors","RC Servo","ee_lib/Electromechanical/Brushed Motors/RC Servo","lib_electrical/bench_servo (Simscape 312t 18사례 각 1.3e-4도)"
 "Simscape Electrical","Electromechanical","Brushed Motors","Shunt Motor","ee_lib/Electromechanical/Brushed Motors/Shunt Motor","lib_electrical/bench_brushed_motors (308a D3)"
 "Simscape Electrical","Electromechanical","Brushed Motors","Universal Motor","ee_lib/Electromechanical/Brushed Motors/Universal Motor","lib_electrical/bench_brushed_motors (308a D4)"
 "Simscape Electrical","Electromechanical","","Magnetic Rotor","ee_lib/Electromechanical/Magnetic Rotor",""
