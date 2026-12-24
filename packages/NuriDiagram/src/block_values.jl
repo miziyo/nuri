@@ -63,6 +63,11 @@ const INITIAL_VALUES = Dict{String, Dict{String, Any}}(
 # 키워드 이름에 단위가 없지만 뜻이 정해진 키.
 const KEYWORD_UNITS = Dict{Symbol, String}(:mu_visc => "N·m·s/rad", :directional_gear_viscous => "N·m·s/rad")
 
+# 쪽 앞말 키를 나눠 받는 케이스 함수의 안쪽 생성자.
+const SIDE_CASE_CONSTRUCTORS = Dict{String, Any}("heat_exchanger_tl_ma" => NuriNetwork.HeatExchangerTLMA,
+    "condenser_evaporator_2p_g" => NuriNetwork.CondenserEvaporator2PG,
+    "condenser_evaporator_tl_2p" => NuriNetwork.CondenserEvaporatorTL2P)
+
 """
     component_values(cache, type, part) -> Vector{JsonRecord}
 
@@ -77,9 +82,9 @@ function component_values(cache::SourceCache, type::String, part::NuriOperations
         merge!(defaults.values, merge(backlash.values, defaults.values))
         append!(defaults.methods, backlash.methods)
     end
-    if type == "heat_exchanger_tl_ma"
-        # 케이스를 읽는 함수가 `tl_`과 `ma_`가 없는 키를 그대로 이 생성자에 넘긴다.
-        exchanger = keyword_defaults(cache, NuriNetwork.HeatExchangerTLMA)
+    if haskey(SIDE_CASE_CONSTRUCTORS, type)
+        # 케이스를 읽는 함수가 쪽 앞말 (`tl_`, `ma_`, `tp_`, `g_`)이 없는 키를 그대로 이 생성자에 넘긴다.
+        exchanger = keyword_defaults(cache, SIDE_CASE_CONSTRUCTORS[type])
         merge!(defaults.values, exchanger.values)
         append!(defaults.methods, exchanger.methods)
     end
