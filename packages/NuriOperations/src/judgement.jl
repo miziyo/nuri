@@ -140,6 +140,11 @@ function result_checks(result::NuriSolid3D.ModalCaseResult)
         push!(found, record("name" => "supports", "status" => "warning",
                             "text" => "$(places) 부품이 통째로 움직일 수 있습니다. 고정한 면과 방향$(is_assembly ? ", 접촉의 종류" : "")를 확인하십시오."))
     end
+    unstable = decided("result.unstable_modes")
+    if !isempty(unstable)
+        push!(found, record("name" => "stability", "status" => "warning",
+                            "text" => "이 빠르기로 돌면 진동이 저절로 커지는 모드가 $(only(unstable).value)개 있습니다. 도는 빠르기를 바꾸거나 축의 두 방향 강성을 같게 하십시오."))
+    end
     if is_assembly
         append!(found, joint_checks(result.decisions.decisions))
     end
@@ -191,6 +196,7 @@ const DEFAULT_FREQUENCY_MARGIN = 0.2
     judge_vibration(params, stored) -> JsonRecord
 
 고유 진동수가 부품을 흔드는 진동수 `criteria.avoid_frequency` (Hz)에서 충분히 떨어져 있는지 본다. 진동수의 오차만큼 가깝게 본다.
+도는 부품은 서 있는 사람이 보는 진동수 (`standing_frequency_k`)를 쓴다. 이 값이 1초에 도는 횟수와 같으면 임계 속도다.
 
 - `verdict`: `"ok"`, `"fail"`, `"unknown"` (흔드는 진동수가 없거나, 진동수를 확인하지 못했거나, 그 진동수보다 높은 모드를 구하지 않음).
 - `avoid_Hz`: 흔드는 진동수. `required`: 떨어져야 하는 비율 (기본 $(DEFAULT_FREQUENCY_MARGIN)). `nearest_mode`: 가장 가까운 모드의 번호. `distance`: 그 모드까지의 비율.
@@ -199,20 +205,23 @@ function judge_vibration(params, stored)
     criteria = get(params, "criteria", Dict())
     avoid_hz = get(criteria, "avoid_frequency", nothing)
     required = get(criteria, "frequency_margin", DEFAULT_FREQUENCY_MARGIN)
-    frequencies_hz = [entry["value"] for entry in stored["quantities"] if occursin(r"^frequency_\d+$", entry["name"])]
+    values_of(pattern) = [entry["value"] for entry in stored["quantities"] if occursin(pattern, entry["name"])]
+    solved_hz = values_of(r"^frequency_\d+$")
+    turns_hz = sum(values_of(r"^turns$"); init=0.0)
+    frequencies_hz = turns_hz == 0 ? solved_hz : values_of(r"^standing_frequency_\d+$")
     if avoid_hz === nothing || isempty(frequencies_hz)
         reason = isempty(frequencies_hz) ? "구한 진동수가 없습니다." : "부품을 흔드는 진동수를 적으면 판정합니다 (criteria.avoid_frequency)."
         return record("verdict" => "unknown", "avoid_Hz" => avoid_hz, "required" => required, "nearest_mode" => nothing, "distance" => nothing, "reasons" => [reason])
     end
     checks = get(stored, "checks", Any[])
     change = maximum((something(get(check, "change", nothing), 0.0) for check in checks); init=0.0)
-    distances = [max(abs(value_hz - avoid_hz) - change * value_hz, 0.0) / avoid_hz for value_hz in frequencies_hz]
+    distances = [max(abs(value_hz - avoid_hz) - change * max(value_hz, turns_hz), 0.0) / avoid_hz for value_hz in frequencies_hz]
     distance, nearest = findmin(distances)
     reasons = ["가장 가까운 고유 진동수는 $(nearest)번 $(round(frequencies_hz[nearest]; sigdigits=4)) Hz입니다. 흔드는 진동수 $(round(avoid_hz; sigdigits=4)) Hz에서 $(round(100 * distance; sigdigits=3))% 떨어져 있습니다 (진동수의 오차를 뺌)."]
     doubts = isempty(checks) ? ["근거가 없는 옛 결과입니다. 다시 풀면 확인합니다."] : [check["text"] for check in checks if check["status"] != "ok"]
     append!(reasons, ["진동수를 확인하지 못해 판정하지 않습니다. 이유: $(text)" for text in first(doubts, 1)])
-    # 구한 것보다 높은 모드가 흔드는 진동수 가까이에 있을 수 있다.
-    is_covered = maximum(frequencies_hz) >= avoid_hz * (1 + required)
+    # 구한 것보다 높은 모드가 흔드는 진동수 가까이에 있을 수 있다. 축이 휘는 모드는 서 있는 사람에게 도는 횟수만큼 낮게 보일 수 있다.
+    is_covered = maximum(solved_hz) - turns_hz >= avoid_hz * (1 + required)
     verdict = !isempty(doubts) ? "unknown" : distance < required ? "fail" : is_covered ? "ok" : "unknown"
     if verdict == "unknown" && isempty(doubts)
         push!(reasons, "구한 진동수가 모두 흔드는 진동수보다 낮습니다. 그 근처의 모드를 보려면 구할 진동수의 개수 (analysis.mode_count)를 늘려 다시 푸십시오.")
@@ -220,6 +229,7 @@ function judge_vibration(params, stored)
     return record("verdict" => verdict, "avoid_Hz" => avoid_hz, "required" => required, "nearest_mode" => nearest, "distance" => distance, "reasons" => reasons)
 end
 
+const MODE_RANGE_TEXT = "진동 모양이 너무 많아 다 넣지 못했습니다. 높은 진동수의 값은 부정확할 수 있습니다. 진동수의 범위를 줄이십시오."
 const EXCLUDED_EDGE_TEXT = "최대 응력이 뺀 구역의 경계에 있습니다. 뺀 거리에 따라 값이 달라집니다."
 # 요소를 크게 했을 때 흔들리는 최대 응력이 이 비율보다 많이 바뀌면 믿기 어렵다고 알린다.
 const LARGEST_VIBRATION_STRESS_CHANGE = 0.15
@@ -242,31 +252,38 @@ function result_checks(result::NuriSolid3D.HarmonicCaseResult)
     end
     found = [record("name" => "response_convergence", "status" => is_far ? "warning" : "ok", "text" => text)]
     if any(is_warning, decided("analysis.mode_count"))
-        push!(found, record("name" => "mode_range", "status" => "warning", "text" => "진동 모양이 너무 많아 다 넣지 못했습니다. 높은 진동수의 값은 부정확할 수 있습니다. 진동수의 범위를 줄이십시오."))
+        push!(found, record("name" => "mode_range", "status" => "warning", "text" => MODE_RANGE_TEXT))
     end
     check = result.stress_check
     if check === nothing
         append!(found, assembly_shaking_checks(result, decided))
     else
-        steps = check.refinement === nothing ? 0 : length(check.refinement.steps) - 1
-        is_small = is_stress_settled(check.change, check.refinement)
-        error = max(check.change, steps > 0 ? SMALLEST_REFINED_STRESS_ERROR : SMALLEST_VIBRATION_STRESS_ERROR)
-        stress_text = steps > 0 ? "최대 응력 근처의 요소를 $(steps)번 나눴습니다. 마지막으로 나눌 때 최대 응력이 $(percent(check.change)) 바뀌었습니다." :
-                      "요소를 $(ratio)배 크게 하면 최대 응력이 $(percent(check.change)) 바뀝니다."
-        stress_text *= " 판정할 때는 응력의 오차를 $(percent(error))로 봅니다."
-        if !is_small
-            stress_text *= " 응력이 아직 정해지지 않았습니다. 자동 설정에서 요소의 크기를 줄이거나 mesh.max_dofs를 늘려 다시 푸십시오."
-        end
-        push!(found, record("name" => "stress_convergence", "status" => is_small ? "ok" : "warning", "text" => stress_text, "change" => error))
+        push!(found, stress_convergence_check(check))
         if is_at_excluded_edge(check)
             push!(found, record("name" => "excluded_stress", "status" => "warning", "text" => EXCLUDED_EDGE_TEXT))
         end
     end
-    push!(found, damping_check(result, decided("analysis.damping_ratio")))
+    half_pa = check === nothing ? maximum(part -> part.check.half_damping_stress_pa, result.parts) : check.half_damping_stress_pa
+    push!(found, damping_check(result.response.damping_ratio, half_pa, decided("analysis.damping_ratio")))
     if result.has_steady_load && check !== nothing
         push!(found, steady_stress_check(result))
     end
     return found
+end
+
+# 요소의 크기를 바꿨을 때 최대 응력이 얼마나 바뀌는지. `change`는 판정에 쓰는 응력의 오차다.
+function stress_convergence_check(check)
+    percent(value) = "$(round(100 * value; sigdigits=2))%"
+    steps = check.refinement === nothing ? 0 : length(check.refinement.steps) - 1
+    is_small = is_stress_settled(check.change, check.refinement)
+    error = max(check.change, steps > 0 ? SMALLEST_REFINED_STRESS_ERROR : SMALLEST_VIBRATION_STRESS_ERROR)
+    stress_text = steps > 0 ? "최대 응력 근처의 요소를 $(steps)번 나눴습니다. 마지막으로 나눌 때 최대 응력이 $(percent(check.change)) 바뀌었습니다." :
+                  "요소를 $(NuriSolid3D.SIZE_CHECK_RATIO)배 크게 하면 최대 응력이 $(percent(check.change)) 바뀝니다."
+    stress_text *= " 판정할 때는 응력의 오차를 $(percent(error))로 봅니다."
+    if !is_small
+        stress_text *= " 응력이 아직 정해지지 않았습니다. 자동 설정에서 요소의 크기를 줄이거나 mesh.max_dofs를 늘려 다시 푸십시오."
+    end
+    return record("name" => "stress_convergence", "status" => is_small ? "ok" : "warning", "text" => stress_text, "change" => error)
 end
 
 # 일정한 하중의 응력과 합친 값. `judge_shaking`이 항복은 `total_Pa`로, 피로는 `pairs`로 판정한다.
@@ -313,7 +330,7 @@ function assembly_shaking_checks(result, decided)
         push!(found, record("name" => "joints", "status" => "warning", "text" => "크게 흔들릴 때 맞닿은 자리가 떨어지거나 미끄러질 만큼 힘을 받습니다. 볼트를 더 조이거나 흔드는 하중을 줄이십시오."))
     end
     if any(is_warning, decided("result.load_stiffening"))
-        text = result.response.modal.problem.loaded_parts === nothing ? "일정한 하중이 진동수를 많이 바꾸는데, 그 효과를 넣지 않고 풀었습니다. 응답이 부정확할 수 있습니다." :
+        text = NuriSolid3D.solved_problem(result.response).loaded_parts === nothing ? "일정한 하중이 진동수를 많이 바꾸는데, 그 효과를 넣지 않고 풀었습니다. 응답이 부정확할 수 있습니다." :
                "일정한 하중이 부품을 눌러 진동수를 많이 낮춥니다. 일정한 하중의 응력이 실제보다 작게 나올 수 있습니다."
         push!(found, record("name" => "load_stiffening", "status" => "warning", "text" => text))
     end
@@ -322,22 +339,23 @@ end
 
 function part_stress_record(part::NuriSolid3D.PartVibration)
     check = part.check
-    stresses = check.combined === nothing ? () : combined_entries(check.combined)
     refinements = check.refinement === nothing ? 0 : length(check.refinement.steps) - 1
-    return record("name" => part.name, "max_von_mises_Pa" => check.stress_pa, "frequency_Hz" => check.frequency_hz, "half_damping_stress_Pa" => check.half_damping_stress_pa,
-                  "total_change" => part.total_change, "fatigue_change" => part.fatigue_change,
+    return record("name" => part.name, "total_change" => part.total_change, "fatigue_change" => part.fatigue_change,
                   "refinements" => refinements, "is_settled" => is_stress_settled(check.change, check.refinement),
-                  "is_at_excluded_edge" => is_at_excluded_edge(check), stresses...)
+                  "is_at_excluded_edge" => is_at_excluded_edge(check), judged_entries(check)...)
 end
 
+# 부품 하나의 판정이 읽는 응력.
+judged_entries(check::NuriSolid3D.VibrationStressCheck) =
+    ("max_von_mises_Pa" => check.stress_pa, "frequency_Hz" => check.frequency_hz, "half_damping_stress_Pa" => check.half_damping_stress_pa,
+     (check.combined === nothing ? () : combined_entries(check.combined))...)
+
 # 공진에서 흔들리는 크기는 감쇠비에 반비례한다. 가정한 감쇠비면 절반일 때의 응력도 준다.
-function damping_check(result, decisions)
-    damping = result.response.damping_ratio
+function damping_check(damping, half_pa, decisions)
     shown = "$(round(100 * damping; sigdigits=3))%"
     if all(decision -> decision.mode != :auto, decisions)
         return record("name" => "damping", "status" => "ok", "text" => "감쇠비는 직접 적은 $(shown)입니다.")
     end
-    half_pa = result.stress_check === nothing ? maximum(part -> part.check.half_damping_stress_pa, result.parts) : result.stress_check.half_damping_stress_pa
     text = "감쇠비 $(shown)는 재지 않고 가정한 값입니다."
     if half_pa !== nothing
         text *= " 실제 감쇠비가 그 절반이면 최대 응력이 $(megapascal(half_pa)) MPa입니다."
@@ -391,21 +409,21 @@ function judge_shaking(params, stored)
     return judge_shaken_part(params, shaking_stresses(stored), (total=change, fatigue=change), doubts)
 end
 
-# 부품 하나의 판정. `changes`는 항복 (`total`)과 피로 (`fatigue`)에 쓰는 응력의 오차다.
-function judge_shaken_part(params, stresses, changes, doubts)
+# 부품 하나의 판정. `changes`는 항복 (`total`)과 피로 (`fatigue`)에 쓰는 응력의 오차다. `judge_life`는 피로를 보는 함수다.
+function judge_shaken_part(params, stresses, changes, doubts; judge_life=judge_shaking_fatigue,
+                           stress_name=stresses.has_steady ? "일정한 하중과 흔들림을 합친 최대 응력" : "흔들릴 때의 최대 응력")
     required = get(get(params, "criteria", Dict()), "safety_factor", DEFAULT_SAFETY_FACTOR)
     material = get(params, "material", Dict())
     strength_pa = get(material, "yield_strength", nothing)
     change = changes.total
     margin_of(stress_pa) = strength_pa === nothing || stress_pa <= 0 ? nothing : strength_pa / (stress_pa * (1 + change))
     margin = margin_of(stresses.total_pa)
-    stress_name = stresses.has_steady ? "일정한 하중과 흔들림을 합친 최대 응력" : "흔들릴 때의 최대 응력"
     reasons = [margin === nothing ? "재질의 항복 강도가 없어 판정하지 못합니다. material.yield_strength를 적으십시오." :
                "항복 강도 $(megapascal(strength_pa)) MPa는 $(stress_name) $(megapascal(stresses.total_pa)) MPa의 $(round(margin; sigdigits=3))배입니다 (응력의 오차 $(round(100 * change; sigdigits=2))%를 더해서 잼)."]
     append!(reasons, ["최대 응력을 확인하지 못해 판정하지 않습니다. 이유: $(text)" for text in first(doubts, 1)])
     # 항복이 약하거나 최대 응력을 믿을 수 없으면 시간을 줄여도 안전하지 않다. 그때는 흔들 수 있는 시간을 알리지 않는다.
     can_be_shorter = isempty(doubts) && strength_pa !== nothing && strength_pa >= required * stresses.half_total_pa * (1 + change)
-    fatigue, half_fatigue_margin, fatigue_reasons = judge_shaking_fatigue(params, stresses, changes.fatigue, required, can_be_shorter)
+    fatigue, half_fatigue_margin, fatigue_reasons = judge_life(params, stresses, changes.fatigue, required, can_be_shorter)
     append!(reasons, fatigue_reasons)
     known(values) = [value for value in values if value !== nothing]
     margins = known((margin, fatigue["safety_factor"]))
@@ -430,6 +448,9 @@ function assembly_stress_error(part, change)
     return max(is_settled ? change : UNSETTLED_ERROR_FACTOR * change, smallest)
 end
 
+part_stresses(part, is_damping_assumed) = stored_stresses(haskey(part, "pairs") ? part : nothing, part["max_von_mises_Pa"], part["frequency_Hz"],
+                                                          is_damping_assumed ? part["half_damping_stress_Pa"] : 0.0)
+
 is_part_settled(part) = get(part, "is_settled", max(part["total_change"], part["fatigue_change"]) <= LARGEST_VIBRATION_STRESS_CHANGE)
 
 """
@@ -440,19 +461,20 @@ is_part_settled(part) = get(part, "is_settled", max(part["total_change"], part["
 
 - `part`: 가장 나쁜 부품의 이름. `verdict`, `safety_factor`, `fatigue`, `reasons`는 그 부품의 답이다.
 - `parts`: 부품마다의 `name`, `verdict`, `safety_factor`, `fatigue_safety_factor`.
+
+`stresses_of(part, is_damping_assumed)`은 부품의 기록에서 판정할 응력을 읽는다. `options`는 `judge_shaken_part`에 넘긴다.
 """
-function judge_shaken_assembly(params, stored, parts, doubts)
+function judge_shaken_assembly(params, stored, parts, doubts; stresses_of=part_stresses, options...)
     names = [part["name"] for part in parts]
     materials = part_materials(params, names)
     bolts = [get(entry, "part", "") for entry in get(params, "bolt", Any[])]
     is_damping_assumed = any(check -> check["name"] == "damping" && check["status"] != "ok", stored["checks"])
     answers = map(parts) do part
         name = part["name"]
-        stresses = stored_stresses(haskey(part, "pairs") ? part : nothing, part["max_von_mises_Pa"], part["frequency_Hz"],
-                                   is_damping_assumed ? part["half_damping_stress_Pa"] : 0.0)
+        stresses = stresses_of(part, is_damping_assumed)
         changes = (total=assembly_stress_error(part, part["total_change"]), fatigue=assembly_stress_error(part, part["fatigue_change"]))
         part_doubts = part["is_at_excluded_edge"] ? [doubts; EXCLUDED_EDGE_TEXT] : doubts
-        answer = judge_shaken_part(merge(params, Dict("material" => materials[name])), stresses, changes, part_doubts)
+        answer = judge_shaken_part(merge(params, Dict("material" => materials[name])), stresses, changes, part_doubts; options...)
         verdict = answer["verdict"]
         if verdict == "fail" && !is_part_settled(part)
             verdict = "unknown"
@@ -479,6 +501,8 @@ function judge_shaken_assembly(params, stored, parts, doubts)
     return record("verdict" => verdict, "part" => names[worst], [name => found[name] for name in ("safety_factor", "required", "fatigue", "reasons")]..., "parts" => first.(answers))
 end
 
+const UNKNOWN_MEAN_STRESS_TEXT = "일정하게 당기는 응력이 피로 강도를 얼마나 줄이는지 몰라 피로를 판정하지 못합니다. 인장 강도 (material.tensile_strength)와 재질 묶음 (material.fatigue_group)을 적으십시오."
+
 # 피로의 판정 (`judge_fatigue`의 답), 감쇠비가 절반일 때의 여유 (모르면 `nothing`), 근거의 글. 답에 가장 나쁜 자리의 응력도 넣는다.
 function judge_shaking_fatigue(params, stresses, change, required, can_be_shorter)
     material = get(params, "material", Dict())
@@ -486,7 +510,7 @@ function judge_shaking_fatigue(params, stresses, change, required, can_be_shorte
     has_mean = any(pair -> pair[2] > 0, stresses.pairs) || any(pair -> pair[2] > 0, stresses.half_pairs)
     if has_mean && sensitivity === nothing && fatigue_strength(material) !== nothing
         fatigue = record("safety_factor" => nothing, "strength_Pa" => nothing, "shaking_time_s" => get(get(params, "criteria", Dict()), "shaking_time", nothing), "life_s" => nothing)
-        return fatigue, nothing, ["일정하게 당기는 응력이 피로 강도를 얼마나 줄이는지 몰라 피로를 판정하지 못합니다. 인장 강도 (material.tensile_strength)와 재질 묶음 (material.fatigue_group)을 적으십시오."]
+        return fatigue, nothing, [UNKNOWN_MEAN_STRESS_TEXT]
     end
     known_sensitivity = something(sensitivity, 0.0)
     nominal = equivalent_stresses(stresses.pairs, known_sensitivity, change)
@@ -740,8 +764,8 @@ end
 """
     judge(params, stored) -> JsonRecord 또는 nothing
 
-케이스 `params`와 저장한 결과 `stored` (`result.json`)로 판정한다. 구조 정적 해석, 접촉 해석, 흔들리는 하중의 응답, 열전도, 고유 진동, 내부 유동이 아니면 `nothing`이다.
-흔들리는 하중의 응답은 `judge_shaking`이, 열전도는 `judge_temperature`가, 고유 진동은 `judge_vibration`이, 접촉 해석은 `judge_contact`가, 내부 유동은 `judge_pressure_drop`이 판정한다.
+케이스 `params`와 저장한 결과 `stored` (`result.json`)로 판정한다. 구조 정적 해석, 접촉 해석, 흔들리는 하중의 응답, 불규칙한 진동, 열전도, 고유 진동, 내부 유동이 아니면 `nothing`이다.
+흔들리는 하중의 응답은 `judge_shaking`이, 불규칙한 진동은 `judge_random_shaking`이, 열전도는 `judge_temperature`가, 고유 진동은 `judge_vibration`이, 접촉 해석은 `judge_contact`가, 내부 유동은 `judge_pressure_drop`이 판정한다.
 
 - `verdict`: `"ok"` (여유가 기준보다 큼), `"fail"` (작음), `"unknown"` (항복 강도가 없거나, 최대 응력을 확인하지 못함).
 - `safety_factor`: 항복 강도 / 최대 응력. 마지막으로 요소를 줄였을 때의 변화만큼 응력을 키워서 잰다.
@@ -757,6 +781,8 @@ function judge(params, stored)
         return judge_vibration(params, stored)
     elseif solver == "solid3d_harmonic"
         return judge_shaking(params, stored)
+    elseif solver == "solid3d_random"
+        return judge_random_shaking(params, stored)
     elseif solver == "flow3d"
         return judge_pressure_drop(params, stored)
     elseif solver == "solid3d_contact"

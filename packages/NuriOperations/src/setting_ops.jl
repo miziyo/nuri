@@ -71,14 +71,16 @@ function known_before_run(::Val{:solid3d_static}, project::Project, params)
     return Dict{String, NuriCore.SettingDecision}(decision.name => decision for decision in log.decisions)
 end
 
-function known_before_run(solver::Union{Val{:solid3d_modal}, Val{:solid3d_harmonic}}, project::Project, params)
+function known_before_run(solver::Union{Val{:solid3d_modal}, Val{:solid3d_harmonic}, Val{:solid3d_random}}, project::Project, params)
     log = NuriCore.DecisionLog()
+    is_random = solver isa Val{:solid3d_random}
     if NuriSolid3D.is_assembly_case(with_full_paths(project, params))
         # 부품이 여럿이면 나머지는 부품마다 풀면서 정한다.
-        choose_load_stress! = solver isa Val{:solid3d_harmonic} ? (log, params, analysis) -> NuriSolid3D.wants_steady_stress!(log, params, analysis, true) :
+        choose_load_stress! = is_random ? (log, params, analysis) -> NuriSolid3D.wants_joint_stress!(log, params, analysis, NuriSolid3D.has_random_steady_load(params)) :
+                              solver isa Val{:solid3d_harmonic} ? (log, params, analysis) -> NuriSolid3D.wants_steady_stress!(log, params, analysis, true) :
                               NuriSolid3D.wants_assembly_load_stress!
         choose_load_stress!(log, params, Dict{String, Any}())
-        if solver isa Val{:solid3d_harmonic}
+        if is_random || solver isa Val{:solid3d_harmonic}
             mesh_table = Dict{String, Any}(name => value for (name, value) in get(params, "mesh", Dict{String, Any}()) if name != "stress_refinement")
             NuriSolid3D.wants_part_refinement!(log, merge(params, Dict("mesh" => mesh_table)))
         else
@@ -88,7 +90,7 @@ function known_before_run(solver::Union{Val{:solid3d_modal}, Val{:solid3d_harmon
         return Dict{String, NuriCore.SettingDecision}(decision.name => decision for decision in log.decisions)
     end
     geometry = merge(params["geometry"], Dict{String, Any}("step_tolerance" => "auto"))
-    is_shaking = solver isa Val{:solid3d_harmonic}
+    is_shaking = is_random || solver isa Val{:solid3d_harmonic}
     mesh_table = get(params, "mesh", Dict{String, Any}())
     refines = is_shaking && NuriSolid3D.wants_stress_refinement!(NuriCore.DecisionLog(), mesh_table)
     ratio = refines ? (step_tolerance_ratio=NuriSolid3D.REFINED_STEP_TOLERANCE_RATIO,) : NamedTuple()
@@ -98,7 +100,8 @@ function known_before_run(solver::Union{Val{:solid3d_modal}, Val{:solid3d_harmon
         size_m, reason = NuriSolid3D.automatic_element_size(shape)
         return only(NuriSolid3D.sizes_within_dofs([shape], [size_m], [true], max_dofs)), reason
     end
-    uses_load_stress = is_shaking ? NuriSolid3D.wants_steady_stress!(log, params, Dict{String, Any}(), false) : NuriSolid3D.wants_load_stress!(log, params, Dict{String, Any}())
+    uses_load_stress = is_random ? NuriSolid3D.random_load_stress!(log, Dict{String, Any}(), NuriSolid3D.has_random_steady_load(params)) :
+                       is_shaking ? NuriSolid3D.wants_steady_stress!(log, params, Dict{String, Any}(), false) : NuriSolid3D.wants_load_stress!(log, params, Dict{String, Any}())
     if is_shaking
         NuriCore.decide_setting!(NuriSolid3D.automatic_damping_ratio, log, Dict{String, Any}(), "damping_ratio"; name="analysis.damping_ratio")
     end

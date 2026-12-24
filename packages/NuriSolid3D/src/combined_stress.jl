@@ -190,15 +190,19 @@ function balanced_measure(response::HarmonicResult, exclusion::Union{Nothing, St
     return stress -> max(stress.amplitude_pa, total_scale * stress.total_pa, harm_scale * harm(stress))
 end
 
-# 점이 놓인 요소마다의 응력. 점에 닿기만 하고 그 자리에 제 재료가 없는 요소는 뺀다. 재료가 조금만 든 요소는 `element_stress_peaks`처럼 재료가 많은 이웃 요소에서 잰다.
-function stresses_in_elements(response::HarmonicResult{SolidProblem}, u::AbstractVector, point::Point3)
-    problem, state = response.modal.problem, response.loaded_state
-    mesh = problem.mesh
+# 점이 놓인 요소마다, 그 점의 응력을 재는 요소의 자리. 점에 닿기만 하고 그 자리에 제 재료가 없는 요소는 뺀다.
+# 재료가 조금만 든 요소는 `element_stress_peaks`처럼 재료가 많은 이웃 요소에서 잰다.
+function stress_positions_at(mesh::SolidMesh, point::Point3)
     sources = stress_source_elements(mesh)
     holds_point(element) = !is_touching(mesh, element) && maximum(abs, physical_to_reference(mesh, element, point)) <= 1 + 1e-6 && holds_material(mesh, element, point)
-    return map(findall(holds_point, mesh.active_elements)) do position
-        source = haskey(sources, position) ? nearest_source(mesh, sources[position], point) : position
-        gradients = shape_at(mesh, source, point)[2]
+    return [haskey(sources, position) ? nearest_source(mesh, sources[position], point) : position for position in findall(holds_point, mesh.active_elements)]
+end
+
+# 점이 놓인 요소마다의 응력.
+function stresses_in_elements(response::HarmonicResult{SolidProblem}, u::AbstractVector, point::Point3)
+    problem, state = response.modal.problem, response.loaded_state
+    return map(stress_positions_at(problem.mesh, point)) do source
+        gradients = shape_at(problem.mesh, source, point)[2]
         gradient_of(values) = displacement_gradient(element_displacement_matrix(values, problem.element_dofs[source]), gradients)
         return combined_stress(problem.material, state, gradient_of(u), gradient_of(state.u))
     end

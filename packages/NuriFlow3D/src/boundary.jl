@@ -51,17 +51,22 @@ struct OutflowBC <: BoundaryCondition end
 struct PeriodicBC <: BoundaryCondition end
 
 """
-    LiquidInflowBC(speed, window_lower, window_upper)
+    LiquidInflowBC(speed, window_lower, window_upper; follow_surface=false)
 
 자유 수면 유동의 액체 유입. 경계 면 가운데 창 (두 모서리 `window_lower`, `window_upper`, m)으로 액체가
 속도 `speed` (m/s, 영역 안쪽이 양수)로 들어온다. 경계 면 하나의 수직 속도는 `speed` × (창에 덮인 넓이 비율)이다.
 그래서 유량은 칸 크기와 관계없이 speed × 창 넓이다. 창 밖은 벽이다. 들어오는 유체는 모두 액체다.
+`follow_surface`가 참이면 창의 위쪽 끝이 경계 옆의 수면을 따라 움직인다 (`follow_inflow_surface!`). 유량은 처음 값 그대로다.
 """
-struct LiquidInflowBC <: BoundaryCondition
+mutable struct LiquidInflowBC <: BoundaryCondition
     speed::Float64
-    window_lower::NTuple{3, Float64}
+    const window_lower::NTuple{3, Float64}
     window_upper::NTuple{3, Float64}
+    const follow_surface::Bool
 end
+
+LiquidInflowBC(speed, window_lower, window_upper; follow_surface::Bool=false) =
+    LiquidInflowBC(speed, window_lower, window_upper, follow_surface)
 
 """
     OpenBC(liquid_level=-Inf)

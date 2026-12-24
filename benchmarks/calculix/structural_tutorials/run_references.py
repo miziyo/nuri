@@ -595,6 +595,20 @@ def loaded_beam_frequency(work, scale):
     return {"frequencies": flexural_beam(scale, 7800.0, 21 * 48.155 / 2).solve_frequency(work, 4, loaded=True)}
 
 
+@case
+def rotor(work, scale):
+    # 원본은 끝면의 가운데 원 위 절점만 고정한다. 여기서는 끝면 전체를 고정한다.
+    shaft = occ.addCylinder(0, 0, 0, 0, 0, 100.25, 1)
+    disk = occ.addCylinder(0, 0, 50, 0, 0, 0.25, 5)
+    body, _ = occ.fuse([(3, shaft)], [(3, disk)])
+    occ.cut(body, [(3, occ.addCylinder(0, 0, -1, 0, 0, 102.25, 0.5))])
+    tetrahedra(0.3 * scale)
+    model = CcxModel(210e9, 0.3, 7800.0)
+    model.fix(model.pick(on(Z, 0)), (1, 2, 3))
+    model.fix(model.pick(on(Z, 100.25)), (1, 2, 3))
+    return {"frequencies": model.solve_rotating_frequency(work, 9, 3.0853e8 ** 0.5)}
+
+
 # ---------------------------------------------------------------- NAFEMS
 
 def quarter_symmetry(model):

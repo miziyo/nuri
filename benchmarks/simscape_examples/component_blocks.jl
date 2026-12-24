@@ -87,6 +87,12 @@ function port_roles(type, shape, count, block)
             end
         end
     end
+    if startswith(type, "reservoir_") && all(startswith(get(block.parameters, key, ""), "true")
+            for key in ("pressure_input", "temperature_input"))
+        # Simscape는 온도 포트가 압력 포트보다 앞에 있다. Nuri는 압력이 첫째 입력이다.
+        exchange = Dict((:input, 1) => (:input, 2), (:input, 2) => (:input, 1))
+        roles = Tuple{Symbol, Any}[get(exchange, role, role) for role in roles]
+    end
     if length(roles) > count && length(names) == 2 && isempty(shape.inputs)
         # 절대값을 재는 센서: 기준 포트가 없다 (마디는 ground로 채운다).
         reference = findlast(==((:node, 2)), roles)

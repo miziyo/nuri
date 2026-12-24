@@ -40,7 +40,8 @@ const LARGEST_CAPILLARY_BOND = 1000.0
 - `[boundary]`: `x_min`, `x_max`, … 마다
   - `"wall"` (기본), `"slip"`.
   - `{type = "liquid_inflow", velocity = U}` 또는 `flow_rate = Q` (m³/s): 액체가 들어온다. `level` (m)을 주면 바닥부터 그 높이까지,
-    `window = [[x, y, z], [x, y, z]]`를 주면 두 모서리로 정한 창으로 들어온다 (둘 중 하나).
+    `window = [[x, y, z], [x, y, z]]`를 주면 두 모서리로 정한 창으로 들어온다. `follow_surface = true`를 주면 바닥부터
+    그때의 수면까지 고른 속도로 들어온다 (셋 중 하나. `flow_rate`와 함께 쓴다). `level`이 실제 물 깊이보다 낮으면 바닥에 빠른 물줄기가 생긴다.
   - `"open"` 또는 `{type = "open", level = z}`: 열린 경계. `level`은 바깥 물의 높이다 (`OpenBC`).
   - `{type = "wave", height = H, period = T}` (옆면): 규칙파 (`WaveBC`)를 만든다. H는 골에서 마루까지의 높이 (m), T는 주기 (s)다.
   - `"absorb"` 또는 `{type = "absorb", period = T}` (옆면): 파도를 흡수한다 (`AbsorbingBC`). `period`의 기본값은 파도 경계의 주기다.
@@ -510,8 +511,13 @@ function free_surface_boundary(entry, key, axis::Integer, side::Symbol, lower, u
         reject_periodic(condition, "free surface flow")
         return condition
     end
-    if entry isa AbstractString || haskey(entry, "level") == haskey(entry, "window") || haskey(entry, "velocity") == haskey(entry, "flow_rate")
-        throw(ArgumentError("boundary.$(key) liquid_inflow needs exactly one of level/window and exactly one of velocity/flow_rate"))
+    follow_surface = entry isa AbstractDict && Bool(get(entry, "follow_surface", false))
+    if entry isa AbstractString || count((haskey(entry, "level"), haskey(entry, "window"), follow_surface)) != 1 ||
+       haskey(entry, "velocity") == haskey(entry, "flow_rate")
+        throw(ArgumentError("boundary.$(key) liquid_inflow needs exactly one of level/window/follow_surface and exactly one of velocity/flow_rate"))
+    end
+    if follow_surface && haskey(entry, "velocity")
+        throw(ArgumentError("boundary.$(key) follow_surface needs flow_rate instead of velocity"))
     end
     first_corner = Float64.(lower)
     second_corner = Float64.(upper)
@@ -520,7 +526,7 @@ function free_surface_boundary(entry, key, axis::Integer, side::Symbol, lower, u
             throw(ArgumentError("boundary.$(key) is horizontal: use window instead of level"))
         end
         second_corner[vertical] = min(second_corner[vertical], Float64(entry["level"]))
-    else
+    elseif haskey(entry, "window")
         corners = [Float64.(corner) for corner in entry["window"]]
         first_corner = max.(first_corner, min.(corners[1], corners[2]))
         second_corner = min.(second_corner, max.(corners[1], corners[2]))
@@ -533,7 +539,7 @@ function free_surface_boundary(entry, key, axis::Integer, side::Symbol, lower, u
     if speed <= 0
         throw(ArgumentError("boundary.$(key) liquid_inflow velocity or flow_rate must be positive"))
     end
-    return LiquidInflowBC(speed, Tuple(first_corner), Tuple(second_corner))
+    return LiquidInflowBC(speed, Tuple(first_corner), Tuple(second_corner); follow_surface=follow_surface)
 end
 
 """

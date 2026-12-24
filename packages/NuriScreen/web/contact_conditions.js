@@ -4,7 +4,7 @@ import { make, short } from './dom.js';
 import { facesOf, fixedOf, forceText, loadsOf } from './conditions.js';
 import { button, exact, group, numberInput, numberRow, weak } from './condition_cards.js';
 import { partMaterials } from './part_materials.js';
-import { shaking, structure, vibration } from './structure_conditions.js';
+import { randomShaking, shaking, structure, vibration } from './structure_conditions.js';
 import { hasTemperature, missingTemperature } from './temperature_change.js';
 
 const TYPE_TEXTS = { bonded: '붙임 (떨어지지 않음)', friction: '마찰 (떨어지고 미끄러짐)', frictionless: '마찰 없음 (떨어지고 미끄러짐)', none: '잇지 않음' };
@@ -36,6 +36,16 @@ export const contactShaking = {
   missing: (app) => [...shaking.missing(app), ...splitForces(app)],
   cautions,
   sections: (app, redraw) => sections(app, redraw, shaking),
+};
+
+// 볼트로 조이거나 일정한 하중을 준 채 불규칙하게 흔든다. 밀고 있는 자리만 이어서 흔든다.
+export const contactRandom = {
+  ...randomShaking,
+  about: '맞닿은 부품들이 차량이나 운송 중의 흔들림을 견디는지',
+  materialNote: contact.materialNote,
+  missing: (app) => [...randomShaking.missing(app), ...splitForces(app)],
+  cautions: (app) => [...cautions(app), ...unpressed(app)],
+  sections: (app, redraw) => sections(app, redraw, randomShaking),
 };
 
 // 조립품의 고유 진동. 떨어질 수 있는 자리는 볼트와 일정한 하중이 밀고 있는 곳만 잇는다.

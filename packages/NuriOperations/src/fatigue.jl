@@ -145,6 +145,9 @@ function cycles_to_failure(strength::FatigueStrength, stress_pa::Real)
     return FATIGUE_KNEE_CYCLES * (strength.limit_pa / stress_pa)^FATIGUE_SLOPE
 end
 
+const UNKNOWN_FATIGUE_TEXT = "재질의 피로 강도를 몰라 오래 흔들려도 견디는지 판정하지 못합니다. 재질 표에서 고르거나, 인장 강도 (material.tensile_strength)와 재질 묶음 (material.fatigue_group), 또는 시험한 피로 강도 (material.fatigue_strength)를 적으십시오."
+const FATIGUE_LIMITS_TEXT = "피로는 용접한 곳, 녹슨 곳, 맞닿아 비비는 곳, 100 °C가 넘는 곳에는 맞지 않습니다. 그런 곳은 따로 확인하십시오."
+
 """
     judge_fatigue(params, stress_pa, frequency_hz, required; life_cases, stress_name="최대 응력") -> (JsonRecord, reasons)
 
@@ -163,8 +166,7 @@ function judge_fatigue(params, stress_pa::Real, frequency_hz, required::Real; li
     time_s = get(get(params, "criteria", Dict()), "shaking_time", nothing)
     strength = fatigue_strength(get(params, "material", Dict()))
     if strength === nothing
-        reason = "재질의 피로 강도를 몰라 오래 흔들려도 견디는지 판정하지 못합니다. 재질 표에서 고르거나, 인장 강도 (material.tensile_strength)와 재질 묶음 (material.fatigue_group), 또는 시험한 피로 강도 (material.fatigue_strength)를 적으십시오."
-        return record("safety_factor" => nothing, "strength_Pa" => nothing, "shaking_time_s" => time_s, "life_s" => nothing), [reason]
+        return record("safety_factor" => nothing, "strength_Pa" => nothing, "shaking_time_s" => time_s, "life_s" => nothing), [UNKNOWN_FATIGUE_TEXT]
     end
     cycles = shaking_cycles(params, frequency_hz)
     strength_pa = strength_at(strength, cycles)
@@ -173,7 +175,7 @@ function judge_fatigue(params, stress_pa::Real, frequency_hz, required::Real; li
     reasons = ["$(span) 흔들려도 견디는 응력은 $(megapascal(strength_pa)) MPa입니다" * (margin === nothing ? "." : ". $(stress_name)의 $(round(margin; sigdigits=3))배입니다 (피로).") * " 근거: $(strength.reason)."]
     life_s, life_reasons = shaking_life(strength, life_cases, required)
     append!(reasons, life_reasons)
-    push!(reasons, "피로는 용접한 곳, 녹슨 곳, 맞닿아 비비는 곳, 100 °C가 넘는 곳에는 맞지 않습니다. 그런 곳은 따로 확인하십시오.")
+    push!(reasons, FATIGUE_LIMITS_TEXT)
     return record("safety_factor" => margin, "strength_Pa" => strength_pa, "shaking_time_s" => time_s, "life_s" => life_s), reasons
 end
 

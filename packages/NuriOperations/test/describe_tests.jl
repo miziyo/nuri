@@ -4,7 +4,7 @@
     call(name; input...) = call_operation(EXAMPLES, name, Dict{String, Any}(String(key) => value for (key, value) in input))
     solvers = call("solver_list")["solvers"]
     @test [entry["name"] for entry in solvers] == NuriCore.available_solvers()
-    for solver in ("solid3d_static", "solid3d_modal", "solid3d_harmonic", "solid3d_contact", "heat3d_steady", "heat3d_transient"), variant in ("",)
+    for solver in ("solid3d_static", "solid3d_modal", "solid3d_harmonic", "solid3d_random", "solid3d_contact", "heat3d_steady", "heat3d_transient"), variant in ("",)
         @test occursin("solver = \"$(solver)\"", call("solver_describe"; solver=solver)["example_text"])
     end
     @test length(call("solver_describe"; solver="flow3d")["variants"]) == 5

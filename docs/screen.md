@@ -38,7 +38,7 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl gui
 - "자동 설정" 패널은 툴이 고른 값과 이유를 보인다. "자동"을 끄면 값을 직접 적는다. 풀어야 정해지는 설정은 풀이 뒤에 값이 나온다.
 - 조건을 고칠 때마다 케이스 파일에 저장된다. "되돌리기"로 되돌린다. "고친 기록" 패널은 누가 무엇을 고쳤는지 보인다.
 - 에이전트가 같은 파일을 고치면 화면이 따라 바뀌고 고친 내용을 알린다.
-- 화면에서 고칠 수 있는 해석은 입체 하나의 구조 해석 (`solid3d_static`), 정상 열전도 (`heat3d_steady`), 고유 진동 (`solid3d_modal`), 흔들기 (`solid3d_harmonic`), 조립품의 접촉 해석 (`solid3d_contact`), 조립품의 열전도, 고유 진동, 흔들기, 관 속 흐름 (`flow3d`의 내부 유동)이다. 다른 해석은 자동 설정과 형상만 보인다.
+- 화면에서 고칠 수 있는 해석은 입체 하나의 구조 해석 (`solid3d_static`), 정상 열전도 (`heat3d_steady`), 고유 진동 (`solid3d_modal`), 흔들기 (`solid3d_harmonic`), 불규칙한 진동 (`solid3d_random`), 조립품의 접촉 해석 (`solid3d_contact`), 조립품의 열전도, 고유 진동, 흔들기, 불규칙한 진동, 관 속 흐름 (`flow3d`의 내부 유동)이다. 다른 해석은 자동 설정과 형상만 보인다.
 - 재질 표의 항복 강도는 규격의 최소값이고 상온의 값이다. 제품의 성적서가 있으면 그 값을 적는다.
 
 ## 열전도 해석의 조건 정하기
@@ -116,6 +116,21 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl gui
 4. 떨리는 기계에 붙은 부품이면 "고정한 면을 흔들기"를 켜고 방향과 크기 (g)를 정한다. 면을 밀고 당기는 힘으로 흔들리면 그 면을 고르고 하중을 더한다. 힘의 크기는 가장 셀 때의 값이다.
 5. 잰 감쇠비가 있으면 "자동 설정"에서 "감쇠비"의 자동을 끄고 적는다. 자동은 0.02다. 가장 크게 떨리는 크기는 감쇠비에 반비례한다.
 
+## 불규칙한 진동 해석의 조건 정하기
+
+차량에 싣거나 달리는 기계에 붙은 부품처럼 한 진동수가 아니라 여러 진동수로 불규칙하게 흔들리는 부품에 쓴다. 부품이 여럿인 조립품도 된다.
+
+1. STEP이나 STL을 열고 "조건" 패널에서 "불규칙한 진동 해석 만들기"를 누른다.
+2. 재질을 고르고, 흔들리는 차나 기계에 붙은 면을 고정한다.
+3. "트럭 운송 표 넣기"를 누르거나 "표 직접 적기"로 진동수마다의 세기 (g²/Hz)를 적는다. 시험 규격이나 잰 자료의 표를 엑셀에서 복사해 붙여 넣을 수 있다.
+4. "흔드는 방향"을 고른다. 한 번에 한 방향으로 흔든다. 규격이 세 방향을 요구하면 방향마다 푼다.
+5. 늘 걸려 있는 하중과 부품의 무게를 넣는다.
+
+- 트럭 표는 MIL-STD-810의 고속도로 트럭 짐칸, 세로 방향이다. 한 시간을 흔들면 약 1600 km를 달린 것과 같다. 계약이나 인증에 쓰려면 규격의 표를 직접 확인한다.
+- 표의 점 사이는 두 축이 모두 로그인 그래프에서 직선이다. 표에 없는 진동수에서는 흔들리지 않는다고 본다.
+- 감쇠비의 자동 값은 0.02다. 응답이 감쇠비에 따라 바뀌므로 잰 값이 있으면 적는다.
+- 조립품이면 접촉의 종류와 볼트, 부품마다의 재질도 정한다. 결과는 부품마다 판정한다. 가장 크게 흔들릴 때 (3σ) 떨어지거나 미끄러지는 이음이 있으면 판정하지 않는다.
+
 ## 관 속 흐름 해석의 조건 정하기
 
 관, 밸브, 매니폴드 같은 통로를 흐를 때의 압력 강하와 속도를 구한다.
@@ -180,7 +195,7 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl gui
 - 둥글기가 없는 오목한 모서리처럼 이론 응력이 무한대인 자리는 판정에서 뺀다. 3D에 다른 색과 이름표로 나온다. 그 자리는 실제 둥글기를 넣어 따로 확인한다.
 - 판정은 상온에서 한 번 거는 하중의 항복만 본다. 피로와 접합부의 강도는 보지 않는다. 피로는 "흔들기 해석"이 본다.
 - 조건이나 형상 파일을 고치면 앞의 결과라고 알리고 3D는 조건으로 돌아간다. 되돌리면 앞의 결과가 다시 지금의 결과가 된다.
-- 풀기와 숫자는 모든 솔버에서 된다. 판정과 3D 색은 `solid3d_static`, `solid3d_contact`, `heat3d_steady`, `heat3d_transient`, `solid3d_modal`, `solid3d_harmonic`, `flow3d`의 내부 유동에 있다.
+- 풀기와 숫자는 모든 솔버에서 된다. 판정과 3D 색은 `solid3d_static`, `solid3d_contact`, `heat3d_steady`, `heat3d_transient`, `solid3d_modal`, `solid3d_harmonic`, `solid3d_random`, `flow3d`의 내부 유동에 있다.
 
 열전도의 결과:
 
@@ -221,6 +236,16 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl gui
 - 이때 3D에는 항복을 판정한 "합친 응력"이 먼저 나온다. "흔들리는 응력"을 누르면 일정한 하중을 뺀 응력만 보인다. 단면과 누른 점에서도 두 응력을 따로 읽는다. 움직임은 언제나 흔들리는 몫만이다.
 - 시험한 피로 강도만 적었으면 일정한 응력의 영향을 모른다. 인장 강도와 재질 묶음도 적어야 판정한다.
 - 자동 설정에서 `load_stress`를 "끔"으로 바꾸면 판정하지 않는다.
+
+불규칙한 진동의 결과:
+
+- 크기가 불규칙하게 바뀌므로 최대값 대신 1σ를 구한다. 1σ는 흔들리는 크기의 제곱을 평균한 값의 제곱근이다. 전체 시간의 99.7%에서 3σ보다 작다.
+- 항복은 일정한 응력에 흔들리는 응력의 3σ를 더해서 판정한다. 3D에 먼저 나오는 색이 이 값이다. 1σ 응력과 1σ 변위도 색으로 본다.
+- 피로는 "흔드는 시간"을 적어야 판정한다. 크기마다 되풀이하는 횟수를 세어 피로 손상을 더한다. 손상의 합은 0.3까지 허용한다. 이 한도는 이론의 값 1보다 조심스럽게 툴이 정한 값이다.
+- 피로의 여유는 응력을 몇 배로 키워도 그 시간을 견디는지다. 견디는 시간도 함께 나온다. 시간은 바꿔도 다시 풀지 않는다.
+- "진동수마다의 세기"에서 응력의 봉우리가 높은 진동수가 부품을 가장 많이 흔든다.
+- 3D의 움직임은 가장 크게 흔들리는 모양 하나다. 실제로는 여러 모양이 섞여 움직인다.
+- 감쇠비, 요소 나누기, 표면 거칠기, 용접과 볼트의 한계는 흔들기의 결과와 같다.
 
 조립품의 고유 진동:
 
@@ -514,6 +539,7 @@ OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정
 - `web/analyses.js`: 조건 패널이 만들고 고치는 해석의 목록. 해석마다 파일 하나 (`structure_conditions.js`, `heat_conditions.js`)가 재질의 칸, 꼭 정할 것 (`missing`), 조건의 칸 (`sections`)을 준다. 카드와 숫자 칸은 `condition_cards.js`를 함께 쓴다.
 - `web/contacts.js`: 맞닿은 부품의 목록과 케이스의 `[[contact]]`, `[[part]]`를 잇는다. 조건 패널의 칸은 `web/contact_conditions.js` (접촉)와 `web/heat_assembly_conditions.js` (열전도)에 있다.
 - `web/yielding.js`: 금속의 영구 변형. 항복 곡선 (`material.plastic_stress`, `plastic_strain`)과 하중의 차례 (`analysis.load_factors`).
+- `web/random_shaking.js`: 불규칙한 진동의 세기 표와 방향 (`base.acceleration_spectrum`, `base.direction`). 화면은 g²/Hz, 케이스는 (m/s²)²/Hz다.
 - `web/part_materials.js`: 부품마다의 재질. `web/temperature_change.js`: 구조 해석의 온도 변화 (`[temperature]`).
 - `web/built_file.js`: 고치면 STEP을 다시 만드는 파일. `web/model.js` (CAD 모델)와 `web/assembly.js` (조립품)가 물려받는다. 형상 엔진의 오류를 한국어로 바꾸는 표도 여기에 있다.
 - `web/model.js`: 연 CAD 모델. 칸은 `feature_describe`의 `kind`로 정한다 (`web/panels/feature.js`의 `FIELDS`). 새 작업은 칸을 따로 만들지 않아도 나온다.
@@ -526,4 +552,4 @@ OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정
 - `web/small_features.js`: 작은 특징을 지우는 설정, 지운 것의 목록, 되살리기. 되살린 특징은 케이스의 `[[protect]]` (이름 `되살린 특징 N`)다.
 - `web/look/theme.css`: 색과 글자의 처음 값. 다른 파일에는 색을 적지 않는다.
 
-시험: `packages/NuriScreen/test/runtests.jl`. 브라우저 시험은 Playwright가 있는 곳에서 `node packages/NuriScreen/test/browser/screen_check.js`로 돌린다. 조건 시험은 같은 폴더의 `conditions_check.js`, 구조의 풀이와 결과 시험은 `results_check.js` (1~2분), 금속의 영구 변형은 `yielding_check.js` (약 5분), 열전도는 `heat_check.js` (1~2분), 시간에 따른 온도는 `heat_time_check.js` (1~2분), 조립품의 열전도와 열응력은 `heat_assembly_check.js` (약 3분), 진동은 `vibration_check.js` (1~2분), 관 속 흐름은 `flow_check.js`, `flow_time_check.js` (2~3분), 작은 특징은 `features_check.js` (1~2분)다. 1D 회로는 `diagram_check.js` (약 1분)다. CAD 화면은 `model_check.js`, `sketch_check.js`, 새 모델의 차례와 작업 이력은 `history_check.js`, 다른 CAD의 연습 부품을 마우스로 만드는 시험은 `tutorial_check.js`다 (`NURI_CAD_PYTHON` 필요). CAD 모델에서 해석으로 가는 흐름은 `model_analysis_check.js` (약 1분), 속 공간 뽑기는 `inner_space_check.js` (약 1분)다.
+시험: `packages/NuriScreen/test/runtests.jl`. 브라우저 시험은 Playwright가 있는 곳에서 `node packages/NuriScreen/test/browser/screen_check.js`로 돌린다. 조건 시험은 같은 폴더의 `conditions_check.js`, 구조의 풀이와 결과 시험은 `results_check.js` (1~2분), 금속의 영구 변형은 `yielding_check.js` (약 5분), 불규칙한 진동은 `random_check.js` (약 2분), 조립품은 `contact_random_check.js` (약 2분), 열전도는 `heat_check.js` (1~2분), 시간에 따른 온도는 `heat_time_check.js` (1~2분), 조립품의 열전도와 열응력은 `heat_assembly_check.js` (약 3분), 진동은 `vibration_check.js` (1~2분), 관 속 흐름은 `flow_check.js`, `flow_time_check.js` (2~3분), 작은 특징은 `features_check.js` (1~2분)다. 1D 회로는 `diagram_check.js` (약 1분)다. CAD 화면은 `model_check.js`, `sketch_check.js`, 새 모델의 차례와 작업 이력은 `history_check.js`, 다른 CAD의 연습 부품을 마우스로 만드는 시험은 `tutorial_check.js`다 (`NURI_CAD_PYTHON` 필요). CAD 모델에서 해석으로 가는 흐름은 `model_analysis_check.js` (약 1분), 속 공간 뽑기는 `inner_space_check.js` (약 1분)다.

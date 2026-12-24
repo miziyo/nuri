@@ -194,6 +194,8 @@ function has_kind(kind::Symbol, value)
         return value isa AbstractVector && all(is_number, value)
     elseif kind == :points
         return value isa AbstractVector && all(point -> has_kind(:vector, point) && length(point) == 3, value)
+    elseif kind == :pairs
+        return value isa AbstractVector && all(pair -> has_kind(:vector, pair) && length(pair) == 2, value)
     elseif kind == :strings
         return value isa AbstractVector && all(item -> item isa AbstractString, value)
     elseif kind == :faces
@@ -208,7 +210,7 @@ function check_limits!(errors, spec::KeySpec, value, path)
     elseif spec.kind == :faces && isempty(value)
         push!(errors, CaseIssue("wrong_length", "$(spec.name)에 면을 하나 이상 적습니다", path))
     end
-    numbers = is_number(value) ? [value] : spec.kind == :vector ? value : []
+    numbers = is_number(value) ? [value] : spec.kind == :vector ? value : spec.kind == :pairs ? reduce(vcat, value; init=[]) : []
     if any(item -> !isfinite(item), numbers) || (spec.positive && any(<=(0), numbers))
         push!(errors, CaseIssue("out_of_range", "$(spec.name)은(는) $(spec.positive ? "0보다 커야" : "유한한 수여야") 하는데 $(shown_value(value))입니다", path))
     end

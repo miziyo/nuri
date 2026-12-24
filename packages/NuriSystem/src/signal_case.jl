@@ -108,6 +108,20 @@ function state_space_from_params(params)
     return StateSpace(A, B, C, D; E, x0=get(params, "x0", nothing))
 end
 
+# A를 주지 않으면 상태가 없는 표본 유지 블록이다.
+function discrete_state_space_from_params(params)
+    D = signal_matrix_from_rows(required(params, "D"), "D")
+    if haskey(params, "A")
+        A = signal_matrix_from_rows(params["A"], "A")
+        B = signal_matrix_from_rows(required(params, "B"), "B")
+        C = signal_matrix_from_rows(required(params, "C"), "C")
+    else
+        A, B, C = zeros(0, 0), zeros(0, size(D, 2)), zeros(size(D, 1), 0)
+    end
+    return DiscreteStateSpace(A, B, C, D; sample_time_s=required(params, "sample_time"),
+        x0=Float64.(get(params, "x0", zeros(size(A, 1)))))
+end
+
 function bounded_signal_from_params(block_type, params)
     return block_type(; upper=get(params, "upper_limit", 0.5), lower=get(params, "lower_limit", -0.5),
         zero_crossing=get(params, "ZeroCross", true))

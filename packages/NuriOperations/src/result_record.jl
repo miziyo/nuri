@@ -176,14 +176,26 @@ function result_quantities(result::NuriSolid3D.ModalCaseResult)
     found = [quantity("frequency_$(mode)", value, "Hz") for (mode, value) in enumerate(modal.frequencies_hz)]
     push!(found, quantity("mass", modal.mass_kg, "kg"), quantity("rigid_mode_count", modal.rigid_mode_count, ""),
           quantity("frequency_change", result.frequency_change, ""; note="요소를 줄였을 때 진동수가 바뀐 비율"))
+    if modal.rotating !== nothing
+        append!(found, [quantity("standing_frequency_$(mode)", value, "Hz"; note="도는 부품을 서 있는 사람이 볼 때의 진동수. frequency_$(mode)은 함께 돌며 볼 때의 값")
+                        for (mode, value) in enumerate(modal.rotating.standing_frequencies_hz)])
+        push!(found, quantity("turns", abs(modal.rotating.speed_rad_s) / (2 * pi), "Hz"; note="1초에 도는 횟수"))
+    end
     return found
 end
 
 function result_series(result::NuriSolid3D.ModalCaseResult)
     modal = result.modal
     modes = collect(1:length(modal.frequencies_hz))
-    return [one_series("effective_mass_fraction_$(axis)", "", modal.effective_mass_fraction[:, number]; along="mode", along_values=modes)
-            for (number, axis) in enumerate(("x", "y", "z"))]
+    found = [one_series("effective_mass_fraction_$(axis)", "", modal.effective_mass_fraction[:, number]; along="mode", along_values=modes)
+             for (number, axis) in enumerate(("x", "y", "z"))]
+    if modal.rotating !== nothing
+        directions = [NuriSolid3D.whirl_direction(modal.rotating, value, mode) for (mode, value) in enumerate(modal.frequencies_hz)]
+        append!(found, [one_series("circumferential_waves", "", Float64.(abs.(modal.rotating.wave_numbers)); along="mode", along_values=modes),
+                        one_series("whirl_direction", "", Float64.(directions); along="mode", along_values=modes),
+                        one_series("growth_rate", "1/s", modal.rotating.growth_rates_1_s; along="mode", along_values=modes)])
+    end
+    return found
 end
 
 function result_quantities(result::NuriSolid3D.HarmonicCaseResult)
@@ -224,16 +236,16 @@ function shaken_part_quantities(result::NuriSolid3D.HarmonicCaseResult)
     append!(found, [quantity("$(part.name)_max_von_mises", part.check.stress_pa, "Pa"; location=part.check.point) for part in result.parts])
     append!(found, [quantity("$(name)_combined_max_von_mises", pair.stress.total_pa, "Pa"; location=pair.point) for (name, pair) in combined])
     append!(found, excluded_quantities(part_spots(result.parts)))
-    state = result.response.loaded_state
-    if state !== nothing
-        for contact in state.contacts
-            if contact.pair.kind != :bonded
-                sides = [state.parts[contact.pair.part_a].name, state.parts[contact.pair.part_b].name]
-                push!(found, quantity("$(join(sides, "-"))_mean_pressure", NuriSolid3D.mean_pressure_pa(contact), "Pa"; note="일정한 하중만 받을 때 밀고 있는 넓이의 평균", parts=sides))
-            end
-        end
+    return append!(found, joint_pressure_quantities(result.response.loaded_state))
+end
+
+# 일정한 하중을 받은 조립품에서 맞닿은 면의 평균 압력. 받는 힘이 없으면 비어 있다.
+joint_pressure_quantities(::Nothing) = JsonRecord[]
+function joint_pressure_quantities(state)
+    return map(filter(contact -> contact.pair.kind != :bonded, state.contacts)) do contact
+        sides = [state.parts[contact.pair.part_a].name, state.parts[contact.pair.part_b].name]
+        return quantity("$(join(sides, "-"))_mean_pressure", NuriSolid3D.mean_pressure_pa(contact), "Pa"; note="일정한 하중만 받을 때 밀고 있는 넓이의 평균", parts=sides)
     end
-    return found
 end
 
 part_spots(parts) = [NuriSolid3D.ExcludedStress("$(part.name): $(spot.description)", spot.stress_pa, spot.point) for part in parts for spot in part.check.exclusion.spots]

@@ -17,7 +17,7 @@ export class ContactParts {
 
   get isOpen() {
     const { solver } = this.app.case;
-    return solver === 'solid3d_contact' || (['solid3d_harmonic', 'solid3d_modal', 'heat3d_steady', 'heat3d_transient'].includes(solver) && isAssemblyShape(this.app.shape));
+    return solver === 'solid3d_contact' || (['solid3d_harmonic', 'solid3d_random', 'solid3d_modal', 'heat3d_steady', 'heat3d_transient'].includes(solver) && isAssemblyShape(this.app.shape));
   }
 
   // 형상이나 요소 크기가 바뀌었을 때만 다시 찾는다. 요소 크기가 찾는 거리를 정한다.

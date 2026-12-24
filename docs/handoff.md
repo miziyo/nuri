@@ -135,6 +135,7 @@
 | 195e | 도는 몸과 멈춘 몸 함께 풀기 (`[fixed_geometry]`), 도는 몸의 모멘트 (`body_torque`), OpenFOAM 혼합기 (2026-12-24) | NuriFlow3D, NuriOperations | `mixerVesselAMI2D` 평균 속도 9.8 % (`long_openfoam_tutorials.jl mixer`), 통 안에서 도는 구의 모멘트 −9 %, 칸 크기 0으로 늘이면 −1.6 % (`long_flow3d_moving.jl rotation`) |
 | 195f | 물, 공기, 고체가 맞닿은 상자의 열전달 (`[[zone]]`), 온도에 따라 밀도가 변하는 기체, 접촉 열저항 (2026-12-25) | NuriFlow3D, NuriOperations | `multiRegionHeater`의 구역 평균 온도가 100초까지 OpenFOAM과 0.15 K 안 (온도 차이 200 K, 같은 칸) (`long_openfoam_tutorials.jl heater`) |
 | 195g | 점탄성 유체 (`[polymer]`), 되풀이되는 경계 (`"periodic"`), 유체를 미는 힘 (`[driving]`) (2026-12-25) | NuriFlow3D, NuriOperations | `planarPoiseuille`의 속도가 정확한 식과 0.03 % 안 (OpenFOAM은 1.3 %) (`long_openfoam_tutorials.jl polymer`) |
+| 195h | 유입 높이가 수면을 따라가는 경계 (`follow_surface`), `weirOverflow`가 달랐던 까닭 (2026-12-25) | NuriFlow3D, NuriOperations | 둑 앞과 둑 위의 물 깊이가 난류 모형을 끈 OpenFOAM과 0.3 % 안 (`long_openfoam_tutorials.jl weir`) |
 | 196 | 구조 해석 툴의 기본 예제 43개를 CalculiX와 비교, 원심력, 법선 고정, 토크, 모서리와 점의 하중, 온도 변화 (2026-12-24) | NuriSolid3D, NuriOperations | 케이스 32개 가운데 27개가 1.5% 안, 가장 큰 차이 4.6% (I 단면 보의 좌굴) |
 | 197 | 3D 열전도에 주위로 나가는 복사열 (`kind = "radiation"`), 열전도 기본 예제 4개 (2026-12-24) | NuriHeat3D, NuriOperations | NAFEMS T2의 끝 온도 927.004 K (목표 927.0, CalculiX 927.004), 만든 해에서 격자의 2차 |
 | 197 | 다른 CAD의 기본 튜토리얼 108개를 만들어 비교하기. 기울인 평면, 길·나선 따라 밀기, 매끈한 곡선, 여러 단면 잇기, 빼기 기울기, 바깥 껍질, 글자, 비틀며 밀기를 더함 (2026-12-24) | NuriCAD, NuriGeometry, NuriOperations, NuriScreen | 부품 모델 92개의 부피 차이가 최대 0.012%, 조립품 2개의 자리 차이가 0.0000 mm. 표는 `docs/cad-tutorials.md` |
@@ -187,7 +188,7 @@
 먼저 읽을 것: `docs/reports/108-flow3d-free-surface.md`, `docs/reports/108b-flow3d-inflow-outflow.md`, `docs/reports/108c-flow3d-floating-body.md`, `docs/reports/108d-flow3d-surface-tension.md`, `docs/reports/108e-flow3d-waves.md`, `packages/NuriFlow3D/src/free_surface.jl` (`step!`의 설명), `vof_transport.jl`, `floating_body.jl`, `surface_tension.jl`, `waves.jl`.
 
 지금 되는 것: 케이스 파일에 `[free_surface]`로 물의 처음 자리만 적으면 닫힌 수조의 댐 붕괴와 출렁임을 푼다. 예: `examples/flow3d/dam_break_obstacle.toml`.
-`[boundary]`의 `liquid_inflow`와 `open`으로 수로, 위어, 물 채우기를 푼다. 예: `examples/flow3d/broad_crested_weir.toml`, `tank_filling.toml`.
+`[boundary]`의 `liquid_inflow`와 `open`으로 수로, 위어, 물 채우기를 푼다. 예: `examples/flow3d/broad_crested_weir.toml`, `tank_filling.toml`. 물의 깊이가 변하면 `level` 대신 `follow_surface = true`를 쓴다 (`level`이 물보다 낮으면 바닥에 빠른 물줄기가 생긴다).
 `[floating]`에 도형과 `density`를 적으면 물에 떠서 밀리고 기우는 강체를 푼다. 예: `examples/flow3d/floating_crate.toml`.
 크기가 작으면 (Bond 수 < 1000) 표면 장력을 저절로 켠다. 물 도형에 `velocity`로 처음 속도를 준다. 예: `examples/flow3d/drop_splash.toml`.
 경계에 `wave`와 `absorb`를 적으면 규칙파를 만들고 흡수한다. 예: `examples/flow3d/crate_in_waves.toml`.
@@ -223,7 +224,7 @@
 
 목표 (사용자): OpenFOAM의 기본 열유체 튜토리얼을 Nuri가 모두 푼다. 튜토리얼마다의 상태와 만들 순서는 [`openfoam-tutorials.md`](openfoam-tutorials.md)에 있다.
 
-- 지금: 24개 맞음 (점탄성 유체의 관로, 물·공기·고체의 히터, 혼합기, 공동 3종, Bénard 대류, 댐 붕괴 2종, 규칙파 2종, 흔들리는 수조, 모세관, 뜬 몸, 플랜지, 변하는 점성, 다공질 네모, 충격파 4종, 난류 3종), 2개 맞지 않음, 15개 기능이 빠짐. 보고서 `reports/195-openfoam-tutorials.md`, `195b-viscosity-and-porous.md`, `195c-waves-flange-shocks.md`, `195d-sloshing-and-capillary.md`, `195e-turning-and-fixed-bodies.md`, `195f-water-air-solid-heat.md`, `195g-viscoelastic-fluid.md`.
+- 지금: 25개 맞음 (둑을 넘는 물, 점탄성 유체의 관로, 물·공기·고체의 히터, 혼합기, 공동 3종, Bénard 대류, 댐 붕괴 2종, 규칙파 2종, 흔들리는 수조, 모세관, 뜬 몸, 플랜지, 변하는 점성, 다공질 네모, 충격파 4종, 난류 3종), 1개 맞지 않음 (`squareBend`), 15개 기능이 빠짐. 보고서 `reports/195-openfoam-tutorials.md`, `195b-viscosity-and-porous.md`, `195c-waves-flange-shocks.md`, `195d-sloshing-and-capillary.md`, `195e-turning-and-fixed-bodies.md`, `195f-water-air-solid-heat.md`, `195g-viscoelastic-fluid.md`, `195h-weir-inflow.md`.
 - 난류가 필요한 튜토리얼은 작업 196 (난류 스레드)이 한다. 그쪽은 `internal_*.jl`과 `turbulence_model.jl`을 고친다.
 - 새 기능: 상자 유동의 온도와 부력 (`box_heat.jl`, `box_heat_case.jl`). 균일 격자와 층류만 된다. 몸은 단열이다. 예: `examples/openfoam_tutorials/benard_cells.toml`.
 - 변형 속도에 따라 변하는 점성 (`[viscosity_model]`, `box_viscosity.jl`)과 다공질 구역 (`[[porous]]`, `box_porosity.jl`)도 균일 격자에서 푼다. 예: `examples/openfoam_tutorials/offset_cylinder.toml`, `porous_blockage.toml`.
@@ -233,7 +234,7 @@
 - 움직이는 몸과 멈춘 몸 (`[motion]`과 `[fixed_geometry]`, `body.jl`의 `FixedBody`), 도는 몸의 모멘트 (`body_torque.jl`). 균일 격자만 된다. 예: `examples/openfoam_tutorials/mixer_vessel.toml`.
 - 물, 공기, 고체가 맞닿은 상자의 열전달 (`[[zone]]`, `zone_heat.jl`, `zone_heat_case.jl`): 층류, 상자로 된 구역, 온도에 따라 밀도가 변하는 기체, 접촉 열저항. 고체의 전도도 명시적으로 풀어서 구리처럼 열이 빨리 퍼지는 재료에 가는 칸을 쓰면 느리다. 예: `examples/openfoam_tutorials/multi_region_heater.toml`.
 - 점탄성 유체 (`[polymer]`, `box_viscoelastic.jl`), 되풀이되는 경계 (`"periodic"`), 유체를 미는 힘 (`[driving]`): 균일 격자의 상자 유동만 된다. 몸, 온도와 함께 풀지 않는다. 예: `examples/openfoam_tutorials/planar_poiseuille.toml`.
-- **다음 작업:** (1) 옆면이 미끄럼인 2D 관로의 층류 (`icoFoam/elbow`). `hotRadiationRoom`은 k-ε와 P1 복사가 필요하므로 난류 스레드와 나눈다. 난류 (1~3번)는 작업 196이 한다. (2) `weirOverflow`: 둑 위의 물이 21 % 깊다. 난류 모형 탓이 아님을 확인했다. 둑 모서리에서 떨어지는 흐름을 볼 것. (3) 점성이 크거나 열이 빨리 퍼지는 문제의 속도: 확산을 명시적으로 풀어 시간 단계가 h²/ν에 묶인다. 시간의 4분의 3은 압력 풀이다.
+- **다음 작업:** (1) 난류가 필요한 튜토리얼과 `icoFoam/elbow`는 난류를 맡은 작업 (137c, 196)이 한다. `hotRadiationRoom`은 k-ε와 P1 복사가 필요하므로 나눈다. (2) 점성이 크거나 열이 빨리 퍼지는 문제의 속도: 확산을 명시적으로 풀어 시간 단계가 h²/ν에 묶인다. 시간의 4분의 3은 압력 풀이다.
 - 주의: 균일 격자의 몸 (BDIM)은 시간 간격이 짧을수록 두꺼워진다. 점성이 큰 흐름에서 차이가 난다 (`offsetCylinder` 압력 강하: 간격을 8분의 1로 하면 226 → 243). 옥트리는 `wall_share`로 이 문제를 없앴다. 균일 격자에는 아직 없다.
 - 방법: `benchmarks/openfoam/tutorials.sh`에 튜토리얼을 더하고, 칸을 나눈 OpenFOAM 풀이를 기준으로 `long_openfoam_tutorials.jl`에 비교를 더한다. 풀어 보지 않은 것을 "맞음"으로 적지 않는다.
 - 주의: 자연 대류는 정상 해가 여러 개일 수 있다. 소용돌이 수를 먼저 맞추고 비교한다.
@@ -336,7 +337,7 @@
 
 목표 (사용자): 다른 구조 해석 툴의 기본 예제를 Nuri가 모두 푼다. 예제마다의 상태와 만들 순서는 [`structural-tutorials.md`](structural-tutorials.md)에 있다.
 
-- 지금: 52개 맞음, 3개 아직 풀지 않음, 9개 기능이 빠짐. 보고서 `reports/196-structural-tutorials.md`, `reports/197-heat-radiation.md`, `reports/197b-heat-stress.md`, `reports/197c-plasticity.md`, `reports/197d-cavity-radiation.md`, `reports/197e-moving-contact.md`.
+- 지금: 53개 맞음, 3개 아직 풀지 않음, 8개 기능이 빠짐. 보고서 `reports/196-structural-tutorials.md`, `reports/197-heat-radiation.md`, `reports/197b-heat-stress.md`, `reports/197c-plasticity.md`, `reports/197d-cavity-radiation.md`, `reports/197e-moving-contact.md`, `reports/197f-rotating-modes.md`.
 - 복사열은 `NuriHeat3D/src/radiation.jl`이다. 뉴턴 방법으로 풀고, 쌍대 해는 푼 온도의 기울기를 쓴다. 유체와 이은 고체 (`SurfaceExchange`)의 복사는 아직 없다.
 - 면끼리 주고받는 복사는 `NuriHeat3D/src/cavity_radiation.jl`이다. 표면을 조각 (많아야 2000개)으로 나누고, 조각끼리 보는 비율을 재고, 되비친 열까지 푼다. 접선이 대칭이 아니라서 GMRES를 쓴다. 아직 안 되는 것: 공동과 함께 쓰는 목표 기준 세분화와 작은 특징 지우기, 흐르면서 데워지는 공기, 거울처럼 비추는 면.
 - 새 키: `[body] rotation_speed` (원심력), `components = ["normal"]`, `torque`, `edge`, `point`, `[temperature]`, `[[point]]`, `buckling_mode_count`, `[mesh] fictitious_weight`. 코드: `body_loads.jl`, `edge_quadrature.jl`, `point_values.jl`.
@@ -349,7 +350,9 @@
 - 소성은 `NuriSolid3D/src/plasticity.jl` (재료), `plastic_solve.jl` (하중 단계, 평균 응력), `positive_quadrature.jl` (적분점)이다. 적분점마다의 이력은 저장한 변위 (`PlasticHistory`)를 다시 따라가서 얻는다. 아직 안 되는 것: 이동 경화, 접촉의 소성, 소성 변형률의 3D 그림. 속도가 CalculiX의 약 4분의 1이다. 시간의 대부분은 요소의 조립이다.
 - 크게 움직이는 접촉은 `NuriSolid3D/src/moving_contact.jl` (찾기, 식, 풀이)과 `cut_ties.jl` (잘린 요소를 이웃에 묶기)이다. 케이스에서는 `[analysis] geometric_nonlinearity`로 켠다. 자동이면 `contact_case.jl`의 `solve_assembly!`가 정한다. 아직 안 되는 것: 마찰, 볼트, 자기 자신과의 접촉, 조립품의 진동에서 쓰기.
 - 부품 하나의 큰 변형 (`solve_large_deformation`)은 아직 옛 접선 강성을 쓴다. `assemble_after_change`로 바꾸면 얇은 부품의 반복이 줄어들 것이다 (접촉 풀이에서 31번 → 14번). 아직 해 보지 않았다.
-- 다음: 도는 상태의 진동 (자이로 효과, CalculiX 5.3) → 단면에 걸리는 힘 (`constraint_section_print`) → 껍질과 보 요소. 시작할 곳: `NuriSolid3D/src/modal.jl`, `body_loads.jl` (회전).
+- 도는 물체의 진동은 `NuriSolid3D/src/rotating_modes.jl`이다. `solid3d_modal`에 `[body] rotation_speed`를 적으면 원심 연화와 코리올리 힘을 넣는다. 아직 안 되는 것: 조립품, 흔들리는 하중의 응답, 돌지 않는 베어링.
+- CalculiX로 도는 물체의 기준을 만들 때는 스레드 1개로 돌린다 (`OMP_NUM_THREADS=1`). 4개로 돌리면 값이 돌릴 때마다 다르다.
+- 다음: 단면에 걸리는 힘 (`constraint_section_print`) → 껍질과 보 요소. 시작할 곳: `NuriSolid3D/src/goals.jl`, `point_values.jl`.
 - 알려진 문제: `[goal]`이 없어도 작은 특징을 찾는다. 상자가 크고 칸이 작으면 찾는 점이 너무 많다는 오류로 멈춘다 (`sample grid would have ...`). `[defeaturing] mode = "off"`를 적으면 된다.
 - 화면 (NuriScreen)에는 복사열의 새 키가 아직 없다. 케이스 파일과 조작에서만 쓴다. 소성은 화면에서 푼다 (작업 225).
 
@@ -368,7 +371,8 @@
 - 케이스 솔버 `solid3d_modal`이 고유 진동수, 방향마다 유효 질량 비율, 모드 모양 (VTK)을 낸다. 예: `examples/solid3d/plate_hole_vibration.toml`.
 - 하중이 있으면 하중을 받은 상태의 진동수를 구한다 (`[analysis] load_stress`). 고정이 없으면 강체 모드를 따로 센다.
 - 요소 크기를 1.5배로 한 해와 비교해 진동수의 오차를 어림하고, 크면 요소를 줄인다.
-- 진동 코드: `modal.jl` (질량, 풀이), `eigen_solver.jl` (고윳값), `modal_case.jl` (케이스).
+- 도는 물체의 진동수도 구한다 (`[body] rotation_speed`, 부품 하나만).
+- 진동 코드: `modal.jl` (질량, 풀이), `rotating_modes.jl` (도는 물체), `eigen_solver.jl` (고윳값), `modal_case.jl` (케이스).
 - 케이스 솔버 `solid3d_harmonic`이 흔들리는 하중이나 바닥 진동의 변위와 응력을 진동수마다 낸다. 예: `examples/solid3d/plate_hole_shake.toml`. 코드: `harmonic.jl` (모드를 더함), `harmonic_case.jl` (케이스).
 - 요소 크기 자동 확인은 진동, 응답, 접촉 케이스가 함께 쓴다 (`size_check.jl`의 `solve_with_size_check`).
 - 케이스 솔버 `solid3d_contact`가 여러 부품의 접촉 (떨어질 수 있음)과 붙임을 푼다. STEP 조립품의 입체마다 부품 하나를 만든다. 예: `examples/solid3d/press_fit.toml`.
@@ -382,9 +386,8 @@
 
 다음 작업 (이 순서를 추천한다):
 
-1. **무작위 진동.** 바닥 가속도나 힘의 세기 (PSD, 진동수마다)를 주고 변위와 응력의 1σ 값을 구한다. `vibration_at`이 진동수마다 복소 변위를 주므로, |응답|² × PSD를 진동수로 적분하면 된다. 공진 근처의 진동수 점은 `harmonic.jl`이 이미 촘촘히 놓는다. 기준: 자유도 하나의 식 (Miles 식), 막대의 모드 급수. 응력의 von Mises 1σ는 성분끼리의 상관을 넣어야 한다 (진동수마다의 최대 값을 제곱해 더하면 틀리다).
-2. **접촉 자리의 요소만 자동으로 나누기.** 지금은 요소 크기가 부품 전체에서 고르다. 볼트 머리 둘레의 응력을 믿을 만하게 구하려면 필요하다.
-3. **마찰 없는 접촉에서 하중이 만든 응력의 효과.** 붙임과 마찰은 된다 (작업 199, 보고서 199). 마찰 없는 접촉은 압력이 면을 따라 도는 항 (면의 기울기와 곡률)을 더해야 한다.
+1. **접촉 자리의 요소만 자동으로 나누기.** 지금은 요소 크기가 부품 전체에서 고르다. 볼트 머리 둘레의 응력을 믿을 만하게 구하려면 필요하다.
+2. **마찰 없는 접촉에서 하중이 만든 응력의 효과.** 붙임과 마찰은 된다 (작업 199, 보고서 199). 마찰 없는 접촉은 압력이 면을 따라 도는 항 (면의 기울기와 곡률)을 더해야 한다.
 
 주의점:
 
@@ -456,7 +459,7 @@
 - 저장소에 `.mcp.json`을 넣지 않는다. 저장소를 여는 개발용 에이전트마다 서버가 켜진다. `nuri.jl connect`가 프로젝트 폴더에 쓴다.
 - 화면 조작은 `NuriScreen`이 더한다 (`shape_mesh`, `file_list`, `file_watch`, `ui_read`, `ui_edit`). CAD는 `model_*`를 `register_operation!`으로 더한다.
 
-#### 해석 화면 이어서 하기 (작업 225 다음, 2026-12-24)
+#### 해석 화면 이어서 하기 (작업 230 다음, 2026-12-24)
 
 먼저 읽을 것: `docs/screen.md` (쓰는 법, 구조), `docs/reports/160-analysis-screen-3d-view.md`, `docs/reports/161-analysis-screen-conditions.md`, `docs/reports/162-analysis-screen-results.md`, `docs/reports/163-analysis-screen-heat.md`, `docs/reports/164-analysis-screen-vibration.md`, `docs/reports/165-analysis-screen-flow.md`, `docs/reports/166-restore-removed-features.md`, `docs/reports/167-model-to-analysis.md`, `docs/reports/168-inner-space.md`, `docs/reports/169-point-values.md`, `docs/reports/178-old-shapes.md`, `docs/reports/179-inner-values.md`, `docs/reports/181-heat-over-time.md`, `docs/reports/183-shaking-screen.md`, `docs/reports/184-changing-heat.md`, `docs/reports/188-shaking-stress-refinement.md`, `docs/reports/189-shaking-fatigue.md`, `docs/reports/192-changing-flow.md`, `docs/reports/193-fatigue-with-steady-load.md`, `docs/reports/194-combined-stress-colors.md`, `docs/reports/195-shaken-assemblies.md`, `docs/reports/198-assembly-stress-refinement.md`, `docs/reports/199-assembly-load-stress.md`. 설계 문서: <https://claude.ai/artifact/1fy8m1cZxJMh3FWZUZkCLx>. 사용자가 2026-12-23에 만들기를 승인했다. 사용자는 시안의 모양이 마음에 들지 않지만 써 보고 고치겠다고 했고, 화면을 자유롭게 바꿀 수 있어야 한다고 했다.
 
@@ -472,16 +475,22 @@
 
 금속의 영구 변형도 화면에서 푼다 (작업 225, `web/yielding.js`, `judge_yielding`, 보고서 `reports/225-yielding-screen.md`). 탄성 응력으로 요소를 나눈 뒤, 마지막보다 2단계 성긴 격자부터 소성을 푼다. 두 격자의 변위와 영구 변형률이 5% 안으로 같으면 멈춘다 (`solve_plastic_levels`). 그래서 `solution`의 격자가 `linear_solution`의 것보다 성길 수 있다.
 
+부품 하나의 불규칙한 진동과 피로도 화면에서 푼다 (작업 230, 보고서 `reports/230-random-vibration.md`). 풀이는 `random_vibration.jl` (응답의 1σ), `random_cycles.jl` (Dirlik의 되풀이 분포), `random_stress_check.jl` (최대 자리와 요소 나누기)이고, 판정은 `NuriOperations`의 `random_shaking.jl`이다. 비교 기준은 `benchmarks/calculix/solid3d_random/`과 NAFEMS 시험 5R이다.
+
+조립품의 불규칙한 진동도 부품마다 판정한다 (작업 239, 보고서 `reports/239-random-assembly.md`). `RandomResponse`가 부품 하나와 조립품을 함께 나타내고, `part_response`가 부품 하나의 몫을 꺼낸다. 부품마다의 응력과 요소 나누기는 흔들기와 같은 코드 (`assembly_vibration_stress.jl`)다. 이음이 버티는지는 `random_joints.jl`이 본다. 비교 기준은 `benchmarks/calculix/solid3d_random_joined/`다.
+
 다음 후보 (순서는 추천이다):
 
 1. 마찰 없는 접촉에서도 일정한 하중의 응력을 강성에 넣기. 압력이 면을 따라 도는 항이 필요하다. 시작할 곳: `with_load_stress`, `geometric_stiffness`.
 2. 떨어질 수 있는 접촉이 있는 조립품에서 최대 응력 근처의 요소를 저절로 나누기.
-3. 불규칙한 진동 (주파수마다의 세기로 적은 진동)의 응답과 피로.
-4. 부품이 여럿인 접촉 해석에서 소성 풀기. 지금은 `solid3d_static`만 된다.
-5. 접촉 해석의 결과에 `[[point]]`의 값을 숫자로 적기. 지금은 3D 값에서만 읽을 수 있다. 시작할 곳: `NuriOperations`의 `result_record.jl`.
+3. 성긴 두 격자의 응력이 우연히 같으면 요소를 나누지 않고 멈추는 문제 (작업 239, 구멍의 응력 −7.2%). 시작할 곳: `stress_refinement.jl`, `random_stress_check.jl`. 구멍 둘레의 요소가 반지름보다 크면 적어도 한 번은 나누는 방법을 먼저 시험한다.
+4. 재질이 다른 부품을 평평하게 이은 모서리의 응력. 요소를 줄일수록 천천히 커지는데, 지금은 오목한 이음 끝만 최대 응력에서 뺀다.
+5. 부품이 여럿인 접촉 해석에서 소성 풀기. 지금은 `solid3d_static`만 된다.
+6. 접촉 해석의 결과에 `[[point]]`의 값을 숫자로 적기. 지금은 3D 값에서만 읽을 수 있다. 시작할 곳: `NuriOperations`의 `result_record.jl`.
 
 주의:
 
+- 3D에 쓰는 배열의 목록은 `Pair{String, Any}[]`로 만든다. 값의 형을 `Vector{Float32}`로 정하면 삼각형의 번호까지 실수로 저장되어 부품이 보이지 않는다 (작업 230). 새 3D 결과의 화면 시험은 색이 칠해진 넓이를 잰다 (`random_check.js`의 `coloredShare`).
 - 부품이 여럿인 형상의 해석은 `web/analyses.js`의 `ASSEMBLY_ANALYSES`에 있다. 솔버의 이름이 같아도 (`solid3d_harmonic`) 조건 패널이 다르다.
 - 새 해석은 `web/analyses.js`의 `ANALYSES`에 한 줄과 조건 파일 하나를 더한다. 본보기는 `web/heat_conditions.js`와 `web/flow_conditions.js`다. 풀기 전에 아는 값은 `setting_ops.jl`의 `known_before_run`에, 3D 색은 `surface_field.jl`의 `write_result_view`, `panels/results.js`의 `FIELDS_OF`, `result_view.js`의 `FIELDS`에, 판정은 `judgement.jl`의 `result_checks`와 `judge`에 더한다.
 - 시간에 따라 변하는 값은 `이름_times` 배열에 시각마다의 값을 차례로 잇고 `write_surface(…; times_s=…)`에 시각을 준다. `이름` 배열은 끝 시각의 값이다. `result_probe`는 이 배열이 있으면 `history`를 준다.
