@@ -430,7 +430,7 @@ function surface_reference_points(mesh::SolidMesh, element::Integer)
     tolerance_m = 1e-6 * element_size(mesh, element)
     distance(reference) = signed_distance(mesh.shape, reference_to_physical(mesh, element, reference))
     for z in (-1.0, 0.0, 1.0), y in (-1.0, 0.0, 1.0), x in (-1.0, 0.0, 1.0)
-        if !is_cut || distance((x, y, z)) <= tolerance_m
+        if !is_cut || distance((x, y, z)) <= tolerance_m && has_own_material(mesh, element, (x, y, z), distance, tolerance_m)
             push!(points, (x, y, z))
         end
     end
@@ -444,14 +444,31 @@ function surface_reference_points(mesh::SolidMesh, element::Integer)
         lower_distance = distance(along(steps[1]))
         for index in 2:length(steps)
             upper_distance = distance(along(steps[index]))
-            if (lower_distance < 0) != (upper_distance < 0)
+            # 표면이 요소 면에 놓이면 거리가 반올림 오차만큼만 0에서 벗어난다. 지나는 자리가 아니다.
+            is_crossing = (lower_distance < 0) != (upper_distance < 0) && max(abs(lower_distance), abs(upper_distance)) > tolerance_m
+            if is_crossing
                 root = surface_crossing(t -> distance(along(t)), steps[index - 1], steps[index], lower_distance, upper_distance, tolerance_m)
-                push!(points, along(root))
+                if abs(root) < 1 - 1e-6 || has_own_material(mesh, element, along(root), distance, tolerance_m)
+                    push!(points, along(root))
+                end
             end
             lower_distance = upper_distance
         end
     end
     return points
+end
+
+# 요소의 경계에 있는 표면 점의 재료가 이 요소 안에도 있는지. 이웃 요소의 재료가 이 요소의 면에 닿기만 하면 거짓이다.
+# 그런 점에서는 이 요소의 변위가 아무 재료에도 맞춰지지 않아서 응력이 튄다 (볼트 머리 밑면이 요소 면에 놓일 때).
+function has_own_material(mesh, element, reference, distance, tolerance_m)
+    if distance(reference) < -tolerance_m
+        return true
+    end
+    step = 1e-3
+    point = reference_to_physical(mesh, element, reference)
+    normal = surface_normal(mesh.shape, point, step * element_size(mesh, element))
+    # 안쪽으로 조금 간 뒤 요소 밖으로 나간 만큼은 되돌린다.
+    return distance(clamp.(reference .- step .* normal, -1 + step / 10, 1 - step / 10)) < 0
 end
 
 # 부호가 바뀌는 구간 [a, b]에서 φ = 0인 자리. 할선법에 이분법을 섞고 (Illinois), 형상 안쪽 끝을 돌려준다.

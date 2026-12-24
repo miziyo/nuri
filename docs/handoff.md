@@ -120,6 +120,7 @@
 | 187 | 접촉 해석의 부품을 자른 면과 안쪽의 값 (2026-12-24) | NuriOperations, NuriScreen | 볼트 단면의 평균 응력 126.5 MPa (손계산 126.4), 억지 끼운 고리의 안쪽 응력이 라메 식과 0.03% 차이 |
 | 188 | 흔들릴 때의 최대 응력 근처에서만 요소를 나누기 (2026-12-24) | NuriSolid3D, NuriOperations, NuriScreen | 구멍 가장자리의 최대 응력이 CalculiX와 0.4% (앞에서는 4.1%) |
 | 189 | 흔들 때의 피로 판정: 견디는 응력과 견디는 시간 (2026-12-24) | NuriOperations, NuriScreen | 표면을 빼면 S355의 피로 강도가 FKM 지침의 표와 같고 (230 MPa) 실험과 4~12% 차이 |
+| 191 | 요소보다 작은 둥글기가 있는 볼트의 접촉 오류 두 가지 고침, 머리 밑 요소 나누기의 효과 시험 (2026-12-24) | NuriSolid3D | 머리 끝의 변위가 +2.9 µm에서 CalculiX (−5.5 µm)와 10% 안으로. 계단 모양 판의 가짜 최대 응력 906 → 316 MPa. 요소 나누기는 효과가 있지만 느려서 넣지 않음 |
 | 170 | 1D 블록 연결 화면: 블록을 끌어 놓고, 선으로 잇고, 풀고, 그래프를 본다 (2026-12-23) | NuriDiagram (새 패키지), NuriScreen | 화면에서만 만든 RC 회로가 V(1 − e^(−t/RC))와 5.4 µV (5 V의 1.1e-6) 안. 예제 1D 케이스 73개를 모두 읽음 |
 
 - defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
@@ -437,9 +438,9 @@
 - 화면을 고치면 `node packages/NuriScreen/test/browser/diagram_check.js <폴더>`를 돌리고 사진을 본다.
 - 목록을 만들다 찾은 풀이 쪽 문제 둘 (고치지 않음): `fluids_pipe_il`의 `elevation_input`과 `gravity_input`은 케이스에서 쓸 수 없다 (`case_registry_fluid_systems.jl`이 기호로 읽는데 생성자는 Bool을 받는다). `n_channel_jfet`과 `p_channel_jfet`은 `Idss_point`나 `small_signal_point`를 혼자 적으면 받지 않는다.
 
-#### CAD 만들기 이어서 하기 (작업 186 다음, 2026-12-24)
+#### CAD 만들기 이어서 하기 (작업 191 다음, 2026-12-24)
 
-먼저 읽을 것: `docs/cad.md` (쓰는 법), `docs/reports/150-cad-first-parts.md`, `docs/reports/151-cad-more-features.md`, `docs/reports/152-cad-screen.md`, `docs/reports/153-shape-image.md`, `docs/reports/154-sketch-solver.md`, `docs/reports/155-sketch-drawing.md`, `docs/reports/156-edit-imported-step.md`, `docs/reports/157-sketch-first-and-history.md`, `docs/reports/158-cad-tutorials.md`, `docs/reports/159-assembly.md`, `docs/reports/180-assembly-screen.md`, `docs/reports/181-contact-screen.md`, `docs/reports/185-contact-speed.md`, `docs/reports/186-bolted-plates-calculix.md`, `docs/screen.md`. 설계 문서: <https://claude.ai/artifact/EA7pSujekimE7LYcardXrJ>. 사용자가 2026-12-23에 정했다: 지금은 OpenCASCADE로 시작하고, 나중에 자체 Julia 엔진으로 바꾼다.
+먼저 읽을 것: `docs/cad.md` (쓰는 법), `docs/reports/150-cad-first-parts.md`, `docs/reports/151-cad-more-features.md`, `docs/reports/152-cad-screen.md`, `docs/reports/153-shape-image.md`, `docs/reports/154-sketch-solver.md`, `docs/reports/155-sketch-drawing.md`, `docs/reports/156-edit-imported-step.md`, `docs/reports/157-sketch-first-and-history.md`, `docs/reports/158-cad-tutorials.md`, `docs/reports/159-assembly.md`, `docs/reports/180-assembly-screen.md`, `docs/reports/181-contact-screen.md`, `docs/reports/185-contact-speed.md`, `docs/reports/186-bolted-plates-calculix.md`, `docs/reports/191-small-fillet-contact.md`, `docs/screen.md`. 설계 문서: <https://claude.ai/artifact/EA7pSujekimE7LYcardXrJ>. 사용자가 2026-12-23에 정했다: 지금은 OpenCASCADE로 시작하고, 나중에 자체 Julia 엔진으로 바꾼다.
 
 구조: 모델 파일 (TOML) → `read_model` (검사, 치수 식) → `plan_model` (모두 mm 숫자로 된 만드는 순서) → `run_engine` (엔진) → STEP → `check_step_file` (Nuri의 STEP 읽기로 면마다 이름, 넓이, 중심 확인). 엔진을 바꾸려면 `AbstractShapeEngine`의 아래 형과 `run_engine` 하나를 만든다. OpenCASCADE를 부르는 코드는 `open_cascade.jl`과 `worker/open_cascade_worker.py`뿐이다.
 
@@ -447,7 +448,7 @@
 
 1. **에이전트로 해 보기.** 그림 조작 `shape_image`는 작업 153으로 끝났다. 이제 Claude Code, Codex, agy가 각각 글로 된 설명만 보고 브래킷을 만들고, 그림으로 확인하고, 해석하는지 본다. 에이전트가 로그인된 PC에서 해야 한다.
 2. **Windows에서 해 보기.** 사용자는 Windows PC에서 쓴다. 새 차례 (평면, 스케치, 돌출)와 작업 이력을 거기서 확인한다.
-3. **접촉 해석을 더 믿을 수 있게 하기.** 승인된 조립품 계획의 세 단계 (작업 159, 180, 181)와 볼트·마찰 풀이의 속도 (작업 185)는 끝났다. 볼트로 조인 판은 약 1분 30초이고, 판정이 나온다. 볼트로 조인 판은 CalculiX와도 맞는다 (작업 186). 부품을 자른 면의 응력도 보인다 (작업 187). 다음 후보: 볼트 머리 둘레의 요소만 나누기 (자동 격자에서는 머리 4 mm 아래의 표면 응력이 한쪽에서 211 MPa로 흔들린다. CalculiX는 약 120 MPa). 더 빠르게 하려면 보고서 185의 "시간이 드는 자리"를 먼저 읽는다. 남은 시간의 큰 몫은 강성의 분해, 켤레기울기의 대입, 접촉의 강성 만들기이다.
+3. **접촉 해석을 더 믿을 수 있게 하기.** 승인된 조립품 계획의 세 단계 (작업 159, 180, 181)와 볼트·마찰 풀이의 속도 (작업 185)는 끝났다. 볼트로 조인 판은 약 1분 30초이고, 판정이 나온다. 볼트로 조인 판은 CalculiX와도 맞는다 (작업 186). 부품을 자른 면의 응력도 보인다 (작업 187). 볼트 머리 밑의 요소 나누기는 시험했다 (작업 191). 둥글기가 있으면 효과가 있지만 (541 MPa로 수렴), 접촉 전체를 다시 풀면 10분이 넘고, 볼트만 따로 풀면 자동 격자에서 15% 틀린다. 이어서 하려면 접촉 자리의 요소만 먼저 약 1.5 mm로 줄이고, 그 접촉 힘으로 볼트만 나눠 푼다. 둥글기가 없는 모서리는 나누어도 수렴하지 않는다. 더 빠르게 하려면 보고서 185의 "시간이 드는 자리"를 먼저 읽는다. 남은 시간의 큰 몫은 강성의 분해, 켤레기울기의 대입, 접촉의 강성 만들기이다.
 4. **자체 Julia 엔진.** 평면과 원기둥의 돌출과 구멍부터 만들고, `benchmarks/bench_cad.jl`의 부품을 OpenCASCADE와 비교한다.
 5. **연습 도면에서 찾은 빈 기능** (보고서 158). 순서: 기울인 기준 평면 (`flanged_hub.toml`은 숨은 쐐기로 대신했다), 화면에서 질량 보이기 (밀도 칸), 스케치에서 타원 그리기, 세 곳 이상을 잇는 `loft`, 굽은 길을 따라 밀기.
 
@@ -553,6 +554,7 @@
 - ROADMAP **개선 목록**: ⑨ BDF 걸음 선택의 희소·밀집 민감도, ⑩ 종속 상태 검출의 작은 항 (1/R ≳ 1e-14까지).
 - 공통 풀이기 (206c, PR #42): NuriODE 사건 위치는 사건 뒤 재시작 교차를 `restarts > 0`이고 방향 ≠ 0일 때만 본다. 넓히면 NuriNetwork 시험 12개가 깨진다.
 - 정확히 0에서 커지는 감시 함수 (137): 회로망은 위치 정지면 부품 (`crosses_from_rest`가 true: Hard Stop, 틈새 기어)의 감시 함수 0을 `NuriODE.before_crossing`으로 바꿔 놓치지 않는다. 행정 끝에서 시작하는 Hard Stop을 부품에서 따로 우회하지 않아도 된다. 정지면 감시 함수를 직접 만드는 새 부품은 `crosses_from_rest`를 true로 둔다. 클러치와 다이오드에는 쓰지 않는다 (사건이 끝없이 생기거나 늘어난다).
+- 같은 순간에 바뀌는 스위치 (190): 신호와 문턱을 비교하는 스위치는 감시 함수를 `threshold_guard`로 쓰고, `guard_directions`는 1, `crosses_from_rest`는 true로 둔다. 양쪽 방향 (0) 감시 함수는 다른 부품이 같은 순간에 사건을 내면 전환을 놓칠 수 있다. 아직 바꾸지 않은 부품은 `docs/reports/190-simultaneous-switches.md`의 "남은 한계"에 있다.
 - 2상 유체 관에는 막힘 처리가 없어 임계 유량 너머에는 해가 없다. 2상 체적실 시험은 포화 액체 근처를 피한다.
 - 자유 수면 (108, 108b): 벽 마찰 힘, 난류, 시간에 따라 변하는 유입 (규칙파는 됨), 불규칙파, 정해진 운동을 하는 몸, 옥트리는 없다.
 - 표면 장력 (108d): 벽과 90°로만 만난다. 반지름에 칸 6개보다 적은 물방울은 확인하지 않았다. 멈춘 물방울은 오래 계산하면 천천히 흐른다 (보고서 108d).

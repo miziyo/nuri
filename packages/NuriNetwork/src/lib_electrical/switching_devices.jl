@@ -47,6 +47,7 @@ port_domains(::SwitchingDevice) = (Electrical, Electrical)
 component_inputs(::SwitchingDevice) = 1
 component_guards(::SwitchingDevice) = 1
 guard_directions(::SwitchingDevice) = (1,)
+crosses_from_rest(::SwitchingDevice) = true
 next_mode(::SwitchingDevice, mode, guard) = 1 - mode
 
 # 켜짐 모드의 전류 i = (v − V_f)/R_on [A].

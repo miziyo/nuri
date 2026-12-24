@@ -8,7 +8,7 @@ import sys
 
 from OCP.BRep import BRep_Builder
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
-from OCP.BRepBuilderAPI import (BRepBuilderAPI_Copy, BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakePolygon, BRepBuilderAPI_MakeVertex,
+from OCP.BRepBuilderAPI import (BRepBuilderAPI_Copy, BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon, BRepBuilderAPI_MakeVertex,
                                 BRepBuilderAPI_MakeWire, BRepBuilderAPI_NurbsConvert, BRepBuilderAPI_Transform)
 from OCP.BRepClass3d import BRepClass3d_SolidClassifier
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
@@ -17,7 +17,8 @@ from OCP.BRepGProp import BRepGProp
 from OCP.BRepLib import BRepLib
 from OCP.BRepOffsetAPI import BRepOffsetAPI_MakePipeShell
 from OCP.BRepPrimAPI import (BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCone, BRepPrimAPI_MakeCylinder,
-                             BRepPrimAPI_MakeSphere, BRepPrimAPI_MakeTorus)
+                             BRepPrimAPI_MakeRevol, BRepPrimAPI_MakeSphere, BRepPrimAPI_MakeTorus)
+from OCP.GC import GC_MakeArcOfCircle
 from OCP.Geom import Geom_CylindricalSurface
 from OCP.Geom2d import Geom2d_Line
 from OCP.gp import gp_Ax1, gp_Ax2, gp_Ax3, gp_Dir, gp_Dir2d, gp_Pnt, gp_Pnt2d, gp_Trsf, gp_Vec
@@ -198,6 +199,31 @@ def reference_line(name, shape, box_lo, box_hi, count=12):
     return name + " | " + " ".join("%.15g" % value for value in values)
 
 
+def quarter_turn(corners, fillet_middle=None):
+    """(r, z) 꼭짓점을 이은 면을 z축으로 90도 돌린다. fillet_middle이 있으면 셋째 변은 그 점을 지나는 원호다."""
+    points = [gp_Pnt(r, 0, z) for r, z in corners]
+    wire = BRepBuilderAPI_MakeWire()
+    for i, start in enumerate(points):
+        end = points[(i + 1) % len(points)]
+        if i == 2 and fillet_middle is not None:
+            middle = gp_Pnt(fillet_middle[0], 0, fillet_middle[1])
+            wire.Add(BRepBuilderAPI_MakeEdge(GC_MakeArcOfCircle(start, middle, end).Value()).Edge())
+        else:
+            wire.Add(BRepBuilderAPI_MakeEdge(start, end).Edge())
+    face = BRepBuilderAPI_MakeFace(wire.Wire()).Face()
+    return BRepPrimAPI_MakeRevol(face, gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), math.pi / 2).Shape()
+
+
+def write_quarter_bolt(directory):
+    """머리 밑에 반지름 0.4 mm의 둥글기가 있는 볼트와 판의 4분의 1 (작업 191)."""
+    radius = 0.4
+    inset = radius * (1 - math.sqrt(0.5))
+    bolt = quarter_turn([(0, -8), (5, -8), (5, 8 - radius), (5 + radius, 8), (8, 8), (8, 14), (0, 14)], (5 + inset, 8 - inset))
+    plate = quarter_turn([(5.5, 0), (15, 0), (15, 8), (5.5, 8)])
+    write_step(directory + "/quarter_bolt_fillet.step", bolt, "MM", False)
+    write_step(directory + "/quarter_bolt_plate.step", plate, "MM", False)
+
+
 def main():
     data_directory, reference_path, example_directory = sys.argv[1:4]
     # 먼저 초기화해야 아래의 단위 설정이 먹는다.
@@ -253,6 +279,7 @@ def main():
     write_step(example_directory + "/narrow_pipe.step", cylinder(axes(0, 0, 0, 1, 0, 0), 1, 40), "MM", False)
     write_step(example_directory + "/u_channel.step", u_channel(0), "MM", False)
     write_step(example_directory + "/u_channel_plate.step", cut(box(0, -14, -5, 52, 28, 10), u_channel(-5)), "MM", False)
+    write_quarter_bolt(example_directory)
 
 
 main()
