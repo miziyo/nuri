@@ -81,6 +81,9 @@ function known_before_run(solver::Union{Val{:solid3d_modal}, Val{:solid3d_harmon
         if solver isa Val{:solid3d_harmonic}
             mesh_table = Dict{String, Any}(name => value for (name, value) in get(params, "mesh", Dict{String, Any}()) if name != "stress_refinement")
             NuriSolid3D.wants_part_refinement!(log, merge(params, Dict("mesh" => mesh_table)))
+        else
+            push!(log, NuriCore.SettingDecision("mesh.stress_refinement", false, :auto, "고유 진동에서는 쓰지 않음"),
+                  NuriCore.SettingDecision("analysis.geometric_nonlinearity", "off", :auto, "조립품이 하중을 받은 상태는 작은 변형으로 구함"))
         end
         return Dict{String, NuriCore.SettingDecision}(decision.name => decision for decision in log.decisions)
     end

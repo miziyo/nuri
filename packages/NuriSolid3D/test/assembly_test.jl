@@ -130,6 +130,13 @@ reasons(result, name) = [decision.reason for decision in result.decisions.decisi
         buckling_n = pi^2 * 200e9 * (0.04 * 0.02^3 / 12) / (4 * 0.4^2)
         @test softened.modal.frequencies_hz[1] / pressed.modal.frequencies_hz[1] ≈ sqrt(1 - 1e4 / buckling_n) rtol = 5e-3
         @test !isempty(reasons(pressed, "analysis.contact_state"))
+        # 하중이 만든 응력을 빼면 그 크기를 어림해 알린다. 넣고 푼 결과와 같다.
+        left_out = only(decision for decision in pressed.decisions.decisions if decision.name == "result.load_stiffening")
+        @test left_out.estimate ≈ 1 - softened.modal.frequencies_hz[1] / pressed.modal.frequencies_hz[1] rtol = 0.02
+        @test startswith(left_out.reason, "경고") && isempty(reasons(softened, "result.load_stiffening"))
+        # 부품마다 나눈 모드를 이으면 조립품의 모드다.
+        part_shapes = [NuriSolid3D.part_modes(result.modal, number).modes for number in 1:2]
+        @test reduce(vcat, part_shapes) == result.modal.modes
         response = run_solid3d_harmonic_case(beam_case("solid3d_harmonic"; base=Dict{String, Any}("acceleration" => [0.0, 0.0, 10.0]),
             analysis=Dict{String, Any}("frequency_range" => [10.0, 400.0]), point=Any[Dict{String, Any}("position" => collect(END_POINT))],
             output=Dict{String, Any}("vtk" => joinpath(directory, "shake.vtk"))))

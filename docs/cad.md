@@ -215,6 +215,7 @@ circle = { center = ["10 mm", 0], diameter = "4 mm" }
 ```
 
 - 좌표는 처음 평면의 좌표를 종이처럼 함께 돌린 것이다. 앞 절의 "비스듬한 면"과 다르다.
+- 화면에서는 이 평면에 마우스로 그린다 (`screen.md`).
 - 이 평면에서 `revolve`의 축은 스케치의 가로 `"across"`나 세로 `"up"`으로 적는다.
 
 ### 길을 따라 밀기
@@ -276,6 +277,7 @@ rules = [
 - 조건이 서로 맞지 않으면 몇 번째 조건이 문제인지 알려 준다.
 - 조건의 목록은 `feature describe`의 `sketch_rules`에 있다: `horizontal`, `vertical`, `parallel`, `perpendicular`, `equal`, `tangent`, `on`, `midpoint`, `symmetric`, `fixed`, `x`, `y`, `length`, `distance`, `x_distance`, `y_distance`, `radius`, `diameter`, `angle`.
 - 변에 `via = ["p1", "p2"]`를 적으면 그 점들을 차례로 지나는 매끈한 곡선이다. `lines`에서는 `spline = [[가로, 세로], ...]`이고, 베지에 곡선은 `bezier` (조절점)와 `weights` (무게)다.
+- 서로 떨어진 닫힌 윤곽을 여럿 그릴 수 있다. `extrude`와 `revolve`는 모두 함께 민다. 윤곽 안의 윤곽은 구멍이고, 그 구멍 안의 윤곽은 다시 살이다. 겹치거나 닿은 윤곽은 `bad_profile` 오류다. `loft`, `sweep`, `twist`에는 윤곽이 하나만 있어야 한다. 예: `build123d_intro/ex31_nested_patterns.toml`.
 - 거리와 각은 그린 쪽을 따른다. 점이 선의 왼쪽에 있으면 왼쪽에 남는다.
 
 ### 막혔을 때 돌아가는 길
@@ -345,6 +347,5 @@ faces = ["box/body.end", "cover/part.1"]   # "부품/면 이름". STEP의 면은
 
 - 부품을 움직여 보기, 조립품 안에 조립품 넣기, 가져온 STEP의 치수 바꾸기.
 - 굽은 면 위의 스케치와 구멍.
-- 한 스케치에 떨어진 윤곽 여러 개, 식으로 정한 곡선. 돌아가는 방법은 `cad-tutorials.md`의 "빠진 기능"에 있다.
-- 기울인 평면에 마우스로 그리기. 화면에서는 사각형, 원, 타원, 선의 크기를 칸에 적는다.
+- 식으로 정한 곡선. 돌아가는 방법은 `cad-tutorials.md`의 "빠진 기능"에 있다.
 - 판금 전용 기능, 재질의 밀도로 질량 보이기.

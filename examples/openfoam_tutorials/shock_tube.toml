@@ -1,0 +1,34 @@
+# OpenFOAM 튜토리얼 rhoCentralFoam/shockTube: 막으로 나눈 관의 왼쪽은 1 bar, 오른쪽은 0.1 bar다. 시각 0에 막이 없어진다 (Sod 문제).
+# y와 z는 칸 하나라서 풀지 않는다 (1D 흐름).
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/shock_tube.toml
+[case]
+name = "shock_tube"
+solver = "flow3d"
+
+[gas]
+gas_constant = 287.102
+heat_capacity_ratio = 1.40018
+
+[domain]
+lower = [-5.0, 0.0, 0.0]
+upper = [5.0, 0.1, 0.1]
+
+[initial]
+pressure = 1.0e4
+temperature = 278.746
+
+[[initial.regions]]
+lower = [-5.0, 0.0, 0.0]
+upper = [0.0, 0.1, 0.1]
+pressure = 1.0e5
+temperature = 348.432
+
+[grid]
+cell_size = 0.1
+
+[time]
+end_time = 0.007
+
+[[report.probes]]
+name = "behind_shock"
+point = [3.0, 0.05, 0.05]

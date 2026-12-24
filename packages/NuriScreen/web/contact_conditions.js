@@ -1,10 +1,10 @@
-// 접촉 해석과 조립품을 흔드는 해석의 조건: 부품이 맞닿은 자리마다의 접촉, 부품마다의 재질, 볼트 조임. 고정과 하중은 부품이 하나인 해석과 같다.
+// 접촉 해석과 조립품의 진동, 흔들기 해석의 조건: 부품이 맞닿은 자리마다의 접촉, 부품마다의 재질, 볼트 조임. 고정과 하중은 부품이 하나인 해석과 같다.
 
 import { call } from './operations.js';
 import { make, short } from './dom.js';
 import { facesOf, fixedOf, forceText, loadsOf } from './conditions.js';
 import { button, exact, group, numberInput, numberRow, weak } from './condition_cards.js';
-import { shaking, structure } from './structure_conditions.js';
+import { shaking, structure, vibration } from './structure_conditions.js';
 
 const TYPE_TEXTS = { bonded: '붙임 (떨어지지 않음)', friction: '마찰 (떨어지고 미끄러짐)', frictionless: '마찰 없음 (떨어지고 미끄러짐)', none: '잇지 않음' };
 const FIRST_FRICTION = 0.2; // 기름을 바르지 않은 강철끼리의 흔한 값. 카드에서 고친다.
@@ -36,6 +36,24 @@ export const contactShaking = {
   cautions,
   sections: (app, redraw) => sections(app, redraw, shaking),
 };
+
+// 조립품의 고유 진동. 떨어질 수 있는 자리는 볼트와 일정한 하중이 밀고 있는 곳만 잇는다.
+export const contactVibration = {
+  ...vibration,
+  about: '맞닿은 부품들이 크게 떨리는 진동수 (고유 진동수)',
+  materialNote: '부품마다 다른 재질은 아래의 "부품마다의 재질"에서 정합니다. 단단하고 가벼울수록 진동수가 높습니다.',
+  missing: (app) => [...vibration.missing(app), ...splitForces(app)],
+  cautions: (app) => [...vibration.cautions(app), ...cautions(app), ...unpressed(app)],
+  sections: (app, redraw) => sections(app, redraw, { sections: vibration.assemblySections }),
+};
+
+// 떨어질 수 있는 접촉은 누르는 것이 있어야 이어진다.
+function unpressed(app) {
+  const { contacts, case: { data } } = app;
+  const isPressed = loadsOf(app).length || data.bolt?.length || data.body?.gravity?.some((value) => value) || fixedOf(app).some((entry) => entry.displacement) || contacts.hasPressFit;
+  const canOpen = contacts.list.some((pair) => ['friction', 'frictionless'].includes(contacts.typeOf(pair)));
+  return canOpen && !isPressed ? ['누르는 것이 없습니다. 이대로 풀면 마찰로 닿은 부품을 잇지 않습니다. 볼트를 조이거나 누르는 하중을 정하십시오.'] : [];
+}
 
 // 힘은 부품 하나의 면에만 줄 수 있다. 여러 부품의 면에 나눈 비율을 정할 수 없기 때문이다.
 const isSplitForce = (app, entry) => Array.isArray(entry.force) && new Set(facesOf(app, entry).map((place) => `${place.shape}:${app.face(place).solid}`)).size > 1;

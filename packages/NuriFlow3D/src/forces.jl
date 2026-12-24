@@ -93,7 +93,6 @@ end
 function control_volume_flux_force(simulation, lower_index, upper_index)
     grid = simulation.grid
     h = grid.h
-    nu = simulation.nu
     force = zeros(3)
     pressure_force = zeros(3)
     for axis in 1:3
@@ -111,6 +110,7 @@ function control_volume_flux_force(simulation, lower_index, upper_index)
                     velocity = velocity_at(simulation, position)
                     pressure = pressure_at(simulation, position)
                     normal_velocity = side * velocity[axis]
+                    nu = viscosity_at(simulation, position)
                     for d in 1:3
                         stress = nu * (velocity_gradient(simulation, position, d, axis) +
                                        velocity_gradient(simulation, position, axis, d))
@@ -175,10 +175,10 @@ p_s는 선형 외삽, ∂u/∂n은 u(0) = 0을 쓰는 2차 곡선 u(s) = a s + b
 """
 function surface_force(simulation, shape::Shape)
     samples = surface_samples(simulation, shape)
-    mu = simulation.nu * simulation.density
     pressure_force = zeros(3)
     viscous_force = zeros(3)
     for n in eachindex(samples.weights)
+        mu = simulation.density * viscosity_at_rate(simulation, norm3(samples.slopes[n]))
         for d in 1:3
             pressure_force[d] -= simulation.density * samples.pressures[n] * samples.normals[n][d] * samples.weights[n]
             viscous_force[d] += mu * samples.slopes[n][d] * samples.weights[n]
@@ -198,9 +198,9 @@ end
 """
 function surface_moment(simulation, shape::Shape, reference_point)
     samples = surface_samples(simulation, shape)
-    mu = simulation.nu * simulation.density
     moment = zeros(3)
     for n in eachindex(samples.weights)
+        mu = simulation.density * viscosity_at_rate(simulation, norm3(samples.slopes[n]))
         traction = ntuple(3) do d
             -simulation.density * samples.pressures[n] * samples.normals[n][d] + mu * samples.slopes[n][d]
         end

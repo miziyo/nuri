@@ -235,6 +235,29 @@ slip_box() = DomainBoundaries((SlipBC(), SlipBC(), SlipBC()), (SlipBC(), SlipBC(
         @test_throws ArgumentError FloatingBody(Sphere((0.0, 0.0, 0.0), 1.0); density=1.0, free=("up",))
     end
 
+    @testset "떠 있는 몸: 축에 매인 몸은 물리 진자로 흔들린다" begin
+        size = (0.1, 0.05, 0.4)
+        hanging = FloatingBody(Box((0.0, 0.0, -0.2), size); density=1000.0, free=("y", "ry"), pivot=(0.0, 0.0, 0.0),
+                               velocity=(0.0, 0.3, 0.0), angular_velocity=(0.0, 0.2, 0.0))
+        dt = 1e-4
+        crossings = Float64[]
+        for n in 1:20000
+            angle = rotation_vector_deg(hanging)[2]
+            hanging.inverse_mass = NuriFlow3D.free_inverse_mass(hanging)
+            NuriFlow3D.push_body!(hanging, (0.0, 0.0, -9.81), dt)
+            NuriFlow3D.advance_body!(hanging, dt)
+            if angle > 0 && rotation_vector_deg(hanging)[2] <= 0
+                push!(crossings, n * dt)
+            end
+        end
+        # 축 둘레 관성 / (질량 × 거리): (a² + c²)/12 + l²
+        expected = 2 * pi * sqrt(((size[1]^2 + size[3]^2) / 12 + 0.2^2) / (9.81 * 0.2))
+        @test crossings[2] - crossings[1] ≈ expected rtol = 2e-3
+        # 축에서 무게 중심까지의 거리는 그대로고, 축은 y 방향으로만 미끄러진다.
+        @test hypot(hanging.position[1], hanging.position[3]) ≈ 0.2 rtol = 1e-9
+        @test hanging.position[2] ≈ 0.3 * 2.0 rtol = 1e-6
+    end
+
     @testset "떠 있는 몸: 물에 잠긴 가벼운 공의 처음 가속도" begin
         grid = StaggeredGrid((0.0, 0.0, 0.0), 1 / 32, (32, 32, 32))
         ball = FloatingBody(Sphere((0.5, 0.5, 0.5), 0.125); density=100.0)

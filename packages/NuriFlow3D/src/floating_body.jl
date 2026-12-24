@@ -128,11 +128,12 @@ end
 
 """
     FloatingBody(shape; density=nothing, mass=nothing, center_of_mass=nothing, inertia=nothing,
-                 free=("x", "y", "z", "rx", "ry", "rz"), velocity=(0, 0, 0), angular_velocity=(0, 0, 0))
+                 free=("x", "y", "z", "rx", "ry", "rz"), pivot=nothing, velocity=(0, 0, 0), angular_velocity=(0, 0, 0))
 
 물에 떠 있는 강체. `density` (kg/m³, 속이 찬 균일한 몸의 평균 밀도)와 `mass` (kg) 가운데 하나를 준다.
 `center_of_mass` (m)의 기본값은 도심이다. `inertia` (kg m², 무게 중심 둘레 3 × 3)의 기본값은 질량이 고르게 퍼진 몸의 값이다.
-`free`는 움직일 수 있는 방향이다: 이동 x, y, z와 무게 중심을 지나는 공간 축 둘레 회전 rx, ry, rz.
+`free`는 움직일 수 있는 방향이다: 이동 x, y, z와 `pivot`을 지나는 공간 축 둘레 회전 rx, ry, rz.
+`pivot` (m)은 몸에 붙은 축의 처음 자리다. 기본값은 무게 중심이다. 축을 주면 이동 방향은 이 축이 움직이는 방향이다.
 
 면마다 `solid_share` s와 정지한 몸만 잰 열린 비율 `fixed_share`를, 칸마다 이 몸 바깥의 부피 비율 `open_volume` θ를 둔다.
 `pending_liquid`와 `initial_liquid`는 몸에 잘린 칸의 물 부피를 맞추는 데 쓴다 (`settle_liquid!`).
@@ -144,6 +145,7 @@ mutable struct FloatingBody
     inertia::Matrix{Float64}
     reference::NTuple{3, Float64}
     free::NTuple{6, Bool}
+    lever::NTuple{3, Float64}
     position::NTuple{3, Float64}
     rotation::Matrix{Float64}
     velocity::NTuple{3, Float64}
@@ -162,7 +164,7 @@ mutable struct FloatingBody
 end
 
 function FloatingBody(shape::Shape; density=nothing, mass=nothing, center_of_mass=nothing, inertia=nothing,
-                      free=FREE_DIRECTIONS, velocity=(0.0, 0.0, 0.0), angular_velocity=(0.0, 0.0, 0.0))
+                      free=FREE_DIRECTIONS, pivot=nothing, velocity=(0.0, 0.0, 0.0), angular_velocity=(0.0, 0.0, 0.0))
     if (density === nothing) == (mass === nothing)
         throw(ArgumentError("a floating body needs exactly one of density or mass"))
     end
@@ -187,13 +189,18 @@ function FloatingBody(shape::Shape; density=nothing, mass=nothing, center_of_mas
     if !isposdef(Symmetric(body_inertia))
         throw(ArgumentError("floating body inertia must be symmetric positive definite"))
     end
+    lever = pivot === nothing ? (0.0, 0.0, 0.0) : center .- Tuple(Float64.(pivot))
+    start_velocity = Tuple(Float64.(velocity)) .+ cross_product(Tuple(Float64.(angular_velocity)), lever)
     empty_region = CartesianIndices((1:0, 1:0, 1:0))
     no_field = zeros(0, 0, 0, 0)
     return FloatingBody(shape, volume, total_mass, body_inertia, center, Tuple(name in free for name in FREE_DIRECTIONS),
-                        center, Matrix(1.0I, 3, 3), Tuple(Float64.(velocity)), Tuple(Float64.(angular_velocity)),
+                        lever, center, Matrix(1.0I, 3, 3), start_velocity, Tuple(Float64.(angular_velocity)),
                         (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), no_field, no_field, empty_region, CartesianIndex{3}[],
                         NTuple{6, Float64}[], zeros(6, 6), zeros(0, 0, 0), zeros(0, 0, 0), 0.0)
 end
+
+# 지금 자세에서 축부터 무게 중심까지의 벡터 (m).
+current_lever(body::FloatingBody) = Tuple(body.rotation * collect(body.lever))
 
 current_shape(body::FloatingBody) = PlacedShape(body.shape, body.reference, body.position, Tuple(body.rotation))
 
@@ -335,7 +342,9 @@ function measure_coupling!(floating::FloatingBody, grid::StaggeredGrid)
     return floating
 end
 
-# 지금 자세의 질량 행렬 (질량 3개와 관성 모멘트 R I₀ Rᵀ)의 역행렬. 막은 방향의 행과 열은 0이다.
+# 지금 자세의 질량 행렬 M (질량 3개와 관성 모멘트 R I₀ Rᵀ)에서 움직일 수 있는 방향만 푼 역행렬 J (Jᵀ M J)⁻¹ Jᵀ.
+# J는 축의 이동 속도와 각속도를 무게 중심의 속도와 각속도로 바꾼다: V_c = V_축 + ω × r, r = `current_lever`.
+# 축이 무게 중심이면 막은 방향의 행과 열이 0인 역행렬이다.
 function free_inverse_mass(floating::FloatingBody)
     mass_matrix = zeros(6, 6)
     for a in 1:3
@@ -343,11 +352,17 @@ function free_inverse_mass(floating::FloatingBody)
     end
     mass_matrix[4:6, 4:6] = floating.rotation * floating.inertia * floating.rotation'
     directions = findall(collect(floating.free))
-    inverse = zeros(6, 6)
-    if !isempty(directions)
-        inverse[directions, directions] = inv(mass_matrix[directions, directions])
+    if isempty(directions)
+        return zeros(6, 6)
     end
-    return inverse
+    motion = Matrix(1.0I, 6, 6)
+    lever = current_lever(floating)
+    for a in 1:3
+        unit = (a == 1 ? 1.0 : 0.0, a == 2 ? 1.0 : 0.0, a == 3 ? 1.0 : 0.0)
+        motion[1:3, 3 + a] .= cross_product(unit, lever)
+    end
+    free_motion = motion[:, directions]
+    return free_motion * inv(free_motion' * mass_matrix * free_motion) * free_motion'
 end
 
 """
@@ -488,11 +503,13 @@ end
 """
     advance_body!(floating, dt)
 
-위치와 자세를 dt만큼 옮긴다: x_c ← x_c + dt V_c, R ← exp(dt ω×) R. 속도는 간격의 가운데 값이다 (`velocity_lead`).
+위치와 자세를 dt만큼 옮긴다: 축 p ← p + dt V_축, R ← exp(dt ω×) R, x_c = p + R r₀. 축이 없으면 p = x_c다. 속도는 간격의 가운데 값이다 (`velocity_lead`).
 """
 function advance_body!(floating::FloatingBody, dt::Float64)
-    floating.position = floating.position .+ dt .* floating.velocity
     omega = floating.angular_velocity
+    lever = current_lever(floating)
+    pivot_velocity = floating.velocity .- cross_product(omega, lever)
+    pivot = floating.position .- lever .+ dt .* pivot_velocity
     rate = sqrt(omega[1]^2 + omega[2]^2 + omega[3]^2)
     if rate > 0
         axis = omega ./ rate
@@ -503,15 +520,20 @@ function advance_body!(floating::FloatingBody, dt::Float64)
         factors = svd(floating.rotation)
         floating.rotation = factors.U * factors.Vt
     end
+    lever = current_lever(floating)
+    floating.position = pivot .+ lever
+    floating.velocity = pivot_velocity .+ cross_product(omega, lever)
     return floating
 end
 
-# 압력을 뺀 힘: 중력과 자이로 모멘트 −ω × I ω.
+# 압력을 뺀 힘: 중력, 자이로 모멘트 −ω × I ω, 축 둘레로 도는 무게 중심의 구심 가속도 ω × (ω × r)에 드는 힘.
 function push_body!(floating::FloatingBody, gravity, dt::Float64)
     world_inertia = floating.rotation * floating.inertia * floating.rotation'
     spin = Tuple(world_inertia * collect(floating.angular_velocity))
     turning = cross_product(spin, floating.angular_velocity)
-    impulse = [floating.mass * gravity[1], floating.mass * gravity[2], floating.mass * gravity[3], turning...] .* dt
+    omega = floating.angular_velocity
+    inward = cross_product(omega, cross_product(omega, current_lever(floating)))
+    impulse = [(floating.mass .* (Tuple(gravity) .- inward))..., turning...] .* dt
     return kick_body!(floating, impulse)
 end
 

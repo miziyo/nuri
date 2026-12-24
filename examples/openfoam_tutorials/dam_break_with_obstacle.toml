@@ -1,0 +1,39 @@
+# OpenFOAM 튜토리얼 multiphase/interFoam/laminar/damBreakWithObstacle: 물기둥이 무너져 상자에 부딪히고, 열린 옆면 (y 최대)으로 나간다 (3D).
+# 실행: julia -t 4 --project=. bin/nuri.jl run examples/openfoam_tutorials/dam_break_with_obstacle.toml
+[case]
+name = "dam_break_with_obstacle"
+solver = "flow3d"
+
+[fluid]
+viscosity = 1e-6        # m²/s
+density = 1000.0        # kg/m³
+
+[domain]
+lower = [0.0, 0.0, 0.0]
+upper = [1.0, 1.0, 1.0]
+
+[free_surface]
+gravity = [0.0, 0.0, -9.81]
+gas_density = 1.0
+gas_viscosity = 1.48e-5
+surface_tension = 0.07
+
+[[free_surface.shapes]]
+type = "box"
+center = [0.3, 0.09375, 0.375]
+size = [0.6, 0.1875, 0.75]
+
+[[geometry.shapes]]
+type = "box"
+center = [0.5, 0.5, 0.125]
+size = [0.25, 0.25, 0.25]
+
+[boundary]
+y_max = "open"
+z_max = "wall"
+
+[grid]
+cell_size = 0.03125
+
+[time]
+end_time = 0.4
