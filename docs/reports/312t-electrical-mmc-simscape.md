@@ -41,5 +41,15 @@
   `initial_arm_current_A`로 준다. Nuri 기본은 0이다 (Simscape가 그 값을 고르는 규칙은 모른다).
 - 일부 모듈만 막힌 경우 (모듈 2개 이상)는 PC가 재지 않았다. Nuri는 모든 게이트가 문턱 이하일 때만 막힘으로 본다.
 
+## 겪은 문제
+| 문제 | 원인 | 해결 방법 | 상태 |
+|---|---|---|---|
+| 상세 모델 모듈 2개 이상에서 t=0 "inconsistent dependent states" | 커패시터 (직렬 R 0)와 ESR 저항을 따로 두어 마디가 하나 더 생김 | 커패시터와 ESR을 한 부품 `EEMMCCapacitor`로 | 해결 |
+| mm_pwm_half_p/m 한 구간 팔 전압 0.5 상대 오차 | 음의 게이트 −0.5를 Simscape는 전류 방향마다 다르게 삽입 | 모드마다 s (i > 0: 평균 \|G\|) | 해결 |
+| 다리·3상 파형 등가 처음 전류 | Simscape가 인덕터 처음 전류를 0이 아닌 값으로 시작 | 비교에서 기록 첫 줄을 처음 값으로 | 받아들임 |
+
+## 질문
+없음
+
 ## 남은 일
 - RC Servo (PC 측정 5절에 식 전부), N-Channel IGBT, LDMOS N/P, SPICE NIGBT (docs/problems/312s-pc-probe.md) → 다음 묶음.
