@@ -1,0 +1,45 @@
+# NAFEMS LE11
+# 원통, 원뿔, 공을 이은 두꺼운 껍데기의 4분의 1. 온도가 r + z (°C)로 바뀐다. 점 A의 σzz는 −105 MPa다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/nafems_le11.toml
+[case]
+name = "nafems_le11"
+solver = "solid3d_static"
+
+[geometry]
+step = "examples/structural_tutorials/shapes/nafems_le11.step"
+
+[material]
+youngs_modulus = 210e9
+poisson_ratio = 0.3
+thermal_expansion = 2.3e-4
+
+[mesh]
+element_size = 0.1
+
+[temperature]
+gradient = [0.0, 0.0, 1.0]
+radial_gradient = 1.0
+
+[[fixed]]
+face = "x_min"
+components = ["x"]
+
+[[fixed]]
+face = "y_min"
+components = ["y"]
+
+[[fixed]]
+face = "z_min"
+components = ["z"]
+
+[[fixed]]
+face = "z_max"
+components = ["z"]
+
+[analysis]
+geometric_nonlinearity = "off"
+buckling_check = "off"
+
+[[point]]
+name = "A"
+position = [1, 0, 0]
