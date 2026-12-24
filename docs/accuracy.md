@@ -233,7 +233,7 @@
 | 내부 유동, 갈림 관 | OpenFOAM icoFoam | −2.2% | 합격 |
 | 내부 유동, 난류 (Realizable k-ε) | Prandtl 마찰 식, OpenFOAM | 곧은 관 +2.9~+5.3%, 비스듬한 관 −0.8%. 관-통-관 −9.5% (한계 10%) | 합격. 관-통-관의 정상 판정만 **불합격** |
 | 내부 유동, 난류가 필요한 OpenFOAM 튜토리얼 | OpenFOAM 1912 (realizableKE) | `pitzDaily` 속도 2.1%, 다시 붙는 자리 −5.0%, 압력 회복 +9.3%. 난류 `cavity` 속도 4.3%. `TJunction` 유량 +4.8, +3.4, +5.7%. `squareBend` 압력 강하 −35% | `squareBend`만 **불합격** |
-| 내부 유동, 난류의 열전달 | Gnielinski 식, OpenFOAM buoyantSimpleFoam (1912) | 곧은 관의 누셀 수 +0.4~+6.8% (Re 2만~100만, Pr 0.7과 7), 비스듬한 관 +9.9%, +4.5% (덜 발달한 6~9 D에서 잼). 데워지기 시작하는 관은 OpenFOAM과 +1.9%, +8.3% (한계 10%). 두꺼운 벽과 함께 푼 관은 OpenFOAM chtMultiRegionSimpleFoam과 출구 온도 −4.2~+2.5%, 벽 온도는 전체 온도 차이의 2.4% 안 | 합격 |
+| 내부 유동, 난류의 열전달 | Gnielinski 식, OpenFOAM buoyantSimpleFoam (1912) | 곧은 관의 누셀 수 −0.3~+6.1% (Re 2만~100만, Pr 0.7과 7), 비스듬한 관 +9.9%, +4.5% (덜 발달한 6~9 D에서 잼). 데워지기 시작하는 관은 OpenFOAM과 +1.9%, +8.3% (한계 10%). 두꺼운 벽과 함께 푼 관은 OpenFOAM chtMultiRegionSimpleFoam과 출구 온도 −4.2~+2.5%, 벽 온도는 전체 온도 차이의 2.4% 안 | 합격 |
 | 내부 열, 고체와 유체 함께 | 우리가 만든 2D 축대칭 기준해. 기준해는 OpenFOAM chtMultiRegionSimpleFoam과 0.21% 안 | 칸 16개 1.5% 안 | 합격 |
 | 1D 회로와 3D 부품 | 이론, 우리 기준해 | 유량 +0.19% (칸 16개) | 합격, 다른 툴 없음 |
 | 충돌, 구리 막대 | Abaqus 문서 | 12.97~13.00 mm, 문서 13.10~13.18 mm | 합격 |
