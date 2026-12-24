@@ -1,0 +1,59 @@
+# FreeCAD FEM thermomech_bimetal
+# 구리 (아래)와 인바 (위)를 붙인 띠의 한 끝을 273 K로 고정하고, 위아래 면을 373 K로 데운다. 구리가 더 늘어나서 위로 휜다.
+# 온도는 열전도 케이스 (thermomech_bimetal_heat.toml)가 푼다. FreeCAD의 입력 파일을 CalculiX로 풀면 최대 처짐은 5.70 mm다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/thermomech_bimetal.toml
+[case]
+name = "thermomech_bimetal"
+solver = "solid3d_contact"
+
+[[part]]
+name = "copper"
+[part.geometry]
+shapes = [{ type = "box", center = [0.05, 0.0025, 0.0005], size = [0.1, 0.005, 0.001] }]
+[part.material]
+youngs_modulus = 119e9
+poisson_ratio = 0.343
+thermal_expansion = 16.5e-6
+
+[[part]]
+name = "invar"
+[part.geometry]
+shapes = [{ type = "box", center = [0.05, 0.0025, 0.0015], size = [0.1, 0.005, 0.001] }]
+[part.material]
+youngs_modulus = 140e9
+poisson_ratio = 0.29
+thermal_expansion = 1.25e-6
+
+[mesh]
+element_size = 0.001
+
+[temperature]
+heat_case = "examples/structural_tutorials/thermomech_bimetal_heat.toml"
+reference = 273.0
+
+[[fixed]]
+face = "x_min"
+part = "copper"
+
+[[fixed]]
+face = "x_min"
+part = "invar"
+
+[[contact]]
+parts = ["copper", "invar"]
+type = "bonded"
+
+[[point]]
+name = "tip"
+position = [0.1, 0.0025, 0.002]
+part = "invar"
+
+[[point]]
+name = "copper"
+position = [0.05, 0.0025, 0.0]
+part = "copper"
+
+[[point]]
+name = "invar"
+position = [0.05, 0.0025, 0.002]
+part = "invar"

@@ -308,13 +308,14 @@
 
 ## 구조 해석 툴의 기본 예제 (작업 196, 2026-12-24)
 
-`benchmarks/bench_solid3d_tutorials.jl` (23개, 약 1분), `benchmarks/long_structural_tutorials.jl` (9개, `run.jl`은 돌리지 않음). 예제마다의 내용과 차이는 `docs/structural-tutorials.md`에 있다. 허용 차이는 `benchmarks/structural_tutorials.jl`의 `TOLERANCES`다.
+`benchmarks/bench_solid3d_tutorials.jl` (24개, 약 2분), `benchmarks/long_structural_tutorials.jl` (9개, `run.jl`은 돌리지 않음). 예제마다의 내용과 차이는 `docs/structural-tutorials.md`에 있다. 허용 차이는 `benchmarks/structural_tutorials.jl`의 `TOLERANCES`다.
 
 | 벤치마크 | 종류 | 출처 | 기준값 확인 |
 |---|---|---|---|
-| FreeCAD FEM 예제 27개 케이스, 허용 1e-3 ~ 5e-2 | 공개 코드 | CalculiX C3D10 (`benchmarks/calculix/structural_tutorials/`) | 클라우드에서 실행함 (2.21) |
+| FreeCAD FEM 예제 28개 케이스, 허용 1e-3 ~ 5e-2 | 공개 코드 | CalculiX C3D10 (`benchmarks/calculix/structural_tutorials/`) | 클라우드에서 실행함 (2.21) |
 | CalculiX 설명서 5.2, 허용 6e-3 | 공개 코드 | 같음 | 클라우드에서 실행함 |
 | 열전도: NAFEMS T2, T3, T4, 상자, 허용 1e-5, 2e-3, 1e-3, 1e-8 (온도 범위에 견줌, `benchmarks/bench_heat3d_tutorials.jl`) | 공개 코드 | CalculiX DC3D8 (`run_heat_references.py`) | 클라우드에서 실행함 |
+| 안팎의 온도가 다른 두꺼운 관: 온도 0.2 K, 원둘레 응력 0.5 % (가장 큰 응력에 견줌), 요소 20, 10, 5 mm에서 오차가 줄어듦 (`benchmarks/bench_solid3d_thermal_stress.jl`) | 해석해 | 두꺼운 관의 열탄성 식 (평면 변형) | 해석해 |
 | NAFEMS LE1, LE10, FV32, FV52, 허용 2e-2, 2e-2, 5e-4, 1e-2 | 공개 코드 | 같음. NAFEMS의 목표값은 문서에만 적음 | 클라우드에서 실행함 |
 
 ## 충돌 해석 (작업 130 ~ 132, 134, 2026-12-23)

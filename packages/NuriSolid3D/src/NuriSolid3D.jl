@@ -8,7 +8,7 @@ using SparseArrays
 using NuriGeometry
 import NuriGeometry: Point3, point3, add3, sub3, scale3, norm3, cross3, dot3
 import NuriGeometry: StepSolid, PlacedSolid, TriangleMesh, move_point
-import NuriGeometry: assembly_solids, unique_solid_names, solid_number, step_solid
+import NuriGeometry: assembly_solids, unique_solid_names, solid_number, step_solid, surface_tolerance_m
 using NuriGrid3D: Octree, OctreeKey, balance!, leaf_keys
 # 잘린 칸의 정확한 자르기는 열전도와 함께 쓴다.
 import NuriGrid3D
@@ -75,6 +75,7 @@ include("bolt.jl")
 include("assembly.jl")
 include("modal.jl")
 include("harmonic.jl")
+include("heat_case.jl")
 include("case_solver.jl")
 include("vtk.jl")
 include("size_check.jl")

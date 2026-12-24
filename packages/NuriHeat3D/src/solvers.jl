@@ -14,19 +14,21 @@ end
 
 """
     solve_steady(problem, space; nitsche_penalty=DEFAULT_NITSCHE_PENALTY, tolerance=1e-10) -> HeatSolution
+    solve_steady(operator; tolerance=1e-10) -> HeatSolution
 
 정상 열전도 K T = F를 푼다 (−∇·(k∇T) = f와 경계 조건). K는 대칭 양의 정부호이므로 PCG로 푼다.
 복사 조건이 있으면 뉴턴 방법으로 반복하고, 결과의 연산자는 푼 온도에서 선형으로 바꾼 행렬을 담는다.
 """
-function solve_steady(problem::HeatProblem3D, space::Q1Space; nitsche_penalty::Real=DEFAULT_NITSCHE_PENALTY,
-                      tolerance::Real=1e-10)
-    operator = assemble_operator(problem, space; nitsche_penalty=nitsche_penalty)
+function solve_steady(problem, space; nitsche_penalty::Real=DEFAULT_NITSCHE_PENALTY, tolerance::Real=1e-10)
+    return solve_steady(assemble_operator(problem, space; nitsche_penalty=nitsche_penalty); tolerance=tolerance)
+end
+
+function solve_steady(operator; tolerance::Real=1e-10)
     load = assemble_load(operator, 0.0)
     terms = radiation_terms(operator)
-    start = fill(terms === nothing ? 0.0 : radiation_start(problem), length(load))
-    free_temperature, stiffness, stats = solve_with_radiation(operator, terms, operator.stiffness, load, start, 0.0; tolerance=tolerance)
-    operator = HeatOperator(problem, space, stiffness, operator.mass, operator.nitsche_penalty, operator.surface_conditions)
-    return HeatSolution(operator, free_temperature, expand_solution(space, free_temperature), stats)
+    start = fill(terms === nothing ? 0.0 : radiation_start(operator.problem), length(load))
+    free_temperature, stiffness, stats = solve_with_radiation(terms, operator.stiffness, load, start, 0.0; tolerance=tolerance)
+    return HeatSolution(with_stiffness(operator, stiffness), free_temperature, expand_solution(operator.space, free_temperature), stats)
 end
 
 """
@@ -91,15 +93,17 @@ M dT/dt + K T = F(t)를 시간 적분한다. 첫 단계는 후방 오일러, 그
 
 첫 단계를 Δt/2 두 번의 후방 오일러로 나누지 않으므로 국부 오차는 첫 단계만 O(Δt²)이고 전체는 2차다.
 """
-function solve_transient(problem::HeatProblem3D, space::Q1Space; end_time_s::Real, time_step_s::Real,
+function solve_transient(problem, space; end_time_s::Real, time_step_s::Real,
                          save_every::Integer=1, nitsche_penalty::Real=DEFAULT_NITSCHE_PENALTY)
     count_time_steps(problem, end_time_s, time_step_s) # 행렬을 만들기 전에 입력을 본다.
     operator = assemble_operator(problem, space; nitsche_penalty=nitsche_penalty)
     return solve_transient(operator; end_time_s=end_time_s, time_step_s=time_step_s, save_every=save_every)
 end
 
-function count_time_steps(problem::HeatProblem3D, end_time_s::Real, time_step_s::Real)
-    if problem.density_heat_capacity_J_m3K <= 0
+has_heat_capacity(problem::HeatProblem3D) = problem.density_heat_capacity_J_m3K > 0
+
+function count_time_steps(problem, end_time_s::Real, time_step_s::Real)
+    if !has_heat_capacity(problem)
         throw(ArgumentError("transient analysis needs density * heat capacity > 0"))
     end
     if time_step_s <= 0
@@ -115,7 +119,7 @@ function count_time_steps(problem::HeatProblem3D, end_time_s::Real, time_step_s:
     return step_count
 end
 
-function solve_transient(operator::HeatOperator; end_time_s::Real, time_step_s::Real, save_every::Integer=1, saved_steps=Int[],
+function solve_transient(operator; end_time_s::Real, time_step_s::Real, save_every::Integer=1, saved_steps=Int[],
                          keeps_extremes::Bool=false)
     problem, space = operator.problem, operator.space
     step_count = count_time_steps(problem, end_time_s, time_step_s)
@@ -139,10 +143,10 @@ function solve_transient(operator::HeatOperator; end_time_s::Real, time_step_s::
         load = load_at(t)
         if step == 1
             rhs = load + mass * current / dt
-            next, _ = solve_with_radiation(operator, terms, euler_matrix, rhs, current, t; preconditioner=euler_preconditioner)
+            next, _ = solve_with_radiation(terms, euler_matrix, rhs, current, t; preconditioner=euler_preconditioner)
         else
             rhs = load + mass * (4 * current - previous) / (2 * dt)
-            next, _ = solve_with_radiation(operator, terms, bdf2_matrix, rhs, current, t; preconditioner=bdf2_preconditioner)
+            next, _ = solve_with_radiation(terms, bdf2_matrix, rhs, current, t; preconditioner=bdf2_preconditioner)
         end
         previous = current
         current = next
