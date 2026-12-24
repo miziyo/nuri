@@ -24,15 +24,29 @@ middle_z(simulation) = simulation.grid.origin[3] + thickness(simulation) / 2
 # 바람의 방향이 x가 되게 돌린 벡터
 turned(x, y) = (x * WIND[1] + y * WIND[2], -x * WIND[2] + y * WIND[1]) ./ hypot(WIND...)
 
+function airfoil_coefficients(simulation)
+    force = wall_force(simulation, WallForceSampler(simulation))
+    scale = sum(abs2, WIND) / 2 * CHORD * thickness(simulation)
+    return (lift=force.pressure[2] / scale, drag=(force.pressure[1] + force.friction[1]) / scale)
+end
+
+# 오래 걸리므로 500단계마다 계수를 적는다. 양력이 멈췄는지도 이것으로 본다.
+function print_progress(simulation, residual)
+    if simulation.steps % 500 == 0
+        coefficients = airfoil_coefficients(simulation)
+        @printf("  t=%.2f s, step %d, change rate %.1e, lift %.4f, drag %.4f\n", simulation.time, simulation.steps, residual, coefficients.lift, coefficients.drag)
+        flush(stdout)
+    end
+end
+
 function compare_airfoil()
     @testset "날개 둘레의 흐름 (simpleFoam airFoil2D)" begin
-        elapsed = @elapsed result = solve_tutorial("airfoil")
+        elapsed = @elapsed result = solve_tutorial("airfoil"; monitor=print_progress)
         simulation = result.simulation
         dynamic = sum(abs2, WIND) / 2
         faces = read_cells("airfoil")
         reference = sum(turned(face.p * face.area_x, face.p * face.area_y)[2] for face in faces) / (dynamic * CHORD * 0.05)
-        force = wall_force(simulation, WallForceSampler(simulation))
-        lift = force.pressure[2] / (dynamic * CHORD * thickness(simulation))
+        (; lift, drag) = airfoil_coefficients(simulation)
         total, squares = 0.0, 0.0
         for face in faces
             area = hypot(face.area_x, face.area_y)
@@ -42,8 +56,8 @@ function compare_airfoil()
             total += area
             squares += area * difference^2
         end
-        @printf("OPENFOAM airfoil lift=%.4f reference=%.4f pressure_difference=%.4f drag=%.4f seconds=%.0f\n", lift, reference, sqrt(squares / total),
-                (force.pressure[1] + force.friction[1]) / (dynamic * CHORD * thickness(simulation)), elapsed)
+        @printf("OPENFOAM airfoil steady=%s lift=%.4f reference=%.4f pressure_difference=%.4f drag=%.4f seconds=%.0f\n",
+                result.run_status.steady, lift, reference, sqrt(squares / total), drag, elapsed)
         @test abs(lift / reference - 1) <= 0.05
         @test sqrt(squares / total) <= 0.1
     end
