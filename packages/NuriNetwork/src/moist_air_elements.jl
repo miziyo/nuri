@@ -286,6 +286,8 @@ struct LocalRestrictionMA <: Component
     discharge_coefficient::Float64
     laminar_pressure_ratio::Float64
     air::MoistAirProperties
+    # 참이면 유량 식이 밸브 블록의 이상 노즐 식 (`nozzle_valve_flow`)이다. 밸브 작업 폴더만 켠다.
+    nozzle_flow::Bool
 end
 
 function LocalRestrictionMA(; restriction_type=:variable, restriction_area_m2=1e-3, minimum_area_m2=1e-10,
@@ -295,13 +297,13 @@ function LocalRestrictionMA(; restriction_type=:variable, restriction_area_m2=1e
         area_m2, discharge_coefficient, laminar_pressure_ratio)
     return LocalRestrictionMA(gas_version.variable_area, gas_version.restriction_area_m2,
         gas_version.minimum_area_m2, gas_version.maximum_area_m2, gas_version.area_m2,
-        gas_version.discharge_coefficient, gas_version.laminar_pressure_ratio, DEFAULT_MOIST_AIR)
+        gas_version.discharge_coefficient, gas_version.laminar_pressure_ratio, DEFAULT_MOIST_AIR, false)
 end
 
 function with_domain_parameters(component::LocalRestrictionMA, port_parameters)
     return LocalRestrictionMA(component.variable_area, component.restriction_area_m2, component.minimum_area_m2,
         component.maximum_area_m2, component.area_m2, component.discharge_coefficient,
-        component.laminar_pressure_ratio, port_parameters[1])
+        component.laminar_pressure_ratio, port_parameters[1], component.nozzle_flow)
 end
 
 port_domains(::LocalRestrictionMA) = MOIST_AIR_TWO_PORTS
@@ -327,8 +329,12 @@ end
 """
     newton_step_scale(component::LocalRestrictionMA, view, p, step)
 
-Newton 갱신 z ← z − s Δz의 걸음 비율 s다. 조임 압력이 p_R − s Δp_R ≥ p_R/5가 되도록 s를 줄인다.
-걸음 방향과 해는 바뀌지 않는다.
+Newton 갱신 z ← z − s Δz의 걸음 비율 s다. 다음이 되도록 s를 줄인다.
+- 조임 압력: p_R − s Δp_R ≥ p_R/5.
+- 유량: |ṁ − s Δṁ| ≤ max(2 ṁ_ref, 2|ṁ|), ṁ_ref = C_d S_max p_R √(1.4/(R T_R)) (최대 면적의 막힘 유량 근사).
+- 유량 부호가 바뀌면 |ṁ − s Δṁ| ≤ |ṁ|.
+면적이 압력으로 바뀌는 밸브에서 닫힌 면적으로 선형화한 첫 걸음이 유량을 반대 부호로 크게 보내면
+조임 압력 식이 발산하기 때문이다 (작업 175). 걸음 방향과 해는 바뀌지 않는다.
 """
 @inline function newton_step_scale(component::LocalRestrictionMA, view, p, step)
     scale = 1.0
@@ -336,6 +342,26 @@ Newton 갱신 z ← z − s Δz의 걸음 비율 s다. 조임 압력이 p_R − 
     pressure_step = step[view.internals[6]]
     if pressure > 0 && pressure_step > 0.8 * pressure
         scale = min(scale, 0.8 * pressure / pressure_step)
+    end
+    flow = internal(p, view, 1)
+    flow_step = step[view.internals[1]]
+    if flow_step == 0
+        return scale
+    end
+    air = component.air
+    largest_m2 = component.variable_area ? component.maximum_area_m2 : component.restriction_area_m2
+    gas_constant = moist_air_gas_constant(air, internal(p, view, 5))
+    reference_flow = component.discharge_coefficient * largest_m2 * max(abs(pressure), air.minimum_pressure_Pa) *
+        sqrt(1.4 / (gas_constant * max(internal(p, view, 7), 1.0)))
+    flow_limit = max(2 * reference_flow, 2 * abs(flow))
+    next_flow = flow - flow_step
+    if abs(next_flow) > flow_limit
+        target = next_flow > 0 ? flow_limit : -flow_limit
+        scale = min(scale, (flow - target) / flow_step)
+    end
+    next_flow = flow - scale * flow_step
+    if next_flow * flow < 0 && abs(next_flow) > abs(flow)
+        scale = min(scale, 2 * flow / flow_step)
     end
     return scale
 end
@@ -413,6 +439,14 @@ end
     end
     # 식 1: ṁ = blend(…).
     flow_equation = mass_flow - blended_flow
+    if component.nozzle_flow
+        # 밸브 블록: 이상 노즐 유량 식. γ는 들어오는 쪽 포트 온도와 블록의 습도로 구한다.
+        inlet_temperature = forward ? temperature_a : temperature_b
+        inlet_heat = moist_air_specific_heat(air, inlet_temperature, humidity)
+        flow_equation = mass_flow - nozzle_valve_flow(pressure_a, pressure_b, pressure_a / (gas_constant * temperature_a),
+            pressure_b / (gas_constant * temperature_b), dual_value(inlet_heat / (inlet_heat - gas_constant)), restriction_m2,
+            port_area_m2, discharge, component.laminar_pressure_ratio)
+    end
 
     # 식 6: 조임 압력. 들어오는 쪽 압력과 조임 안의 동압 회복.
     inlet_pressure = smooth_blend(pressure_b, pressure_a, -laminar_drop, laminar_drop, pressure_drop)
@@ -422,6 +456,10 @@ end
         recovery = zero(recovery)
     end
     restriction_equation = restriction_pressure - (inlet_pressure - recovery)
+    if component.nozzle_flow
+        # 밸브 블록의 조임 압력은 유량에 쓰지 않는다 (기체 국부 조임과 같은 까닭으로 p_R = p_in).
+        restriction_equation = restriction_pressure - inlet_pressure
+    end
 
     # 식 7~9: 전엔탈피 (행 단위 K).
     scale = moist_air_enthalpy_scale(air)

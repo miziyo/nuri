@@ -1,4 +1,4 @@
-# 작업 402 방향 밸브 모델 D1, D2를 독립 기준해와 (있으면) Simscape 기록으로 검증한다.
+# 작업 402 방향 밸브 모델 D1, D2를 독립 기준해와 Simscape 기록으로 검증한다.
 module DirectionalValves402Benchmark
 
 using NuriODE: DormandPrince, BDF, NDF
@@ -8,6 +8,8 @@ using Test
 
 include("directional_valves_402_fixtures.jl")
 using .DirectionalValves402Fixtures
+include("simscape_model_records.jl")
+using .SimscapeModelRecords
 
 const METHODS = (("DOPRI5", DormandPrince), ("BDF", BDF), ("NDF", NDF))
 const TOLERANCES = (1e-6, 1e-8, 1e-10)
@@ -27,9 +29,13 @@ const TOLERANCES = (1e-6, 1e-8, 1e-10)
                 error = directional_402_relative_error(result.outputs["net"], reference)
                 @printf("DIRECTIONAL_402 %s %s rtol=%.0e reference=%.9e\n", name, label, rtol, error)
                 @test error <= limits[method_index][tolerance_index]
+                if rtol == last(TOLERANCES)
+                    simscape_error = simscape_model_error("directional_valves_402_$name", result.outputs["net"])
+                    @printf("DIRECTIONAL_402 %s %s simscape=%.3e\n", name, label, simscape_error)
+                    @test simscape_error <= SIMSCAPE_LIMIT
+                end
             end
         end
-        # Simscape 비교는 PC 큐의 매개변수 CSV를 받은 뒤 더한다.
     end
 end
 

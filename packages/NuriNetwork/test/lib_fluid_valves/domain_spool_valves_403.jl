@@ -103,6 +103,10 @@ const DOMAIN_VALVE_CASES = (
         for (k, path) in enumerate(valve.paths)
             area = NuriNetwork.path_area(valve.area, NuriNetwork.path_opening(path, position))
             restriction = restriction_type(; restriction_type=:fixed, restriction_area_m2=area, area_m2=1e-3)
+            if domain === :G || domain === :MA
+                # 기체·습공기 밸브는 이상 노즐 유량 식을 쓴다 (작업 175).
+                restriction = NuriNetwork.valve_nozzle(restriction)
+            end
             push!(parts, ("path_$k", restriction, path_nodes[k]))
         end
         reference = domain_network_outputs(domain_four_way_network(domain, parts), Float64[])

@@ -18,7 +18,7 @@ const CONICAL_SEAT_TABLE_POINTS = 51
 
 - `:linear` (임의 자리): S = S_leak + F̂_s (S_max − S_leak).
 - `:conical` (원뿔 자리): 열림 h = F̂ x_stroke에서 S = S_leak + S_stem(min(h, h_max))이다 (`StemPoppetGeometry`).
-  이 식을 51점 표 (p_c − p_set = h Δp_range/x_stroke)로 바꿔 선형 보간한다.
+  이 식을 표 (p_c − p_set = h Δp_range/x_stroke)로 바꿔 선형 보간한다. 열림 동역학은 h에 건다 (`lag_opening`).
 """
 function cartridge_opening_rule(seat, stroke_m, range_Pa, maximum_area_m2, leakage_area_m2, poppet_diameter_m,
         cone_angle_deg, smoothing_factor)
@@ -29,10 +29,16 @@ function cartridge_opening_rule(seat, stroke_m, range_Pa, maximum_area_m2, leaka
     geometry = StemPoppetGeometry(positive_valve_parameter(poppet_diameter_m, :poppet_diameter_m),
         cone_angle_parameter(cone_angle_deg))
     travel_m = geometry_travel(geometry)
+    # 표는 0에서 min(h_max, x_stroke)까지 고른 점이고, h_max < x_stroke이면 행정 끝 점 하나를 더한다.
+    # 그래서 자리 면적이 최대가 되는 열림 h_max가 표의 점이다.
+    last_m = min(travel_m, stroke_m)
+    openings_m = [last_m * i / (CONICAL_SEAT_TABLE_POINTS - 1) for i in 0:(CONICAL_SEAT_TABLE_POINTS - 1)]
+    if travel_m < stroke_m
+        push!(openings_m, stroke_m)
+    end
     pressures_Pa = Float64[]
     areas_m2 = Float64[]
-    for i in 0:(CONICAL_SEAT_TABLE_POINTS - 1)
-        opening_m = stroke_m * i / (CONICAL_SEAT_TABLE_POINTS - 1)
+    for opening_m in openings_m
         push!(pressures_Pa, opening_m * range_Pa / stroke_m)
         push!(areas_m2, leakage_area_m2 + geometry_area(geometry, min(opening_m, travel_m)))
     end
@@ -44,14 +50,16 @@ end
 """
     cartridge_valve_insert(flow; seat=:conical, poppet_diameter_m=0.01, cone_angle_deg=120, stroke_m=5e-3,
         maximum_area_m2=1e-4, poppet_area_A_m2=1e-4, pilot_area_ratio=0.5, preload_N=25, stiffness_N_m=15e3,
-        leakage_area_m2=1e-10, smoothing_factor=0.01, opening_dynamics=false, time_constant_s=0.1)
+        leakage_area_m2=1e-10, smoothing_factor=0.01, opening_dynamics=false, time_constant_s=0.1,
+        clip_lagged_opening=true)
 
 포트 (A, B, X)의 카트리지 밸브 삽입체를 만든다. 유량은 A → B다.
 검사: 면적, 비, 강성, 행정 > 0, 비 < 1 (A_B > 0), F_pre ≥ 0.
 """
 function cartridge_valve_insert(flow; seat=:conical, poppet_diameter_m=0.01, cone_angle_deg=120, stroke_m=5e-3,
         maximum_area_m2=1e-4, poppet_area_A_m2=1e-4, pilot_area_ratio=0.5, preload_N=25, stiffness_N_m=15e3,
-        leakage_area_m2=1e-10, smoothing_factor=0.01, opening_dynamics=false, time_constant_s=0.1)
+        leakage_area_m2=1e-10, smoothing_factor=0.01, opening_dynamics=false, time_constant_s=0.1,
+        clip_lagged_opening=true)
     seat = liquid_choice(seat, :seat, (:linear, :conical))
     stroke_m = positive_valve_parameter(stroke_m, :stroke_m)
     area_a_m2 = positive_valve_parameter(poppet_area_A_m2, :poppet_area_A_m2)
@@ -72,8 +80,14 @@ function cartridge_valve_insert(flow; seat=:conical, poppet_diameter_m=0.01, con
     opening_dynamics = liquid_flag(opening_dynamics, :opening_dynamics)
     time_constant_s = positive_valve_parameter(time_constant_s, :time_constant_s)
     signs = [1.0, area_b_m2 / area_a_m2, -area_x_m2 / area_a_m2]
+    # 원뿔 자리는 면적이 아니라 열림 h에 지연을 건다 (PC Simscape 비교, 작업 175).
+    # IL은 h를 자리 면적이 최대가 되는 열림에서 자르고, H는 행정 끝에서 자른다.
+    lag_limit_Pa = 0.0
+    if opening_dynamics && seat === :conical
+        lag_limit_Pa = clip_lagged_opening ? lagged_opening_limit(rule) : range_Pa
+    end
     return PressureControlledValve(rule, [1, 2, 3], signs, 0.0, set_Pa, false, opening_dynamics, time_constant_s, 3,
-        flow)
+        flow, lag_limit_Pa)
 end
 
 """
@@ -92,7 +106,7 @@ end
 """
     CartridgeValveInsertH(; seat=:linear, stroke_m=5e-3, maximum_area_m2=0.5e-4, poppet_area_A_m2=2e-4,
         pilot_area_ratio=0.66, preload_N=26, stiffness_N_m=14e3, leakage_area_m2=1e-12, discharge_coefficient=0.7,
-        laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=12, smoothing_factor=0.01,
+        laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=12, smoothing_factor=0,
         opening_dynamics=true, time_constant_s=0.01)
 
 카트리지 밸브 삽입체 (H). 임의 자리 (선형 면적)다. 기본값은 Simscape 블록 매개변수표를 따른다.
@@ -104,7 +118,7 @@ function CartridgeValveInsertH(; seat=:linear, maximum_area_m2=0.5e-4, poppet_ar
         time_constant_s=0.01, kwargs...)
     flow = hydraulic_valve_flow(; discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)
     return cartridge_valve_insert(flow; seat, maximum_area_m2, poppet_area_A_m2, pilot_area_ratio, preload_N,
-        stiffness_N_m, leakage_area_m2, opening_dynamics, time_constant_s, kwargs...)
+        stiffness_N_m, leakage_area_m2, opening_dynamics, time_constant_s, smoothing_factor=0, kwargs...)
 end
 
 """
@@ -120,5 +134,5 @@ function CartridgeValveInsertConicalH(; poppet_area_A_m2=2e-4, pilot_area_ratio=
         laminar_pressure_ratio=0.999, critical_reynolds=12, opening_dynamics=true, time_constant_s=0.01, kwargs...)
     flow = hydraulic_valve_flow(; discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)
     return cartridge_valve_insert(flow; seat=:conical, poppet_area_A_m2, pilot_area_ratio, preload_N, stiffness_N_m,
-        leakage_area_m2, opening_dynamics, time_constant_s, kwargs...)
+        leakage_area_m2, opening_dynamics, time_constant_s, clip_lagged_opening=false, kwargs...)
 end

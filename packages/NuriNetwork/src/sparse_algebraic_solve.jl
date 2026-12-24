@@ -163,7 +163,7 @@ function solve_sparse_step!(work, block, point)
     return true
 end
 
-function solve_network!(work::SparseNetworkWorkspace, block, x, u, t)
+function solve_network_once!(work::SparseNetworkWorkspace, block, x, u, t)
     if work.cached && t == work.cache_time_s && x == work.cache_x && u == work.cache_u && work.modes == work.cache_modes
         return nothing
     end
@@ -212,4 +212,22 @@ function cache_sparse_solution!(work, point)
     copyto!(work.cache_modes, work.modes)
     work.cached = true
     return nothing
+end
+
+"""
+    solve_network!(work, block, x, u, t)
+
+F(z;x,u,t) = 0을 Newton으로 푼다. 상태가 없는 회로망은 앞 기록 시각의 해에서 시작한다.
+그 시작값에서 수렴하지 못하면 회로망의 처음 시작값 (`block.initial_algebraic`)에서 한 번 더 푼다.
+밸브 회로 (작업 175)는 앞 해에서 시작해야 수렴하고, 표 펌프 회로 (작업 503)는 처음 시작값에서 수렴한다.
+"""
+function solve_network!(work::Union{NetworkWorkspace, SparseNetworkWorkspace}, block, x, u, t)
+    try
+        return solve_network_once!(work, block, x, u, t)
+    catch failure
+        retry = failure isa NuriCore.ConvergenceError && isempty(x) && work.z != block.initial_algebraic
+        retry || rethrow()
+        copyto!(work.z, block.initial_algebraic)
+        return solve_network_once!(work, block, x, u, t)
+    end
 end

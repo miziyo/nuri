@@ -18,7 +18,8 @@ const DIRECTIONAL_402_STEPS = 200
 const DIRECTIONAL_402_END_S = (D1=1.0, D2=0.5)
 # 최대 걸음 [s]. 열림 매끈하게 하기 (Simscape smoothLimit)는 이음점에서 2차 미분이 끊긴다. DOPRI5가 이음점을
 # 큰 걸음으로 넘으면 엄격한 허용오차에서 오차 한계를 넘어서 t_end/20000으로 묶는다 (2026-12-23 측정).
-const DIRECTIONAL_402_MAXIMUM_STEP_S = (D1=5e-5, D2=Inf)
+# D2는 작업 175에서 유로가 바뀐 뒤 (열림이 0을 자주 지남) t_end/100000으로 묶는다 (2026-12-24 측정).
+const DIRECTIONAL_402_MAXIMUM_STEP_S = (D1=5e-5, D2=5e-6)
 
 # 스풀 위치 u(t) = A sin(2πνt) + b의 (A [m], b [m], ν [Hz]).
 const DIRECTIONAL_402_INPUT = (D1=(3e-3, 0.5e-3, 1.0), D2=(4e-4, 0.0, 2.0))
@@ -26,7 +27,8 @@ const DIRECTIONAL_402_INPUT = (D1=(3e-3, 0.5e-3, 1.0), D2=(4e-4, 0.0, 2.0))
 # 열은 DOPRI5, BDF, NDF 순이고, 각 열은 rtol 1e-6, 1e-8, 1e-10의 상대 오차 한계다 (검수 에이전트 측정값 (2026-12-17)의 약 4배).
 const DIRECTIONAL_402_REFERENCE_LIMITS = (
     D1=((3e-6, 3e-8, 2e-10), (8e-6, 2e-7, 3e-9), (2e-5, 2e-7, 2e-9)),
-    D2=((7e-6, 3e-8, 3e-10), (2e-6, 3e-8, 5e-10), (3e-6, 3e-8, 5e-10)),
+    # D2 DOPRI5 rtol 1e-8은 작업 175의 유로 변경 뒤 4.3e-8이라 사용자 결정 (2026-12-24)으로 이 한 칸만 2e-7.
+    D2=((7e-6, 2e-7, 3e-10), (2e-6, 3e-8, 5e-10), (3e-6, 3e-8, 5e-10)),
 )
 
 # D1 매개변수 (IL). 공급 계기 압력 4 MPa, 탱크는 대기압.
@@ -152,10 +154,12 @@ function d2_derivative!(dx, x, t)
     u = spool_position("D2", t)
     # 변형 K: 가운데에서 P→A와 B→T가 열린다 (x₀ = h_max/2), P→B와 A→T는 닫힌다 (x₀ = 0).
     half = D2_STROKE_M / 2
-    flow_pa = reference_h_flow(half + u, D2_SUPPLY_PA - pressure_a)
-    flow_pb = reference_h_flow(-u, D2_SUPPLY_PA - pressure_b)
-    flow_at = reference_h_flow(-u, pressure_a)
-    flow_bt = reference_h_flow(half + u, pressure_b)
+    # 바꿈 4: Simscape K형의 유로는 P→A 둘 (x₀ = −h/2, 방향 +와 −), P→B (−h/2, −), B→T (−h/2, +)이고 A→T는 없다.
+    # P→T1→T 우회 유로는 압력이 정해진 P와 탱크 사이라서 체적실 압력에 들어오지 않는다.
+    flow_pa = reference_h_flow(-half + u, D2_SUPPLY_PA - pressure_a) + reference_h_flow(-half - u, D2_SUPPLY_PA - pressure_a)
+    flow_pb = reference_h_flow(-half - u, D2_SUPPLY_PA - pressure_b)
+    flow_at = 0.0
+    flow_bt = reference_h_flow(-half + u, pressure_b)
     leak = (pressure_a - pressure_b) / D2_LEAK_RESISTANCE
     fluid = DEFAULT_HYDRAULIC_FLUID
     dx[1] = hydraulic_bulk_modulus(fluid, pressure_a, 1.4) / D2_VOLUME_M3 * (flow_pa - flow_at - leak)

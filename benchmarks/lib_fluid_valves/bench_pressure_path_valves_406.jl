@@ -1,4 +1,4 @@
-# 작업 406 경로 압력 밸브 모델 C1, C2를 독립 기준해와 (있으면) Simscape 기록으로 검증한다.
+# 작업 406 경로 압력 밸브 모델 C1, C2를 독립 기준해와 Simscape 기록으로 검증한다.
 module PressurePathValves406Benchmark
 
 using NuriODE: DormandPrince, BDF, NDF
@@ -8,6 +8,8 @@ using Test
 
 include("pressure_path_valves_406_fixtures.jl")
 using .PressurePathValves406Fixtures
+include("simscape_model_records.jl")
+using .SimscapeModelRecords
 
 const METHODS = (("DOPRI5", DormandPrince), ("BDF", BDF), ("NDF", NDF))
 const TOLERANCES = (1e-6, 1e-8, 1e-10)
@@ -29,11 +31,12 @@ const TOLERANCES = (1e-6, 1e-8, 1e-10)
                 error = path_valves_406_relative_error(result.outputs["net"], reference)
                 @printf("PATH_VALVES_406 %s %s rtol=%.0e reference=%.9e\n", name, label, rtol, error)
                 @test error <= limits[method_index][tolerance_index]
+                if rtol == last(TOLERANCES)
+                    simscape_error = simscape_model_error("pressure_path_valves_406_$name", result.outputs["net"])
+                    @printf("PATH_VALVES_406 %s %s simscape=%.3e\n", name, label, simscape_error)
+                    @test simscape_error <= SIMSCAPE_LIMIT
+                end
             end
-        end
-        # Simscape 기록은 PC 큐 (benchmarks/matlab/queue/lib_fluid_valves.txt)가 만든다. 없으면 건너뛴다.
-        if !isfile(simscape_path_valves_406_file(name))
-            @printf("PATH_VALVES_406 %s simscape=skipped (CSV 없음)\n", name)
         end
     end
 end

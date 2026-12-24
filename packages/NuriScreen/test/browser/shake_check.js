@@ -192,6 +192,24 @@ async function main() {
       await results.getByText('일정하게 당기면 피로에 약해지므로').waitFor();
       await picture('shake-steady-judgement');
     });
+    await step('합친 응력을 3D 색으로 보고, 누른 자리의 값을 읽는다', async () => {
+      const amounts = await page.evaluate(() => Object.fromEntries(window.nuri.result.shown.quantities.map(({ name, value }) => [name, value])));
+      const shownField = () => page.evaluate(() => { const { name, loaded, labels } = window.nuri.result; return { name, limit: loaded.fields.find((entry) => entry.name === name).limit, labels: labels.map(({ text }) => text) }; });
+      // 풀이가 끝나면 판정에 쓴 합친 응력이 먼저 보인다.
+      const total = await shownField();
+      assert.equal(total.name, 'combined_von_mises');
+      assert.equal(total.limit, amounts.combined_max_von_mises);
+      assert.ok(total.labels.some((text) => text.startsWith('최대 ')));
+      assert.ok(total.labels.some((text) => /^점 1: [\d.]+ MPa$/.test(text)), '앞에서 누른 점에도 합친 응력이 나온다');
+      await page.locator('.legend').getByText('일정한 하중과 합친 응력 (von Mises)').waitFor();
+      await picture('shake-combined');
+      await results.getByRole('button', { name: '흔들리는 응력', exact: true }).click();
+      await page.waitForFunction(() => window.nuri.result.name === 'von_mises');
+      assert.equal((await shownField()).limit, amounts.max_von_mises);
+      await results.getByRole('button', { name: '단면의 합친 응력', exact: true }).click();
+      await page.waitForFunction(() => window.nuri.result.name === 'combined_von_mises_inside');
+      await picture('shake-combined-section');
+    });
     await step('움직임을 줄인 휴대폰에서는 멈춘 모양을 보인다', async () => {
       const context = await browser.newContext({ ...devices['iPhone 13'], reducedMotion: 'reduce' }), phone = await context.newPage();
       listen(phone);

@@ -273,61 +273,134 @@ function FourWayDirectionalValveH(; initial_opening_PA_m=0, initial_opening_PB_m
         critical_reynolds)
 end
 
-# 4-Way Directional Valve A~K의 가운데 위치 연결 (가정, Simscape 매개변수 CSV로 확인 대기).
-# 값은 경로 (PA, PB, AT, BT)가 가운데에서 열렸는지 (true)다. 열린 경로의 기본 x₀는 h_max/2다.
-const FOUR_WAY_CENTER_CONNECTIONS = Dict(
-    :A => (false, false, false, false),
-    :B => (false, false, true, true),
-    :C => (true, true, false, false),
-    :D => (true, true, true, true),
-    :E => (false, false, true, false),
-    :F => (false, false, false, true),
-    :G => (true, false, false, false),
-    :H => (false, true, false, false),
-    :K => (true, false, false, true),
+# 4-Way Directional Valve A~K의 유로 (PC Simscape 비교, 작업 175). 포트 P=1, A=2, B=3, T=4.
+# 항목은 (출발, 도착, 처음 열림, 방향)이다. 처음 열림 :open은 +h_max/2, :closed는 −h_max/2, :always는 늘 최대 면적이다.
+# 방향 +1은 스풀이 양으로 갈 때 열린다. `series`는 안쪽 절점 T1을 거치는 직렬 우회 유로 (두 오리피스)다.
+const FOUR_WAY_VARIANT_PATHS = Dict(
+    :A => (direct=((1, 2, :closed, 1), (1, 3, :closed, -1), (2, 4, :closed, -1), (3, 4, :closed, 1)),
+        series=((1, 4, (:open, -1), (:open, 1)),)),
+    :B => (direct=((1, 2, :always, 0), (1, 3, :open, 1), (3, 4, :open, -1)),
+        series=((2, 4, (:open, 1), (:open, -1)),)),
+    :C => (direct=((1, 3, :always, 0), (1, 2, :open, -1), (2, 4, :open, 1)),
+        series=((3, 4, (:open, 1), (:open, -1)),)),
+    :D => (direct=((1, 2, :closed, 1), (1, 2, :closed, -1), (1, 3, :closed, 1), (3, 4, :closed, -1)), series=()),
+    :E => (direct=((1, 2, :closed, -1), (2, 4, :closed, 1), (1, 3, :closed, -1), (1, 3, :closed, 1)), series=()),
+    :F => (direct=((1, 2, :closed, 1), (1, 2, :closed, -1), (1, 3, :closed, 1), (3, 4, :open, -1)),
+        series=((2, 4, (:open, 1), (:open, -1)),)),
+    :G => (direct=((1, 3, :closed, 1), (1, 3, :closed, -1), (1, 2, :closed, -1), (2, 4, :open, 1)),
+        series=((3, 4, (:open, -1), (:open, 1)),)),
+    :H => (direct=((1, 3, :closed, 1), (1, 3, :closed, -1), (1, 2, :closed, 1), (2, 4, :closed, -1)),
+        series=((1, 4, (:open, -1), (:open, 1)),)),
+    :K => (direct=((1, 2, :closed, 1), (1, 2, :closed, -1), (1, 3, :closed, -1), (3, 4, :closed, 1)),
+        series=((1, 4, (:open, 1), (:open, -1)),)),
 )
 
-"""
-    FourWayDirectionalValveVariantH(; variant=:A, maximum_opening_m=5e-4, keywords...)
+function four_way_variant_path(port_from, port_to, start, direction, maximum_opening_m)
+    if start === :always
+        return ValvePath(port_from, port_to, Inf, 0.0)
+    end
+    offset_m = start === :open ? maximum_opening_m / 2 : -maximum_opening_m / 2
+    return ValvePath(port_from, port_to, offset_m, direction)
+end
 
-유압 4방향 밸브 A~K. 가운데 위치에서 열린 경로는 `FOUR_WAY_CENTER_CONNECTIONS`이고,
-열린 경로의 x₀ = h_max/2, 닫힌 경로의 x₀ = 0이다. 나머지 키워드는 `FourWayDirectionalValveH`와 같다.
 """
-function FourWayDirectionalValveVariantH(; variant=:A, maximum_opening_m=5e-4, keywords...)
-    variant = liquid_choice(variant, :variant, Tuple(sort(collect(keys(FOUR_WAY_CENTER_CONNECTIONS)))))
-    connections = FOUR_WAY_CENTER_CONNECTIONS[variant]
-    open_offset_m = maximum_opening_m / 2
-    offsets = Float64[]
-    for connected in connections
-        if connected
-            push!(offsets, open_offset_m)
-        else
-            push!(offsets, 0.0)
+    FourWayDirectionalValveVariantH(; variant=:A, maximum_opening_m=5e-4, maximum_area_m2=5e-5,
+        leakage_area_m2=1e-12, parameterization=:maximum_area, opening_table_m=[0, 5e-4],
+        area_table_m2=[1e-12, 5e-5], discharge_coefficient=0.7, laminar_spec=:pressure_ratio,
+        laminar_pressure_ratio=0.999, critical_reynolds=12)
+
+유압 4방향 밸브 A~K, 포트 (P, A, B, T). 유로는 `FOUR_WAY_VARIANT_PATHS`다: 처음 열림은 ±h_max/2,
+"늘 열림" 유로는 최대 면적, 우회 유로는 안쪽 절점 T1을 거치는 직렬 오리피스 두 개다 (PC Simscape 비교, 작업 175).
+"""
+function FourWayDirectionalValveVariantH(; variant=:A, maximum_opening_m=5e-4, maximum_area_m2=5e-5,
+        leakage_area_m2=1e-12, parameterization=:maximum_area, opening_table_m=[0, 5e-4],
+        area_table_m2=[1e-12, 5e-5], discharge_coefficient=0.7, laminar_spec=:pressure_ratio,
+        laminar_pressure_ratio=0.999, critical_reynolds=12)
+    variant = liquid_choice(variant, :variant, Tuple(sort(collect(keys(FOUR_WAY_VARIANT_PATHS)))))
+    maximum_opening_m = positive_valve_parameter(maximum_opening_m, :maximum_opening_m)
+    area = hydraulic_path_area(; maximum_opening_m, maximum_area_m2, leakage_area_m2, parameterization,
+        opening_table_m, area_table_m2)
+    table = FOUR_WAY_VARIANT_PATHS[variant]
+    paths = [four_way_variant_path(entry..., maximum_opening_m) for entry in table.direct]
+    series_paths = SeriesValvePath[]
+    for (port_from, port_to, first, second) in table.series
+        push!(series_paths, SeriesValvePath(port_from, port_to,
+            four_way_variant_path(port_from, port_to, first..., maximum_opening_m),
+            four_way_variant_path(port_from, port_to, second..., maximum_opening_m)))
+    end
+    return SpoolValveH(paths, 4; area, discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds,
+        series_paths)
+end
+
+"""
+    IdealFourWayValveH(maximum_opening_m, maximum_area_m2, leakage_area_m2, discharge_coefficient, fluid)
+
+유압 이상 4방향 밸브, 포트 (P, A, B, T), 입력 x [m]. 부하 유량은 공급 압력 p_s = p_P − p_T와
+부하 압력 p_L = p_A − p_B로만 정해진다 (PC Simscape 비교, 작업 175):
+
+    Δ = p_s − s p_L,  q_L = s C_d S(x) √(|Δ|/ρ) sign Δ,  s = sign x (x = 0이면 +1)
+    S(x) = S_leak + S_max clamp(|x|/h_max, 0, 1)
+
+x > 0이면 P→A, B→T로, x < 0이면 P→B, A→T로 흐른다. 층류 구간은 없다.
+"""
+struct IdealFourWayValveH <: Component
+    maximum_opening_m::Float64
+    maximum_area_m2::Float64
+    leakage_area_m2::Float64
+    discharge_coefficient::Float64
+    fluid::HydraulicFluid
+end
+
+with_domain_parameters(component::IdealFourWayValveH, port_parameters) =
+    replace_valve_fluid(component, port_parameters[1])
+port_domains(::IdealFourWayValveH) = ntuple(_ -> Hydraulic, 4)
+component_inputs(::IdealFourWayValveH) = 1
+is_linear(::IdealFourWayValveH) = false
+
+@inline function evaluate!(residual, jacobian, component::IdealFourWayValveH, view, point, mode)
+    position_m = input(point, view, 1)
+    side = position_m < 0 ? -1.0 : 1.0
+    fraction = min(abs(position_m) / component.maximum_opening_m, 1.0)
+    area_m2 = component.leakage_area_m2 + component.maximum_area_m2 * fraction
+    pressures = (across(point, view, 1), across(point, view, 2), across(point, view, 3), across(point, view, 4))
+    difference_Pa = pressures[1] - pressures[4] - side * (pressures[2] - pressures[3])
+    density = component.fluid.density_kg_m3
+    gain = side * component.discharge_coefficient * area_m2
+    flow = gain * sqrt(abs(difference_Pa) / density) * sign(difference_Pa)
+    # ∂q/∂Δ = s C_d S / (2 √(ρ |Δ|)). Δ = 0 근처에서는 기울기만 1 Pa로 막는다.
+    slope = gain / (2 * sqrt(density * max(abs(difference_Pa), 1.0)))
+    difference_slopes = (1.0, -side, side, -1.0)
+    port_signs = (side, -1.0, 1.0, -side)
+    for row in 1:4
+        add_flow!(residual, view, row, port_signs[row] * flow)
+        node_row = port_node(view, row)
+        for column in 1:4
+            add_jacobian!(jacobian, node_row, port_node(view, column),
+                port_signs[row] * slope * difference_slopes[column])
         end
     end
-    return FourWayDirectionalValveH(; initial_opening_PA_m=offsets[1], initial_opening_PB_m=offsets[2],
-        initial_opening_AT_m=offsets[3], initial_opening_BT_m=offsets[4], maximum_opening_m, keywords...)
+    return nothing
 end
 
 """
     FourWayIdealValveH(; maximum_opening_m=5e-4, maximum_area_m2=5e-5, leakage_area_m2=1e-12,
-        discharge_coefficient=0.7, laminar_spec=:pressure_ratio,
-        laminar_pressure_ratio=0.999, critical_reynolds=12)
+        discharge_coefficient=0.7)
 
-유압 이상 4방향 밸브 (모든 x₀ = 0, 겹침 없음). `FourWayDirectionalValveH`의 특수한 경우다.
+유압 이상 4방향 밸브 (`IdealFourWayValveH`), 포트 (P, A, B, T).
 """
 function FourWayIdealValveH(; maximum_opening_m=5e-4, maximum_area_m2=5e-5, leakage_area_m2=1e-12,
-        discharge_coefficient=0.7, laminar_spec=:pressure_ratio,
-        laminar_pressure_ratio=0.999, critical_reynolds=12)
-    return FourWayDirectionalValveH(; maximum_opening_m, maximum_area_m2, leakage_area_m2, discharge_coefficient,
-        laminar_spec, laminar_pressure_ratio, critical_reynolds)
+        discharge_coefficient=0.7)
+    leakage_area_m2, maximum_area_m2 = leakage_and_maximum_area(leakage_area_m2, maximum_area_m2)
+    return IdealFourWayValveH(positive_valve_parameter(maximum_opening_m, :maximum_opening_m), maximum_area_m2,
+        leakage_area_m2, positive_valve_parameter(discharge_coefficient, :discharge_coefficient),
+        DEFAULT_HYDRAULIC_FLUID)
 end
 
 """
     SixWayDirectionalValveAH(; initial_opening_bypass_m=5e-4, keywords...)
 
-유압 6방향 밸브 A, 포트 (P, A, B, T, C, D). 4방향 경로 네 개와 가운데 우회 경로 C→D (열림 x₀_CD − |u|)다.
-우회 경로 모델은 가정이다 (Simscape 매개변수 CSV로 확인 대기).
+유압 6방향 밸브 A, 포트 (P, A, B, T, C, D). 4방향 경로 네 개와 C→D 우회 유로다.
+우회 유로는 직렬 오리피스 둘 (열림 x₀ − u, x₀ + u)이다 (PC Simscape 비교, 작업 175).
 """
 function SixWayDirectionalValveAH(; initial_opening_PA_m=0, initial_opening_PB_m=0, initial_opening_AT_m=0,
         initial_opening_BT_m=0, initial_opening_bypass_m=5e-4, maximum_opening_m=5e-4, maximum_area_m2=5e-5,
@@ -342,6 +415,8 @@ function SixWayDirectionalValveAH(; initial_opening_PA_m=0, initial_opening_PB_m
         valve_parameter(initial_opening_BT_m, :initial_opening_BT_m))
     paths = four_way_paths(offsets)
     bypass_m = valve_parameter(initial_opening_bypass_m, :initial_opening_bypass_m)
-    push!(paths, ValvePath(5, 6, bypass_m, 1.0; symmetric=true))
-    return SpoolValveH(paths, 6; area, discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)
+    # 우회 유로는 직렬 오리피스 둘이고 처음 열림은 같고 방향이 반대다 (PC Simscape 비교, 작업 175).
+    series_paths = [SeriesValvePath(5, 6, ValvePath(5, 6, bypass_m, -1.0), ValvePath(5, 6, bypass_m, 1.0))]
+    return SpoolValveH(paths, 6; area, discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds,
+        series_paths)
 end

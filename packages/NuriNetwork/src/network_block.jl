@@ -123,6 +123,11 @@ function save_network_recording_state!(work)
 end
 
 function restore_network_recording_state!(work)
+    # 상태가 없는 회로망은 걸음 사이에 풀지 않으므로 기록 시각의 해를 다음 기록의 Newton 시작값으로 둔다.
+    # 되돌리면 기록마다 처음 시작값에서 다시 풀어 Newton이 발산할 수 있다 (작업 175, 습공기·2상 밸브).
+    if isempty(work.cache_x)
+        return nothing
+    end
     copyto!(work.z, work.saved_z)
     work.cached = work.saved_cached
     work.cache_time_s = work.saved_cache_time_s

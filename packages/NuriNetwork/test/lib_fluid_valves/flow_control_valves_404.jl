@@ -75,7 +75,7 @@ end
         check_valve_jacobian(valve, [IL_LOW_PA, IL_LOW_PA + 30.0]; inputs=[position], relative_step=1e-9)
     end
     h_cases = (
-        (GateValveH(; smoothing_factor=0), NuriNetwork.GateGeometry(5e-3), 2e-3),
+        (GateValveH(; smoothing_factor=0), NuriNetwork.HydraulicGateGeometry(5e-3), 2e-3),
         (NeedleValveH(; smoothing_factor=0), NuriNetwork.NeedleGeometry(5e-3, π / 2), 1e-3),
         (PoppetValveH(; smoothing_factor=0), NuriNetwork.StemPoppetGeometry(0.01, 2π / 3), 1e-3),
         (BallValveH(; smoothing_factor=0), NuriNetwork.SharpBallPoppetGeometry(5e-3, 2.5e-3), 1e-3),
@@ -108,6 +108,10 @@ const DOMAIN_FLOW_VALVE_CASES = (
         largest = NuriNetwork.geometry_maximum_area(valve.geometry)
         restriction = restriction_type(; minimum_area_m2=1e-12, maximum_area_m2=largest,
             area_m2=valve.flow.area_m2)
+        if domain === :G || domain === :MA
+            # 기체·습공기 밸브는 이상 노즐 유량 식을 쓴다 (작업 175).
+            restriction = NuriNetwork.valve_nozzle(restriction)
+        end
         valve_outputs = domain_orifice_outputs(domain_orifice_network(domain, valve), 0.0, position; t_end=0.1)
         reference = domain_orifice_outputs(domain_orifice_network(domain, restriction), 0.0, area; t_end=0.1)
         difference = maximum(abs, valve_outputs .- reference) / maximum(abs, reference)

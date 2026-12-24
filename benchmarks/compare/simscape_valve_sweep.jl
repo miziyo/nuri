@@ -131,7 +131,17 @@ function case_system(item)
         end
         add_wave!(signal["wave"], 0.0, signal["nuri_scale"])
     end
-    add_block!(system, "net", NetworkBlock(network))
+    block = NetworkBlock(network)
+    if domain == "P2"
+        # 체적실이 없는 2상 회로는 절점 에너지의 공칭 시작값 1.5e6 J/kg (2상)에서 t = 0 Newton이 수렴하지 않는다
+        # (공통 문제, test/lib_fluid_systems/receiver_accumulator_2p.jl과 같다). 저장조 물 (293.15 K 액체) 근처에서 시작한다.
+        for (name, index) in network.nodes
+            if endswith(name, "#U")
+                block.initial_algebraic[index] = 1e5
+            end
+        end
+    end
+    add_block!(system, "net", block)
     for k in 1:input_count
         connect!(system, ("u$k", 1), ("net", k))
     end
