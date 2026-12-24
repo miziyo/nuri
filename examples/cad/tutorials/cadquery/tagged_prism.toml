@@ -1,0 +1,43 @@
+# 튜토리얼: CadQuery Examples, Tagging objects #2. https://cadquery.readthedocs.io/en/stable/examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/cadquery/tagged_prism.toml
+
+[model]
+name = "tagged_prism"
+
+[[feature]]
+id = "prism"
+type = "extrude"
+plane = "xy"
+distance = "4 mm"
+lines = [
+  { id = "s1", to = ["2.5 mm * cos(1 * 360 / 3)", "2.5 mm * sin(1 * 360 / 3)"] },
+  { id = "s2", to = ["2.5 mm * cos(2 * 360 / 3)", "2.5 mm * sin(2 * 360 / 3)"] },
+  { id = "s3", to = ["2.5 mm * cos(3 * 360 / 3)", "2.5 mm * sin(3 * 360 / 3)"] },
+]
+
+[[feature]]
+id = "ball"
+type = "revolve"
+plane = "xz"
+axis = "z"
+lines = [
+  { id = "round", to = [0, "12 mm"], through = ["10 mm", "2 mm"] },
+  { id = "center", to = [0, "-8 mm"] },
+]
+
+[[feature]]
+id = "bore"
+type = "extrude"
+operation = "cut"
+plane = "yz"
+direction = "both"
+distance = "30 mm"
+circle = { center = [0, 0], diameter = "2 mm" }
+
+[[feature]]
+id = "second"
+type = "pattern"
+features = ["bore"]
+axis = "z"
+angle = 60
+count = 2

@@ -1,0 +1,61 @@
+# 튜토리얼: build123d 0.15 Tutorials, placing_features. https://build123d.readthedocs.io/en/latest/index.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_steps/fan_panel.toml
+
+[model]
+name = "fan_panel"
+
+[[feature]]
+id = "panel"
+type = "extrude"
+plane = "xz"
+direction = "negative"
+distance = "3 mm"
+rectangle = { corner = ["-85 mm", "-50 mm"], size = ["170 mm", "100 mm"] }
+
+[[feature]]
+id = "corner"
+type = "fillet"
+between = [["panel.side.left", "panel.side.top"], ["panel.side.top", "panel.side.right"], ["panel.side.right", "panel.side.bottom"], ["panel.side.bottom", "panel.side.left"]]
+radius = "6 mm"
+
+[[feature]]
+id = "mount"
+type = "hole"
+face = "panel.end"
+at = [["77 mm", "42 mm"], ["-77 mm", "42 mm"], ["-77 mm", "-42 mm"], ["77 mm", "-42 mm"]]
+diameter = "4.5 mm"
+
+[[feature]]
+id = "fan_screw"
+type = "hole"
+face = "panel.end"
+at = [["65 mm", "25 mm"], ["15 mm", "25 mm"], ["15 mm", "-25 mm"], ["65 mm", "-25 mm"], ["-15 mm", "25 mm"], ["-65 mm", "25 mm"], ["-65 mm", "-25 mm"], ["-15 mm", "-25 mm"]]
+diameter = "4.4 mm"
+
+[[feature]]
+id = "vent"
+type = "extrude"
+operation = "cut"
+face = "panel.end"
+distance = "through"
+lines = [
+  { id = "low", to = ["59 mm + 6 mm * cos(30) - -2 mm * sin(30)", "6 mm * sin(30) - 2 mm * cos(30)"] },
+  { id = "nose", to = ["59 mm + 6 mm * cos(30) - 2 mm * sin(30)", "6 mm * sin(30) + 2 mm * cos(30)"], through = ["59 mm + 8 mm * cos(30) - 0 mm * sin(30)", "8 mm * sin(30) + 0 mm * cos(30)"] },
+  { id = "high", to = ["59 mm - 6 mm * cos(30) - 2 mm * sin(30)", "-6 mm * sin(30) + 2 mm * cos(30)"] },
+  { id = "tail", to = ["59 mm - 6 mm * cos(30) - -2 mm * sin(30)", "-6 mm * sin(30) - 2 mm * cos(30)"], through = ["59 mm - 8 mm * cos(30) - 0 mm * sin(30)", "-8 mm * sin(30) + 0 mm * cos(30)"] },
+]
+
+[[feature]]
+id = "vents"
+type = "pattern"
+features = ["vent"]
+axis = "y"
+center = ["40 mm", 0]
+count = 10
+
+[[feature]]
+id = "second_fan"
+type = "pattern"
+features = ["vent", "vents"]
+count = 2
+move = ["-80 mm", 0, 0]

@@ -1,0 +1,34 @@
+# 튜토리얼: CadQuery Examples, Polygons. https://cadquery.readthedocs.io/en/stable/examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/cadquery/polygons.toml
+
+[model]
+name = "polygons"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+offset = "-0.25 mm / 2"
+distance = "0.25 mm"
+rectangle = { corner = ["-3 mm / 2", "-4 mm / 2"], size = ["3 mm", "4 mm"] }
+
+[[feature]]
+id = "hexagon"
+type = "extrude"
+operation = "cut"
+face = "body.end"
+distance = "0.25 mm"
+lines = [
+  { id = "s1", to = ["0.5 mm * cos(1 * 360 / 6)", "0.75 mm + 0.5 mm * sin(1 * 360 / 6)"] },
+  { id = "s2", to = ["0.5 mm * cos(2 * 360 / 6)", "0.75 mm + 0.5 mm * sin(2 * 360 / 6)"] },
+  { id = "s3", to = ["0.5 mm * cos(3 * 360 / 6)", "0.75 mm + 0.5 mm * sin(3 * 360 / 6)"] },
+  { id = "s4", to = ["0.5 mm * cos(4 * 360 / 6)", "0.75 mm + 0.5 mm * sin(4 * 360 / 6)"] },
+  { id = "s5", to = ["0.5 mm * cos(5 * 360 / 6)", "0.75 mm + 0.5 mm * sin(5 * 360 / 6)"] },
+  { id = "s6", to = ["0.5 mm * cos(6 * 360 / 6)", "0.75 mm + 0.5 mm * sin(6 * 360 / 6)"] },
+]
+
+[[feature]]
+id = "second"
+type = "mirror"
+features = ["hexagon"]
+plane = "xz"

@@ -1,0 +1,44 @@
+# 튜토리얼: FreeCAD Creating_a_simple_part_with_Part_WB. https://wiki.freecad.org/Creating_a_simple_part_with_Part_WB
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/freecad/simple_part_countersunk.toml
+
+[model]
+name = "simple_part_countersunk"
+
+[parameters]
+length = "100 mm"
+height = "50 mm"
+slope = "50 mm"
+width = "30 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xz"
+distance = "width"
+lines = [
+  { id = "bottom", to = ["length", 0] },
+  { id = "right", to = ["length", "height"] },
+  { id = "top", to = ["slope", "height"] },
+  { id = "slant", to = [0, "height - slope * tan(30)"] },
+  { id = "left", to = [0, 0] },
+]
+
+[[feature]]
+id = "round"
+type = "fillet"
+between = [["body.side.top", "body.side.right"]]
+radius = "20 mm"
+
+[[feature]]
+id = "bore"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+distance = "through"
+circle = { center = ["65 mm", "15 mm"], diameter = "10 mm" }
+
+[[feature]]
+id = "sink"
+type = "chamfer"
+between = [["bore.side.round", "body.side.top"]]
+distance = "2 mm"

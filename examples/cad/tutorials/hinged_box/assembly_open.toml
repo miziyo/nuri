@@ -1,0 +1,94 @@
+# 튜토리얼: build123d 0.15 Tutorials, hinged_box. https://build123d.readthedocs.io/en/latest/index.html
+# 만들기: julia --project=. bin/nuri.jl assembly build examples/cad/tutorials/hinged_box/assembly_open.toml
+
+[assembly]
+name = "hinged_box"
+
+[parameters]
+# 뚜껑을 연 각도. 0도는 닫힌 자리다.
+opening = "110"
+
+[[part]]
+id = "box"
+file = "examples/cad/tutorials/hinged_box/box.toml"
+fixed = true
+
+[[part]]
+id = "box_leaf"
+file = "examples/cad/tutorials/hinged_box/box_leaf.toml"
+at = ["-150 mm", 0, "95 mm"]
+turn = [0, 90, 180]
+
+[[part]]
+id = "lid_leaf"
+file = "examples/cad/tutorials/hinged_box/lid_leaf.toml"
+at = ["-155 mm", 0, "115 mm"]
+turn = [0, -110, 0]
+
+[[part]]
+id = "lid"
+file = "examples/cad/tutorials/hinged_box/lid.toml"
+at = ["-200 mm", 0, "260 mm"]
+turn = [0, -110, 0]
+
+[[part]]
+id = "pin"
+file = "examples/cad/tutorials/hinged_box/pin.toml"
+at = ["-155 mm", "-60 mm", "115 mm"]
+turn = [-90, 0, 0]
+
+[[mate]]
+id = "leaf_seat"
+type = "contact"
+faces = ["box/body.side.left", "box_leaf/sheet.start"]
+
+[[mate]]
+id = "leaf_low"
+type = "coaxial"
+faces = ["box/pilot.1.wall", "box_leaf/screw.3.sink"]
+
+[[mate]]
+id = "leaf_high"
+type = "coaxial"
+faces = ["box/pilot.3.wall", "box_leaf/screw.1.sink"]
+
+[[mate]]
+id = "hinge"
+type = "coaxial"
+faces = ["box_leaf/hem.side.inside", "lid_leaf/hem.side.inside"]
+
+[[mate]]
+id = "hinge_end"
+type = "flush"
+faces = ["box_leaf/sheet.side.bottom", "lid_leaf/sheet.side.top"]
+
+[[mate]]
+id = "opening"
+type = "angle"
+faces = ["box/body.start", "lid_leaf/sheet.start"]
+angle = "opening"
+
+[[mate]]
+id = "lid_seat"
+type = "contact"
+faces = ["lid/body.end", "lid_leaf/sheet.start"]
+
+[[mate]]
+id = "lid_low"
+type = "coaxial"
+faces = ["lid/pilot.1.wall", "lid_leaf/screw.1.sink"]
+
+[[mate]]
+id = "lid_high"
+type = "coaxial"
+faces = ["lid/pilot.3.wall", "lid_leaf/screw.3.sink"]
+
+[[mate]]
+id = "pin_line"
+type = "coaxial"
+faces = ["box_leaf/hem.side.inside", "pin/shank.side.round"]
+
+[[mate]]
+id = "pin_head"
+type = "contact"
+faces = ["box_leaf/hem.end", "pin/head.start"]

@@ -1,0 +1,60 @@
+# 튜토리얼: build123d 0.15 Tutorials, hinged_box. https://build123d.readthedocs.io/en/latest/index.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/hinged_box/box_leaf.toml
+
+[model]
+name = "box_leaf"
+
+[parameters]
+width = "50 mm"
+length = "120 mm"
+sheet_thickness = "2 mm"
+bore = "2.5 mm"
+barrel = "bore + sheet_thickness"
+screw = "0.6 * width"
+notch = "length / 4"
+# 말린 부분이 판에 닿을 때까지 돈 각도
+turn = "360 - acos((barrel - sheet_thickness) / barrel)"
+
+[[feature]]
+id = "sheet"
+type = "extrude"
+plane = "xy"
+distance = "sheet_thickness"
+rectangle = { corner = [0, "-length / 2"], size = ["width", "length"] }
+
+[[feature]]
+id = "screw"
+type = "hole"
+face = "sheet.end"
+at = [["screw", "-length / 3"], ["screw", 0], ["screw", "length / 3"]]
+diameter = "6 mm"
+countersink = "10 mm"
+countersink_angle = 82
+
+[[feature]]
+id = "hem"
+type = "extrude"
+plane = "xz"
+direction = "both"
+distance = "length"
+lines = [
+  { id = "outside", to = ["-barrel * sin(turn)", "barrel - barrel * cos(turn)"], through = ["-barrel * sin(turn / 2)", "barrel - barrel * cos(turn / 2)"] },
+  { id = "end", to = ["-bore * sin(turn)", "barrel - bore * cos(turn)"] },
+  { id = "inside", to = [0, "sheet_thickness"], through = ["-bore * sin(turn / 2)", "barrel - bore * cos(turn / 2)"] },
+  { id = "root", to = [0, 0] },
+]
+
+[[feature]]
+id = "notch"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+distance = "2 * barrel"
+rectangle = { corner = ["-5 * sheet_thickness", "-5 * length / 24 - notch / 2"], size = ["7.5 * sheet_thickness", "notch"] }
+
+[[feature]]
+id = "notches"
+type = "pattern"
+features = ["notch"]
+count = 2
+move = [0, "5 * length / 12", 0]

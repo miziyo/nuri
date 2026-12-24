@@ -1,0 +1,26 @@
+# 튜토리얼: build123d Introductory Examples 15. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex15_mirrored_outline.toml
+
+[model]
+name = "ex15_mirrored_outline"
+
+[parameters]
+a = "80 mm"
+b = "40 mm"
+c = "20 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+distance = "c"
+lines = [
+  { id = "bottom", to = ["a", 0] },
+  { id = "right", to = ["a", "b"] },
+  { id = "right_top", to = ["a - c", "b"] },
+  { id = "right_inside", to = ["a - c", "b - c"] },
+  { id = "middle", to = ["c - a", "b - c"] },
+  { id = "left_inside", to = ["c - a", "b"] },
+  { id = "left_top", to = ["-a", "b"] },
+  { id = "left", to = ["-a", 0] },
+]

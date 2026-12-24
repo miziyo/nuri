@@ -1,0 +1,35 @@
+# 튜토리얼: build123d 0.15 Tutorials, hinged_box. https://build123d.readthedocs.io/en/latest/index.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/hinged_box/box.toml
+
+[model]
+name = "box"
+
+[parameters]
+depth = "300 mm"
+length = "300 mm"
+height = "100 mm"
+wall = "10 mm"
+spacing = "40 mm"
+screw = "30 mm"
+barrel = "4.5 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+distance = "height"
+rectangle = { corner = ["-depth / 2", "-length / 2"], size = ["depth", "length"] }
+
+[[feature]]
+id = "room"
+type = "shell"
+open = ["body.end"]
+thickness = "wall"
+
+[[feature]]
+id = "pilot"
+type = "hole"
+face = "body.side.left"
+at = [["-spacing", "height + wall + barrel - screw"], [0, "height + wall + barrel - screw"], ["spacing", "height + wall + barrel - screw"]]
+diameter = "6 mm"
+depth = "10 mm"

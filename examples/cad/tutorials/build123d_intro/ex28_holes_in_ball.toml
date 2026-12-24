@@ -1,0 +1,36 @@
+# 튜토리얼: build123d Introductory Examples 28. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex28_holes_in_ball.toml
+
+[model]
+name = "ex28_holes_in_ball"
+
+[parameters]
+width = "80 mm"
+thickness = "10 mm"
+
+[[feature]]
+id = "ball"
+type = "revolve"
+plane = "xz"
+axis = "z"
+lines = [
+  { id = "round", to = [0, "width / 2"], through = ["width / 2", 0] },
+  { id = "center", to = [0, "-width / 2"] },
+]
+
+[[feature]]
+id = "bore"
+type = "extrude"
+operation = "cut"
+plane = "yz"
+circle = { center = [0, "thickness / 2"], diameter = "thickness" }
+direction = "both"
+distance = "2 * width"
+
+[[feature]]
+id = "bores"
+type = "pattern"
+features = ["bore"]
+axis = "z"
+angle = 60
+count = 3

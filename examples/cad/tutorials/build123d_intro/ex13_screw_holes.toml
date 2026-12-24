@@ -1,0 +1,35 @@
+# 튜토리얼: build123d Introductory Examples 13. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex13_screw_holes.toml
+
+[model]
+name = "ex13_screw_holes"
+
+[parameters]
+a = "40 mm"
+b = "4 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+offset = "-5 mm"
+circle = { center = [0, 0], diameter = "100 mm" }
+distance = "10 mm"
+
+[[feature]]
+id = "sunk"
+type = "hole"
+face = "body.end"
+at = [["a", 0], [0, "a"], ["-a", 0], [0, "-a"]]
+diameter = "2 * b"
+countersink = "4 * b"
+countersink_angle = 82
+
+[[feature]]
+id = "bored"
+type = "hole"
+face = "body.end"
+at = [["a * cos(45)", "a * sin(45)"], ["-a * cos(45)", "a * sin(45)"], ["-a * cos(45)", "-a * sin(45)"], ["a * cos(45)", "-a * sin(45)"]]
+diameter = "2 * b"
+counterbore = "4 * b"
+counterbore_depth = "b"

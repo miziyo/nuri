@@ -1,0 +1,239 @@
+# 튜토리얼: CadQuery Examples, Braille Example. https://cadquery.readthedocs.io/en/stable/examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/cadquery/braille.toml
+
+[model]
+name = "braille"
+
+[parameters]
+r = "(0.65 mm * 0.65 + 0.5 mm * 0.5) / 2 / 0.5"
+base = "1 mm + r"
+
+[[feature]]
+id = "plate"
+type = "extrude"
+plane = "xy"
+rectangle = { corner = [0, 0], size = ["127.5 mm", "10 mm"] }
+distance = "base"
+
+[[feature]]
+id = "dot1"
+type = "revolve"
+plane = "xz"
+offset = "2.5 mm"
+axis = "z"
+axis_at = "5 mm"
+lines = [
+  { id = "round", to = ["5 mm", "base + r"], through = ["5 mm + r * sin(45)", "base + r * cos(45)"] },
+  { id = "center", to = ["5 mm", "base"] },
+  { id = "low", to = ["5 mm + r", "base"] },
+]
+
+[[feature]]
+id = "dot2"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["6 mm", 0, 0]
+
+[[feature]]
+id = "dot3"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["9.5 mm", "5 mm", 0]
+
+[[feature]]
+id = "dot4"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["9.5 mm", "2.5 mm", 0]
+
+[[feature]]
+id = "dot5"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["12 mm", "5 mm", 0]
+
+[[feature]]
+id = "dot6"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["18 mm", 0, 0]
+
+[[feature]]
+id = "dot7"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["21.5 mm", "5 mm", 0]
+
+[[feature]]
+id = "dot8"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["21.5 mm", "2.5 mm", 0]
+
+[[feature]]
+id = "dot9"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["21.5 mm", 0, 0]
+
+[[feature]]
+id = "dot10"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["24 mm", "2.5 mm", 0]
+
+[[feature]]
+id = "dot11"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["30 mm", 0, 0]
+
+[[feature]]
+id = "dot12"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["33.5 mm", "5 mm", 0]
+
+[[feature]]
+id = "dot13"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["36 mm", "2.5 mm", 0]
+
+[[feature]]
+id = "dot14"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["42 mm", 0, 0]
+
+[[feature]]
+id = "dot15"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["45.5 mm", "5 mm", 0]
+
+[[feature]]
+id = "dot16"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["48 mm", "2.5 mm", 0]
+
+[[feature]]
+id = "dot17"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["54 mm", 0, 0]
+
+[[feature]]
+id = "dot18"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["60 mm", 0, 0]
+
+[[feature]]
+id = "dot19"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["66 mm", 0, 0]
+
+[[feature]]
+id = "dot20"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["69.5 mm", "5 mm", 0]
+
+[[feature]]
+id = "dot21"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["72 mm", "5 mm", 0]
+
+[[feature]]
+id = "dot22"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["78 mm", 0, 0]
+
+[[feature]]
+id = "dot23"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["84 mm", 0, 0]
+
+[[feature]]
+id = "dot24"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["90 mm", 0, 0]
+
+[[feature]]
+id = "dot25"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["93.5 mm", "5 mm", 0]
+
+[[feature]]
+id = "dot26"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["102 mm", 0, 0]
+
+[[feature]]
+id = "dot27"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["108 mm", 0, 0]
+
+[[feature]]
+id = "dot28"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["114 mm", 0, 0]
+
+[[feature]]
+id = "dot29"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["117.5 mm", "5 mm", 0]
+
+[[feature]]
+id = "dot30"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["120 mm", "5 mm", 0]
+
+[[feature]]
+id = "dot31"
+type = "pattern"
+features = ["dot1"]
+count = 2
+move = ["120 mm", "2.5 mm", 0]

@@ -1,0 +1,22 @@
+# 튜토리얼: CadQuery Examples, Mirroring From Faces. https://cadquery.readthedocs.io/en/stable/examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/cadquery/mirror_on_face.toml
+
+[model]
+name = "mirror_on_face"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+distance = "1 mm"
+lines = [
+  { id = "left", to = [0, "1 mm"] },
+  { id = "top", to = ["1 mm", "1 mm"] },
+  { id = "right", to = ["1 mm", "0.5 mm"] },
+  { id = "slope", to = [0, 0] },
+]
+
+[[feature]]
+id = "twin"
+type = "mirror"
+face = "body.side.right"

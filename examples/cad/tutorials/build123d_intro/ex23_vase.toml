@@ -1,0 +1,21 @@
+# 튜토리얼: build123d Introductory Examples 23. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex23_vase.toml
+
+[model]
+name = "ex23_vase"
+
+[[feature]]
+id = "vase"
+type = "revolve"
+plane = "xz"
+axis = "z"
+lines = [
+  { id = "ball_top", to = ["-25 mm", "35 mm"], through = ["-25 mm * cos(45)", "35 mm + 25 mm * sin(45)"] },
+  { id = "wall", to = ["-25 mm", 0] },
+  { id = "foot", to = ["-20 mm", 0] },
+  { id = "inside", to = ["-20 mm", "5 mm"] },
+  { id = "slope", to = ["-15 mm", "10 mm"] },
+  { id = "neck", to = ["-15 mm", "15 mm"] },
+  { id = "ball_low", to = [0, "10 mm"], through = ["-25 mm * sin(15)", "35 mm - 25 mm * cos(15)"] },
+  { id = "center", to = [0, "60 mm"] },
+]

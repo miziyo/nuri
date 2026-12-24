@@ -9,17 +9,21 @@
 - 공통: `id`, `type`.
 - `sketch`: `plane`과 `offset_mm` 또는 `face`. 이 평면을 뒤의 작업이 `sketch` (id)로 쓴다.
 - `extrude`: `operation` (`"new"`, `"add"`, `"cut"`), `plane`과 `offset_mm` 또는 `face` 또는 `sketch`, `edges` 또는 `circle` 또는 `ellipse`, 구멍이 있으면 `inner` (같은 꼴의 목록),
-  `direction`, `distance_mm` (끝까지면 `through = true`).
-- `loft`: `operation`, `sections` (스케치마다 `sketch`와 `edges` 또는 `circle`).
+  면의 테두리를 밀면 이것들 대신 `outline`, `direction`, `distance_mm` (끝까지면 `through = true`), 비틀면 `twist_deg`와 `twist_at_mm`.
+- `plane`: `extrude`와 같은 자리, 띄우는 거리 `lift_mm`, 돌리면 `axis`, `through_mm`, `angle_deg`. 뒤의 작업이 `face`에 이 `id`를 쓴다.
+- `loft`: `operation`, `sections` (스케치마다 `sketch`와 `edges` 또는 `circle`), `smooth`.
+- `sweep`: `operation`, `sketch`와 윤곽, `path` (`sketch`, `start_mm`, `edges`) 또는 `helix`.
+- `draft`: `faces`, `from`, `angle_deg`. `text`: `text`, `at_mm`, `size_mm`, `depth_mm`, `turn_deg`, `font`, `bold`.
+- 윤곽의 변 (`edges`): `to`, 있으면 `through` (원호), `center_mm`와 `radii_mm` (타원), `spline_mm` (지날 점), `bezier_mm`와 `weights`.
 - `hole`: `face`, `centers_mm`, `radius_mm`, `depth_mm` (끝까지면 `through = true`), 있으면 `seat_radius_mm`와 `seat_depth_mm`, `sink_radius_mm`와 `sink_depth_mm`.
 - `revolve`: `extrude`와 같은 스케치, `axis`, `axis_at_mm`, `angle_deg`, `direction`.
 - `fillet`, `chamfer`: `between`, `around`, `size_mm`.
-- `shell`: `open`, `thickness_mm`.
+- `shell`: `open` (비어 있으면 닫힌 채로), `thickness_mm`, `outside`, `round_corners`.
 - `import`: `path` (절대 경로). `build_model`이 `faces` (면 번호 순서의 넓이와 중심)를 더한다.
 - `remove`: `faces`.
 - `inner_space`: `openings` (비어 있으면 엔진이 찾는다).
 - `pattern`: `features`, `count`, `move_mm` 또는 `axis`와 `center_mm`와 `angle_deg`.
-- `mirror`: `plane`, `offset_mm`, `features` (비어 있으면 형상 전체).
+- `mirror`: `plane`과 `offset_mm` 또는 `face`, `features` (비어 있으면 형상 전체).
 """
 struct BuildPlan
     name::String
@@ -52,7 +56,7 @@ function active_features(model::CadModel)
     return filter(feature -> !get(feature, "off", false), model.features[1:last_number])
 end
 
-const SOLID_TYPES = ("extrude", "revolve", "loft", "import")
+const SOLID_TYPES = ("extrude", "revolve", "loft", "sweep", "text", "import")
 
 # 입체를 만드는 작업이 있는지
 has_shape(steps::AbstractVector) = any(step -> step["type"] in SOLID_TYPES, steps)
@@ -72,10 +76,10 @@ has_shape(model::CadModel) = has_shape(active_features(model))
 function feature_uses(feature::AbstractDict)
     uses = String[]
     names(value) = value isa AbstractString ? [value] : value isa AbstractVector ? reduce(vcat, names.(value); init=String[]) : String[]
-    for key in ("profile", "profiles", "features")
+    for key in ("profile", "profiles", "path", "features")
         append!(uses, names(get(feature, key, nothing)))
     end
-    for key in ("face", "faces", "open", "openings", "between", "around")
+    for key in ("face", "faces", "open", "openings", "between", "around", "from", "outline")
         append!(uses, [first(split(name, '.')) for name in names(get(feature, key, nothing))])
     end
     return unique!(uses)
@@ -205,17 +209,33 @@ end
 
 function plan_feature(::Val{:sketch}, feature, model::CadModel, is_first::Bool)
     step = add_sketch_plane!(Dict{String, Any}(), feature, model, is_first)
-    # 윤곽이 닫혔는지는 쓰는 작업이 본다. 여기서는 조건이 서로 맞는지만 본다.
-    solve_sketch(read_sketch(feature["sketch"], model, place(feature, "sketch")))
+    if haskey(feature, "sketch") && !any(haskey(feature, key) for key in ("lines", "rectangle", "circle", "ellipse"))
+        # 윤곽이 닫혔는지는 쓰는 작업이 본다. 여기서는 조건이 서로 맞는지만 본다.
+        solve_sketch(read_sketch(feature["sketch"], model, place(feature, "sketch")))
+    else
+        add_profile!(Dict{String, Any}(), feature, model)
+    end
     return step
 end
 
 function plan_feature(::Val{:extrude}, feature, model::CadModel, is_first::Bool)
     step = plan_sketch(feature, model, is_first)
-    if feature["distance"] == "through" && step["operation"] != "cut"
+    if feature["distance"] == "through" && step["operation"] ∉ ("cut", "common")
         throw(ModelError("bad_value", "only a cut can use \"through\""; where=place(feature, "distance")))
     end
-    return add_depth!(step, feature["distance"], "distance_mm", model, place(feature, "distance"))
+    add_depth!(step, feature["distance"], "distance_mm", model, place(feature, "distance"))
+    twist = plain_number(get(feature, "twist", 0), model, place(feature, "twist"))
+    if twist != 0
+        if haskey(step, "outline")
+            throw(ModelError("bad_value", "a twist needs a sketched profile"; where=place(feature, "twist")))
+        end
+        if step["through"]
+            throw(ModelError("bad_value", "a twist needs a length as `distance`"; where=place(feature, "distance")))
+        end
+        step["twist_deg"] = twist
+        step["twist_at_mm"] = point_mm(get(feature, "twist_at", [0, 0]), model, place(feature, "twist_at"))
+    end
+    return step
 end
 
 const PLANE_AXIS_NAMES = Dict("xy" => ("x", "y"), "xz" => ("x", "z"), "yz" => ("y", "z"))
@@ -223,9 +243,9 @@ const PLANE_AXIS_NAMES = Dict("xy" => ("x", "y"), "xz" => ("x", "z"), "yz" => ("
 function plan_feature(::Val{:revolve}, feature, model::CadModel, is_first::Bool)
     step = plan_sketch(feature, model, is_first)
     # 면 위의 스케치이면 면의 방향을 엔진이 알므로, 축은 엔진이 확인한다.
-    axes = haskey(step, "plane") ? PLANE_AXIS_NAMES[step["plane"]] : ("x", "y", "z")
+    axes = (haskey(step, "plane") ? PLANE_AXIS_NAMES[step["plane"]] : ("x", "y", "z"))..., "across", "up"
     if feature["axis"] ∉ axes
-        throw(ModelError("bad_value", "axis must be $(join(repr.(axes), " or ")), because the sketch is on the $(step["plane"]) plane";
+        throw(ModelError("bad_value", "axis must be $(join(repr.(axes), " or ")), because the axis must be in the plane of the sketch";
                          where=place(feature, "axis")))
     end
     angle = plain_number(get(feature, "angle", 360), model, place(feature, "angle"))
@@ -243,6 +263,11 @@ function plan_sketch(feature, model::CadModel, is_first::Bool)
     step = add_operation!(Dict{String, Any}(), feature, is_first)
     if haskey(feature, "profile")
         return add_drawn_profile!(step, feature, model, is_first)
+    elseif haskey(feature, "outline")
+        reject_first(feature, is_first)
+        reject_keys(feature, PLACED_PROFILE_KEYS, "outline")
+        step["outline"] = face_name(feature["outline"], place(feature, "outline"))
+        return add_direction!(step, feature)
     end
     add_sketch_plane!(step, feature, model, is_first)
     add_direction!(step, feature)
@@ -252,40 +277,142 @@ end
 # 살을 더하는지 파내는지. 첫 입체는 새로 만든다.
 function add_operation!(step, feature, is_first::Bool)
     operation = get(feature, "operation", "add")
-    if operation ∉ ("add", "cut")
-        throw(ModelError("bad_value", "operation must be \"add\" or \"cut\", got $(repr(operation))"; where=place(feature, "operation")))
+    if operation ∉ ("add", "cut", "common") || (operation == "common" && feature["type"] == "text")
+        throw(ModelError("bad_value", "operation must be \"add\", \"cut\" or \"common\", got $(repr(operation))"; where=place(feature, "operation")))
     end
-    if is_first && operation == "cut"
+    if is_first && operation != "add"
         throw(ModelError("first_feature", "the first feature must add material"; where=place(feature, "operation")))
     end
     step["operation"] = is_first ? "new" : operation
     return step
 end
 
-# 두 윤곽의 변을 차례대로 짝지으므로, 변의 수가 같아야 한다.
 function plan_feature(::Val{:loft}, feature, model::CadModel, is_first::Bool)
     where = place(feature, "profiles")
     names = feature["profiles"]
-    if !isa(names, AbstractVector) || length(names) != 2 || names[1] == names[2]
-        throw(ModelError("bad_value", "`profiles` needs two different sketch ids"; where=where))
+    if !isa(names, AbstractVector) || length(names) < 2 || !allunique(names)
+        throw(ModelError("bad_value", "`profiles` needs two or more different sketch ids"; where=where))
     end
     step = add_operation!(Dict{String, Any}(), feature, is_first)
     sections = Dict{String, Any}[]
     for name in names
         source = earlier_sketch(name, feature, model, where)
         section = add_profile!(Dict{String, Any}("sketch" => name), source, model)
-        if !isempty(pop!(section, "inner"))
+        if !isempty(pop!(section, "inner", []))
             throw(ModelError("loft_profile", "the sketch $(repr(name)) has a hole"; where=where,
                              hint="Loft the outer outlines first. Then cut with a second loft, or use a shell."))
         end
         push!(sections, section)
     end
-    counts = [length(get(section, "edges", [nothing])) for section in sections]
-    if counts[1] != counts[2]
-        throw(ModelError("loft_profile", "the sketches have $(counts[1]) and $(counts[2]) edges"; where=where,
-                         hint="Draw both outlines with the same number of edges."))
-    end
     step["sections"] = sections
+    step["smooth"] = flag_value(feature, "smooth")
+    return step
+end
+
+function flag_value(feature, key::AbstractString)
+    value = get(feature, key, false)
+    if !isa(value, Bool)
+        throw(ModelError("bad_value", "`$(key)` must be true or false"; where=place(feature, key)))
+    end
+    return value
+end
+
+function plan_feature(::Val{:sweep}, feature, model::CadModel, is_first::Bool)
+    step = add_operation!(Dict{String, Any}(), feature, is_first)
+    source = earlier_sketch(feature["profile"], feature, model, place(feature, "profile"))
+    add_profile!(step, source, model)
+    step["sketch"] = source["id"]
+    if haskey(feature, "path") == haskey(feature, "helix")
+        throw(ModelError("sweep_path", "give exactly one of `path` and `helix`"; where=place(feature, "path")))
+    end
+    if haskey(feature, "helix")
+        step["helix"] = helix_table(feature["helix"], model, place(feature, "helix"))
+        return step
+    end
+    where = place(feature, "path")
+    drawn = earlier_sketch(feature["path"], feature, model, where)
+    if !haskey(drawn, "sketch")
+        throw(ModelError("sweep_path", "$(repr(drawn["id"])) is a closed outline, not a path"; where=where,
+                         hint="Draw the path with points and edges in `sketch`."))
+    end
+    sketch = read_sketch(drawn["sketch"], model, place(drawn, "sketch"))
+    step["path"] = sketch_path(sketch, solve_sketch(sketch))
+    step["path"]["sketch"] = drawn["id"]
+    return step
+end
+
+function helix_table(value, model::CadModel, where::AbstractString)
+    table = required_table(value, ("radius", "pitch", "height", "axis", "center", "start", "from", "left"), where)
+    axis = get(table, "axis", "z")
+    if axis ∉ ("x", "y", "z")
+        throw(ModelError("bad_value", "axis must be \"x\", \"y\" or \"z\", got $(repr(axis))"; where="$(where).axis"))
+    end
+    left = get(table, "left", false)
+    if !isa(left, Bool)
+        throw(ModelError("bad_value", "`left` must be true or false"; where="$(where).left"))
+    end
+    size(key) = positive_length_mm(required_entry(table, key, where), model, "$(where).$(key)")
+    return Dict{String, Any}("radius_mm" => size("radius"), "pitch_mm" => size("pitch"), "height_mm" => size("height"), "axis" => axis, "left" => left,
+                             "center_mm" => point_mm(get(table, "center", [0, 0]), model, "$(where).center"),
+                             "start_mm" => length_mm(get(table, "start", 0), model, "$(where).start"),
+                             "from_deg" => Float64(plain_number(get(table, "from", 0), model, "$(where).from")))
+end
+
+function point3_mm(value, model::CadModel, where::AbstractString)
+    if !isa(value, AbstractVector) || length(value) != 3
+        throw(ModelError("bad_value", "expected three lengths [x, y, z], got $(repr(value))"; where=where))
+    end
+    return [length_mm(entry, model, where) for entry in value]
+end
+
+function plan_feature(::Val{:plane}, feature, model::CadModel, is_first::Bool)
+    # 띄우는 거리는 `plane`과 `face`에 모두 쓰므로 따로 읽는다.
+    base = filter(entry -> first(entry) != "offset", feature)
+    step = add_sketch_plane!(Dict{String, Any}(), base, model, is_first)
+    step["lift_mm"] = length_mm(get(feature, "offset", 0), model, place(feature, "offset"))
+    if haskey(feature, "axis") != haskey(feature, "angle") || (haskey(feature, "through") && !haskey(feature, "axis"))
+        throw(ModelError("missing_key", "`axis` and `angle` go together"; where=place(feature, haskey(feature, "axis") ? "angle" : "axis")))
+    end
+    if haskey(feature, "axis")
+        if feature["axis"] ∉ ("x", "y", "z")
+            throw(ModelError("bad_value", "axis must be \"x\", \"y\" or \"z\", got $(repr(feature["axis"]))"; where=place(feature, "axis")))
+        end
+        step["axis"] = feature["axis"]
+        step["through_mm"] = point3_mm(get(feature, "through", [0, 0, 0]), model, place(feature, "through"))
+        step["angle_deg"] = Float64(plain_number(feature["angle"], model, place(feature, "angle")))
+    end
+    return step
+end
+
+function plan_feature(::Val{:draft}, feature, model::CadModel, is_first::Bool)
+    reject_first(feature, is_first)
+    where = place(feature, "faces")
+    if !isa(feature["faces"], AbstractVector) || isempty(feature["faces"])
+        throw(ModelError("bad_value", "`faces` needs a list of face names"; where=where))
+    end
+    angle = plain_number(feature["angle"], model, place(feature, "angle"))
+    if angle == 0 || abs(angle) >= 80
+        throw(ModelError("bad_value", "angle must be between 0 and 80 degrees, got $(angle)"; where=place(feature, "angle")))
+    end
+    return Dict{String, Any}("faces" => String[face_name(entry, where) for entry in feature["faces"]],
+                             "from" => face_name(feature["from"], place(feature, "from")), "angle_deg" => Float64(angle))
+end
+
+function plan_feature(::Val{:text}, feature, model::CadModel, is_first::Bool)
+    step = add_operation!(Dict{String, Any}(), feature, is_first)
+    add_sketch_plane!(step, feature, model, is_first)
+    for key in ("text", "font")
+        value = get(feature, key, "sans-serif")
+        if !isa(value, AbstractString) || isempty(strip(value))
+            throw(ModelError("bad_value", "`$(key)` needs some letters"; where=place(feature, key)))
+        end
+        step[key] = String(value)
+    end
+    step["at_mm"] = point_mm(feature["at"], model, place(feature, "at"))
+    step["size_mm"] = positive_length_mm(feature["size"], model, place(feature, "size"))
+    step["depth_mm"] = positive_length_mm(feature["depth"], model, place(feature, "depth"))
+    step["turn_deg"] = Float64(plain_number(get(feature, "turn", 0), model, place(feature, "turn")))
+    step["bold"] = flag_value(feature, "bold")
     return step
 end
 
@@ -297,13 +424,20 @@ function earlier_sketch(name, feature, model::CadModel, where::AbstractString)
     return source
 end
 
-# 윤곽과 평면을 앞의 `sketch` 작업에서 가져온다.
-function add_drawn_profile!(step, feature, model::CadModel, is_first::Bool)
-    for key in ("plane", "offset", "face", "lines", "rectangle", "circle", "ellipse", "sketch")
+const PLACED_PROFILE_KEYS = ("plane", "offset", "face", "lines", "rectangle", "circle", "ellipse", "sketch")
+
+# user와 함께 쓸 수 없는 키가 있으면 오류다.
+function reject_keys(feature, keys, user::AbstractString)
+    for key in keys
         if haskey(feature, key)
-            throw(ModelError("profile", "`$(key)` does not work with `profile`"; where=place(feature, key)))
+            throw(ModelError("profile", "`$(key)` does not work with `$(user)`"; where=place(feature, key)))
         end
     end
+end
+
+# 윤곽과 평면을 앞의 `sketch` 작업에서 가져온다.
+function add_drawn_profile!(step, feature, model::CadModel, is_first::Bool)
+    reject_keys(feature, (PLACED_PROFILE_KEYS..., "outline"), "profile")
     where = place(feature, "profile")
     source = earlier_sketch(feature["profile"], feature, model, where)
     add_sketch_plane!(step, source, model, is_first)
@@ -313,6 +447,12 @@ function add_drawn_profile!(step, feature, model::CadModel, is_first::Bool)
     delete!(step, "face")
     step["sketch"] = source["id"]
     return step
+end
+
+# name이 앞에 있는 `plane` 작업의 id인지
+function is_plane_feature(name, feature, model::CadModel)
+    position = findfirst(entry -> entry["id"] == feature["id"], model.features)
+    return any(entry -> entry["id"] == name && entry["type"] == "plane" && !get(entry, "off", false), model.features[1:(position - 1)])
 end
 
 function add_sketch_plane!(step, feature, model::CadModel, is_first::Bool)
@@ -326,7 +466,7 @@ function add_sketch_plane!(step, feature, model::CadModel, is_first::Bool)
         step["plane"] = feature["plane"]
         step["offset_mm"] = length_mm(get(feature, "offset", 0), model, place(feature, "offset"))
     else
-        if is_first
+        if is_first && !is_plane_feature(feature["face"], feature, model)
             throw(ModelError("first_feature", "the first feature needs `plane`, because there is no face yet"; where=place(feature, "face")))
         end
         if haskey(feature, "offset")
@@ -343,6 +483,9 @@ function add_direction!(step, feature)
     choices = follows_axis ? ("positive", "negative", "both") : ("outward", "inward", "both")
     automatic = follows_axis ? "positive" : step["operation"] == "cut" ? "inward" : "outward"
     direction = get(feature, "direction", "auto")
+    if haskey(step, "outline") && direction == "both"
+        throw(ModelError("bad_value", "`outline` goes one way: \"outward\" or \"inward\""; where=place(feature, "direction")))
+    end
     if direction != "auto" && direction ∉ choices
         throw(ModelError("bad_value", "direction must be one of $(join(choices, ", ")), got $(repr(direction))"; where=place(feature, "direction")))
     end
@@ -400,19 +543,20 @@ function profile_edges(lines, model::CadModel, where::AbstractString)
     edges = Dict{String, Any}[]
     for (number, line) in enumerate(lines)
         line_where = "$(where).$(number)"
-        table = required_table(line, ("id", "to", "through", "ellipse"), line_where)
+        table = required_table(line, ("id", "to", "through", "ellipse", "spline", "bezier", "weights"), line_where)
         id = check_id(get(table, "id", nothing), "$(line_where).id")
         if any(edge -> edge["id"] == id, edges)
             throw(ModelError("duplicate_id", "two lines are named $(repr(id))"; where="$(line_where).id"))
         end
         edge = Dict{String, Any}("id" => id, "to" => point_mm(required_entry(table, "to", line_where), model, "$(line_where).to"))
+        if count(key -> haskey(table, key), ("through", "ellipse", "spline", "bezier")) > 1
+            throw(ModelError("bad_value", "give only one of `through`, `ellipse`, `spline` and `bezier`"; where=line_where))
+        end
+        add_curve!(edge, table, model, line_where)
         if haskey(table, "through")
             edge["through"] = point_mm(table["through"], model, "$(line_where).through")
         end
         if haskey(table, "ellipse")
-            if haskey(table, "through")
-                throw(ModelError("bad_value", "`ellipse` does not work with `through`"; where="$(line_where).ellipse"))
-            end
             edge["center_mm"] = point_mm(table["ellipse"], model, "$(line_where).ellipse")
         end
         push!(edges, edge)
@@ -425,6 +569,32 @@ function profile_edges(lines, model::CadModel, where::AbstractString)
         end
     end
     return edges
+end
+
+# 매끈한 곡선 (`spline`: 지날 점)이나 베지에 곡선 (`bezier`: 조절점, `weights`: 두 끝을 포함한 무게)
+function add_curve!(edge, table, model::CadModel, where::AbstractString)
+    for key in ("spline", "bezier")
+        if !haskey(table, key)
+            continue
+        end
+        points = table[key]
+        if !isa(points, AbstractVector) || isempty(points)
+            throw(ModelError("bad_value", "`$(key)` needs a list of points [[a, b], ...]"; where="$(where).$(key)"))
+        end
+        edge["$(key)_mm"] = [point_mm(point, model, "$(where).$(key).$(number)") for (number, point) in enumerate(points)]
+    end
+    if haskey(table, "weights") && !haskey(table, "bezier")
+        throw(ModelError("missing_key", "`weights` needs `bezier`"; where="$(where).bezier"))
+    end
+    if haskey(table, "bezier")
+        point_count = length(edge["bezier_mm"]) + 2
+        weights = get(table, "weights", ones(point_count))
+        if !isa(weights, AbstractVector) || length(weights) != point_count || !all(weight -> weight isa Real && weight > 0, weights)
+            throw(ModelError("bad_value", "`weights` needs $(point_count) numbers larger than 0, one for each point and both ends"; where="$(where).weights"))
+        end
+        edge["weights"] = Float64.(weights)
+    end
+    return edge
 end
 
 # 축이 가로와 세로인 타원이 중심에서 본 두 점 p, q를 지난다.
@@ -527,10 +697,18 @@ end
 function plan_feature(::Val{:shell}, feature, model::CadModel, is_first::Bool)
     reject_first(feature, is_first)
     where = place(feature, "open")
-    if !isa(feature["open"], AbstractVector) || isempty(feature["open"])
+    open = get(feature, "open", String[])
+    if !isa(open, AbstractVector) || (haskey(feature, "open") && isempty(open))
         throw(ModelError("bad_value", "`open` needs a list of face names"; where=where))
     end
-    return Dict{String, Any}("open" => [face_name(entry, where) for entry in feature["open"]],
+    for (key, choices) in ("side" => ("inside", "outside"), "corners" => ("sharp", "round"))
+        if get(feature, key, choices[1]) ∉ choices
+            throw(ModelError("bad_value", "$(key) must be $(join(repr.(choices), " or ")), got $(repr(feature[key]))"; where=place(feature, key)))
+        end
+    end
+    return Dict{String, Any}("open" => String[face_name(entry, where) for entry in open],
+                             "outside" => get(feature, "side", "inside") == "outside",
+                             "round_corners" => get(feature, "corners", "sharp") == "round",
                              "thickness_mm" => positive_length_mm(feature["thickness"], model, place(feature, "thickness")))
 end
 
@@ -582,10 +760,7 @@ function plan_feature(::Val{:pattern}, feature, model::CadModel, is_first::Bool)
         end
         move = feature["move"]
         where = place(feature, "move")
-        if !isa(move, AbstractVector) || length(move) != 3
-            throw(ModelError("bad_value", "expected three lengths [x, y, z], got $(repr(move))"; where=where))
-        end
-        step["move_mm"] = [length_mm(entry, model, where) for entry in move]
+        step["move_mm"] = point3_mm(move, model, where)
         if all(iszero, step["move_mm"])
             throw(ModelError("bad_value", "the move has no length"; where=where))
         end
@@ -607,12 +782,9 @@ end
 
 function plan_feature(::Val{:mirror}, feature, model::CadModel, is_first::Bool)
     reject_first(feature, is_first)
-    if feature["plane"] ∉ ("xy", "xz", "yz")
-        throw(ModelError("bad_value", "plane must be \"xy\", \"xz\" or \"yz\", got $(repr(feature["plane"]))"; where=place(feature, "plane")))
-    end
-    return Dict{String, Any}("plane" => feature["plane"],
-                             "offset_mm" => length_mm(get(feature, "offset", 0), model, place(feature, "offset")),
-                             "features" => haskey(feature, "features") ? source_features(feature, model) : String[])
+    step = add_sketch_plane!(Dict{String, Any}(), feature, model, is_first)
+    step["features"] = haskey(feature, "features") ? source_features(feature, model) : String[]
+    return step
 end
 
 # 되풀이하거나 비출 작업의 id. 앞에 있고, 더하거나 파낸 입체가 있는 작업만 된다.
@@ -625,7 +797,7 @@ function source_features(feature, model::CadModel)
     for name in names
         source = earlier_feature(name, feature, model, where)
         is_whole_mirror = source["type"] == "mirror" && !haskey(source, "features")
-        if source["type"] ∉ ("extrude", "revolve", "loft", "hole", "pattern", "mirror") || is_whole_mirror
+        if source["type"] ∉ ("extrude", "revolve", "loft", "sweep", "hole", "text", "pattern", "mirror") || is_whole_mirror
             throw(ModelError("bad_source", "$(repr(name)) ($(source["type"])) cannot be copied"; where=where,
                              hint="Copy the extrudes, revolves and holes first, and put the $(source["type"]) after the copies."))
         end
