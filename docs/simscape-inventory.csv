@@ -365,7 +365,7 @@ library,section,group,block,path,benchmark
 "Simscape Electrical","Electromechanical","Mechatronic Actuators","Solenoid","ee_lib/Electromechanical/Mechatronic Actuators/Solenoid","lib_electrical/bench_solenoid (311b P1·Z1)"
 "Simscape Electrical","Electromechanical","","Motor & Drive (System Level)","ee_lib/Electromechanical/Motor & Drive (System Level)",""
 "Simscape Electrical","Electromechanical","Permanent Magnet","BLDC","ee_lib/Electromechanical/Permanent Magnet/BLDC","lib_electrical/bench_synchronous_machines (310e B1~B3)"
-"Simscape Electrical","Electromechanical","Permanent Magnet","FEM-Parameterized PMSM","ee_lib/Electromechanical/Permanent Magnet/FEM-Parameterized PMSM",""
+"Simscape Electrical","Electromechanical","Permanent Magnet","FEM-Parameterized PMSM","ee_lib/Electromechanical/Permanent Magnet/FEM-Parameterized PMSM","lib_electrical/bench_fem_pmsm (Simscape 313c 14사례 9e-9 이하; fp_dq_smooth 기록 판정 제외)"
 "Simscape Electrical","Electromechanical","Permanent Magnet","Hybrid Excitation PMSM","ee_lib/Electromechanical/Permanent Magnet/Hybrid Excitation PMSM","lib_electrical/bench_hybrid_excitation_pmsm (Simscape 312z 3사례 1.5e-7 이하; 표 방식 없음)"
 "Simscape Electrical","Electromechanical","Permanent Magnet","PMLSM","ee_lib/Electromechanical/Permanent Magnet/PMLSM","lib_electrical/bench_pmsm_multiphase (310o F6)"
 "Simscape Electrical","Electromechanical","Permanent Magnet","PMSM","ee_lib/Electromechanical/Permanent Magnet/PMSM","lib_electrical/bench_synchronous_machines (310b M1~M3)"

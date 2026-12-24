@@ -585,3 +585,7 @@ export AverageValueVoltageSourceConverter, SimplifiedGenerator, HybridExcitation
 export EEGenericActuator, GenericRotaryActuator, GenericLinearActuator, EEPiezoActuator, PiezoRotaryActuator,
     PiezoLinearActuator
 export RotatingAirGap, MagneticRotor
+include("fem_tables.jl")
+include("fem_pmsm.jl")
+include("case_registry_313c.jl")
+export FEMTable, FEMParameterizedPMSM
