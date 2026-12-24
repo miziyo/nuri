@@ -128,6 +128,7 @@
 | 194 | 일정한 하중과 합친 응력을 3D 색으로 보기, 1D 블록 목록의 준비 시간 줄이기 (2026-12-24) | NuriOperations, NuriScreen, NuriSolid3D, NuriDiagram | `docs/reports/194-combined-stress-colors.md`. 블록 목록 준비 319초 → 82초 |
 | 195 | 흔들리는 조립품을 부품마다 판정하고 3D로 보기, 화면에서 만들기 (2026-12-24) | NuriSolid3D, NuriOperations, NuriScreen | `docs/reports/195-shaken-assemblies.md`. 붙인 판은 CalculiX와 4.7% 안, 끼운 고리는 라메 식과 0.7% 안. 나사의 피로와 요소 나누기는 아직 없다 |
 | 195 | 상자 유동의 온도와 부력, OpenFOAM 튜토리얼 비교 (2026-12-24) | NuriFlow3D, NuriOperations | 공동 3종 속도 1.2~1.6 %, Bénard 대류 열전달 0.3 %, 댐 붕괴 물 자리 5 % (0.2초) (`long_openfoam_tutorials.jl`) |
+| 197 | 다른 CAD의 기본 튜토리얼 108개를 만들어 비교하기. 기울인 평면, 길·나선 따라 밀기, 매끈한 곡선, 여러 단면 잇기, 빼기 기울기, 바깥 껍질, 글자, 비틀며 밀기를 더함 (2026-12-24) | NuriCAD, NuriGeometry, NuriOperations, NuriScreen | 부품 모델 92개의 부피 차이가 최대 0.012%, 조립품 2개의 자리 차이가 0.0000 mm. 표는 `docs/cad-tutorials.md` |
 | 198 | 흔들리는 조립품에서 최대 응력 근처의 요소를 나누기 (2026-12-24) | NuriSolid3D, NuriOperations | `docs/reports/198-assembly-stress-refinement.md`. 붙인 판의 응력이 CalculiX와 0.1~1.1% (앞에서는 4.4~4.7%) |
 | 170 | 1D 블록 연결 화면: 블록을 끌어 놓고, 선으로 잇고, 풀고, 그래프를 본다 (2026-12-23) | NuriDiagram (새 패키지), NuriScreen | 화면에서만 만든 RC 회로가 V(1 − e^(−t/RC))와 5.4 µV (5 V의 1.1e-6) 안. 예제 1D 케이스 73개를 모두 읽음 |
 
@@ -463,9 +464,9 @@
 - 화면을 고치면 `node packages/NuriScreen/test/browser/diagram_check.js <폴더>`를 돌리고 사진을 본다.
 - 목록을 만들다 찾은 풀이 쪽 문제 둘 (고치지 않음): `fluids_pipe_il`의 `elevation_input`과 `gravity_input`은 케이스에서 쓸 수 없다 (`case_registry_fluid_systems.jl`이 기호로 읽는데 생성자는 Bool을 받는다). `n_channel_jfet`과 `p_channel_jfet`은 `Idss_point`나 `small_signal_point`를 혼자 적으면 받지 않는다.
 
-#### CAD 만들기 이어서 하기 (작업 191 다음, 2026-12-24)
+#### CAD 만들기 이어서 하기 (작업 197 다음, 2026-12-24)
 
-먼저 읽을 것: `docs/cad.md` (쓰는 법), `docs/reports/150-cad-first-parts.md`, `docs/reports/151-cad-more-features.md`, `docs/reports/152-cad-screen.md`, `docs/reports/153-shape-image.md`, `docs/reports/154-sketch-solver.md`, `docs/reports/155-sketch-drawing.md`, `docs/reports/156-edit-imported-step.md`, `docs/reports/157-sketch-first-and-history.md`, `docs/reports/158-cad-tutorials.md`, `docs/reports/159-assembly.md`, `docs/reports/180-assembly-screen.md`, `docs/reports/181-contact-screen.md`, `docs/reports/185-contact-speed.md`, `docs/reports/186-bolted-plates-calculix.md`, `docs/reports/191-small-fillet-contact.md`, `docs/screen.md`. 설계 문서: <https://claude.ai/artifact/EA7pSujekimE7LYcardXrJ>. 사용자가 2026-12-23에 정했다: 지금은 OpenCASCADE로 시작하고, 나중에 자체 Julia 엔진으로 바꾼다.
+먼저 읽을 것: `docs/cad.md` (쓰는 법), `docs/reports/150-cad-first-parts.md`, `docs/reports/151-cad-more-features.md`, `docs/reports/152-cad-screen.md`, `docs/reports/153-shape-image.md`, `docs/reports/154-sketch-solver.md`, `docs/reports/155-sketch-drawing.md`, `docs/reports/156-edit-imported-step.md`, `docs/reports/157-sketch-first-and-history.md`, `docs/reports/158-cad-tutorials.md`, `docs/reports/159-assembly.md`, `docs/reports/180-assembly-screen.md`, `docs/reports/181-contact-screen.md`, `docs/reports/185-contact-speed.md`, `docs/reports/186-bolted-plates-calculix.md`, `docs/reports/191-small-fillet-contact.md`, `docs/reports/197-cad-tool-tutorials.md`, `docs/cad-tutorials.md`, `docs/screen.md`. 설계 문서: <https://claude.ai/artifact/EA7pSujekimE7LYcardXrJ>. 사용자가 2026-12-23에 정했다: 지금은 OpenCASCADE로 시작하고, 나중에 자체 Julia 엔진으로 바꾼다.
 
 구조: 모델 파일 (TOML) → `read_model` (검사, 치수 식) → `plan_model` (모두 mm 숫자로 된 만드는 순서) → `run_engine` (엔진) → STEP → `check_step_file` (Nuri의 STEP 읽기로 면마다 이름, 넓이, 중심 확인). 엔진을 바꾸려면 `AbstractShapeEngine`의 아래 형과 `run_engine` 하나를 만든다. OpenCASCADE를 부르는 코드는 `open_cascade.jl`과 `worker/open_cascade_worker.py`뿐이다.
 
@@ -475,11 +476,12 @@
 2. **Windows에서 해 보기.** 사용자는 Windows PC에서 쓴다. 새 차례 (평면, 스케치, 돌출)와 작업 이력을 거기서 확인한다.
 3. **접촉 해석을 더 믿을 수 있게 하기.** 승인된 조립품 계획의 세 단계 (작업 159, 180, 181)와 볼트·마찰 풀이의 속도 (작업 185)는 끝났다. 볼트로 조인 판은 약 1분 30초이고, 판정이 나온다. 볼트로 조인 판은 CalculiX와도 맞는다 (작업 186). 부품을 자른 면의 응력도 보인다 (작업 187). 볼트 머리 밑의 요소 나누기는 시험했다 (작업 191). 둥글기가 있으면 효과가 있지만 (541 MPa로 수렴), 접촉 전체를 다시 풀면 10분이 넘고, 볼트만 따로 풀면 자동 격자에서 15% 틀린다. 이어서 하려면 접촉 자리의 요소만 먼저 약 1.5 mm로 줄이고, 그 접촉 힘으로 볼트만 나눠 푼다. 둥글기가 없는 모서리는 나누어도 수렴하지 않는다. 더 빠르게 하려면 보고서 185의 "시간이 드는 자리"를 먼저 읽는다. 남은 시간의 큰 몫은 강성의 분해, 켤레기울기의 대입, 접촉의 강성 만들기이다.
 4. **자체 Julia 엔진.** 평면과 원기둥의 돌출과 구멍부터 만들고, `benchmarks/bench_cad.jl`의 부품을 OpenCASCADE와 비교한다.
-5. **연습 도면에서 찾은 빈 기능** (보고서 158). 순서: 기울인 기준 평면 (`flanged_hub.toml`은 숨은 쐐기로 대신했다), 화면에서 질량 보이기 (밀도 칸), 스케치에서 타원 그리기, 세 곳 이상을 잇는 `loft`, 굽은 길을 따라 밀기.
+5. **튜토리얼에서 찾은 빈 기능** (`docs/cad-tutorials.md`의 "빠진 기능"에 순서와 예가 있다). 순서: 다음 면이나 고른 면까지 밀기 → 윤곽을 일정한 거리로 띄우기 → 한 스케치에 떨어진 윤곽 여러 개 → 기울인 평면에 마우스로 그리기. 그 밖에 화면에서 질량 보이기 (밀도 칸), 스케치에서 타원과 매끈한 곡선 그리기.
+6. **아직 만들지 않은 튜토리얼 7개** (같은 문서). 크기가 그림에만 있거나 클라우드에서 글을 읽을 수 없었다. 브라우저를 쓸 수 있는 PC에서 크기를 읽는다.
 
 주의:
 
-- 새 기능을 더하면 `benchmarks/bench_cad_tutorials.jl` (약 40초)을, 조립품을 고치면 `benchmarks/bench_cad_assembly.jl` (약 30초)을 돌린다. 도면의 정답과 질량을 비교한다. 모델의 치수는 도면에서 읽은 것이고, 도면의 그림과 글은 저장소에 넣지 않는다 (주소만 적는다).
+- 새 기능을 더하면 `benchmarks/bench_cad_tool_tutorials.jl` (약 2분 30초, 모델 92개와 조립품 3개)과 `benchmarks/bench_cad_tutorials.jl` (약 40초)을, 조립품을 고치면 `benchmarks/bench_cad_assembly.jl` (약 30초)을 돌린다. 도면의 정답과 질량을 비교한다. 모델의 치수는 도면에서 읽은 것이고, 도면의 그림과 글은 저장소에 넣지 않는다 (주소만 적는다).
 - 엔진이 넓이가 음수인 면을 만들고도 올바르다고 답할 때가 있다 (이은 입체의 껍질). `finish()`가 면마다 넓이를 보고 `invalid_shape`를 낸다.
 - 다시 만들면 면 번호가 바뀐다. 화면은 고른 면을 이름으로 다시 찾는다 (`app.js`의 `sameFaces`). 번호를 오래 들고 있지 않는다.
 - 브라우저 시험에서 면을 고르기 전에 새 형상이 화면에 나올 때까지 기다린다. `model.building`이 끝난 뒤에도 형상은 조금 늦게 온다.
@@ -501,9 +503,14 @@
 - 한 바퀴 돌린 회전에서는 엔진의 이력 (`Generated`)에 축에 수직인 평면이 빠진다. 선의 가운데 점이 놓인 면을 찾아 이름을 붙인다.
 - 되풀이와 거울은 앞 작업의 입체를 `tools`에서 꺼내 옮긴다. 새 작업이 살을 더하거나 파내면 `apply_tool`을 부른다. 그러면 되풀이할 수 있다.
 - 새 작업이나 키를 더할 때는 `FeatureKey`의 `kind`를 정한다. 화면은 `kind`로 칸을 만든다. 새 `kind`면 `web/panels/feature.js`의 `FIELDS`에 칸을 더하고, 키의 한국어 이름은 `KEY_TEXTS`에 적는다.
+- 기준 평면 (`plane`)의 좌표는 처음 평면의 가로와 세로를 함께 돌린 것이다. 비스듬한 면의 좌표 (`Frame`)와 식이 다르다. 화면은 기준 평면의 자리를 모른다. 그래서 그 위의 스케치를 3D에 그리지 않는다. 마우스로 그리게 하려면 `sketch_records`가 평면의 원점과 두 방향을 함께 돌려주어야 한다. 면에서 시작한 평면은 엔진만 자리를 안다.
+- 매끈한 곡선의 식은 두 곳에 있다: `smooth_curve.jl`과 `web/sketch_data.js`의 `smoothCurve`. OpenCASCADE의 `GeomAPI_Interpolate`와 같은 곡선이다. 하나를 고치면 다른 하나도 고친다.
+- OpenCASCADE는 축의 밑동을 빙 두른 오목한 둥글기의 경계를 STEP에 거꾸로 적는다. NuriGeometry의 `turned_faces`가 이웃한 면과 방향을 견주어 고친다.
+- OpenCASCADE의 부피 함수는 비튼 곡면에서 기본 설정으로 3.5% 틀릴 수 있다 (CadQuery의 톱니바퀴). 워커의 `volume_of`는 기본 설정을 쓰고, STEP을 다시 읽은 부피와 1% 넘게 다르면 `step_check` 오류를 낸다. 기준값을 만들 때는 오차를 정해 준다.
+- 가는 스프링의 STEP을 읽는 데 오래 걸린다 (선 지름 2 mm, 세 바퀴에 삼각형 62만 개, 약 37초). 나선 곡면을 너무 잘게 나누는 탓이다.
 - 그림 (`shape_image`)은 순수 Julia로 그린다 (`shape_drawing.jl`). 보는 방향, 밝기, 색은 `web/view3d.js`와 같은 값을 따로 적었다. 하나를 고치면 다른 하나도 고친다.
 - 조작의 답에 `image_file` (PNG 경로)이 있으면 MCP 서버가 그림도 함께 보낸다. 결과 그림 (`result_image`)도 이 칸과 `png_bytes`를 쓰면 된다.
-- 화면을 고치면 `node packages/NuriScreen/test/browser/model_check.js`를 돌린다 (약 1분).
+- 화면을 고치면 `node packages/NuriScreen/test/browser/model_check.js` (약 1분)와 `tool_tutorial_check.js` (약 1분)를 돌린다. 뒤의 것은 튜토리얼 모델의 작업 약 600개를 화면의 칸에 넣었다가 그대로 꺼내어, 칸이 값을 잃지 않는지 본다.
 - 엔진 시험은 `NURI_CAD_PYTHON`이 있을 때만 돈다. 매일 전체 시험에도 이 변수를 주어야 한다.
 - 가져온 STEP (`import`)의 면 이름은 Nuri의 면 번호다. `build_model`이 Nuri가 읽은 면의 넓이와 중심을 엔진에 넘기고, 엔진은 같은 순서인지 확인한다. 다르면 `import_differs`다. 경로는 `find_file`이 찾는다. 조작은 프로젝트 폴더 밖의 파일을 막는 함수를 넘긴다.
 - 디피처링: CAD의 "면 지우기" (`remove`)는 작업 이력에서 하나씩 끄고 켠다. 해석의 자동 디피처링 (`[defeaturing]`)이 지운 특징은 해석의 결과 패널에서 하나씩 되살린다 (작업 166).
