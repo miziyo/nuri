@@ -47,6 +47,7 @@ function external_flow_keys()
     return [
         fluid_key(; with_heat=true, with_buoyancy=true), domain_key(),
         geometry_key(; required=false, text="유체 안에 놓인 몸"),
+        geometry_key(; name="fixed_geometry", required=false, text="motion으로 움직이는 몸과 함께 있는 멈춘 몸 (통의 벽, 방해판). 균일 격자에서만 푼다"),
         table("boundary", boundary_side_keys(boundary_keys, variants, "이 면의 조건: \"wall\", \"slip\", \"outflow\" 또는 표"), "상자 여섯 면의 조건"),
         table("temperature", [
             number("initial", "K", "처음 온도. 자동: 들어오는 유체의 온도, 없으면 벽 온도의 가운데"; auto=true, default="auto"),

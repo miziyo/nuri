@@ -29,8 +29,8 @@ file_geometry_keys() = [
     number("stl_scale", "", "STL의 길이에 곱할 값 (mm로 쓴 파일이면 0.001)"; default=1.0, positive=true),
 ]
 
-geometry_key(; required=true, text="형상. step, stl, shapes 가운데 하나 이상을 적는다") =
-    table("geometry", [file_geometry_keys(); shapes_key()], text; required=required)
+geometry_key(; name="geometry", required=true, text="형상. step, stl, shapes 가운데 하나 이상을 적는다") =
+    table(name, [file_geometry_keys(); shapes_key()], text; required=required)
 
 region_key(text; required=false) = table("region", primitive_keys(), text; selector="type", variants=PRIMITIVE_VARIANTS, required=required)
 

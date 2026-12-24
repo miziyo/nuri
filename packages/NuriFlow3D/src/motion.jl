@@ -37,6 +37,9 @@ function RigidMotion(; center, velocity=(0.0, 0.0, 0.0), amplitude=(0.0, 0.0, 0.
                        as_tuple(angular_velocity))
 end
 
+is_turning(::Nothing) = false
+is_turning(motion::RigidMotion) = any(rate -> rate != 0, motion.angular_velocity)
+
 """
     body_displacement(motion, t) -> NTuple{3, Float64}
 
@@ -103,12 +106,13 @@ function body_frame_point(motion::RigidMotion, x, t::Real)
     relative = ntuple(a -> x[a] - motion.center[a] - displacement[a], 3)
     omega = motion.angular_velocity
     rate = sqrt(omega[1]^2 + omega[2]^2 + omega[3]^2)
-    if rate > 0
-        axis = (omega[1] / rate, omega[2] / rate, omega[3] / rate)
-        # Rᵀ = 반대 방향 회전
-        relative = rotate_about(relative, axis, -rate * t)
+    if rate == 0
+        return ntuple(a -> motion.center[a] + relative[a], 3)
     end
-    return ntuple(a -> motion.center[a] + relative[a], 3)
+    axis = (omega[1] / rate, omega[2] / rate, omega[3] / rate)
+    # Rᵀ = 반대 방향 회전
+    turned = rotate_about(relative, axis, -rate * t)
+    return ntuple(a -> motion.center[a] + turned[a], 3)
 end
 
 """
@@ -124,22 +128,40 @@ end
 
 NuriGeometry.signed_distance(moving::MovingShape, x) = signed_distance(moving.shape, body_frame_point(moving.motion, x, moving.time))
 
-# 회전이 있으면 회전 중심에서 처음 상자의 가장 먼 모서리까지를 반지름으로 하는 공을 감싸는 상자를 쓴다.
+"""
+    turning_extent(motion, box) -> (radius, low, high)
+
+도는 몸의 처음 상자가 회전축에서 떨어진 가장 먼 거리와, 회전 중심에서 축을 따라 잰 범위 (m).
+"""
+function turning_extent(motion::RigidMotion, box::BoundingBox)
+    rate = sqrt(sum(abs2, motion.angular_velocity))
+    axis = ntuple(a -> motion.angular_velocity[a] / rate, 3)
+    radius, low, high = 0.0, Inf, -Inf
+    for corner in CartesianIndices((1:2, 1:2, 1:2))
+        arm = ntuple(a -> (corner[a] == 1 ? box.lo[a] : box.hi[a]) - motion.center[a], 3)
+        along = sum(arm[a] * axis[a] for a in 1:3)
+        radius = max(radius, sqrt(max(sum(abs2, arm) - along^2, 0.0)))
+        low, high = min(low, along), max(high, along)
+    end
+    return radius, low, high
+end
+
+# 회전이 있으면 처음 상자가 축 둘레를 돌며 지나는 원통을 감싸는 상자를 쓴다.
 function NuriGeometry.bounding_box(moving::MovingShape)
     inner = bounding_box(moving.shape)
     motion = moving.motion
     displacement = body_displacement(motion, moving.time)
     omega = motion.angular_velocity
-    if omega[1] == 0 && omega[2] == 0 && omega[3] == 0
+    if !is_turning(motion)
         return BoundingBox(ntuple(a -> inner.lo[a] + displacement[a], 3), ntuple(a -> inner.hi[a] + displacement[a], 3))
     end
-    radius = 0.0
-    for corner in CartesianIndices((1:2, 1:2, 1:2))
-        point = ntuple(a -> corner[a] == 1 ? inner.lo[a] : inner.hi[a], 3)
-        radius = max(radius, sqrt(sum((point[a] - motion.center[a])^2 for a in 1:3)))
-    end
+    radius, low, high = turning_extent(motion, inner)
+    rate = sqrt(sum(abs2, omega))
     center = ntuple(a -> motion.center[a] + displacement[a], 3)
-    return BoundingBox(ntuple(a -> center[a] - radius, 3), ntuple(a -> center[a] + radius, 3))
+    # 축을 따라 low … high, 축에 수직으로 radius인 원통의 각 좌표 범위
+    across = ntuple(a -> radius * sqrt(max(1 - (omega[a] / rate)^2, 0.0)), 3)
+    ends = ntuple(a -> minmax(low * omega[a] / rate, high * omega[a] / rate), 3)
+    return BoundingBox(ntuple(a -> center[a] + ends[a][1] - across[a], 3), ntuple(a -> center[a] + ends[a][2] + across[a], 3))
 end
 
 """
