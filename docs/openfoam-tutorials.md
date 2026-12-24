@@ -7,9 +7,10 @@
 
 | 상태 | 수 |
 |---|---|
-| 맞음 | 5 |
-| 아직 풀지 않음 (기능은 있다고 봄) | 9 |
-| 안 됨 (기능이 빠짐) | 28 |
+| 맞음 | 8 |
+| 풀었지만 맞지 않음 | 1 |
+| 아직 풀지 않음 (기능은 있다고 봄) | 8 |
+| 안 됨 (기능이 빠짐) | 25 |
 
 ## 맞음
 
@@ -23,6 +24,14 @@
 | `buoyantBoussinesqPimpleFoam/BenardCells` | 아래를 데운 층의 자연 대류 | 열전달 0.3 %, 가장 큰 속도 0.2 % (높이에 칸 32개). 칸 16개에서는 3.4 %, 1.6 % | 거친 풀이의 열전달은 가는 풀이와 9 % 다름 |
 | `interFoam/laminar/damBreak` | 물기둥이 무너져 턱에 부딪힘 | 물 자리 5.0 % (0.2초), 13.5 % (0.4초). 앞끝 3 mm, 0.6 mm | 6.9 %, 24.7 % |
 
+난류가 필요한 것 (작업 137c). 벤치마크: `benchmarks/long_openfoam_turbulent.jl`. 비교한 OpenFOAM 풀이는 Nuri와 같은 난류 모형 (realizableKE)을 쓰고 칸이 더 가늘다. 튜토리얼은 `kEpsilon`을 쓴다. 자세한 것은 [보고서 137c](reports/137c-turbulent-tutorials.md).
+
+| 튜토리얼 | 내용 | OpenFOAM과의 차이 | 주의 |
+|---|---|---|---|
+| `simpleFoam/pitzDaily` | 뒤로 꺾인 턱을 지나는 난류 | 속도 2.1 %, 바닥에 다시 붙는 자리 −5 %, 압력 회복 +9.3 % | |
+| `pisoFoam/RAS/cavity` | 뚜껑이 미끄러지는 공동의 난류 | 속도 4.2 % | |
+| `pimpleFoam/RAS/TJunction` | 전압력으로 들어와 둘로 갈라지는 관 | 관마다의 유량 +3.8, +2.1, +5.0 % | 압력을 올린 뒤의 정상 흐름만 비교함 |
+
 `BenardCells`는 정상 해가 하나가 아니다. OpenFOAM에서는 소용돌이가 12개, Nuri의 자동 설정에서는 13개가 된다.
 위의 비교는 Nuri도 12개로 시작하게 한 것이다.
 
@@ -35,9 +44,14 @@
 | `interFoam/laminar/waves/stokesI`, `stokesII` | 파도 만들기와 흡수 | 얕은 물의 파도 모양 |
 | `interFoam/RAS/floatingObject` | 떠 있는 몸 | 튜토리얼은 난류 모형을 씀 |
 | `interFoam/RAS/weirOverflow` | 유입과 유출 | 튜토리얼은 난류 모형을 씀 |
-| `simpleFoam/squareBend` | 내부 유동의 난류 | 유입 조건 |
 | `icoFoam/elbow` | 상자 유동 + 몸, 또는 내부 유동 | 입구가 두 개인 2D 형상 |
 | `icoFoam/cavityMappingTest` | 공동 | |
+
+## 풀었지만 맞지 않음
+
+| 튜토리얼 | 차이 | 원인 |
+|---|---|---|
+| `simpleFoam/squareBend` (180° 꺾인 관) | 압력 강하가 35 % 작다 (한계 10 %) | 매끈하게 굽은 벽에서 흐름이 늦게 떨어진다. 이 자리는 벽 옆 칸의 크기에 민감하다. OpenFOAM도 칸에 따라 값이 12 % 넘게 오르내린다 (2D 시험) |
 
 ## 안 됨 (기능이 빠짐)
 
@@ -47,7 +61,7 @@
 |---|---|---|
 | 1. 변하는 점성 (비뉴턴 유체) | `nonNewtonianIcoFoam/offsetCylinder` | 1 |
 | 2. 다공질 저항 | `pisoFoam/laminar/porousBlockage`, `porousSimpleFoam/angledDuct`, `straightDuctImplicit` (뒤의 둘은 난류도 필요) | 3 |
-| 3. 상자 유동의 난류 (정상과 비정상)와 2D 관로 | `simpleFoam/pitzDaily`, `pimpleFoam/RAS/pitzDaily`, `pisoFoam/RAS/cavity`, `simpleFoam/backwardFacingStep2D`, `airFoil2D`, `turbulentFlatPlate`, `pipeCyclic`, `pimpleFoam/RAS/TJunction` | 8 |
+| 3. 난류의 시간 변화, 상자 유동의 난류, 되풀이 경계 | `pimpleFoam/RAS/pitzDaily`, `simpleFoam/airFoil2D`, `pipeCyclic`. 풀어 볼 수 있는 긴 2D 관로: `backwardFacingStep2D`, `turbulentFlatPlate` | 5 |
 | 4. 난류와 부력 함께 풀기 | `buoyantBoussinesqSimpleFoam/hotRoom`, `buoyantBoussinesqPimpleFoam/hotRoom`, `buoyantPimpleFoam/hotRoom`, `buoyantSimpleFoam/buoyantCavity`, `circuitBoardCooling` | 5 |
 | 5. 압축성 유동 (충격파) | `rhoCentralFoam/shockTube`, `obliqueShock`, `forwardStep`, `wedge15Ma5` | 4 |
 | 6. 부력이 있는 유체와 고체의 열전달, 복사 | `chtMultiRegionFoam/multiRegionHeater`, `buoyantSimpleFoam/hotRadiationRoom` | 2 |

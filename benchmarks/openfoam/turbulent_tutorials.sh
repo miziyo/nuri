@@ -4,7 +4,9 @@
 # 준비: Ubuntu 24.04의 openfoam (1912)와 openfoam-examples 꾸러미. 자세한 것은 tutorials.sh에 적었다.
 # - pitz_daily_uniform: simpleFoam/pitzDaily. 튜토리얼의 늘어나는 칸을 나누면 해가 하나로 정해지지 않아, 고른 칸 0.635 mm로 바꿨다.
 # - turbulent_cavity: pisoFoam/RAS/cavity, 칸 40 x 40, 30초.
-# - TJunction: pimpleFoam/RAS/TJunction, 칸 1 mm. 0.3~0.58초의 관마다의 평균 속도를 화면에 적는다 (벤치마크의 JUNCTION_SPEEDS).
+# - TJunction: pimpleFoam/RAS/TJunction, 칸 1 mm, 유입 전압력은 처음부터 40 m²/s². 0.4초의 관마다의 평균 속도를 화면에 적는다 (벤치마크의 JUNCTION_SPEEDS).
+#   튜토리얼의 처음 ε (200)은 난류를 1 ms 만에 없앤다. realizableKE로 칸 1~2 mm를 쓰면 난류가 다시 살아나지 않아 관 마찰이 식의 절반까지 준다.
+#   그래서 다 발달한 관에 가까운 값 (k 0.3, ε 19)에서 시작한다.
 set -euo pipefail
 WORK=$(realpath -m "$1")
 OUTPUT=$(realpath -m "$2")
@@ -54,6 +56,10 @@ else:
     depth = 1 if kind == "cavity" else factor
     change("system/blockMeshDict", (r"\) \((\d+) (\d+) (\d+)\) simple",
                                     lambda m: f") ({int(m[1]) * factor} {int(m[2]) * factor} {int(m[3]) * depth}) simple"))
+if kind == "junction":
+    change("0/p", (r"\(0\s+10\)", "(0 40)"))
+    change("0/k", (r"(internalField\s+uniform)\s.*", r"\1 0.3;"))
+    change("0/epsilon", (r"(internalField\s+uniform)\s.*", r"\1 19;"))
 PYTHON
 }
 
@@ -65,8 +71,7 @@ solve() {
 
 prepare simpleFoam/pitzDaily pitz pitz 3000 500 1
 prepare pisoFoam/RAS/cavity cavity cavity 30 10 0.0025
-prepare pimpleFoam/RAS/TJunction junction junction 1.58 0.04 0.0001
-# 기준값은 유입 전압력을 처음부터 40 m²/s²로 두고 0.3~0.58초를 평균했다. 1초 동안 올리는 튜토리얼에서는 올린 뒤의 1.3~1.58초를 평균한다.
+prepare pimpleFoam/RAS/TJunction junction junction 0.4 0.1 0.0001
 (solve pitz simpleFoam) &
 (solve cavity pisoFoam) &
 (solve junction pimpleFoam) &
@@ -75,13 +80,11 @@ for job in $(jobs -p); do wait "$job"; done
 last_time() { find "$WORK/$1" -maxdepth 1 -name '[1-9]*' -printf '%f\n' | sort -g | tail -n 1; }
 julia --startup-file=no "$TOOLS/export_cells.jl" "$WORK/pitz" "$WORK/pitz.csv" "$(last_time pitz)" U p
 julia --startup-file=no "$TOOLS/export_cells.jl" "$WORK/cavity" "$WORK/cavity.csv" 30 U
-for time in 1.3 1.34 1.38 1.42 1.46 1.5 1.54 1.58; do
-    julia --startup-file=no "$TOOLS/export_cells.jl" "$WORK/junction" "$WORK/junction_$time.csv" "$time" U
-done
+julia --startup-file=no "$TOOLS/export_cells.jl" "$WORK/junction" "$WORK/junction.csv" 0.4 U
 
 # 파일을 줄이려고 pitzDaily는 일곱 칸마다 하나와, 다시 붙는 자리를 재는 바닥 위 3.5 mm만 남긴다.
 python3 -I - "$WORK" "$OUTPUT" <<'PYTHON'
-import csv, glob, sys
+import csv, sys
 work, output = sys.argv[1:]
 
 def rows(path):
@@ -105,7 +108,7 @@ def section_speed(cells, axis, place):
     speeds = [cell["U_" + axis] for cell in cells if abs(cell[axis] - nearest) < 1e-6]
     return abs(sum(speeds) / len(speeds))
 
-samples = [rows(path) for path in glob.glob(f"{work}/junction_*.csv")]
+junction = rows(f"{work}/junction.csv")
 for name, axis, place in (("inlet", "x", 0.1), ("outlet1", "y", -0.15), ("outlet2", "y", 0.15)):
-    print(name, sum(section_speed(cells, axis, place) for cells in samples) / len(samples))
+    print(name, section_speed(junction, axis, place))
 PYTHON

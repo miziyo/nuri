@@ -37,3 +37,10 @@ faces = ["inlet.start", "branch.start"]
 [turbulence]
 intensity = 0.05
 mixing_length = 0.01
+
+[grid]
+cell_size = 0.002
+
+# 멈춘 유체를 전압력으로 빠르게 하므로, 유량이 일정해지는 데 약 0.3초가 걸린다. 그 뒤에도 갈라지는 자리의 흐름이 조금 흔들린다.
+[time]
+end_time = 0.3

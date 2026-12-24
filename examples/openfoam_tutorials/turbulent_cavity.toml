@@ -19,3 +19,7 @@ faces = ["flow.start", "flow.end"]
 
 [grid]
 cell_size = 0.0025
+
+# 뚜껑이 유체를 천천히 돌리므로 정상에 닿는 데 약 24초가 걸린다.
+[time]
+end_time = 40.0

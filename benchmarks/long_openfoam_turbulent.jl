@@ -12,8 +12,8 @@ include("openfoam_tutorial_fixtures.jl")
 using .OpenFOAMTutorialFixtures: read_cells, solve_tutorial
 
 const STEP_HEIGHT = 0.0254
-# TJunction의 관마다의 평균 속도 (m/s). 1 mm 칸의 OpenFOAM 풀이를 0.3~0.58초에서 평균했다. 흐름이 스스로 흔들려도 이 값은 1 % 안에서만 변한다.
-const JUNCTION_SPEEDS = (inlet=7.973, outlet1=3.176, outlet2=4.797)
+# TJunction의 관마다의 평균 속도 (m/s). 1 mm 칸의 OpenFOAM 풀이다.
+const JUNCTION_SPEEDS = (inlet=6.905, outlet1=2.722, outlet2=4.182)
 
 average(values) = sum(values) / length(values)
 middle_z(simulation) = simulation.grid.origin[3] + simulation.grid.h / 2
@@ -69,7 +69,7 @@ end
 
 function compare_junction()
     @testset "T자 관 (pimpleFoam RAS TJunction)" begin
-        elapsed = @elapsed result = solve_tutorial("t_junction"; grid=Dict{String, Any}("cell_size" => 2e-3), time=Dict{String, Any}("end_time" => 0.3))
+        elapsed = @elapsed result = solve_tutorial("t_junction")
         speeds = [abs(port_flow_rate(result.simulation, number)) / result.simulation.region.ports[number].area_m2 for number in 1:3]
         errors = speeds ./ collect(JUNCTION_SPEEDS) .- 1
         @printf("OPENFOAM junction steady=%s inlet=%.4f outlet1=%.4f outlet2=%.4f seconds=%.0f\n", result.run_status.steady, errors..., elapsed)
