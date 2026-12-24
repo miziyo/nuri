@@ -158,7 +158,7 @@ function result_checks(result::NuriSolid3D.ContactCaseResult)
     end
     turned = [string(decision.value) for decision in decided("result.large_rotation")]
     if !isempty(turned)
-        push!(found, record("name" => "small_rotation", "status" => "warning", "text" => "많이 돌아간 부품이 있습니다: $(join(turned, ", ")). 접촉 해석은 작은 변형만 다루므로 결과가 틀릴 수 있습니다."))
+        push!(found, record("name" => "small_rotation", "status" => "warning", "text" => "많이 돌아간 부품이 있습니다: $(join(turned, ", ")). 작은 변형으로 풀었으므로 결과가 틀릴 수 있습니다. 마찰과 볼트가 없으면 analysis.geometric_nonlinearity를 \"on\"으로 적어 다시 푸십시오."))
     end
     return found
 end

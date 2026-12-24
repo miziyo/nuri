@@ -57,3 +57,7 @@ part = "copper"
 name = "invar"
 position = [0.05, 0.0025, 0.002]
 part = "invar"
+
+# 띠가 6.5도 돌아가므로 자동이면 큰 변형으로 푼다. 원본은 작은 변형이라서 맞춘다.
+[analysis]
+geometric_nonlinearity = "off"

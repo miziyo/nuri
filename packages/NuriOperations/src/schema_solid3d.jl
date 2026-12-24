@@ -216,7 +216,8 @@ function register_solid_schemas!()
     contact_keys = [
         geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), shared_material_key(), solid_mesh_key(; max_dofs_key=contact_dofs_key), solid_fixed_key(), solid_load_key(), solid_body_key(; with_rotation=true),
         solid_temperature_key(), solid_point_key(),
-        table("analysis", [contact_analysis_keys(); penalty_key()], "해석 방법"),
+        table("analysis", [on_off_key("geometric_nonlinearity", "큰 변형 해석. 접촉을 변형한 자리에서 다시 찾는다. 마찰이나 볼트가 있으면 쓸 수 없다. 자동: 작은 변형의 해로 판정한다");
+                           contact_analysis_keys(); penalty_key()], "해석 방법"),
         solid_criteria_key(), assembly_keys()..., output,
     ]
     register_case_schemas!("solid3d_static", [CaseSchema("solid3d_static", "", "부품 하나의 정적 구조 해석: 변위, 응력, 좌굴, 큰 변형",
