@@ -123,7 +123,7 @@ function sections(app, redraw, { isVibration = false, isShaking = false } = {}) 
   }
 
   // 새 하중의 값은 케이스에 적기 전까지 여기에 둔다.
-  const draft = { kind: 'force', size: '', way: 'in' };
+  const draft = { kind: 'force', size: '', way: 'in', steady: false };
 
   function drawNewLoad() {
     const normal = commonNormal(chosenFaces()), isForce = draft.kind === 'force';
@@ -136,6 +136,7 @@ function sections(app, redraw, { isVibration = false, isShaking = false } = {}) 
       if (draft.size === '' || !amount) return app.notice('하중의 크기를 적으십시오.', true);
       const vector = ways.find((way) => way.value === draft.way)?.vector;
       const value = isForce ? { force: vector.map((part) => (part ? exact(part * amount) : 0)) } : { pressure: exact(amount * 1e6) };
+      if (isShaking && draft.steady) value.steady = true;
       draft.size = '';
       if (!await append('load', value)) draft.size = String(amount);
     };
@@ -143,22 +144,30 @@ function sections(app, redraw, { isVibration = false, isShaking = false } = {}) 
       make('div', { className: 'row' },
         make('select', { 'aria-label': '하중의 종류', onchange: (event) => { draft.kind = event.target.value; redraw(); } }, make('option', { value: 'force', selected: isForce }, '힘 (면 전체의 합)'), make('option', { value: 'pressure', selected: !isForce }, '압력 (양수는 누름)')),
         isForce ? make('select', { 'aria-label': '힘의 방향', onchange: (event) => { draft.way = event.target.value; } }, ...ways.map((way) => make('option', { value: way.value, selected: way.value === draft.way }, way.text))) : null),
+      isShaking ? make('select', { 'aria-label': '흔들리는지', onchange: (event) => { draft.steady = event.target.value === 'steady'; } }, make('option', { value: 'shaking', selected: !draft.steady }, '이 크기로 흔들림'), make('option', { value: 'steady', selected: draft.steady }, '흔들리지 않는 일정한 하중')) : null,
       make('div', { className: 'row keep' }, make('input', { type: 'number', step: 'any', value: draft.size, 'aria-label': '하중의 크기', className: 'grow', oninput: (event) => { draft.size = event.target.value; } }), make('span', {}, isForce ? 'N' : 'MPa'),
         make('button', { type: 'submit', className: 'main' }, '하중 더하기')));
   }
 
   function drawLoads() {
-    const steady = (entry) => (entry.steady ? weak('흔들리지 않는 일정한 하중') : null);
-    const cards = loadsOf(app).map((entry, index) => card({ kind: 'load', entry, index, name: '하중' }, make('span', {}, loadText(entry)), ...loadValue(entry, index), isShaking ? steady(entry) : null));
-    if (isShaking) return group('흔드는 힘', ...cards, app.selected.length ? drawNewLoad() : weak('면을 밀고 당기는 힘으로 흔들면 그 면을 3D에서 고르십시오. 크기는 가장 셀 때의 값입니다.'));
+    const steady = (entry, index) => make('label', { className: 'row' }, make('input', { type: 'checkbox', checked: Boolean(entry.steady), 'aria-label': `하중 ${index + 1}은 일정함`,
+      onchange: (event) => { const place = `load[${index + 1}].steady`, isSteady = event.target.checked; editEntry('load', entry, index, () => [isSteady ? { set: place, value: true } : { remove: place }]); } }), '흔들리지 않는 일정한 하중');
+    const cards = loadsOf(app).map((entry, index) => card({ kind: 'load', entry, index, name: '하중' }, make('span', {}, loadText(entry)), ...loadValue(entry, index), isShaking ? steady(entry, index) : null));
+    if (isShaking) {
+      return group('하중', ...cards, app.selected.length ? drawNewLoad() : weak('밀거나 당기는 면이 있으면 3D에서 고르십시오. 흔들리는 하중의 크기는 가장 셀 때의 값입니다. 늘 걸려 있는 하중도 넣어야 피로를 바르게 판정합니다.'), drawGravity());
+    }
     return group('하중', ...cards, app.selected.length ? drawNewLoad() : weak(cards.length ? '하중을 더하려면 3D에서 면을 고르십시오.' : '힘이나 압력을 받는 면을 3D에서 고르십시오.'), drawGravity());
   }
 
+  // 흔들기 해석에서 무게는 일정한 하중 (body.steady)이다.
   function drawGravity() {
-    const gravity = file.data.body?.gravity ?? [0, 0, 0], isOn = gravity.some((value) => value);
+    const { body } = file.data, gravity = body?.gravity ?? [0, 0, 0], isOn = gravity.some((value) => value);
+    if (isShaking && isOn && !body.steady) {
+      return make('div', { className: 'group' }, weak('케이스 파일에 부품 전체를 흔드는 힘 (body.gravity)이 있습니다.'), button('일정한 무게로 바꾸기', () => file.edit({ set: 'body.steady', value: true })));
+    }
     const way = directions.findIndex(({ vector }) => vector.every((part, axis) => Math.sign(gravity[axis]) === part));
-    const save = (vector) => file.edit({ set: 'body.gravity', value: vector.map((part) => part * GRAVITY) });
-    return make('div', { className: 'group' }, make('div', { className: 'row' }, make('label', {}, make('input', { type: 'checkbox', checked: isOn, 'aria-label': '부품의 무게', onchange: (event) => (event.target.checked ? save([0, 0, -1]) : file.edit({ remove: 'body.gravity' })) }), '부품의 무게도 넣기'),
+    const save = (vector) => file.edit(() => [{ set: 'body.gravity', value: vector.map((part) => part * GRAVITY) }, ...(isShaking ? [{ set: 'body.steady', value: true }] : [])]);
+    return make('div', { className: 'group' }, make('div', { className: 'row' }, make('label', {}, make('input', { type: 'checkbox', checked: isOn, 'aria-label': '부품의 무게', onchange: (event) => (event.target.checked ? save([0, 0, -1]) : file.edit({ remove: isShaking ? 'body' : 'body.gravity' })) }), '부품의 무게도 넣기'),
       isOn ? make('select', { 'aria-label': '중력의 방향', onchange: (event) => save(directions[Number(event.target.value)].vector) }, way < 0 ? make('option', { selected: true, disabled: true }, gravity.map((value) => short(value)).join(', ')) : null,
         ...directions.map((direction, index) => make('option', { value: String(index), selected: index === way }, direction.text))) : null),
       isOn && file.data.material && !file.data.material.density ? make('p', { className: 'warning' }, '무게를 넣으려면 재질의 밀도가 필요합니다.') : null);

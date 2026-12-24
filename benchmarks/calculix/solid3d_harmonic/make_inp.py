@@ -2,12 +2,13 @@
 # 실행: python3 make_inp.py clamped.inp 출력.inp [당기는 응력 (Pa)]
 #   x = 0.05 면에 z 방향 100 N (크기)을 고르게 준다. 감쇠비 0.02. 면 가운데에 가장 가까운 절점의 변위를 적는다.
 #   당기는 응력이 0이 아니면 큰 변형 정적 해석 (NLGEOM) 뒤에 그 상태에서 흔든다.
+#   당기면 (양수) 첫 공진 근처의 880 Hz에서만 흔들고, 일정한 응력과 흔들리는 응력을 함께 적는다 (read_combined_stress.py가 읽는다).
 import sys
 
 FORCE_N = 100.0
 MODE_COUNT = 40
 pull_pa = float(sys.argv[3]) if len(sys.argv) > 3 else 0.0
-FREQUENCIES_HZ = [400.0, 683.0 if pull_pa < 0 else 789.0, 1500.0, 2720.0]
+FREQUENCIES_HZ = [880.0] if pull_pa > 0 else [400.0, 683.0 if pull_pa < 0 else 789.0, 1500.0, 2720.0]
 TOLERANCE = 1e-8
 
 text = open(sys.argv[1]).read()
@@ -45,7 +46,7 @@ with open(sys.argv[2], 'w') as out:
         out.write('*STEP, NLGEOM\n*STATIC\n1., 1.\n*CLOAD\n')
         for node, area in nodal_area.items():
             out.write('%d, 1, %.12g\n' % (node, pull_pa * area))
-        out.write('*NODE PRINT, NSET=TIP\nU\n*END STEP\n')
+        out.write('*NODE PRINT, NSET=TIP\nU\n%s*END STEP\n' % ('*EL FILE\nS\n' if pull_pa > 0 else ''))
         perturbation = ', PERTURBATION'
     out.write('*STEP%s\n*FREQUENCY, STORAGE=YES\n%d\n*END STEP\n' % (perturbation, MODE_COUNT))
     # 진동수 하나에 단계 하나. 점 수 2는 구간의 양 끝만 뜻한다.
@@ -55,7 +56,7 @@ with open(sys.argv[2], 'w') as out:
         for node, area in nodal_area.items():
             out.write('%d, 3, %.12g\n' % (node, FORCE_N * area / total))
         out.write('*NODE PRINT, NSET=TIP\nU\n')
-        if frequency == 789.0:
-            out.write('*EL FILE\nS\n')  # read_stress.py가 읽는다.
+        if frequency in (789.0, 880.0):
+            out.write('*EL FILE\nS\n')  # read_stress.py나 read_combined_stress.py가 읽는다.
         out.write('*END STEP\n')
 print('tip node', tip, nodes[tip])

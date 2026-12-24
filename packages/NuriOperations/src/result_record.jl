@@ -187,6 +187,10 @@ function result_quantities(result::NuriSolid3D.HarmonicCaseResult)
     if result.response.loaded_state !== nothing
         push!(found, displacement_quantity("steady_max_displacement", result.response.loaded_state),
               stress_quantity("steady_max_von_mises", result.response.loaded_state))
+        if result.stress_check !== nothing
+            highest = result.stress_check.combined.highest
+            push!(found, quantity("combined_max_von_mises", highest.stress.total_pa, "Pa"; location=highest.point, note="일정한 하중과 흔들림을 합친 응력"))
+        end
     end
     append!(found, excluded_quantities(spots))
     first_hz, last_hz = extrema(result.response.frequencies_hz)

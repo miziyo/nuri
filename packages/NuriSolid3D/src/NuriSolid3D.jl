@@ -27,6 +27,7 @@ export StressRefinement, StressRefinementStep, solve_stress_refined
 export StressExclusion, ExcludedStress, is_excluded, automatic_singular_distance
 export NonlinearityAssessment, assess_geometric_nonlinearity, linear_kinematics_extremes
 export HarmonicResult, solve_harmonic, vibration_at, largest_vibration_stress, overloaded_contact_share
+export ShakingStress, StressPair, CombinedStress, equivalent_amplitude
 export HarmonicCaseResult, run_solid3d_harmonic_case, solid3d_harmonic_summary
 export SolidAssembly, with_loads, SolidPart, ContactPatch, ContactPair, find_contact, contact_area, ContactSummary, ContactSolution, solve_contact
 export BoltSection, bolt_section, ContactHistory, solve_contact_history
@@ -76,6 +77,7 @@ include("contact_stress_check.jl")
 include("contact_case.jl")
 include("touching_parts.jl")
 include("modal_case.jl")
+include("combined_stress.jl")
 include("vibration_stress.jl")
 include("harmonic_case.jl")
 include("precompile_workload.jl")
