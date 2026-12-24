@@ -172,11 +172,12 @@ function free_surface_keys()
         choice("type", ["wall", "slip", "liquid_inflow", "open", "wave", "absorb"], "조건의 종류"; required=true),
         number("velocity", "m/s", "들어오는 속도"), number("flow_rate", "m³/s", "들어오는 유량"),
         number("level", "m", "물의 높이 (좌표)"), key("window", :points, "물이 드나드는 창의 두 꼭짓점"; unit="m", count=2),
+        key("follow_surface", :bool, "바닥부터 그때의 수면까지 물이 들어온다. flow_rate와 함께 쓴다"),
         number("height", "m", "파도의 높이 (골에서 마루까지)"; positive=true), number("period", "s", "파도의 주기"; positive=true),
         number("zone_length", "m", "파도를 만들거나 흡수하는 구역의 길이. 자동: 한 파장"; auto=true, default="auto", positive=true),
     ]
     variants = ["wall" => variant(), "slip" => variant(), "open" => variant(; optional=["level"]),
-                "liquid_inflow" => variant(; exactly_one=[["velocity", "flow_rate"], ["level", "window"]]),
+                "liquid_inflow" => variant(; exactly_one=[["velocity", "flow_rate"], ["level", "window", "follow_surface"]]),
                 "wave" => variant("height", "period"; optional=["level", "zone_length"]), "absorb" => variant(; optional=["period", "level", "zone_length"])]
     return [
         table("free_surface", [

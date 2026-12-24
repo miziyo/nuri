@@ -470,6 +470,19 @@ slip_box() = DomainBoundaries((SlipBC(), SlipBC(), SlipBC()), (SlipBC(), SlipBC(
         @test filled_report["liquid_inflow_m3_s"] ≈ 0.002 rtol = 1e-6
         @test abs(filled_report["liquid_balance_error"]) < 1e-6
         @test "boundary.z_max" in [decision.name for decision in filled.decisions]
+        # 수면을 따라가는 유입: 물이 차오르면 창이 함께 높아지고 유량은 그대로다.
+        inlet = table("type" => "liquid_inflow", "flow_rate" => 0.01, "follow_surface" => true)
+        rising_table = merge(fill_table, table("free_surface" => table("level" => 0.1), "boundary" => table("x_min" => inlet)))
+        rising = NuriFlow3D.run_flow3d(rising_table)
+        window = rising.simulation.boundaries.lower[1]
+        @test window.window_upper[3] ≈ 0.15 atol = 0.02
+        @test window.speed * window.window_upper[3] * 0.2 ≈ 0.01 rtol = 1e-9
+        @test Dict(rising.report)["liquid_volume_m3"] ≈ 0.1 * 0.08 + 0.01 * 0.4 rtol = 1e-3
+        inlet["level"] = 0.1
+        @test_throws ArgumentError NuriFlow3D.run_flow3d(rising_table)
+        delete!(inlet, "level")
+        inlet["velocity"] = pop!(inlet, "flow_rate")
+        @test_throws ArgumentError NuriFlow3D.run_flow3d(rising_table)
         fill_table["boundary"]["x_min"]["level"] = 0.3
         @test_throws ArgumentError NuriFlow3D.run_flow3d(fill_table)
         # 물 도형마다 처음 속도: 겹치지 않는 바닥 물은 멈춰 있고 물방울만 떨어진다. 운동 에너지는 m v²/2다.
