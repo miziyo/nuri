@@ -437,6 +437,12 @@ const SYSTEM_LEVEL_2PTL_KEYWORDS = Set(vcat(SYSTEM_LEVEL_2P_COMMON_KEYWORDS, [:l
     [side_keyword(name, 1) for name in SYSTEM_LEVEL_2P_SIDE_KEYWORDS],
     [side_keyword(name, 2) for name in SYSTEM_LEVEL_SIDE_KEYWORDS]))
 
+const SYSTEM_LEVEL_2PG_KEYWORDS = Set(vcat(SYSTEM_LEVEL_2P_COMMON_KEYWORDS, [:laminar_nusselt, :blend_exponent],
+    [side_keyword(name, 1) for name in SYSTEM_LEVEL_2P_SIDE_KEYWORDS],
+    [side_keyword(name, 2) for name in SYSTEM_LEVEL_SIDE_KEYWORDS]))
+const SYSTEM_LEVEL_2PMA_KEYWORDS = Set(vcat(collect(SYSTEM_LEVEL_2PG_KEYWORDS),
+    [side_keyword(name, 2) for name in SYSTEM_LEVEL_MA_SIDE_KEYWORDS]))
+
 # 명목 열량: heat_nominal_W, 또는 쪽 1 (2상) 명목 출구 상태 (outlet_spec_1)로 Q = ṁ₁ |h_in − h_out| (출구 압력 p_in − Δp).
 function system_level_2p_heat(side, inlet_u, pressure, drop, keywords)
     if haskey(keywords, :outlet_spec_1)
@@ -466,12 +472,19 @@ function system_level_2p_build(fluids, defaults, allowed, keywords)
         if fluid isa TwoPhaseFluid
             return system_level_2p_keywords_side(fluid, index, keywords, defaults[index])
         end
-        side = system_level_keywords_side(fluid, index, keywords, defaults[index].volume)
         pressure = positive_liquid_parameter(get(keywords, side_keyword("p_in_nominal_#_Pa", index), 101325.0),
             :p_in_nominal_Pa)
         drop = positive_liquid_parameter(get(keywords, side_keyword("delta_p_nominal_#_Pa", index),
             defaults[index].drop), :delta_p_nominal_Pa)
         temperature = get(keywords, side_keyword("T_in_nominal_#_K", index), defaults[index].temperature)
+        if fluid isa MoistAirProperties
+            # 습공기 쪽: 명목 입구 비습도는 입구 압력에서 상대 습도로 정한다 (508c와 같음).
+            side = system_level_ma_keywords_side(fluid, index, keywords, defaults[index].volume)
+            humidity = moist_air_specific_humidity(fluid, pressure, temperature, :relative_humidity,
+                get(keywords, side_keyword("RH_in_nominal_#", index), 0.5))
+            return side, (temperature, humidity), pressure, drop
+        end
+        side = system_level_keywords_side(fluid, index, keywords, defaults[index].volume)
         return side, (temperature, 0.0), pressure, drop
     end
     sides = map(first, built)
@@ -492,6 +505,9 @@ function system_level_2p_build(fluids, defaults, allowed, keywords)
     fitted = ntuple(2) do index
         side = with_geometry(sides[index], geometry[index])
         outlet = system_level_steady_outlet(side, side_unknowns[index], orders[index])
+        if side isa SystemLevelSideMA
+            return with_loss_fit(side, drops[index], middle[index], inlets[index], outlet)
+        end
         side = with_loss_fit(side, drops[index], middle[index], inlets[index][1], outlet[1])
         if side isa SystemLevelSide2P
             return with_initial_energies(side, middle[index], side_unknowns[index])
@@ -541,4 +557,34 @@ function SystemLevelCondenserEvaporator2PTL(; fluid=two_phase_predefined_fluid(:
         volume=0.001, drop=10000.0)
     return system_level_2p_build((fluid, liquid), (SYSTEM_LEVEL_2P_CONDENSER, liquid_defaults),
         SYSTEM_LEVEL_2PTL_KEYWORDS, Dict(keywords))
+end
+
+# 기체·습공기 쪽 기본값 (Simscape 대화 상자: 0.1 kg/s, 1 kPa, 0.101325 MPa, 293.15 K, 부피 0.1 m³).
+const SYSTEM_LEVEL_2P_AIR_DEFAULTS = (pressure=101325.0, saturation=0.0, enthalpy=0.0, temperature=293.15, quality=0.0,
+    volume=0.1, drop=1000.0)
+
+"""
+    SystemLevelCondenserEvaporator2PG(; fluid=two_phase_predefined_fluid(:r134a), gas=DEFAULT_GAS, keywords...)
+
+System-Level Condenser Evaporator (2P-G)다 (쪽 1 2상, 쪽 2 기체). 쪽 1 키워드는
+`SystemLevelHeatExchanger2P2P`와 같다. 쪽 2 키워드는 `SystemLevelHeatExchangerGG`의 쪽 키워드
+(`mdot_nominal_2_kg_s=0.1`, `delta_p_nominal_2_Pa=1000`, `p_in_nominal_2_Pa=101325`, `T_in_nominal_2_K=293.15`,
+`volume_2_m3=0.1`, `a_2`, `b_2`, `c_2` 등)다. 명목점 맞춤은 `gas`로 하고, 회로망에서는 연결 묶음의 Gas Properties (G)를 쓴다.
+"""
+function SystemLevelCondenserEvaporator2PG(; fluid=two_phase_predefined_fluid(:r134a), gas=DEFAULT_GAS, keywords...)
+    return system_level_2p_build((fluid, gas), (SYSTEM_LEVEL_2P_CONDENSER, SYSTEM_LEVEL_2P_AIR_DEFAULTS),
+        SYSTEM_LEVEL_2PG_KEYWORDS, Dict(keywords))
+end
+
+"""
+    SystemLevelCondenserEvaporator2PMA(; fluid=two_phase_predefined_fluid(:r134a), air=DEFAULT_MOIST_AIR, keywords...)
+
+System-Level Condenser Evaporator (2P-MA)다 (쪽 1 2상, 쪽 2 습공기). 출력은 (Q₁, Q₂ [W], 응결 W₂ [kg/s])다.
+키워드는 `SystemLevelCondenserEvaporator2PG`와 같고 쪽 2 습공기 키워드 (`RH_in_nominal_2=0.5`, `RH_init_2=0.5`,
+`RH_ws_2=1`, `tau_condensation_2_s=1e-3`)가 더 있다 (`SystemLevelHeatExchangerMAMA`).
+"""
+function SystemLevelCondenserEvaporator2PMA(; fluid=two_phase_predefined_fluid(:r134a), air=DEFAULT_MOIST_AIR,
+        keywords...)
+    return system_level_2p_build((fluid, air), (SYSTEM_LEVEL_2P_CONDENSER, SYSTEM_LEVEL_2P_AIR_DEFAULTS),
+        SYSTEM_LEVEL_2PMA_KEYWORDS, Dict(keywords))
 end

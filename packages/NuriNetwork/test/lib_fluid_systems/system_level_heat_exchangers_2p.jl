@@ -1,4 +1,4 @@
-# 작업 508e System-Level 2상 열교환기 (2P-2P, Condenser Evaporator 2P-TL)의 시험:
+# 작업 508e System-Level 2상 열교환기 (2P-2P, Condenser Evaporator 2P-TL, 2P-G, 2P-MA)의 시험:
 # 포트·매개변수, 야코비안 (차분 비교), 명목점 맞춤 (정상 3구간 모델), 회로망 정상 상태, 케이스 파일.
 using NuriNetwork
 using NuriSystem
@@ -64,7 +64,7 @@ function add_two_phase_system_level_side!(network, side, area; mass_flow, pressu
     return nothing
 end
 
-@testset "508e. System-Level 2상 열교환기 (2P-2P, 2P-TL)" begin
+@testset "508e. System-Level 2상 열교환기 (2P-2P, 2P-TL, 2P-G, 2P-MA)" begin
     @testset "1. 포트와 매개변수" begin
         exchanger = SystemLevelHeatExchanger2P2P()
         @test NuriNetwork.port_domains(exchanger) ==
@@ -146,5 +146,33 @@ end
         component = NuriNetwork.network_component_from_params(Dict{String, Any}(
             "type" => "system_level_condenser_evaporator_2p_tl", "mdot_nominal_2_kg_s" => 0.2))
         @test component.side_2.nominal_mass_flow_kg_s == 0.2
+    end
+
+    @testset "6. Condenser Evaporator 2P-G, 2P-MA: 포트, 명목 맞춤, 케이스 파일" begin
+        gas = SystemLevelCondenserEvaporator2PG()
+        @test NuriNetwork.port_domains(gas) == (NuriNetwork.TWO_PHASE_TWO_PORTS..., NuriNetwork.GAS_TWO_PORTS...)
+        @test gas.side_2.volume_m3 == 0.1
+        moist = SystemLevelCondenserEvaporator2PMA()
+        @test NuriNetwork.port_domains(moist) ==
+              (NuriNetwork.TWO_PHASE_TWO_PORTS..., NuriNetwork.MOIST_AIR_TWO_PORTS...)
+        # 출력: Q₁, Q₂, 습공기 쪽 응결 W₂.
+        @test NuriNetwork.component_outputs(moist) == 3
+        @test_throws ArgumentError SystemLevelCondenserEvaporator2PG(; RH_in_nominal_2=0.5)
+        # 맞춘 G로 정상 3구간 모델이 명목 열 100 W를 낸다 (공기 쪽은 B2 → A2 대향류).
+        fluid = TWO_PHASE_SYSTEM_LEVEL_FLUID
+        energy = NuriNetwork.system_level_2p_energy(fluid, 1e6, :enthalpy, 440e3)
+        inlet_1 = (energy, NuriNetwork.system_level_2p_temperature(fluid, energy, 1e6 - 500))
+        for (exchanger, inlet_2) in ((gas, (293.15, 0.0)), (moist, (293.15, NuriNetwork.moist_air_specific_humidity(
+                moist.side_2.fluid.air, 101325.0, 293.15, :relative_humidity, 0.5))))
+            heat, _ = NuriNetwork.system_level_moist_steady_solution((exchanger.side_1, exchanger.side_2),
+                (1e-3, 0.1), (inlet_1, inlet_2), (1e6 - 500, 101325.0 - 500), ([1, 2, 3], [3, 2, 1]))
+            @test heat ≈ -100 rtol = 1e-3
+        end
+        component = NuriNetwork.network_component_from_params(Dict{String, Any}(
+            "type" => "system_level_condenser_evaporator_2p_ma", "RH_in_nominal_2" => 0.7))
+        @test component.side_2 isa NuriNetwork.SystemLevelSideMA
+        component = NuriNetwork.network_component_from_params(Dict{String, Any}(
+            "type" => "system_level_condenser_evaporator_2p_g", "T_in_nominal_2_K" => 300.0))
+        @test component.side_2 isa NuriNetwork.SystemLevelSideG
     end
 end

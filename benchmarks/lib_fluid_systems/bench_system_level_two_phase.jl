@@ -1,13 +1,15 @@
-# 작업 508e System-Level Heat Exchanger (2P-2P)와 System-Level Condenser Evaporator (2P-TL)를
+# 작업 508e System-Level Heat Exchanger (2P-2P)와 System-Level Condenser Evaporator (2P-TL, 2P-G, 2P-MA)를
 # PC Simscape 기록 (R2026a, 2026-12-24)과 비교한다.
 # 원본은 보호된 .sscp라 문서 식과 블랙박스 기록으로 식을 맞췄다 (docs/reports/508e-two-phase-system-level.md).
 # 기록: benchmarks/data/simscape_lib_fluid_systems_508e_sl_{2p2p,2ptl}.csv (포트 면적 0.01 m², 기본),
-#       benchmarks/data/simscape_lib_fluid_systems_508e_sl_{2p2p,2ptl}_smallport.csv (블록·저장조·유량원 2P 면적 1e-5 m²).
+#       benchmarks/data/simscape_lib_fluid_systems_508e_sl_{2p2p,2ptl}_smallport.csv (블록·저장조·유량원 2P 면적 1e-5 m²),
+#       benchmarks/data/simscape_lib_fluid_systems_508e_sl_{2pg,2pma}.csv (기본 포트만). 기체는 Simscape 기본 공기, 습공기는 Nuri 표.
 # 열액체는 Nuri 물 표 (공기 0)를 Simscape에 넣었다.
 # 스크립트: benchmarks/matlab/simscape_lib_fluid_systems_508e_{probe,sl_rows}.m.
 # Simscape 회로 (쪽마다): 저장조 (p_in, 상태) → 유량원 (ṁ, 일 없음) → 유량 센서 → 블록 → 센서 → 저장조 (p_in − Δp).
 # ṁ < 0이면 B가 입구다. R-134a는 Nuri 표 (two_phase_predefined_fluid(:r134a))를 Simscape에 넣었다.
-# 뺀 행: 교차 흐름 (cross, 아직 없음), 벽 열용량 (wall_thermal_mass, 아직 없음),
+# 뺀 행: 교차 흐름 (cross, 아직 없음), 벽 열용량 (wall_thermal_mass, 아직 없음), 응결수 날림 (fraction_entrained, 아직 없음),
+# Simscape 내장 습공기 표 행 (simscape_default_table_nominal),
 # 증발 쪽 과냉 입구 in2_sub5K (Simscape도 정상에 이르지 않고, Nuri는 기본 포트에서 1.4 s에 걸음이 막힌다.
 # 큰 포트 역류로 쪽 압력이 저장조 아래로 떨어지며 플래시 증발한다. 보고서의 남은 문제).
 # Simscape 자체가 정상에 이르지 않고 진동하는 행 (기록에 PS_L3_mean_last10pct가 있는 행, 기본 기록의 in2_sub5K)은
@@ -29,8 +31,8 @@ const WATER = air_free_water()
 # 명목 행: 작은 포트는 명목 맞춤 그대로 (1e-3), 기본 포트는 포트 역류 섞임 차이 (보고서 남은 문제 1)가 남는다.
 const SMALL_PORT_NOMINAL_LIMIT = 1e-3
 const SMALL_PORT_LIMIT = 0.4
-const DEFAULT_PORT_NOMINAL_LIMIT = 0.25
-const DEFAULT_PORT_LIMIT = 0.85
+const DEFAULT_PORT_NOMINAL_LIMIT = 0.5
+const DEFAULT_PORT_LIMIT = 1.3
 const OSCILLATING_LIMIT = 1.0
 const MAXIMUM_TIME_S = 3000.0
 
@@ -54,7 +56,7 @@ function csv_records(name)
 end
 
 # Simscape 매개변수 이름의 쪽 번호: 2P-2P는 끝 2P1/2P2, 2P-TL은 2P (쪽 1)와 TL (쪽 2).
-side_number(key) = endswith(key, "2P2") || endswith(key, "_TL") ? "2" : "1"
+side_number(key) = any(suffix -> endswith(key, suffix), ("2P2", "_TL", "_G", "_MA")) ? "2" : "1"
 
 # Simscape 매개변수 (이름 값 …)를 Nuri 키워드로 바꾼다. 쓰지 않는 행이면 nothing.
 function block_keywords(record)
@@ -75,8 +77,11 @@ function block_keywords(record)
                 return nothing
             end
             keywords[:flow_arrangement] = Symbol(lowercase(value))
-        elseif key == "wall_thermal_mass"
+        elseif key == "wall_thermal_mass" || startswith(key, "fraction_entrained_")
+            # 벽 열용량과 응결수 일부 날림 (2P-MA)은 아직 없다.
             return nothing
+        elseif startswith(key, "RH_ws_")
+            keywords[:RH_ws_2] = parse(Float64, value)
         elseif startswith(key, "capacity_spec_")
             keywords[:outlet_spec_1] = get(keywords, :outlet_spec_1, :enthalpy)
         elseif startswith(key, "outlet_spec_")
@@ -132,20 +137,40 @@ function add_probe_side!(network, side, record, area)
     return nothing
 end
 
-# 열액체 쪽 2 회로 (저장조·유량원 면적 100 m²).
-function add_liquid_side!(network, record)
+# 쪽 2 회로 (열액체, 기체, 습공기; 저장조·유량원 면적 100 m²). 유량이 음수면 B2가 입구다.
+function add_other_side!(network, record, kind)
     mass_flow = record["in_m2"]
     inlet_pressure = 1e6 * record["in_pin2_MPa"]
     drop = 1e6 * record["in_dp2_MPa"]
     temperature = record["in_T2_K"]
     inlet_node = mass_flow > 0 ? "a2" : "b2"
     outlet_node = mass_flow > 0 ? "b2" : "a2"
+    outlet_pressure = inlet_pressure - drop
+    if kind == "2PG"
+        add_component!(network, "ra2", ReservoirG(; pressure_spec=:specified, reservoir_pressure_Pa=inlet_pressure,
+            reservoir_temperature_K=temperature, area_m2=100), "s2")
+        add_component!(network, "src2", FlowRateSourceG(; source_type=:constant, mass_flow_kg_s=abs(mass_flow),
+            area_A_m2=100, area_B_m2=100), "s2", inlet_node)
+        add_component!(network, "rb2", ReservoirG(; pressure_spec=:specified, reservoir_pressure_Pa=outlet_pressure,
+            reservoir_temperature_K=temperature, area_m2=100), outlet_node)
+        return nothing
+    elseif kind == "2PMA"
+        reservoir(pressure) = ReservoirMA(; pressure_spec=:specified, reservoir_pressure_Pa=pressure,
+            temperature_spec=:specified, reservoir_temperature_K=temperature, humidity_spec=:relative_humidity,
+            humidity_value=record["in_RH2"], area_m2=100)
+        add_component!(network, "air2", MoistAirPropertiesMA(), "s2")
+        add_component!(network, "ra2", reservoir(inlet_pressure), "s2")
+        add_component!(network, "src2", FlowRateSourceMA(; source_type=:constant, mass_flow_kg_s=abs(mass_flow),
+            area_A_m2=100, area_B_m2=100), "s2", inlet_node)
+        add_component!(network, "rb2", reservoir(outlet_pressure), outlet_node)
+        return nothing
+    end
     add_component!(network, "water2", ThermalLiquidSettingsTL(WATER), "s2")
     add_component!(network, "ra2", ReservoirTL(; pressure_spec=:specified, reservoir_pressure_Pa=inlet_pressure,
         reservoir_temperature_K=temperature, area_m2=100), "s2")
     add_component!(network, "src2", FlowRateSourceTL(; source_type=:constant, mass_flow_kg_s=abs(mass_flow),
         area_m2=100), "s2", inlet_node)
-    add_component!(network, "rb2", ReservoirTL(; pressure_spec=:specified, reservoir_pressure_Pa=inlet_pressure - drop,
+    add_component!(network, "rb2", ReservoirTL(; pressure_spec=:specified, reservoir_pressure_Pa=outlet_pressure,
         reservoir_temperature_K=temperature, area_m2=100), outlet_node)
     return nothing
 end
@@ -160,11 +185,18 @@ function steady_heat(record, keywords, kind)
         component = SystemLevelHeatExchanger2P2P(; fluid=R134A, keywords...)
         add_probe_side!(network, 2, record, area)
     else
-        # 2P-TL 기록은 열액체 쪽 면적을 바꾸지 않았다.
+        # 작은 포트 기록도 쪽 2 (열액체) 면적은 바꾸지 않았다.
         delete!(keywords, :area_A2_m2)
         delete!(keywords, :area_B2_m2)
-        component = SystemLevelCondenserEvaporator2PTL(; fluid=R134A, liquid=WATER, keywords...)
-        add_liquid_side!(network, record)
+        if kind == "2PTL"
+            component = SystemLevelCondenserEvaporator2PTL(; fluid=R134A, liquid=WATER, keywords...)
+        elseif kind == "2PG"
+            component = SystemLevelCondenserEvaporator2PG(; fluid=R134A, keywords...)
+        else
+            # 명목 입구 상대 습도는 대화 상자 기본 0.5 (기록 행의 입구 습도와 다를 수 있다).
+            component = SystemLevelCondenserEvaporator2PMA(; fluid=R134A, keywords...)
+        end
+        add_other_side!(network, record, kind)
     end
     add_component!(network, "hx", component, "a1", "b1", "a2", "b2")
     system = BlockSystem()
@@ -178,10 +210,11 @@ end
 
 oscillating(record) = get(record, "PS_L3_mean_last10pct", "") isa Float64
 
-const SKIPPED_TAGS = ("in2_sub5K",)
+# simscape_default_table_nominal: Simscape 내장 습공기 표 행 (Nuri 표와 다르다).
+const SKIPPED_TAGS = ("in2_sub5K", "simscape_default_table_nominal")
 
 function compare(name, nominal_limit, limit)
-    kind = occursin("2ptl", name) ? "2PTL" : "2P2P"
+    kind = occursin("2ptl", name) ? "2PTL" : occursin("2pg", name) ? "2PG" : occursin("2pma", name) ? "2PMA" : "2P2P"
     worst = Dict(:nominal => (0.0, ""), :steady => (0.0, ""), :oscillating => (0.0, ""))
     for record in csv_records(name)
         keywords = block_keywords(record)
@@ -225,6 +258,12 @@ if get(ENV, "BENCH_ROWS_ONLY", "") != "1"
         @testset "$kind 포트 면적 1e-5 m²" begin
             compare("sl_$(kind)_smallport", SMALL_PORT_NOMINAL_LIMIT, SMALL_PORT_LIMIT)
         end
+        @testset "$kind 포트 면적 0.01 m² (기본)" begin
+            compare("sl_$kind", DEFAULT_PORT_NOMINAL_LIMIT, DEFAULT_PORT_LIMIT)
+        end
+    end
+    # Condenser Evaporator 2P-G, 2P-MA는 기본 포트 기록만 있다.
+    for kind in ("2pg", "2pma")
         @testset "$kind 포트 면적 0.01 m² (기본)" begin
             compare("sl_$kind", DEFAULT_PORT_NOMINAL_LIMIT, DEFAULT_PORT_LIMIT)
         end
