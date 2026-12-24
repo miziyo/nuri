@@ -592,11 +592,15 @@ function solve_load_step!(state, system, force, bolts_are_free, limits_n, tangen
                           tolerance, friction_tolerance)
     has_friction = any(rows -> rows.kind == :friction, system.rows)
     # 마지막 한도에서는 한도의 오차보다 100배 정확하게 푼다. 그 전에는 한도가 틀린 만큼만 정확하면 된다.
+    # 그렇게 해서 한도가 모이지 않으면 (약한 스프링만으로 미끄러지는 부품) 그 뒤로는 늘 정확하게 푼다.
     final_tolerance = has_friction ? max(tolerance, 0.01 * friction_tolerance) : tolerance
     newton_tolerance = has_friction ? LOOSEST_NEWTON_TOLERANCE : final_tolerance
+    is_careful = !has_friction
+    previous_change = Inf
     iterations = 0
     for _ in 1:(has_friction ? max_friction_updates : 1)
-        iterations += minimize_contact_energy!(state, system, force, bolts_are_free, limits_n, tangent_solver, max_iterations, newton_tolerance)
+        iterations += minimize_contact_energy!(state, system, force, bolts_are_free, limits_n, tangent_solver, max_iterations, newton_tolerance;
+                                               direction_tolerance=is_careful ? EXACT_DIRECTION_TOLERANCE : LOOSE_DIRECTION_TOLERANCE)
         if !has_friction
             return limits_n, iterations
         end
@@ -612,7 +616,10 @@ function solve_load_step!(state, system, force, bolts_are_free, limits_n, tangen
         if is_settled && newton_tolerance == final_tolerance
             return limits_n, iterations
         end
-        newton_tolerance = is_settled ? final_tolerance : clamp(0.1 * changed_n / total_n, final_tolerance, max(final_tolerance, LOOSEST_NEWTON_TOLERANCE))
+        change = changed_n / total_n
+        is_careful |= change > previous_change / 2
+        previous_change = change
+        newton_tolerance = is_settled || is_careful ? final_tolerance : clamp(0.1 * change, final_tolerance, max(final_tolerance, LOOSEST_NEWTON_TOLERANCE))
     end
     throw(ErrorException("friction forces did not settle in $(max_friction_updates) updates"))
 end
@@ -624,13 +631,11 @@ const LOOSEST_NEWTON_TOLERANCE = 1e-2
 const ROUNDOFF_CHANGE = 1e-6
 
 # 마찰력의 한도를 고정하고 Π를 가장 작게 하는 상태를 찾는다. `bolts_are_free`가 아니면 조인 길이는 그대로 둔다. 뉴턴 반복 수를 돌려준다.
-function minimize_contact_energy!(state, system, force, bolts_are_free, limits_n, tangent_solver, max_iterations, tolerance)
+function minimize_contact_energy!(state, system, force, bolts_are_free, limits_n, tangent_solver, max_iterations, tolerance; direction_tolerance)
     # 첫 반복에서는 막 닿은 점 (틈 0)도 미는 것으로 본다.
     pressed = [is_pressed(rows, gaps_at(rows, state) .- eps()) for rows in system.rows]
     previous_change = Inf
-    # 마찰이 있으면 뉴턴 방향은 대강만 맞아도 된다: 남은 오차는 다음 반복이 줄인다.
     has_friction = any(rows -> rows.kind == :friction, system.rows)
-    direction_tolerance = has_friction ? LOOSE_DIRECTION_TOLERANCE : EXACT_DIRECTION_TOLERANCE
     for iteration in 1:max_iterations
         tangent = contact_tangent(system, state, pressed, limits_n)
         direction = solve_tangent!(tangent_solver, tangent, energy_descent(system, force, limits_n, state), bolts_are_free, direction_tolerance)
@@ -770,6 +775,7 @@ end
 const MAX_REUSE_STEPS = 15
 # 켤레기울기법을 멈추는 잔차의 크기 (처음과의 비율, 앞처리한 노름). 엄밀한 값은 직접 풀이의 반올림 오차와 비슷하다.
 const EXACT_DIRECTION_TOLERANCE = 1e-11
+# 느슨한 값은 다음 반복이 남은 오차를 줄일 때 쓴다.
 const LOOSE_DIRECTION_TOLERANCE = 1e-4
 
 # 접선 강성 × 방향 = `rhs`를 푼다. 뉴턴 반복 사이에는 접촉점의 강성만 바뀌므로,
@@ -799,7 +805,8 @@ function solve_with_old_factors(factored::FactoredTangent, tangent::ContactTange
         product = tangent_product(tangent, search, bolts_are_free)
         curvature = dot(search, product)
         # 앞처리나 강성이 양이 아니면 (반올림 오차) 켤레기울기법을 쓸 수 없다.
-        if !(size_now > 0 && curvature > 0)
+        is_positive = size_now > 0 && curvature > 0
+        if !is_positive
             return nothing
         end
         step = size_now / curvature

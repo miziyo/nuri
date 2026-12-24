@@ -226,10 +226,12 @@ end
 
 function result_quantities(result::NuriSolid3D.ContactCaseResult)
     solution = result.solution
-    found = overall_contact_quantities(solution)
-    for (part, part_solution) in zip(solution.parts, solution.solutions)
-        push!(found, displacement_quantity("$(part.name)_max_displacement", part_solution), stress_quantity("$(part.name)_max_von_mises", part_solution))
+    found = overall_contact_quantities(result)
+    for (part, part_solution, stress) in zip(solution.parts, solution.solutions, result.stresses)
+        push!(found, displacement_quantity("$(part.name)_max_displacement", part_solution), contact_stress_quantity("$(part.name)_max_von_mises", stress))
     end
+    append!(found, excluded_quantities([NuriSolid3D.ExcludedStress("$(part.name): $(spot.description)", spot.stress_pa, spot.point)
+                                        for (part, stress) in zip(solution.parts, result.stresses) for spot in stress.exclusion.spots]))
     for contact in solution.contacts
         name = "$(solution.parts[contact.pair.part_a].name)-$(solution.parts[contact.pair.part_b].name)"
         push!(found, quantity("$(name)_contact_force", contact.force_n, "N"; note="앞 부품이 뒤 부품을 미는 힘"),
@@ -253,12 +255,17 @@ function result_quantities(result::NuriSolid3D.ContactCaseResult)
     return found
 end
 
+function contact_stress_quantity(name, stress::NuriSolid3D.PartStress)
+    note = isempty(stress.exclusion.spots) ? "" : "이론 응력이 무한대인 자리에서 $(round(stress.exclusion.distance_m; sigdigits=3)) m 안을 뺀 값"
+    return quantity(name, stress.stress_pa, "Pa"; location=stress.point, note=note)
+end
+
 # 모든 부품에서 가장 큰 변위, 응력, 접촉 압력.
-function overall_contact_quantities(solution::NuriSolid3D.ContactSolution)
-    largest(measure) = argmax(first, measure.(solution.solutions))
-    displacement_m, displacement_point = largest(NuriSolid3D.max_displacement)
-    stress_pa, stress_point = largest(NuriSolid3D.largest_von_mises)
-    found = [quantity("max_displacement", displacement_m, "m"; location=displacement_point), quantity("max_von_mises", stress_pa, "Pa"; location=stress_point)]
+function overall_contact_quantities(result::NuriSolid3D.ContactCaseResult)
+    solution = result.solution
+    displacement_m, displacement_point = argmax(first, NuriSolid3D.max_displacement.(solution.solutions))
+    found = [quantity("max_displacement", displacement_m, "m"; location=displacement_point),
+             contact_stress_quantity("max_von_mises", argmax(stress -> stress.stress_pa, result.stresses))]
     pressed = filter(contact -> contact.max_pressure_pa > 0, solution.contacts)
     if !isempty(pressed)
         contact = argmax(contact -> contact.max_pressure_pa, pressed)
