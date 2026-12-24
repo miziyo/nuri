@@ -1,0 +1,86 @@
+solid weir
+facet normal 0 -0 -1
+outer loop
+vertex 33 3 -6
+vertex 33 -1.5 -6
+vertex 0 -1.5 -6
+endloop
+endfacet
+facet normal 0 0 -1
+outer loop
+vertex 0 3 -6
+vertex 33 3 -6
+vertex 0 -1.5 -6
+endloop
+endfacet
+facet normal 0.894427 0 0.447214
+outer loop
+vertex 15 3 30
+vertex 15 -1.5 30
+vertex 33 -1.5 -6
+endloop
+endfacet
+facet normal 0.894427 0 0.447214
+outer loop
+vertex 33 3 -6
+vertex 15 3 30
+vertex 33 -1.5 -6
+endloop
+endfacet
+facet normal 0 0 1
+outer loop
+vertex 0 3 30
+vertex 0 -1.5 30
+vertex 15 -1.5 30
+endloop
+endfacet
+facet normal 0 0 1
+outer loop
+vertex 15 3 30
+vertex 0 3 30
+vertex 15 -1.5 30
+endloop
+endfacet
+facet normal -1 0 0
+outer loop
+vertex 0 3 -6
+vertex 0 -1.5 -6
+vertex 0 -1.5 30
+endloop
+endfacet
+facet normal -1 -0 -0
+outer loop
+vertex 0 3 30
+vertex 0 3 -6
+vertex 0 -1.5 30
+endloop
+endfacet
+facet normal 0 -1 0
+outer loop
+vertex 33 -1.5 -6
+vertex 15 -1.5 30
+vertex 0 -1.5 -6
+endloop
+endfacet
+facet normal -0 -1 0
+outer loop
+vertex 15 -1.5 30
+vertex 0 -1.5 30
+vertex 0 -1.5 -6
+endloop
+endfacet
+facet normal 0 1 0
+outer loop
+vertex 15 3 30
+vertex 33 3 -6
+vertex 0 3 -6
+endloop
+endfacet
+facet normal -0 1 0
+outer loop
+vertex 0 3 30
+vertex 15 3 30
+vertex 0 3 -6
+endloop
+endfacet
+endsolid weir

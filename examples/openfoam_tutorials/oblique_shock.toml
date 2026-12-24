@@ -1,0 +1,38 @@
+# OpenFOAM 튜토리얼 rhoCentralFoam/obliqueShock: Mach 2.9 흐름에 위 왼쪽 모서리에서 비스듬한 충격파가 들어와 아래 벽에서 반사한다.
+# 튜토리얼처럼 음속이 1이 되게 고른 기체를 쓴다 (T = 1 K, p = 1 Pa에서 밀도 1.4). z는 칸 하나라서 풀지 않는다.
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/oblique_shock.toml
+[case]
+name = "oblique_shock"
+solver = "flow3d"
+
+[gas]
+gas_constant = 0.714283
+heat_capacity_ratio = 1.4
+
+[domain]
+lower = [0.0, 0.0, 0.0]
+upper = [4.1, 1.0, 0.025]
+
+[initial]
+pressure = 1.0
+temperature = 1.0
+velocity = [2.9, 0.0, 0.0]
+
+[boundary]
+x_min = { type = "inflow", velocity = [2.9, 0.0, 0.0], temperature = 1.0, pressure = 1.0 }
+x_max = "outflow"
+y_max = { type = "inflow", velocity = [2.61933, -0.50632, 0.0], temperature = 1.25853 }
+
+[grid]
+cell_size = 0.025
+
+[time]
+end_time = 10.0
+
+[[report.probes]]
+name = "behind_first_shock"
+point = [1.2, 0.7, 0.0125]
+
+[[report.probes]]
+name = "behind_second_shock"
+point = [3.5, 0.2, 0.0125]
