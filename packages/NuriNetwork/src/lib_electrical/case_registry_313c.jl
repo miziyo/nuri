@@ -22,3 +22,15 @@ register_network_component!("fem_parameterized_pmsm", FEMParameterizedPMSM,
         damping_N_m_s_rad=:damping_N_m_s_rad, initial_currents_A=:initial_currents_A,
         initial_speed_rad_s=:initial_speed_rad_s, initial_angle_rad=:initial_angle_rad, instrumented=:instrumented);
     symbol_keywords=(:parameterization, :winding, :park_rule, :interpolation, :iron_loss))
+
+register_network_component!("fem_parameterized_synchronous_machine", FEMParameterizedSynchronousMachine,
+    (; winding=:winding, pole_pairs=:pole_pairs, park_rule=:park_rule, interpolation=:interpolation,
+        resistance_Ohm=:resistance_Ohm, field_resistance_Ohm=:field_resistance_Ohm,
+        zero_inductance_H=:zero_inductance_H, current_magnitudes_A=:current_magnitudes_A,
+        current_advances_deg=:current_advances_deg, field_currents_A=:field_currents_A, angles_deg=:angles_deg,
+        a_flux_table_Wb=:a_flux_table_Wb, torque_table_N_m=:torque_table_N_m, iron_loss=:iron_loss,
+        loss_coefficient_tables=:loss_coefficient_tables, inertia_kg_m2=:inertia_kg_m2,
+        damping_N_m_s_rad=:damping_N_m_s_rad, initial_currents_A=:initial_currents_A,
+        initial_field_current_A=:initial_field_current_A, initial_speed_rad_s=:initial_speed_rad_s,
+        initial_angle_rad=:initial_angle_rad, instrumented=:instrumented);
+    symbol_keywords=(:winding, :park_rule, :interpolation, :iron_loss))
