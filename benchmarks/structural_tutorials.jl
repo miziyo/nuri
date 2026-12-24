@@ -44,6 +44,8 @@ const TOLERANCES = [
     "five_material_beam" => (6e-3, true),
     "thermomech_bimetal" => (2e-3, true),
     "bent_rod_squeeze" => (0.025, false),
+    # 요소 크기 0.005에서 1.8%다. 하중 단계가 많아서 오래 걸린다.
+    "plastic_plate_with_hole" => (0.03, false),
     "loaded_beam_frequency" => (6e-3, true),
     "nafems_le1" => (0.02, false),
     "nafems_le10" => (0.02, false),
