@@ -511,7 +511,7 @@ function free_surface_boundary(entry, key, axis::Integer, side::Symbol, lower, u
         reject_periodic(condition, "free surface flow")
         return condition
     end
-    follow_surface = entry isa AbstractDict && get(entry, "follow_surface", false) == true
+    follow_surface = entry isa AbstractDict && Bool(get(entry, "follow_surface", false))
     if entry isa AbstractString || count((haskey(entry, "level"), haskey(entry, "window"), follow_surface)) != 1 ||
        haskey(entry, "velocity") == haskey(entry, "flow_rate")
         throw(ArgumentError("boundary.$(key) liquid_inflow needs exactly one of level/window/follow_surface and exactly one of velocity/flow_rate"))
