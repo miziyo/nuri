@@ -68,6 +68,10 @@ function add_component!(network::PhysicalNetwork, name::AbstractString, componen
     return length(network.components)
 end
 
+# 짝 절점의 꼬리. 사용자 절점 이름은 이 꼬리로 끝날 수 없다.
+const COMPANION_NODE_SUFFIXES = (THERMAL_LIQUID_ENERGY_SUFFIX, MOIST_AIR_WATER_SUFFIX, TWO_PHASE_ENERGY_SUFFIX,
+    MOIST_AIR_TRACE_GAS_SUFFIX, MOIST_AIR_DROPLET_SUFFIX)
+
 # 사용자 절점 이름을 포트마다의 절점 이름으로 늘린다. 꼬리가 있는 포트는 앞 절점의 짝 절점이다.
 function expand_port_nodes(name, component, given_nodes)
     suffixes = port_node_suffixes(component)
@@ -76,14 +80,10 @@ function expand_port_nodes(name, component, given_nodes)
         throw(ArgumentError("$name ($(typeof(component))) needs $user_ports nodes, got $(length(given_nodes))"))
     end
     for node in given_nodes
-        if endswith(node, THERMAL_LIQUID_ENERGY_SUFFIX)
-            throw(ArgumentError("node name $node must not end with $THERMAL_LIQUID_ENERGY_SUFFIX"))
-        end
-        if endswith(node, MOIST_AIR_WATER_SUFFIX)
-            throw(ArgumentError("node name $node must not end with $MOIST_AIR_WATER_SUFFIX"))
-        end
-        if endswith(node, TWO_PHASE_ENERGY_SUFFIX)
-            throw(ArgumentError("node name $node must not end with $TWO_PHASE_ENERGY_SUFFIX"))
+        for suffix in COMPANION_NODE_SUFFIXES
+            if endswith(node, suffix)
+                throw(ArgumentError("node name $node must not end with $suffix"))
+            end
         end
     end
     nodes = String[]

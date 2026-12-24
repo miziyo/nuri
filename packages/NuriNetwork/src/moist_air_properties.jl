@@ -414,6 +414,24 @@ function dry_air_mass_fraction(x_w)
 end
 
 """
+    humidity_ratio_to_specific_humidity(humidity_ratio)
+
+습도비 HR에서 비습도 x_w다 (포화를 자르지 않음): x_ag = 1/(1 + max(HR, 0)), t = (ln(x_ag/x_min) + 1) x_min일 때
+1 (t < 0), 1 − t (t < x_min), 1 − x_ag (그 밖)이다.
+"""
+function humidity_ratio_to_specific_humidity(humidity_ratio)
+    minimum_fraction = MOIST_AIR_DRY_FRACTION_MINIMUM
+    dry_fraction = 1 / (1 + max(humidity_ratio, 0.0))
+    protected_fraction = (log(dry_fraction / minimum_fraction) + 1) * minimum_fraction
+    if protected_fraction < 0
+        return 1.0
+    elseif protected_fraction < minimum_fraction
+        return 1 - protected_fraction
+    end
+    return 1 - dry_fraction
+end
+
+"""
     moist_air_specific_humidity(air, p, T, spec, value; saturation_humidity=1)
 
 습도 지정에서 비습도 x_w를 계산한다 (Simscape `mass_fractions`, 미량 기체 없음). p [Pa], T [K].
@@ -422,7 +440,7 @@ spec과 value:
 - `:mole_fraction` (y_w): 같은 식에 y_w를 넣는다.
 - `:specific_humidity` (x_w): min(clamp(x_w, 0, 1), x_ws).
 - `:humidity_ratio` (HR): x_ag = 1/(1 + max(HR, 0)), t = (ln(x_ag/x_min) + 1) x_min,
-  x_w = 1 (t < 0), 1 − t (t < x_min), 1 − x_ag (그 밖). 그리고 min(x_w, x_ws).
+  x_w = 1 (t < 0), 1 − t (t < x_min), 1 − x_ag (그 밖). 그리고 min(x_w, x_ws) (`humidity_ratio_to_specific_humidity`).
 - `:wet_bulb_temperature` (T_w [K]): T_w,lim = clamp(T_w, 0, min(T, T_ws(p))), y = y_ws(T_w,lim),
   h_v = h_w_vap(T_w,lim), Δh = h(T) − h(T_w,lim)일 때
   x_w = max(0, (y R_a h_v − (1 − y) R_w Δh_a)/((R_w + y (R_a − R_w)) h_v − (1 − y) R_w (Δh_a − Δh_w))).
@@ -443,17 +461,7 @@ function moist_air_specific_humidity(air::MoistAirProperties, p, T, spec::Symbol
         return min(clamp(value, 0.0, 1.0), saturation)
     end
     if spec === :humidity_ratio
-        minimum_fraction = MOIST_AIR_DRY_FRACTION_MINIMUM
-        dry_fraction = 1 / (1 + max(value, 0.0))
-        protected_fraction = (log(dry_fraction / minimum_fraction) + 1) * minimum_fraction
-        if protected_fraction < 0
-            specific = 1.0
-        elseif protected_fraction < minimum_fraction
-            specific = 1 - protected_fraction
-        else
-            specific = 1 - dry_fraction
-        end
-        return min(specific, saturation)
+        return min(humidity_ratio_to_specific_humidity(value), saturation)
     end
     if spec === :wet_bulb_temperature
         saturation_temperature_K = saturation_temperature(air, p, saturation_humidity)

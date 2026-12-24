@@ -30,6 +30,11 @@ const EQUATION_PORT_KINDS = Dict(
     "thermal_liquid" => ((ThermalLiquid, "p", "mdot", ""), (ThermalLiquidEnergy, "T", "Phi", THERMAL_LIQUID_ENERGY_SUFFIX)),
     "gas" => ((Gas, "p", "mdot", ""), (GasEnergy, "T", "Phi", THERMAL_LIQUID_ENERGY_SUFFIX)),
     "two_phase" => ((TwoPhase, "p", "mdot", ""), (TwoPhaseEnergy, "u", "Phi", TWO_PHASE_ENERGY_SUFFIX)),
+    # Simscape 습공기 분야의 변수 다섯을 모두 쓴다. 미량 기체와 물방울이 있는 습공기 부품에만 이을 수 있다.
+    "moist_air_mixture" => ((MixtureAir, "p", "mdot", ""), (MixtureAirEnergy, "T", "Phi", THERMAL_LIQUID_ENERGY_SUFFIX),
+        (MixtureAirWater, "x_w", "mdot_w", MOIST_AIR_WATER_SUFFIX),
+        (MixtureAirTraceGas, "x_g", "mdot_g", MOIST_AIR_TRACE_GAS_SUFFIX),
+        (MixtureAirDroplets, "r_d", "mdot_d", MOIST_AIR_DROPLET_SUFFIX)),
     "signal_in" => ((PhysicalSignal, "", "", ""),),
     "signal_out" => ((PhysicalSignal, "", "", ""),),
 )

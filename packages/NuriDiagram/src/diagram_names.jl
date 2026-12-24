@@ -8,7 +8,7 @@ const DOMAIN_TITLES = Dict(
 
 domain_title(domain::AbstractString) = get(DOMAIN_TITLES, domain, String(domain))
 
-const NODE_SUFFIXES = ("#T", "#W", "#U")
+const NODE_SUFFIXES = ("#T", "#W", "#U", "#G", "#D")
 const LONGEST_NAME_LIST = 30
 
 # 후보가 많으면 (블록 종류) 가까운 이름만 보인다.

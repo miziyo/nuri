@@ -29,6 +29,8 @@ mutable struct NetworkWorkspace
     reduction_x::Vector{Float64}
     # Newton 시작값의 사본. 수렴하지 못하면 z를 이 값으로 되돌린다.
     z_start::Vector{Float64}
+    # 앞 Newton 반복의 보정량 (`cycle_step_scale!`).
+    previous_step::Vector{Float64}
     # 모드를 마지막으로 정리한 시각 [s]. 그때의 감시 함수 값은 guard_values에 남아 있다.
     settled_time_s::Float64
 end
@@ -40,7 +42,7 @@ function NetworkWorkspace(initial_algebraic::Vector{Float64}, initial_modes, sta
         zeros(unknowns, unknowns), factorization, zeros(unknowns), falses(length(initial_modes)),
         zeros(guard_count), false, NaN, zeros(state_count), zeros(input_count), copy(initial_modes),
         zeros(unknowns), false, NaN, zeros(state_count), zeros(input_count), copy(initial_modes),
-        false, copy(initial_modes), 0, nothing, Float64[], zeros(unknowns), NaN)
+        false, copy(initial_modes), 0, nothing, Float64[], zeros(unknowns), zeros(unknowns), NaN)
 end
 
 @inline function assemble_network!(residual, jacobian, block, point, modes)
@@ -133,7 +135,32 @@ end
 function is_newton_finished(z, step, scale, last_step)
     size = maximum(abs, step; init=0.0)
     limit = max(1.0, maximum(abs, z; init=0.0))
-    return scale == 1.0 && (size <= 1e-12 * limit || (size >= last_step && size <= 1e-10 * limit))
+    # 줄이기 전의 보정량이 이만큼 작으면 걸음 비율 (작은 유량의 한도)이 1보다 작아도 답이다.
+    return size <= 1e-12 * limit || (scale == 1.0 && size >= last_step && size <= 1e-10 * limit)
+end
+
+# 이 반복부터 보정량을 앞 반복과 견준다.
+const NEWTON_CYCLE_ITERATION = 10
+
+"""
+    cycle_step_scale!(previous_step, step, iteration)
+
+두 점을 오가는 Newton 반복에서 걸음을 절반으로 줄이는 비율이다. 유량이 √Δp에 비례하는 식은 유량이 0에 가까우면
+보정량의 부호만 바뀌며 끝없이 되풀이된다. 보정량이 앞 반복과 크기가 같고 방향이 반대이면 0.5를 반환한다.
+두 점의 가운데가 답에 가깝다. 다른 때는 1이고 해는 바뀌지 않는다.
+"""
+function cycle_step_scale!(previous_step, step, iteration)
+    if iteration < NEWTON_CYCLE_ITERATION
+        return 1.0
+    end
+    difference = 0.0
+    size = 0.0
+    for k in eachindex(step)
+        difference += (step[k] + previous_step[k])^2
+        size += step[k]^2
+    end
+    copyto!(previous_step, step)
+    return iteration > NEWTON_CYCLE_ITERATION && difference < 0.01 * size ? 0.5 : 1.0
 end
 
 function solve_network_once!(work::NetworkWorkspace, block, x, u, t)
@@ -173,7 +200,8 @@ function solve_network_once!(work::NetworkWorkspace, block, x, u, t)
         end
         # 부품이 정한 한도로 보정량 항목을 줄인 다음 걸음 비율을 정한다.
         group_limit_step!(block.groups, p, work.step)
-        scale = group_step_scale(block.groups, p, work.step)
+        scale = group_step_scale(block.groups, p, work.step) *
+            cycle_step_scale!(work.previous_step, work.step, iteration)
         work.z .-= scale .* work.step
         if is_newton_finished(work.z, work.step, scale, last_step)
             break

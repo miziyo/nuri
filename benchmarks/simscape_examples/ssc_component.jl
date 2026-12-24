@@ -638,7 +638,7 @@ function domain_of(library, name)
                 "foundation.mechanical.rotational.rotational" => "rotational", "foundation.gas.gas" => "gas",
                 "foundation.mechanical.translational.translational" => "translational",
                 "foundation.magnetic.magnetic" => "magnetic", "foundation.thermal_liquid.thermal_liquid" => "thermal_liquid",
-                "foundation.two_phase_fluid.two_phase_fluid" => "two_phase")
+                "foundation.two_phase_fluid.two_phase_fluid" => "two_phase", "foundation.moist_air.moist_air" => "moist_air_mixture")
             if name == path
                 rows = NuriNetwork.EQUATION_PORT_KINDS[kind]
                 return SscDomain(kind, [("", kind)], Dict(row[2] => "." * row[2] for row in rows),
