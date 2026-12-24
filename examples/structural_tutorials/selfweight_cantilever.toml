@@ -1,0 +1,37 @@
+# FreeCAD FEM constraint_selfweight_cantilever
+# 32 × 1 × 1 m 외팔보가 자기 무게로 처진다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/selfweight_cantilever.toml
+[case]
+name = "selfweight_cantilever"
+solver = "solid3d_static"
+
+[[geometry.shapes]]
+type = "box"
+center = [16, 0.5, 0.5]
+size = [32, 1, 1]
+
+[material]
+youngs_modulus = 210e9
+poisson_ratio = 0.3
+density = 7900.0
+
+[mesh]
+element_size = 0.5
+
+[[fixed]]
+face = "x_min"
+
+[body]
+gravity = [0.0, 0.0, -9.81]
+
+[analysis]
+geometric_nonlinearity = "off"
+buckling_check = "off"
+
+[[point]]
+name = "end"
+position = [32, 0.5, 0.5]
+
+[[point]]
+name = "top"
+position = [16, 0.5, 1]

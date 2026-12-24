@@ -150,10 +150,10 @@ function assemble_operator(problem::HeatProblem3D, space::Q1Space; nitsche_penal
     return HeatOperator(problem, space, stiffness, mass, Float64(nitsche_penalty), surface_conditions)
 end
 
-# 경계 조건별 요소 행렬 기여. 함수 경계 (dispatch)로 나눠 타입이 정해진 반복문이 되게 한다.
+# 경계 조건별 요소 행렬 기여. 복사 조건은 함께 준 대류만 여기서 더한다 (복사는 `radiation.jl`). 함수 경계 (dispatch)로 나눠 타입이 정해진 반복문이 되게 한다.
 add_boundary_matrix!(element_matrix, condition::HeatFluxBC, xi, x, h, weight, normal, k, penalty_factor) = nothing
 
-function add_boundary_matrix!(element_matrix, condition::ConvectionBC, xi, x, h, weight, normal, k, penalty_factor)
+function add_boundary_matrix!(element_matrix, condition::Union{ConvectionBC, RadiationBC}, xi, x, h, weight, normal, k, penalty_factor)
     coefficient = evaluate_data(condition.coefficient_W_m2K, x, 0.0)
     values = q1_shape_values(xi)
     for b in 1:8
@@ -240,7 +240,7 @@ function add_boundary_load!(load_all, nodes, condition::HeatFluxBC, xi, x, t, h,
     return nothing
 end
 
-function add_boundary_load!(load_all, nodes, condition::ConvectionBC, xi, x, t, h, weight, normal, k, penalty_factor)
+function add_boundary_load!(load_all, nodes, condition::Union{ConvectionBC, RadiationBC}, xi, x, t, h, weight, normal, k, penalty_factor)
     coefficient = evaluate_data(condition.coefficient_W_m2K, x, 0.0)
     ambient = evaluate_data(condition.ambient_K, x, t)
     values = q1_shape_values(xi)
@@ -277,7 +277,7 @@ function load_depends_on_time(problem::HeatProblem3D)
             return true
         elseif condition isa HeatFluxBC && !(condition.flux_in_W_m2 isa Real)
             return true
-        elseif condition isa ConvectionBC && !(condition.ambient_K isa Real)
+        elseif condition isa Union{ConvectionBC, RadiationBC} && !(condition.ambient_K isa Real)
             return true
         end
     end

@@ -60,8 +60,9 @@ function plan_defeaturing_by_impact!(log::NuriCore.DecisionLog, problem::HeatPro
         space = Q1Space(defeatured_problem, mesh(defeatured_shape))
         solution = solve_steady(defeatured_problem, space)
         evaluation = evaluate_goal(goal, solution; reference_K=reference)
+        linear_problem = with_linear_radiation(problem, space, solution.temperature_K, minimum(space.element_sizes) / 4)
         for feature_id in removed
-            estimates[feature_id] = feature_impact(problem, evaluation, scan, scan.features[feature_id], space,
+            estimates[feature_id] = feature_impact(linear_problem, evaluation, scan, scan.features[feature_id], space,
                                                    solution.temperature_K)
         end
         candidates = [feature_id for feature_id in removed

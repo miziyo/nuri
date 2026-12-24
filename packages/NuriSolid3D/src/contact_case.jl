@@ -9,6 +9,7 @@
 - `displacement_change`: 요소를 1.5배 크게 했을 때 최대 변위가 바뀐 비율 (오차 어림).
 - `stresses`: 부품마다 최대 von Mises 응력과, 요소를 1.5배 크게 했을 때의 값 (`PartStress`). 이론 응력이 무한대인 자리는 뺀다.
 - `decisions`: 설정 판단 기록.
+- `points`: 정한 점 (`[[point]]`)의 변위와 응력 (`PointValues`).
 """
 struct ContactCaseResult
     solution::ContactSolution
@@ -16,6 +17,7 @@ struct ContactCaseResult
     displacement_change::Float64
     stresses::Vector{PartStress}
     decisions::NuriCore.DecisionLog
+    points::Vector{PointValues}
 end
 
 # 케이스의 부품 하나: 형상, 케이스 표 (재료, 격자, 고정, 하중), 요소 크기.
@@ -53,7 +55,7 @@ const BONDED_TENSION_SHARE = 0.1
 - `[geometry]`: STEP 조립품. 입체 하나가 부품 하나다. 부품 이름은 파일의 입체 이름이다 (`nuri.jl faces <파일>`이 보인다. 겹치면 번호를 붙인다).
 - `[[part]]`: `solid` (조립품의 입체 번호 또는 이름)를 적으면 그 입체의 `name`, `[part.material]`, `[part.mesh]`를 바꾼다.
   `[part.geometry]`를 적으면 새 부품을 더한다 (`name` 필수).
-- `[material]`, `[mesh]`, `[body]`, `[analysis]`의 `penalty_factor`는 모든 부품의 기본값이다.
+- `[material]`, `[mesh]`, `[body]`, `[temperature]`, `[analysis]`의 `penalty_factor`는 모든 부품의 기본값이다.
 
 고정과 하중: `[[fixed]]`, `[[load]]`는 정적 해석과 같고 (`solid_problem_from_params`) `part` (부품 이름)를 더 적는다.
 조립품의 `faces` 번호는 조립품 전체의 번호 (`nuri.jl faces <파일>`)이고 `part`를 적지 않아도 된다.
@@ -77,6 +79,7 @@ const BONDED_TENSION_SHARE = 0.1
 `find_contacts` (`true`, `false`, `"auto"`, 기본 `"auto"`: `[[contact]]`에 없는 부품 쌍도 맞닿아 있으면 붙인다),
 `displacement_tolerance` (최대 변위 변화의 한도, 기본 0.02).
 `[mesh]`: `element_size` (m 또는 `"auto"`), `max_dofs` (모든 부품의 자유도 합의 한도, 기본 $(DEFAULT_ASSEMBLY_DOFS), 마찰이나 볼트가 있으면 $(DEFAULT_FRICTION_DOFS)).
+`[[point]]` (`name`, `part`, `position`): 그 점의 변위와 응력 텐서를 낸다 (`point_values`).
 `[output]`의 `vtk`: 부품마다 파일 하나를 쓴다 (`이름_1.vtk`, `이름_2.vtk`, …).
 
 요소 크기 h와 $(SIZE_CHECK_RATIO)h에서 최대 변위를 비교한다. 요소 크기가 자동이면 변화가 한도보다 작아질 때까지 h를 줄인다.
@@ -121,7 +124,18 @@ function run_solid3d_contact_case(case::NuriCore.Case)
             write_solid_vtk(part_path(output["vtk"], number), part_solution)
         end
     end
-    return ContactCaseResult(solution, history, change, stresses, log)
+    return ContactCaseResult(solution, history, change, stresses, log, part_points(solution, get(params, "point", Any[])))
+end
+
+# `[[point]]`마다 그 점이 있는 부품 (`part`)의 값.
+function part_points(solution::ContactSolution, entries)
+    names = [part.name for part in solution.parts]
+    return map(enumerate(entries)) do (index, entry)
+        if !haskey(entry, "part")
+            throw(ArgumentError("point $(index) needs `part` (one of $(join(repr.(names), ", ")))"))
+        end
+        return only(case_points(solution.solutions[part_number(entry["part"], names)], [merge(Dict{String, Any}("name" => "point $(index)"), entry)]))
+    end
 end
 
 # 부품마다 쓰는 파일의 이름: "이름.vtk"의 1번 부품은 "이름_1.vtk".
@@ -354,6 +368,7 @@ function part_case!(log, params, name, shape, table, fixed, load)
     # solid_problem_from_params는 [geometry]가 있는지만 본다. 형상은 `case_shape`로 준다.
     part_params = Dict{String, Any}("geometry" => Dict{String, Any}(), "material" => material, "mesh" => mesh_table,
                                     "fixed" => fixed, "load" => load, "body" => get(params, "body", Dict{String, Any}()),
+                                    "temperature" => get(params, "temperature", Dict{String, Any}()),
                                     "analysis" => get(params, "analysis", Dict{String, Any}()))
     return PartCase(name, shape, part_params, element_size_m, NuriCore.is_auto_value(get(mesh_table, "element_size", "auto")))
 end

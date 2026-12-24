@@ -4,6 +4,7 @@
 #   T = T_D                          (온도 경계)
 #   k ∂T/∂n = q_in                   (열유속 경계, q_in은 물체로 들어가는 열유속 W/m²)
 #   k ∂T/∂n = −h_c (T − T_∞)         (대류 경계)
+#   k ∂T/∂n = −εσ (T⁴ − T_∞⁴) − h_c (T − T_∞)   (복사 경계, `radiation.jl`)
 #   k ∂T/∂n = 0                      (나머지 경계: 단열)
 
 """
@@ -90,6 +91,32 @@ struct ConvectionBC{S <: BoundarySelector, V, W} <: ThermalBoundaryCondition
 end
 
 """
+    RadiationBC(selector, emissivity, ambient_K; coefficient_W_m2K=0)
+
+주위로 복사하는 경계 k ∂T/∂n = −εσ (T⁴ − T_∞⁴) − h_c (T − T_∞). 온도는 절대 온도 (K)다.
+주위는 표면보다 훨씬 크고 온도가 고르다고 본다 (면끼리 주고받는 복사는 넣지 않는다). `coefficient_W_m2K`를 주면 같은 주위 온도의 대류도 함께 준다.
+"""
+struct RadiationBC{S <: BoundarySelector, W} <: ThermalBoundaryCondition
+    selector::S
+    emissivity::Float64
+    ambient_K::W
+    coefficient_W_m2K::Float64
+end
+
+function RadiationBC(selector::BoundarySelector, emissivity::Real, ambient_K; coefficient_W_m2K::Real=0.0)
+    if emissivity <= 0 || emissivity > 1
+        throw(ArgumentError("emissivity must be between 0 and 1, got $(emissivity)"))
+    end
+    if ambient_K isa Real && ambient_K < 0
+        throw(ArgumentError("radiation needs absolute temperatures in kelvin, got an ambient of $(ambient_K)"))
+    end
+    if coefficient_W_m2K < 0
+        throw(ArgumentError("the convection coefficient must be nonnegative, got $(coefficient_W_m2K)"))
+    end
+    return RadiationBC(selector, Float64(emissivity), ambient_K, Float64(coefficient_W_m2K))
+end
+
+"""
     HeatProblem3D(shape; conductivity_W_mK, source_W_m3=0, boundary_conditions=[],
                   density_heat_capacity_J_m3K=0, initial_temperature_K=0)
 
@@ -154,7 +181,7 @@ end
 """
     reference_temperature(problem) -> Float64
 
-목표값의 기준 온도 T_ref: 상수인 온도 경계 값과 대류 주위 온도 가운데 가장 작은 값.
+목표값의 기준 온도 T_ref: 상수인 온도 경계 값과 대류, 복사의 주위 온도 가운데 가장 작은 값.
 없으면 0 K. 온도의 상대 변화는 절대 온도가 아니라 T − T_ref로 재야 의미가 있다.
 """
 function reference_temperature(problem::HeatProblem3D)
@@ -162,7 +189,7 @@ function reference_temperature(problem::HeatProblem3D)
     for condition in problem.boundary_conditions
         if condition isa TemperatureBC && condition.temperature_K isa Real
             push!(candidates, condition.temperature_K)
-        elseif condition isa ConvectionBC && condition.ambient_K isa Real
+        elseif condition isa Union{ConvectionBC, RadiationBC} && condition.ambient_K isa Real
             push!(candidates, condition.ambient_K)
         end
     end

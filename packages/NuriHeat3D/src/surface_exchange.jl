@@ -24,6 +24,9 @@ function SurfaceExchange(problem::HeatProblem3D, space::Q1Space, pieces::Abstrac
     if coefficient_W_m2K <= 0
         throw(ArgumentError("the exchange coefficient must be positive, got $(coefficient_W_m2K)"))
     end
+    if any(condition -> condition isa RadiationBC, problem.boundary_conditions)
+        throw(ArgumentError("radiation is not supported together with surface exchange yet"))
+    end
     operator = assemble_operator(problem, space)
     nodes, columns, values = Int[], Int[], Float64[]
     for (column, points) in enumerate(pieces)
@@ -122,6 +125,7 @@ end
 inward_flux(condition::HeatFluxBC, x, temperature, slope, h, k, penalty, t) = evaluate_data(condition.flux_in_W_m2, x, t)
 inward_flux(condition::ConvectionBC, x, temperature, slope, h, k, penalty, t) =
     evaluate_data(condition.coefficient_W_m2K, x, 0.0) * (evaluate_data(condition.ambient_K, x, t) - temperature)
+inward_flux(condition::RadiationBC, x, temperature, slope, h, k, penalty, t) = radiation_flux(condition, evaluate_data(condition.ambient_K, x, t), temperature)
 inward_flux(condition::TemperatureBC, x, temperature, slope, h, k, penalty, t) =
     k * slope + penalty * k / h * (evaluate_data(condition.temperature_K, x, t) - temperature)
 
