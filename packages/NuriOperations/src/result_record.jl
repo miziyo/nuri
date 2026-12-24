@@ -113,6 +113,7 @@ function result_quantities(result::NuriSolid3D.StaticResult)
     solution = result.solution
     found = JsonRecord[displacement_quantity("max_displacement", solution)]
     append!(found, static_stress_quantities(solution, result.stress_refinement))
+    append!(found, plastic_quantities(solution))
     if result.buckling !== nothing
         append!(found, buckling_quantities(result.buckling))
     end
@@ -131,8 +132,17 @@ function buckling_quantities(buckling)
     return JsonRecord[]
 end
 
+# 소성 해석이면 가장 큰 영구 변형률.
+function plastic_quantities(solution)
+    if solution.history === nothing
+        return JsonRecord[]
+    end
+    strain, point = NuriSolid3D.largest_plastic_strain(solution)
+    return [quantity("max_plastic_strain", strain, ""; location=point, note="하중을 없애도 남는 변형률 (쌓인 값)")]
+end
+
 function static_stress_quantities(solution, refinement)
-    if refinement === nothing || (solution.nonlinear && isempty(refinement.exclusion.spots))
+    if refinement === nothing || (NuriSolid3D.needs_iterations(solution) && isempty(refinement.exclusion.spots))
         return [stress_quantity("max_von_mises", solution)]
     end
     last_step = refinement.steps[end]
@@ -140,7 +150,7 @@ function static_stress_quantities(solution, refinement)
         return [quantity("max_von_mises", last_step.stress_pa, "Pa"; location=last_step.point)]
     end
     exclusion = refinement.exclusion
-    stress_pa, point = solution.nonlinear ? NuriSolid3D.largest_von_mises(solution, exclusion) : (last_step.stress_pa, last_step.point)
+    stress_pa, point = NuriSolid3D.needs_iterations(solution) ? NuriSolid3D.largest_von_mises(solution, exclusion) : (last_step.stress_pa, last_step.point)
     note = "요소를 줄이면 끝없이 커지는 자리에서 $(exclusion.distance_m) m 안을 뺀 값"
     if NuriSolid3D.depends_on_distance(exclusion, point)
         note *= ". 경고: 뺀 구역의 경계라서 뺀 거리에 따라 값이 달라진다"

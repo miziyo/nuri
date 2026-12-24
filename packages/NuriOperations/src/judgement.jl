@@ -759,6 +759,10 @@ function judge(params, stored)
     if is_doubtful
         push!(reasons, "최대 응력을 확인하지 못해 판정하지 않습니다. 이유: " * (isempty(checks) ? "근거가 없는 옛 결과입니다." : first(check["text"] for check in checks if check["status"] != "ok")))
     end
+    plastic_strain = amount("max_plastic_strain")
+    if plastic_strain !== nothing && plastic_strain > 0
+        push!(reasons, "재료가 항복해서 하중을 없애도 변형이 남습니다 (소성 변형률 최대 $(round(100 * plastic_strain; sigdigits=2))%).")
+    end
     spot_count = count(entry -> startswith(entry["name"], "excluded_von_mises"), stored["quantities"])
     if spot_count > 0
         push!(reasons, "이론 응력이 무한대인 자리 $(spot_count)곳의 응력은 판정에 넣지 않았습니다. 그 자리는 따로 확인하십시오.")
