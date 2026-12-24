@@ -16,7 +16,7 @@ rectangle = { corner = ["-4 mm / 2", "-2 mm / 2"], size = ["4 mm", "2 mm"] }
 id = "bolt"
 type = "hole"
 face = "body.end"
-at = [["1.75 mm", "0.75 mm"], ["-1.75 mm", "0.75 mm"], ["-1.75 mm", "-0.75 mm"], ["1.75 mm", "-0.75 mm"]]
+inset = "0.25 mm"   # 윗면의 테두리를 안으로 띄운 윤곽의 모퉁이마다 뚫는다
 diameter = "0.125 mm"
 counterbore = "0.25 mm"
 counterbore_depth = "0.125 mm"

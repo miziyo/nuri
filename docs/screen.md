@@ -38,7 +38,7 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl gui
 - "자동 설정" 패널은 툴이 고른 값과 이유를 보인다. "자동"을 끄면 값을 직접 적는다. 풀어야 정해지는 설정은 풀이 뒤에 값이 나온다.
 - 조건을 고칠 때마다 케이스 파일에 저장된다. "되돌리기"로 되돌린다. "고친 기록" 패널은 누가 무엇을 고쳤는지 보인다.
 - 에이전트가 같은 파일을 고치면 화면이 따라 바뀌고 고친 내용을 알린다.
-- 화면에서 고칠 수 있는 해석은 입체 하나의 구조 해석 (`solid3d_static`), 정상 열전도 (`heat3d_steady`), 고유 진동 (`solid3d_modal`), 흔들기 (`solid3d_harmonic`), 조립품의 접촉 해석 (`solid3d_contact`), 조립품의 고유 진동과 흔들기, 관 속 흐름 (`flow3d`의 내부 유동)이다. 다른 해석은 자동 설정과 형상만 보인다.
+- 화면에서 고칠 수 있는 해석은 입체 하나의 구조 해석 (`solid3d_static`), 정상 열전도 (`heat3d_steady`), 고유 진동 (`solid3d_modal`), 흔들기 (`solid3d_harmonic`), 조립품의 접촉 해석 (`solid3d_contact`), 조립품의 열전도, 고유 진동, 흔들기, 관 속 흐름 (`flow3d`의 내부 유동)이다. 다른 해석은 자동 설정과 형상만 보인다.
 - 재질 표의 항복 강도는 규격의 최소값이고 상온의 값이다. 제품의 성적서가 있으면 그 값을 적는다.
 
 ## 열전도 해석의 조건 정하기
@@ -58,6 +58,22 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl gui
 - 조건을 정하지 않은 면으로는 열이 드나들지 않는다.
 - 온도를 정한 면이나 식는 면이 하나는 있어야 한다. 들어오는 열만 있으면 온도가 끝없이 올라가므로 답이 없다.
 - 면 하나에 조건이 둘이면 앞의 것만 쓴다. 화면이 겹친 면을 알린다.
+
+재질이 다른 부품이 맞닿은 조립품:
+
+1. 입체가 여럿인 STEP이나 조립품에서도 "열전도 해석 만들기"나 "시간에 따른 온도 해석 만들기"를 누른다.
+2. "부품마다의 재질"에서 부품의 재질을 고른다.
+3. "맞닿은 부품"에서 쌍마다 열이 넘어가는 정도를 고른다.
+
+| 고르는 것 | 뜻 |
+|---|---|
+| 빈틈없이 붙음 | 맞닿은 두 면의 온도가 같다 (자동값) |
+| 누르거나 바름 | 맞닿은 두 면의 온도가 다르다. 열전달 계수 (W/m²K)를 적는다 |
+| 열이 넘어가지 않음 | 두 부품 사이로 열이 흐르지 않는다 |
+
+- 금속끼리 누른 면의 열전달 계수는 대개 2000~200000 W/m²K다. 접착제나 열 전달판은 열전도율을 두께로 나눈 값이다.
+- 떨어진 부품 사이로는 열이 넘어가지 않는다. 온도가 정해지지 않는 부품이 있으면 화면이 풀기 전에 알린다.
+- 조립품의 열전도에서는 작은 특징을 지우지 않는다.
 
 시간에 따라 변하는 온도 (`heat3d_transient`):
 
@@ -290,7 +306,7 @@ OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정
 3. 스케치를 그리고 "그리기 끝"을 누른다 (아래 "스케치 그리기"). 아직 입체는 없다. 3D에 그린 선이 보인다.
 4. "돌출"이나 "회전"을 누른다. 길이나 각을 적고 "작업 더하기"를 누른다. 이때 3D 입체가 생긴다.
 5. 더 만들려면 "스케치"를 누르고 부품의 평평한 면이나 평면을 누른다. 2~4를 되풀이한다.
-6. 면을 누르면 "CAD 모델" 패널에 그 면에 할 수 있는 일 (스케치, 구멍, 살 더하기, 파내기, 면 그대로 밀기, 글자, 둥글기, 껍질, 빼기 기울기, 면 지우기)이 나온다. 모서리는 Shift로 두 면을 골라 정한다.
+6. 면을 누르면 "CAD 모델" 패널에 그 면에 할 수 있는 일 (스케치, 구멍, 살 더하기, 파내기, 면 그대로 밀기, 글자, 둥글기, 껍질, 빼기 기울기, 면 지우기)이 나온다. 모서리는 Shift로 두 면을 골라 정한다. 구멍은 "구멍의 자리"에서 "면의 모퉁이마다"를 고르면 테두리에서 들어온 거리만 적는다.
 
 "더할 작업"에서 고르는 일:
 
@@ -345,7 +361,7 @@ OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정
 
 ## 조립품 만들기
 
-부품 여러 개를 면끼리 맞춰 한 STEP으로 만든다. 부품은 이 폴더의 CAD 모델이나 입체 하나인 STEP이다. 파일의 꼴은 [cad.md](cad.md)의 "조립품"에 있다.
+부품 여러 개를 면끼리 맞춰 한 STEP으로 만든다. 부품은 이 폴더의 CAD 모델, 입체 하나인 STEP, 다른 조립품이다. 조립품은 한 덩어리로 움직이고, 한 덩어리로 숨는다. 파일의 꼴은 [cad.md](cad.md)의 "조립품"에 있다.
 
 1. "부품" 패널에 이름을 적고 "새 조립품"을 누른다.
 2. "조립품" 패널에서 파일을 고르고 "부품 더하기"를 누른다. 새 부품은 앞의 부품 옆에 놓인다. 첫 부품은 고정된다.
@@ -393,6 +409,22 @@ OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정
 - 볼트 머리 밑처럼 둥글기가 없는 모서리, 붙인 자리의 끝, 접촉이 끝나는 모서리는 요소를 줄일수록 응력이 끝없이 커진다. 그 둘레는 최대 응력에서 빼고 "판정에서 뺀 자리"로 따로 보인다. 맞닿은 면이 버티는지는 평균 압력을 항복 강도와 견주어 본다. 나사의 강도는 볼트의 규격으로 따로 확인한다.
 - 볼트 머리 밑에 작은 둥글기를 그려도 그 자리의 최대 응력은 판정에 쓰지 않는다. 자동 격자의 요소가 둥글기보다 커서 응력이 실제보다 작게 나온다 (보고서 191).
 
+## 온도로 휘는 부품 (열응력)
+
+구조 해석과 접촉 해석의 "온도"에서 정한다. 재질이 다른 부품이 붙어 있으면 온도가 고르게 올라도 휘고 응력이 생긴다.
+
+| 고르는 것 | 적는 값 |
+|---|---|
+| 온도가 변하지 않음 | 없음 (자동값) |
+| 부품 전체가 고르게 더워지거나 식음 | 응력이 없던 때보다 오른 온도 (°C). 식었으면 음수다 |
+| 열전도 해석이 푼 온도 | 같은 형상으로 만든 열전도 해석과, 응력이 없던 온도 (°C) |
+
+1. 형상을 열고 열전도 해석을 만들어 조건을 정한다.
+2. 같은 형상에서 구조 해석이나 접촉 해석을 만든다. 고정을 정한다. 하중은 없어도 된다.
+3. "온도"에서 "열전도 해석이 푼 온도"를 고른다. 풀 때 열전도를 먼저 풀고 그 온도를 쓴다.
+
+- 재질에 선팽창 계수가 있어야 한다. 표의 재질이면 화면이 저절로 적는다. 직접 적은 재질이면 값을 적으라고 알린다.
+- 표의 선팽창 계수는 20~100 °C의 값이다. 온도가 훨씬 높으면 계수가 커진다.
 
 ## 1D 회로 만들기
 
@@ -453,7 +485,8 @@ OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정
 - `web/case_file.js`: 연 케이스 파일. `app.case.data`로 읽고 `app.case.edit(고치기…)`로 고친다. 바뀌면 `case` 사건이 온다.
 - `web/conditions.js`: 고정, 하중, 열 조건이 어느 면인지, 3D의 색과 이름표가 무엇인지 정한다.
 - `web/analyses.js`: 조건 패널이 만들고 고치는 해석의 목록. 해석마다 파일 하나 (`structure_conditions.js`, `heat_conditions.js`)가 재질의 칸, 꼭 정할 것 (`missing`), 조건의 칸 (`sections`)을 준다. 카드와 숫자 칸은 `condition_cards.js`를 함께 쓴다.
-- `web/contacts.js`: 맞닿은 부품의 목록과 케이스의 `[[contact]]`, `[[part]]`를 잇는다. 조건 패널의 칸은 `web/contact_conditions.js`에 있다.
+- `web/contacts.js`: 맞닿은 부품의 목록과 케이스의 `[[contact]]`, `[[part]]`를 잇는다. 조건 패널의 칸은 `web/contact_conditions.js` (접촉)와 `web/heat_assembly_conditions.js` (열전도)에 있다.
+- `web/part_materials.js`: 부품마다의 재질. `web/temperature_change.js`: 구조 해석의 온도 변화 (`[temperature]`).
 - `web/built_file.js`: 고치면 STEP을 다시 만드는 파일. `web/model.js` (CAD 모델)와 `web/assembly.js` (조립품)가 물려받는다. 형상 엔진의 오류를 한국어로 바꾸는 표도 여기에 있다.
 - `web/model.js`: 연 CAD 모델. 칸은 `feature_describe`의 `kind`로 정한다 (`web/panels/feature.js`의 `FIELDS`). 새 작업은 칸을 따로 만들지 않아도 나온다.
 - `web/model_guide.js`: 그릴 평면 고르기, 그려 둔 스케치의 선, 다음에 할 일의 단추, CAD의 단축키. 3D를 누르면 `app.js`가 여기에 먼저 묻는다.
@@ -465,4 +498,4 @@ OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정
 - `web/small_features.js`: 작은 특징을 지우는 설정, 지운 것의 목록, 되살리기. 되살린 특징은 케이스의 `[[protect]]` (이름 `되살린 특징 N`)다.
 - `web/look/theme.css`: 색과 글자의 처음 값. 다른 파일에는 색을 적지 않는다.
 
-시험: `packages/NuriScreen/test/runtests.jl`. 브라우저 시험은 Playwright가 있는 곳에서 `node packages/NuriScreen/test/browser/screen_check.js`로 돌린다. 조건 시험은 같은 폴더의 `conditions_check.js`, 구조의 풀이와 결과 시험은 `results_check.js` (1~2분), 열전도는 `heat_check.js` (1~2분), 시간에 따른 온도는 `heat_time_check.js` (1~2분), 진동은 `vibration_check.js` (1~2분), 관 속 흐름은 `flow_check.js`, `flow_time_check.js` (2~3분), 작은 특징은 `features_check.js` (1~2분)다. 1D 회로는 `diagram_check.js` (약 1분)다. CAD 화면은 `model_check.js`, `sketch_check.js`, 새 모델의 차례와 작업 이력은 `history_check.js`, 다른 CAD의 연습 부품을 마우스로 만드는 시험은 `tutorial_check.js`다 (`NURI_CAD_PYTHON` 필요). CAD 모델에서 해석으로 가는 흐름은 `model_analysis_check.js` (약 1분), 속 공간 뽑기는 `inner_space_check.js` (약 1분)다.
+시험: `packages/NuriScreen/test/runtests.jl`. 브라우저 시험은 Playwright가 있는 곳에서 `node packages/NuriScreen/test/browser/screen_check.js`로 돌린다. 조건 시험은 같은 폴더의 `conditions_check.js`, 구조의 풀이와 결과 시험은 `results_check.js` (1~2분), 열전도는 `heat_check.js` (1~2분), 시간에 따른 온도는 `heat_time_check.js` (1~2분), 조립품의 열전도와 열응력은 `heat_assembly_check.js` (약 3분), 진동은 `vibration_check.js` (1~2분), 관 속 흐름은 `flow_check.js`, `flow_time_check.js` (2~3분), 작은 특징은 `features_check.js` (1~2분)다. 1D 회로는 `diagram_check.js` (약 1분)다. CAD 화면은 `model_check.js`, `sketch_check.js`, 새 모델의 차례와 작업 이력은 `history_check.js`, 다른 CAD의 연습 부품을 마우스로 만드는 시험은 `tutorial_check.js`다 (`NURI_CAD_PYTHON` 필요). CAD 모델에서 해석으로 가는 흐름은 `model_analysis_check.js` (약 1분), 속 공간 뽑기는 `inner_space_check.js` (약 1분)다.

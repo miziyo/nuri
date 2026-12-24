@@ -4,6 +4,7 @@
 import { call } from '../operations.js';
 import { make, refill } from '../dom.js';
 import { button, group, numberInput, numberRow, oldShapeNote, weak } from '../condition_cards.js';
+import { isSameMaterial } from '../part_materials.js';
 import { canRemoveFeatures, featureSettings } from '../small_features.js';
 import { analysisStart } from '../new_analysis.js';
 import { analysisOf, missingOf, SUBSTANCES, substanceTable } from '../analyses.js';
@@ -28,7 +29,7 @@ export function show(body, app) {
     const { materialCase, materialSource, materialKeys, materialNote, materialLimits, materialRows } = analysis;
     const table = substanceTable(analysis), title = SUBSTANCES[table], materials = substances[table];
     const now = file.data[table] ?? {};
-    const matching = materials.filter((entry) => materialKeys.every(([key]) => entry[materialCase][key] === now[key]));
+    const matching = materials.filter((entry) => isSameMaterial(entry[materialCase], now, materialKeys));
     const same = matching.find((entry) => entry.name === now.name) ?? matching[0]; // 값이 같은 재질이 여럿이면 이름으로 가린다.
     const choose = (event) => {
       const chosen = materials.find((entry) => entry.name === event.target.value);

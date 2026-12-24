@@ -15,4 +15,5 @@ ref/bin/python measure_references.py drawn - drawn.json
 
 - FreeCAD와 SolidWorks의 튜토리얼에는 코드가 없다. `drawn`이 글에 적힌 순서대로 CadQuery로 만든다. FreeCAD를 돌린 값이 아니다.
 - CadQuery의 "Cycloidal gear"는 OpenCASCADE의 부피 함수가 기본 설정에서 1545.858 mm³을 준다. 비튼 곡면에서 틀린 값이다. 오차를 정해 주는 설정에서 1602.213 mm³이고, 단면의 넓이 × 높이가 1602.2 mm³이다. 자료에는 1602.213을 적었다.
+- 부피는 `VolumePropertiesGK`로 잰다 (오차 1e-6, 조각마다 적분). 기본 함수는 매끈한 곡선에서 민 면에서 최대 0.5% 틀린다: 식으로 만든 타원 기둥이 3125.2 mm³으로 나온다 (정확한 값 3141.59).
 - 조립품은 부품마다 겉면의 무게중심 (`skin_center`)을 적었다. 고정한 부품의 좌표에서 잰 값이다.

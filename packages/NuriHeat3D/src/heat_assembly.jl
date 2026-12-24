@@ -273,11 +273,11 @@ part_solution(solution::HeatSolution{AssemblyOperator}, part::Integer) =
 
 function boundary_heat(solution::HeatSolution{AssemblyOperator}, t::Real=0.0)
     numbers = solution.operator.problem.condition_numbers
-    heat_W = zeros(sum(length, numbers))
+    heat_W = zeros(maximum(own -> maximum(own; init=0), numbers))
     source_W = 0.0
     for part in eachindex(numbers)
         part_heat_W, part_source_W = heat_without_cavities(part_solution(solution, part), t)
-        heat_W[numbers[part]] .= part_heat_W
+        heat_W[numbers[part]] .+= part_heat_W
         source_W += part_source_W
     end
     for ((part, number), cavity_W) in cavity_heat(solution, t)
