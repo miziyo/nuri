@@ -21,10 +21,11 @@ value_range(value::TimedValue) = minmax((value.scale .* NuriCore.factor_range(va
 # 조건에서 시간에 따라 바뀔 수 있는 값과, 그 값을 바꾼 조건.
 timed_part(condition::TemperatureBC) = condition.temperature_K
 timed_part(condition::HeatFluxBC) = condition.flux_in_W_m2
-timed_part(condition::ConvectionBC) = condition.ambient_K
+timed_part(condition::Union{ConvectionBC, RadiationBC}) = condition.ambient_K
 with_timed_part(condition::TemperatureBC, value) = TemperatureBC(condition.selector, value)
 with_timed_part(condition::HeatFluxBC, value) = HeatFluxBC(condition.selector, value)
 with_timed_part(condition::ConvectionBC, value) = ConvectionBC(condition.selector, condition.coefficient_W_m2K, value)
+with_timed_part(condition::RadiationBC, value) = RadiationBC(condition.selector, condition.emissivity, value, condition.coefficient_W_m2K)
 
 # 열원과 조건의 값 (열원이 첫째)과, 그 값을 바꾼 문제.
 problem_values(problem::HeatProblem3D) = Any[problem.source_W_m3; Any[timed_part(condition) for condition in problem.boundary_conditions]]

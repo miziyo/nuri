@@ -314,6 +314,7 @@
 |---|---|---|---|
 | FreeCAD FEM 예제 27개 케이스, 허용 1e-3 ~ 5e-2 | 공개 코드 | CalculiX C3D10 (`benchmarks/calculix/structural_tutorials/`) | 클라우드에서 실행함 (2.21) |
 | CalculiX 설명서 5.2, 허용 6e-3 | 공개 코드 | 같음 | 클라우드에서 실행함 |
+| 열전도: NAFEMS T2, T3, T4, 상자, 허용 1e-5, 2e-3, 1e-3, 1e-8 (온도 범위에 견줌, `benchmarks/bench_heat3d_tutorials.jl`) | 공개 코드 | CalculiX DC3D8 (`run_heat_references.py`) | 클라우드에서 실행함 |
 | NAFEMS LE1, LE10, FV32, FV52, 허용 2e-2, 2e-2, 5e-4, 1e-2 | 공개 코드 | 같음. NAFEMS의 목표값은 문서에만 적음 | 클라우드에서 실행함 |
 
 ## 충돌 해석 (작업 130 ~ 132, 134, 2026-12-23)

@@ -1,0 +1,38 @@
+# NAFEMS T4
+# 0.6 × 1.0 m 단면의 아랫면은 100 °C, 왼쪽 면은 단열, 나머지는 0 °C의 공기로 식는다. 목표: 오른쪽 면, 높이 0.2 m의 온도 18.3 °C.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/nafems_t4.toml
+[case]
+name = "nafems_t4"
+solver = "heat3d_steady"
+
+[[geometry.shapes]]
+type = "box"
+center = [0.3, 0.5, 0.05]
+size = [0.6, 1.0, 0.1]
+
+[material]
+conductivity = 52.0
+
+[mesh]
+surface_level = 3
+
+[[boundary]]
+kind = "temperature"
+temperature = 373.15
+region = { type = "box", center = [0, 0.0, 0], size = [3.0, 1e-09, 3.0] }
+
+[[boundary]]
+kind = "convection"
+h = 750.0
+ambient = 273.15
+region = { type = "box", center = [0.6, 0, 0], size = [1e-09, 3.0, 3.0] }
+
+[[boundary]]
+kind = "convection"
+h = 750.0
+ambient = 273.15
+region = { type = "box", center = [0, 1.0, 0], size = [3.0, 1e-09, 3.0] }
+
+[[probe]]
+name = "side"
+point = [0.5999999, 0.2, 0.05]

@@ -11,5 +11,6 @@
 1. `apt-get install calculix-ccx` (2.21), `pip install gmsh numpy`
 2. `python3 run_references.py` (모두) 또는 `python3 run_references.py nafems_le1 box_static` (이름을 적은 것만). 결과는 화면에 나온다. 맞으면 `references.toml`에 옮긴다.
 3. `python3 run_references.py --shapes`는 `examples/structural_tutorials/shapes/`의 STEP 파일만 다시 만든다.
+4. `python3 run_heat_references.py > heat_references.toml`은 열전도 예제의 온도를 만든다.
 
 형상과 하중은 FreeCAD의 `Mod/Fem/femexamples`, CalculiX 2.11 설명서 5장, NAFEMS 표준 문제의 숫자를 읽고 새로 썼다. 원본 파일은 넣지 않았다.
