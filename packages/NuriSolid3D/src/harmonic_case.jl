@@ -281,7 +281,7 @@ function response_change(coarse::HarmonicResult, fine::HarmonicResult)
     return max(frequency_part, abs(maximum(coarse.displacement_amplitudes_m) / maximum(fine.displacement_amplitudes_m) - 1))
 end
 
-function record_harmonic_decisions!(log, response::HarmonicResult, change, tolerance, is_auto_size)
+function record_harmonic_decisions!(log, response::HarmonicResult, change, tolerance, is_auto_size; quantity="공진 진동수와 가장 큰 변위가")
     modal = response.modal
     top_hz = MODE_RANGE_FACTOR * response.frequencies_hz[end]
     text = "범위 위 끝의 $(MODE_RANGE_FACTOR)배까지 모드를 넣음. 그 위의 모드는 정적 해로 채움"
@@ -290,7 +290,7 @@ function record_harmonic_decisions!(log, response::HarmonicResult, change, toler
                "높은 진동수의 응답이 부정확할 수 있음"
     end
     push!(log, NuriCore.SettingDecision("analysis.mode_count", length(modal.frequencies_hz), :auto, text))
-    return record_size_check!(log, system_size(modal.problem), "공진 진동수와 가장 큰 변위가", change, tolerance, is_auto_size)
+    return record_size_check!(log, system_size(modal.problem), quantity, change, tolerance, is_auto_size)
 end
 
 # 점의 가속도 크기 (m/s²): 바닥 가속도 a에 상대 가속도 −ω² u를 더한다.

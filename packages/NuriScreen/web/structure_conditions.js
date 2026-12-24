@@ -4,6 +4,7 @@ import { make, short } from './dom.js';
 import { AXES, commonNormal, fixedOf, loadText, loadsOf } from './conditions.js';
 import { button, conditionCards, exact, group, numberInput, numberRow, weak } from './condition_cards.js';
 import { expansionKey, hasTemperature, missingTemperature, temperatureSection } from './temperature_change.js';
+import { missingSpectrum, spectrumSection } from './random_shaking.js';
 import { missingYielding, yieldingSection } from './yielding.js';
 
 const GRAVITY = 9.81;
@@ -53,6 +54,16 @@ export const shaking = {
   sections: (app, redraw) => sections(app, redraw, { isShaking: true }),
 };
 
+// 차량이나 운송처럼 불규칙한 흔들림. 하중은 모두 일정한 하중이다.
+export const randomShaking = {
+  ...shaking,
+  title: '불규칙한 진동 해석',
+  about: '차량이나 운송 중의 흔들림을 견디는지',
+  asked: ['base', 'base.direction', 'base.acceleration_spectrum'],
+  missing: (app) => [...missingSpectrum(app), ...(fixedOf(app).length ? [] : ['고정할 면을 정하십시오.'])],
+  sections: (app, redraw) => sections(app, redraw, { isRandom: true }),
+};
+
 // ---- 피로: 오래 흔들릴 때 견디는 응력을 정하는 값 ----
 
 const SURFACES = [[200e-6, '압연하거나 단조한 그대로 (Rz 200 µm)'], [100e-6, '기계로 깎음 (Rz 100 µm)'], [12.5e-6, '갈아서 다듬음 (Rz 12.5 µm)']];
@@ -97,8 +108,8 @@ function missing(app) {
 }
 
 // 패널을 한 번 열 때 부른다. 돌려준 함수가 그릴 때마다 요소의 목록을 만든다.
-function sections(app, redraw, { isVibration = false, isShaking = false, hasLoads = false } = {}) {
-  const file = app.case, { chosenFaces, append, editEntry, card } = conditionCards(app), drawTemperature = isShaking ? null : temperatureSection(app, redraw);
+function sections(app, redraw, { isVibration = false, isShaking = false, isRandom = false, hasLoads = false } = {}) {
+  const file = app.case, { chosenFaces, append, editEntry, card } = conditionCards(app), drawTemperature = isShaking || isRandom ? null : temperatureSection(app, redraw);
 
   function drawFixed() {
     const cards = fixedOf(app).map((entry, index) => {
@@ -160,6 +171,9 @@ function sections(app, redraw, { isVibration = false, isShaking = false, hasLoad
     if (isShaking) {
       return group('하중', ...cards, app.selected.length ? drawNewLoad() : weak('밀거나 당기는 면이 있으면 3D에서 고르십시오. 흔들리는 하중의 크기는 가장 셀 때의 값입니다. 늘 걸려 있는 하중도 넣어야 피로를 바르게 판정합니다.'), drawGravity());
     }
+    if (isRandom) {
+      return group('일정한 하중', ...cards, app.selected.length ? drawNewLoad() : weak('늘 걸려 있는 하중이 있으면 3D에서 면을 고르십시오. 이 하중도 넣어야 피로를 바르게 판정합니다.'), drawGravity());
+    }
     if (isVibration) {
       return group('일정한 하중', ...cards, app.selected.length ? drawNewLoad() : weak('늘 걸려 있는 하중이 있으면 3D에서 면을 고르십시오. 당기면 진동수가 오르고, 누르면 내립니다.'), drawGravity());
     }
@@ -220,6 +234,10 @@ function sections(app, redraw, { isVibration = false, isShaking = false, hasLoad
       weak(isOn ? '1 g는 중력 가속도 9.81 m/s²입니다. 모든 진동수에서 이 크기로 흔듭니다.' : '떨리는 기계나 차에 붙은 부품이면 켜십시오.'));
   }
 
+  if (isRandom) {
+    const drawSpectrum = spectrumSection(app);
+    return () => [drawFixed(), drawSpectrum(), drawLoads()];
+  }
   if (isShaking) return () => [drawRange(), drawFixed(), drawBase(), drawLoads()];
   // 하중은 진동수를 조금 바꾼다 (당기면 오르고 누르면 내린다). 부품이 하나면 화면에서는 정하지 않고, 파일에 있으면 보인다.
   if (isVibration) return () => [drawFixed(), ...(hasLoads || loadsOf(app).length ? [drawLoads()] : []), ...(hasLoads || hasTemperature(app) ? [drawTemperature()] : []), drawModeCount()];

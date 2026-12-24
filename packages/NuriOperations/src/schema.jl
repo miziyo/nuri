@@ -18,7 +18,7 @@ variant_keys(choice::Variant) = union(choice.required, choice.optional, choice.e
 
 케이스 키 하나.
 
-- `kind`: `:number`, `:integer`, `:string`, `:bool`, `:vector` (수 목록), `:points` (점 목록), `:strings`, `:faces` (면 번호나 이름의 목록),
+- `kind`: `:number`, `:integer`, `:string`, `:bool`, `:vector` (수 목록), `:points` (점 목록), `:pairs` (수 둘씩의 목록), `:strings`, `:faces` (면 번호나 이름의 목록),
   `:name_or_number`, `:table`, `:tables` (`[[…]]`), `:text_or_table` (글 하나 또는 표).
 - `unit`: SI 단위. `count`: 목록의 길이 (0이면 아무 길이나).
 - `auto`: `"auto"`를 쓸 수 있다. `default`: 적지 않았을 때의 값.
@@ -114,7 +114,7 @@ function case_schema(solver::AbstractString, params::AbstractDict)
 end
 
 const KIND_TEXTS = Dict(:number => "number", :integer => "integer", :string => "string", :bool => "boolean", :vector => "list of numbers",
-                        :points => "list of [x, y, z]", :strings => "list of strings", :faces => "list of face numbers or names",
+                        :points => "list of [x, y, z]", :pairs => "list of [number, number]", :strings => "list of strings", :faces => "list of face numbers or names",
                         :name_or_number => "string or number", :table => "table", :tables => "array of tables",
                         :text_or_table => "string or table")
 
