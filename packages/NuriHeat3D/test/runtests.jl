@@ -198,3 +198,4 @@ include("radiation_test.jl")
     @test unit_stiffness[1, 1] ≈ 1 / 3 rtol=1e-13
     @test sum(unit_mass) ≈ 1 rtol=1e-13
 end
+include("heat_assembly_test.jl")

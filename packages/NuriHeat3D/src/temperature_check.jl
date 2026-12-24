@@ -33,7 +33,7 @@ end
 
 표면의 점 (m)의 온도 (K). 점이 요소 밖으로 조금 벗어났으면 가까운 요소의 값을 늘여서 잰다. 둘레에 요소가 없으면 (지운 특징의 면) `nothing`이다.
 """
-function surface_temperature(space::Q1Space, temperature_K::AbstractVector, point)
+function surface_temperature(space, temperature_K::AbstractVector, point)
     found = surface_temperatures(space, (temperature_K,), point)
     return found === nothing ? nothing : found[1]
 end
@@ -79,9 +79,7 @@ const COMPARED_TIME_COUNT = 5
 오차가 h²에 비례하면 원래 격자의 오차는 이 차이의 1/3쯤이다. 비정상이면 같은 시간 간격으로 다시 풀고, 처음 $(round(Int, 100 * COMPARED_FROM))%가 지난 뒤의 시각 $(COMPARED_TIME_COUNT)개와 가장 뜨거운 때를 견준다.
 """
 function coarser_temperature_change(result::Heat3DCaseResult)
-    settings = result.mesh_settings
-    coarser = Heat3DMeshSettings(2 * settings.root_size_m, settings.interior_level, settings.surface_level, settings.max_level)
-    coarse_space = Q1Space(result.problem, initial_heat_octree(result.problem.shape, coarser))
+    coarse_space = coarser_space(result.problem, result.mesh_settings)
     space, transient = result.space, result.transient
     if transient === nothing
         temperatures_K = [result.temperature_K]
@@ -106,6 +104,11 @@ function coarser_temperature_change(result::Heat3DCaseResult)
     hottest(at_space, values_K) = maximum(value_K -> temperature_extremes(at_space, value_K).highest[1], values_K)
     return TemperatureChange(largest_K, place, abs(hottest(space, temperatures_K) - hottest(coarse_space, coarse_K)), span_K)
 end
+
+with_double_cells(settings::Heat3DMeshSettings) =
+    Heat3DMeshSettings(2 * settings.root_size_m, settings.interior_level, settings.surface_level, settings.max_level)
+coarser_space(problem::HeatProblem3D, settings) = Q1Space(problem, initial_heat_octree(problem.shape, with_double_cells(settings)))
+coarser_space(assembly::HeatAssembly, settings) = assembly_space(assembly, with_double_cells.(settings))
 
 # 두 격자의 온도가 가장 많이 다른 크기 (K)와 그 자리. 온도는 견줄 시각마다 하나다.
 function largest_difference(space::Q1Space, temperatures_K, coarse_space::Q1Space, coarse_K)
