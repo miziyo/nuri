@@ -151,6 +151,25 @@ const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "st
         simulation.turbulence = still
     end
 
+    @testset "모서리 옆의 열저항" begin
+        # 옆벽이 더 가까워도 벽 조각의 열저항은 그 조각에서 읽는 점까지의 거리 (1.5칸)로 정한다.
+        solved, numbers = NuriFlow3D.solved_faces(simulation), NuriFlow3D.heat_cells(simulation)[1]
+        inward = (0.0, 1.0, 0.0)
+        for depth in (0.4, 1.0, 3.0)
+            # 옆벽 (z 방향)에서 `depth`칸, 가상의 벽 조각에서 1.5칸 떨어진 점을 읽는다.
+            center = (0.02, -1.5 * h, -diameter / 2 + depth * h)
+            weights, film = NuriFlow3D.turbulent_patch(simulation, solved, numbers, center, (0.0, -1.0, 0.0), nu / 7)
+            cells = [(findfirst(==(number), numbers), weight) for (number, weight) in weights]
+            distance = sum(weight * (NuriFlow3D.cell_center(grid, cell)[2] - center[2]) for (cell, weight) in cells)
+            @test distance ≈ 1.5 * h rtol = 1e-6
+            sample = center .+ 1.5 * h .* inward
+            sliding = NuriFlow3D.norm3(NuriFlow3D.sliding_speed(simulation, inward, sample))
+            energy = sum(weight * simulation.turbulence.k[cell] for (cell, weight) in cells)
+            velocity = max(NuriFlow3D.friction_velocity(sliding, 1.5 * h, nu), 0.09^0.25 * sqrt(energy))
+            @test film ≈ nu / 7 * NuriFlow3D.thermal_wall_law(1.5 * h * velocity / nu, 7.0) / velocity rtol = 1e-6
+        end
+    end
+
     @testset "비스듬한 벽의 열린 넓이" begin
         # 관축 방향의 고른 흐름은 벽에 잘린 칸에서도 새지 않는다.
         slanted = boundary_faces(read_step(joinpath(dirname(TURBULENT_PIPE_STEP), "slanted_pipe.step"); tolerance_m=5e-6))

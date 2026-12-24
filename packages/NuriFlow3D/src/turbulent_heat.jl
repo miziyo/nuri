@@ -37,13 +37,13 @@ function turbulent_patch(simulation::InternalFlowSimulation, solved, numbers, ce
     inward = scale3(normal, -1.0)
     sample = add3(center, scale3(inward, WALL_SAMPLE_CELLS * h))
     cells = sample_cells(simulation, solved, numbers, sample)
-    lookup = UniformLookup(simulation, solved, grid)
     if isempty(cells)
         # 좁은 틈: 읽을 칸이 없으면 벽에 가장 가까운 칸을 읽는다.
         nearest = nearest_solved_cell(cell -> numbers[cell], grid, center)
         cells = [CartesianIndex(findfirst(==(nearest), numbers)) => 1.0]
     end
-    distance = max(sum(weight * center_distance(lookup, cell) for (cell, weight) in cells), SMALLEST_CELL_GAP * h)
+    # 모서리에서는 옆벽이 더 가까울 수 있으므로, 가장 가까운 벽이 아니라 이 조각에서 수직으로 잰다.
+    distance = max(sum(weight * dot3(sub3(cell_center(grid, cell), center), inward) for (cell, weight) in cells), SMALLEST_CELL_GAP * h)
     friction = friction_velocity(norm3(sliding_speed(simulation, inward, sample)), WALL_SAMPLE_CELLS * h, nu)
     energy = sum(weight * model.k[cell] for (cell, weight) in cells)
     speed = max(friction, LOG_LAYER_CMU^0.25 * sqrt(max(energy, 0.0)), 1e-6 * simulation.reference_velocity)
