@@ -21,9 +21,5 @@ diameter = "0.5 mm"
 
 [[feature]]
 id = "half"
-type = "extrude"
-operation = "cut"
+type = "split"
 plane = "xz"
-direction = "negative"
-distance = "1 mm"
-rectangle = { corner = ["-1 mm", "-1 mm"], size = ["2 mm", "2 mm"] }
