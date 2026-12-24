@@ -3,14 +3,15 @@
 import { call } from './operations.js';
 import { make } from './dom.js';
 import { button, weak } from './condition_cards.js';
-import { ANALYSES } from './analyses.js';
+import { analysesOf } from './analyses.js';
+import { isAssemblyShape } from './conditions.js';
 
 const stemOf = (path) => path.split('/').at(-1).replace(/\.[^.]*$/, '');
 
 async function createCase(app, shapePath, name, solver) {
   const plain = name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').replace(/^\.+/, '_'), quoted = JSON.stringify;
   const key = shapePath.toLowerCase().endsWith('.stl') ? 'stl' : 'step';
-  const text = `[case]\nname = ${quoted(name)}\nsolver = "${solver}"\n\n[geometry]\n${key} = ${quoted(shapePath)}\n${key === 'stl' ? 'stl_scale = 1.0   # STL을 mm로 썼으면 0.001\n' : ''}${ANALYSES[solver].firstLines ?? ''}`;
+  const text = `[case]\nname = ${quoted(name)}\nsolver = "${solver}"\n\n[geometry]\n${key} = ${quoted(shapePath)}\n${key === 'stl' ? 'stl_scale = 1.0   # STL을 mm로 썼으면 0.001\n' : ''}${analysesOf(app.shape)[solver].firstLines ?? ''}`;
   for (let number = 1; number < 100; number++) {
     const path = `cases/${plain}${number > 1 ? `-${number}` : ''}.toml`;
     try {
@@ -47,10 +48,10 @@ export function analysisStart(app) {
   }
 
   function draw() {
-    const isAssembly = app.shape.shapes.some((shape) => new Set(shape.faces.map((face) => face.solid)).size > 1);
+    const isAssembly = isAssemblyShape(app.shape);
     const path = shown, stem = stemOf(path);
     const name = make('input', { type: 'text', value: `${stem}_해석`, maxLength: 60, className: 'grow', 'aria-label': '해석의 이름' });
-    const choices = Object.entries(ANALYSES).filter(([solver, analysis]) => Boolean(analysis.isAssembly) === isAssembly && (!isSpace() || solver === 'flow3d')).map(([solver, { title, about }]) => make('div', { className: 'row keep' }, make('span', { className: 'grow' }, about),
+    const choices = Object.entries(analysesOf(app.shape)).filter(([solver]) => !isSpace() || solver === 'flow3d').map(([solver, { title, about }]) => make('div', { className: 'row keep' }, make('span', { className: 'grow' }, about),
       button(`${title} 만들기`, () => createCase(app, path, name.value.trim() || stem, solver), { className: 'main' })));
     // 관 속 흐름은 쇠가 아니라 유체가 채우는 공간을 푼다.
     const pipe = isAssembly || isSpace() || !/\.(step|stp)$/i.test(path) ? [] : [weak('속이 빈 관이면 흐름을 풀기 전에 속 공간을 뽑으십시오. 통로의 끝은 스스로 찾습니다. 다른 통로를 원하면 끝 면을 먼저 고르십시오.'),
