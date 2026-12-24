@@ -1,4 +1,4 @@
-# 푼 스케치에서 닫힌 윤곽을 찾는다. 바깥 윤곽 하나와, 그 안의 구멍들이다.
+# 푼 스케치에서 닫힌 윤곽을 찾는다. 바깥 윤곽마다 그 안의 구멍을 함께 적는다.
 
 # 원호가 도는 각 (라디안, 시계 반대 방향, 0보다 크고 2π 이하)
 function arc_turn(from, to, center)
@@ -28,23 +28,23 @@ struct SketchLoop
 end
 
 """
-    sketch_loops(sketch, solved) -> (outer, inner)
+    sketch_loops(sketch, solved) -> Vector{Tuple}
 
-형상 엔진에 넘길 윤곽: 바깥은 시계 반대 방향, 안쪽은 시계 방향의 `edges`이거나 `circle`이다.
+형상 엔진에 넘길 윤곽의 목록 `(outer, inner)`. 넓은 것부터 적는다. 바깥은 시계 반대 방향, 안쪽은 시계 방향의 `edges`이거나 `circle`이다.
+떨어진 윤곽은 저마다 바깥 윤곽이고, 그 안의 윤곽은 구멍이다. 구멍 안의 윤곽은 다시 바깥 윤곽이다.
 """
 function sketch_loops(sketch::Sketch, solved::SolvedSketch)
     loops = [chained_loops(sketch, solved); [circle_loop(circle, solved) for circle in sketch.circles if !circle.is_helper]]
     if isempty(loops)
         throw(ModelError("open_profile", "the sketch has no closed outline"; where=sketch.where))
     end
-    outer = argmax(index -> abs(loop_area(loops[index])), eachindex(loops))
-    inner = [loop for (index, loop) in enumerate(loops) if index != outer]
-    if !all(loop -> is_inside(loop.sides[1].from, loops[outer]), inner)
-        throw(ModelError("many_outlines", "the sketch has outlines beside each other"; where=sketch.where, hint="Draw one outline with holes, and use another feature for the next one."))
-    elseif any(first(pair) !== last(pair) && is_inside(first(pair).sides[1].from, last(pair)) for pair in Iterators.product(inner, inner))
-        throw(ModelError("many_outlines", "the sketch has an outline inside a hole"; where=sketch.where))
+    sort!(loops; by=loop -> -abs(loop_area(loop)))
+    # 윤곽마다, 그것을 감싼 윤곽의 번호. 넓은 것부터 있으므로 마지막 것이 바로 바깥이다.
+    around = [[other for other in 1:(number - 1) if is_inside(loops[number].sides[1].from, loops[other])] for number in eachindex(loops)]
+    return map(filter(number -> iseven(length(around[number])), eachindex(loops))) do number
+        holes = filter(other -> isodd(length(around[other])) && last(around[other]) == number, eachindex(loops))
+        return turned_step(loops[number], true), [turned_step(loops[hole], false) for hole in holes]
     end
-    return turned_step(loops[outer], true), [turned_step(loop, false) for loop in inner]
 end
 
 function circle_loop(circle, solved)

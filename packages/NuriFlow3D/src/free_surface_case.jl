@@ -30,7 +30,7 @@ const LARGEST_CAPILLARY_BOND = 1000.0
 - `[domain]`, `[geometry]` (정지한 장애물), `[grid]` (`cell_size`): `run_flow3d`와 같다.
 - `[floating]`: 물에 떠 있는 강체 하나. 도형 (`shapes`, `stl`, `step`은 `[geometry]`와 같다)과 `density` (kg/m³, 몸 전체의 평균 밀도)
   또는 `mass` (kg). 부피, 무게 중심, 관성 모멘트는 툴이 잰다. `center_of_mass` (m), `inertia` (kg m², 3 × 3 목록)로 바꿀 수 있다.
-  `free`는 움직일 방향 목록 (기본 "auto" = ["x", "y", "z", "rx", "ry", "rz"])이다. 몸이 영역 경계에 닿으면 그때까지의 결과를 남기고 멈춘다.
+  `free`는 움직일 방향 목록 (기본 "auto" = ["x", "y", "z", "rx", "ry", "rz"])이다. `pivot` (m)을 주면 무게 중심이 아니라 그 점을 지나는 축 둘레로 돈다 (매인 몸). 몸이 영역 경계에 닿으면 그때까지의 결과를 남기고 멈춘다.
 - `[boundary]`: `x_min`, `x_max`, … 마다
   - `"wall"` (기본), `"slip"`.
   - `{type = "liquid_inflow", velocity = U}` 또는 `flow_rate = Q` (m³/s): 액체가 들어온다. `level` (m)을 주면 바닥부터 그 높이까지,
@@ -164,7 +164,8 @@ function floating_from_table(params::AbstractDict, base_directory, log)
     end
     inertia = haskey(table, "inertia") ? permutedims(reduce(hcat, [Float64.(row) for row in table["inertia"]])) : nothing
     body = FloatingBody(shape; density=get(table, "density", nothing), mass=get(table, "mass", nothing),
-                        center_of_mass=get(table, "center_of_mass", nothing), inertia=inertia, free=Tuple(free))
+                        center_of_mass=get(table, "center_of_mass", nothing), inertia=inertia, free=Tuple(free),
+                        pivot=get(table, "pivot", nothing))
     rounded(values) = [round(value; sigdigits=5) for value in values]
     measured = "도형 부피 $(round(body.volume; sigdigits=5)) m³에서 쟀다"
     if !haskey(table, "mass")

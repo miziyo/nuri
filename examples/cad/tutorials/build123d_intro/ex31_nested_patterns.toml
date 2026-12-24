@@ -23,65 +23,54 @@ lines = [
   { id = "s6", to = ["3 * b * cos(6 * 360 / 6 + 30)", "3 * b * sin(6 * 360 / 6 + 30)"] },
 ]
 
+# 삼각형 넷과 사각형 하나를 한 스케치에 그려 함께 민다.
 [[feature]]
-id = "tri1"
+id = "pads"
 type = "extrude"
 plane = "xy"
 distance = "c"
-lines = [
-  { id = "s1", to = ["a / 2 - 1.5 * b + b * cos(1 * 360 / 3)", "-1.5 * b + b * sin(1 * 360 / 3)"] },
-  { id = "s2", to = ["a / 2 - 1.5 * b + b * cos(2 * 360 / 3)", "-1.5 * b + b * sin(2 * 360 / 3)"] },
-  { id = "s3", to = ["a / 2 - 1.5 * b + b * cos(3 * 360 / 3)", "-1.5 * b + b * sin(3 * 360 / 3)"] },
+
+[feature.sketch]
+edges = [
+  { id = "tri1_side1", from = "tri1_1", to = "tri1_2" },
+  { id = "tri1_side2", from = "tri1_2", to = "tri1_3" },
+  { id = "tri1_side3", from = "tri1_3", to = "tri1_1" },
+  { id = "tri2_side1", from = "tri2_1", to = "tri2_2" },
+  { id = "tri2_side2", from = "tri2_2", to = "tri2_3" },
+  { id = "tri2_side3", from = "tri2_3", to = "tri2_1" },
+  { id = "tri3_side1", from = "tri3_1", to = "tri3_2" },
+  { id = "tri3_side2", from = "tri3_2", to = "tri3_3" },
+  { id = "tri3_side3", from = "tri3_3", to = "tri3_1" },
+  { id = "tri4_side1", from = "tri4_1", to = "tri4_2" },
+  { id = "tri4_side2", from = "tri4_2", to = "tri4_3" },
+  { id = "tri4_side3", from = "tri4_3", to = "tri4_1" },
+  { id = "square_side1", from = "square_1", to = "square_2" },
+  { id = "square_side2", from = "square_2", to = "square_3" },
+  { id = "square_side3", from = "square_3", to = "square_4" },
+  { id = "square_side4", from = "square_4", to = "square_1" },
 ]
 
-[[feature]]
-id = "tri2"
-type = "extrude"
-plane = "xy"
-distance = "c"
-lines = [
-  { id = "s1", to = ["a / 2 + 1.5 * b + b * cos(1 * 360 / 3)", "-1.5 * b + b * sin(1 * 360 / 3)"] },
-  { id = "s2", to = ["a / 2 + 1.5 * b + b * cos(2 * 360 / 3)", "-1.5 * b + b * sin(2 * 360 / 3)"] },
-  { id = "s3", to = ["a / 2 + 1.5 * b + b * cos(3 * 360 / 3)", "-1.5 * b + b * sin(3 * 360 / 3)"] },
-]
-
-[[feature]]
-id = "tri3"
-type = "extrude"
-plane = "xy"
-distance = "c"
-lines = [
-  { id = "s1", to = ["a / 2 - 1.5 * b + b * cos(1 * 360 / 3)", "1.5 * b + b * sin(1 * 360 / 3)"] },
-  { id = "s2", to = ["a / 2 - 1.5 * b + b * cos(2 * 360 / 3)", "1.5 * b + b * sin(2 * 360 / 3)"] },
-  { id = "s3", to = ["a / 2 - 1.5 * b + b * cos(3 * 360 / 3)", "1.5 * b + b * sin(3 * 360 / 3)"] },
-]
-
-[[feature]]
-id = "tri4"
-type = "extrude"
-plane = "xy"
-distance = "c"
-lines = [
-  { id = "s1", to = ["a / 2 + 1.5 * b + b * cos(1 * 360 / 3)", "1.5 * b + b * sin(1 * 360 / 3)"] },
-  { id = "s2", to = ["a / 2 + 1.5 * b + b * cos(2 * 360 / 3)", "1.5 * b + b * sin(2 * 360 / 3)"] },
-  { id = "s3", to = ["a / 2 + 1.5 * b + b * cos(3 * 360 / 3)", "1.5 * b + b * sin(3 * 360 / 3)"] },
-]
-
-[[feature]]
-id = "square"
-type = "extrude"
-plane = "xy"
-distance = "c"
-lines = [
-  { id = "s1", to = ["a / 2 + b * cos(1 * 360 / 4)", "b * sin(1 * 360 / 4)"] },
-  { id = "s2", to = ["a / 2 + b * cos(2 * 360 / 4)", "b * sin(2 * 360 / 4)"] },
-  { id = "s3", to = ["a / 2 + b * cos(3 * 360 / 4)", "b * sin(3 * 360 / 4)"] },
-  { id = "s4", to = ["a / 2 + b * cos(4 * 360 / 4)", "b * sin(4 * 360 / 4)"] },
-]
+[feature.sketch.points]
+tri1_1 = ["a / 2 - 1.5 * b + b * cos(1 * 360 / 3)", "-1.5 * b + b * sin(1 * 360 / 3)"]
+tri1_2 = ["a / 2 - 1.5 * b + b * cos(2 * 360 / 3)", "-1.5 * b + b * sin(2 * 360 / 3)"]
+tri1_3 = ["a / 2 - 1.5 * b + b * cos(3 * 360 / 3)", "-1.5 * b + b * sin(3 * 360 / 3)"]
+tri2_1 = ["a / 2 + 1.5 * b + b * cos(1 * 360 / 3)", "-1.5 * b + b * sin(1 * 360 / 3)"]
+tri2_2 = ["a / 2 + 1.5 * b + b * cos(2 * 360 / 3)", "-1.5 * b + b * sin(2 * 360 / 3)"]
+tri2_3 = ["a / 2 + 1.5 * b + b * cos(3 * 360 / 3)", "-1.5 * b + b * sin(3 * 360 / 3)"]
+tri3_1 = ["a / 2 - 1.5 * b + b * cos(1 * 360 / 3)", "1.5 * b + b * sin(1 * 360 / 3)"]
+tri3_2 = ["a / 2 - 1.5 * b + b * cos(2 * 360 / 3)", "1.5 * b + b * sin(2 * 360 / 3)"]
+tri3_3 = ["a / 2 - 1.5 * b + b * cos(3 * 360 / 3)", "1.5 * b + b * sin(3 * 360 / 3)"]
+tri4_1 = ["a / 2 + 1.5 * b + b * cos(1 * 360 / 3)", "1.5 * b + b * sin(1 * 360 / 3)"]
+tri4_2 = ["a / 2 + 1.5 * b + b * cos(2 * 360 / 3)", "1.5 * b + b * sin(2 * 360 / 3)"]
+tri4_3 = ["a / 2 + 1.5 * b + b * cos(3 * 360 / 3)", "1.5 * b + b * sin(3 * 360 / 3)"]
+square_1 = ["a / 2 + b * cos(1 * 360 / 4)", "b * sin(1 * 360 / 4)"]
+square_2 = ["a / 2 + b * cos(2 * 360 / 4)", "b * sin(2 * 360 / 4)"]
+square_3 = ["a / 2 + b * cos(3 * 360 / 4)", "b * sin(3 * 360 / 4)"]
+square_4 = ["a / 2 + b * cos(4 * 360 / 4)", "b * sin(4 * 360 / 4)"]
 
 [[feature]]
 id = "ring"
 type = "pattern"
-features = ["tri1", "tri2", "tri3", "tri4", "square"]
+features = ["pads"]
 axis = "z"
 count = 6

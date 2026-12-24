@@ -4,7 +4,7 @@
 import { call } from './operations.js';
 import { make, short } from './dom.js';
 import { errorTexts } from './built_file.js';
-import { dot, faceFrame, planeFrame } from './face_frame.js';
+import { dot, placeFrame } from './face_frame.js';
 import * as data from './sketch_data.js';
 import { distanceTo, line, ruleMark, spansMeet } from './sketch_marks.js';
 
@@ -107,8 +107,7 @@ export class SketchEditor {
   }
 
   setPlace({ plane, face }) {
-    const normal = face && this.app.shape?.shapes[0]?.faces.find((entry) => entry.name === face)?.normal;
-    this.frame = normal ? faceFrame(normal) : planeFrame(plane);
+    this.frame = placeFrame(this.app, { plane, face }) ?? placeFrame(this.app, { plane });
   }
 
   close() {
@@ -152,14 +151,14 @@ export class SketchEditor {
   // ---- 자리 바꾸기 ----
 
   space([a, b]) {
-    const { across, up } = this.frame;
-    return across.map((value, axis) => (a * value + b * up[axis]) / 1000);
+    const { across, up, origin } = this.frame;
+    return across.map((value, axis) => origin[axis] + (a * value + b * up[axis]) / 1000);
   }
   pixel(point) {
     return this.view.project(this.space(point));
   }
   flatPlace([x, y]) {
-    const place = this.view.placeAt(x, y);
+    const place = this.view.placeAt(x, y).map((value, axis) => value - this.frame.origin[axis]);
     return [this.frame.across, this.frame.up].map((way) => dot(place, way) * 1000);
   }
 
@@ -623,7 +622,7 @@ export class SketchEditor {
           [
             answer.freedom ? `남은 자유도 ${answer.freedom}개` : '모두 정해졌습니다',
             answer.outline.ok
-              ? `닫힌 윤곽${answer.outline.hole_count ? `, 구멍 ${answer.outline.hole_count}개` : ''}`
+              ? `닫힌 윤곽${answer.outline.outline_count > 1 ? ` ${answer.outline.outline_count}개` : ''}${answer.outline.hole_count ? `, 구멍 ${answer.outline.hole_count}개` : ''}`
               : '윤곽이 아직 닫히지 않았습니다',
             extra.length ? `없어도 되는 조건: ${extra.join(', ')}` : '',
           ]

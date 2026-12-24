@@ -42,7 +42,7 @@ solid_mesh_key(text="격자. 비워 두면 툴이 정한다"; max_dofs_key=key("
     key("subdivision_depth", :integer, "잘린 요소의 적분을 나누는 깊이"; default=2),
     number("fictitious_weight", "", "요소의 빈 자리에 둔 강성의 비율. 요소보다 아주 얇은 판의 선형 해석과 좌굴에서는 1e-6으로 줄이면 더 정확하다"; default=NuriSolid3D.DEFAULT_FICTITIOUS_WEIGHT, positive=true),
     max_dofs_key,
-    key("stress_refinement", :bool, "정적 해석과 흔들리는 하중의 응답에서만 켤 수 있다. 여기서는 false나 \"auto\"만 쓴다"; auto=true, default="auto"),
+    key("stress_refinement", :bool, "최대 응력 근처의 요소를 자동으로 나누기. 여기서는 켤 수 없다"; auto=true, default="auto"),
 ], text)
 
 refined_mesh_key() = table("mesh", [

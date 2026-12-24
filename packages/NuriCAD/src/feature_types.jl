@@ -48,7 +48,7 @@ const EXTRUDE_KEYS = [
     FeatureKey("rectangle", "rectangle", false, "", "{corner = [가로, 세로], size = [가로, 세로]}. 변의 id는 bottom, right, top, left"),
     FeatureKey("circle", "circle", false, "", "{center = [가로, 세로], diameter = 길이}. 옆면의 id는 round"),
     FeatureKey("ellipse", "ellipse", false, "", "{center = [가로, 세로], size = [가로 전체, 세로 전체]}. 옆면의 id는 round"),
-    FeatureKey("sketch", "sketch", false, "", "점, 변, 원과 조건으로 그린 윤곽. {points = {이름 = [가로, 세로]}, edges = [{id, from, to, center}], circles = [{id, center, radius}], rules = [{rule, of, value}]}. 자리는 그린 대로 대충 적고, 정확한 크기는 rules에 적는다. `center`가 있는 변은 from에서 to까지 시계 반대 방향의 원호다. `via = [점, ...]`가 있는 변은 그 점들을 차례로 지나는 매끈한 곡선이다. 안쪽의 닫힌 윤곽은 구멍이 된다. `helper = true`인 변은 조건에만 쓴다"),
+    FeatureKey("sketch", "sketch", false, "", "점, 변, 원과 조건으로 그린 윤곽. {points = {이름 = [가로, 세로]}, edges = [{id, from, to, center}], circles = [{id, center, radius}], rules = [{rule, of, value}]}. 자리는 그린 대로 대충 적고, 정확한 크기는 rules에 적는다. `center`가 있는 변은 from에서 to까지 시계 반대 방향의 원호다. `via = [점, ...]`가 있는 변은 그 점들을 차례로 지나는 매끈한 곡선이다. 안쪽의 닫힌 윤곽은 구멍이 된다. 서로 떨어진 윤곽이 여럿이면 함께 밀거나 돌린다 (`loft`, `sweep`, `twist`에는 하나만 쓴다). `helper = true`인 변은 조건에만 쓴다"),
     FeatureKey("distance", "depth", false, "", "돌출 길이. \"next\"는 다음 면을 만날 때까지다 (파낼 때는 처음 만나는 살만 뚫는다). 파낼 때는 \"through\" (끝까지)도 된다. `distance`와 `until` 가운데 하나를 꼭 쓴다"; choices=["through", "next"]),
     FeatureKey("until", "face", false, "", "이 면까지 민다. 면의 이름이나 `plane` 작업의 id. 평평한 면은 끝없이 넓혀서 본다. 굽은 면은 윤곽 전체와 만나야 한다"),
     FeatureKey("widen", "length", false, "", "윤곽을 바깥으로 띄우는 거리. 음수이면 안으로 줄인다. 윤곽 안의 구멍은 반대로 바뀐다. 둥근 모퉁이가 생기면 옆면의 id는 corner다"),

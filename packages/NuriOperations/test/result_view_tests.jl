@@ -367,6 +367,41 @@ frequency_tolerance = 0.05   # 시험 시간을 줄이려고 요소를 크게 �
     end
 end
 
+@testset "조립품의 진동 모양" begin
+    mktempdir() do folder
+        project = Project(folder)
+        call(name; input...) = call_operation(project, name, Dict{String, Any}(String(key) => value for (key, value) in input))
+        cp(joinpath(REPOSITORY, "examples", "step", "lap_joint.step"), joinpath(folder, "plate.step"))
+        text = replace(SHAKEN_PLATE, "face = \"x_min\"" => "part = \"solid #37\"\nfaces = [5]", "element_size = 0.01" => "element_size = 0.005")
+        write(joinpath(folder, "a.toml"), text)
+        run_id = call("run_start"; path="a.toml", threads=1)["run_id"]
+        @test wait_for_run(project, run_id)["state"] == "done"
+        field = call("result_field"; run_id=run_id)
+        @test [entry["name"] for entry in field["fields"]] == ["mode_1", "mode_2"]
+        bytes = read(joinpath(folder, field["data_file"]))
+        function numbers(name, type=Float32)
+            entry = only(filter(entry -> entry["name"] == name, field["arrays"]))
+            return ltoh.(reinterpret(type, bytes[entry["offset"]+1:entry["offset"]+4*entry["length"]]))
+        end
+        z_m = numbers("positions")[3:3:end] .+ field["origin_m"][3]
+        sizes = [sqrt(sum(abs2, move)) for move in eachcol(reshape(numbers("mode_1"), 3, :))]
+        # 두 부품의 면 12개가 모두 있고, 두 부품의 움직임을 같은 배수로 줄인다. 맞닿은 자리에서는 함께 움직인다.
+        @test sort(unique(numbers("vertex_face", UInt32))) == 1:12
+        @test maximum(sizes) ≈ 1 atol = 1e-6
+        @test maximum(sizes[z_m .< 1e-6]) < 1e-3 && minimum(sizes[z_m .> 0.16 - 1e-6]) > 0.99
+        lower = numbers("vertex_face", UInt32) .<= 6
+        middle(is_lower) = (near = (lower .== is_lower) .& (abs.(z_m .- 0.08) .< 0.004); sum(sizes[near]) / count(near))
+        @test middle(true) ≈ middle(false) rtol = 0.05
+    end
+    # 떨어진 이음과, 빠뜨린 하중의 효과를 알린다.
+    decision(name, value, reason) = NuriCore.SettingDecision(name, value, :auto, reason)
+    checks = NuriOperations.joint_checks([decision("contact.a - b", "open", "경고: 밀지 않음"), decision("contact.b - c", "bonded", "붙임"),
+                                          decision("result.load_stiffening", 0.2, "경고: 큼")])
+    @test [check["name"] for check in checks] == ["joints", "load_stiffening"]
+    @test occursin("a - b", checks[1]["text"]) && !occursin("b - c", checks[1]["text"])
+    @test isempty(NuriOperations.joint_checks([decision("result.load_stiffening", 0.01, "작음")]))
+end
+
 @testset "흔들리는 부품의 표면 값" begin
     mktempdir() do folder
         project = Project(folder)

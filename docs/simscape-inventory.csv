@@ -504,7 +504,7 @@ library,section,group,block,path,benchmark
 "Simscape Electrical","Semiconductors & Converters","","IGBT (Ideal, Switching)","ee_lib/Semiconductors & Converters/IGBT (Ideal, Switching)","lib_electrical/bench_switching_devices (304a D1~D4)"
 "Simscape Electrical","Semiconductors & Converters","","Ideal Semiconductor Switch","ee_lib/Semiconductors & Converters/Ideal Semiconductor Switch","lib_electrical/bench_switching_devices (304a D1~D4)"
 "Simscape Electrical","Semiconductors & Converters","","MOSFET (Ideal, Switching)","ee_lib/Semiconductors & Converters/MOSFET (Ideal, Switching)","lib_electrical/bench_switching_devices (304a D1~D4)"
-"Simscape Electrical","Semiconductors & Converters","","N-Channel IGBT","ee_lib/Semiconductors & Converters/N-Channel IGBT",""
+"Simscape Electrical","Semiconductors & Converters","","N-Channel IGBT","ee_lib/Semiconductors & Converters/N-Channel IGBT","lib_electrical/bench_igbt (Simscape 312s 15사례: 식 방식 2.3e-4, 표 방식 표 안 2e-12, 표 용량·비선형 C_GC 5.6e-4; Vce(sat)·EG 온도 방식, 2차원 표 V_CE 밖 다름; 열 포트 형태 없음)"
 "Simscape Electrical","Semiconductors & Converters","","N-Channel JFET","ee_lib/Semiconductors & Converters/N-Channel JFET","lib_electrical/bench_transistors (304d Q3)"
 "Simscape Electrical","Semiconductors & Converters","","N-Channel LDMOS FET","ee_lib/Semiconductors & Converters/N-Channel LDMOS FET",""
 "Simscape Electrical","Semiconductors & Converters","","N-Channel MOSFET","ee_lib/Semiconductors & Converters/N-Channel MOSFET","lib_electrical/bench_transistors (304d Q5)"

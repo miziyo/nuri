@@ -89,6 +89,10 @@ element_size = "auto"
                 entry = only(filter(entry -> entry["path"] == "analysis.load_stress", call("case_settings"; path="shaken.toml")["settings"]))
                 @test entry["value"] == value && occursin(reason, entry["reason"])
             end
+            # 조립품의 고유 진동에서 쓰지 않는 설정은 풀기 전에 이유를 보인다.
+            write(joinpath(folder, "shaken.toml"), replace(shaken, "solid3d_harmonic" => "solid3d_modal", "frequency_range = [1.0, 2.0]" => ""))
+            settings = Dict(entry["path"] => entry for entry in call("case_settings"; path="shaken.toml")["settings"])
+            @test all(!isempty(settings[path]["reason"]) for path in ("mesh.stress_refinement", "analysis.geometric_nonlinearity", "analysis.load_stress"))
         end
 
         @testset "고친 기록" begin
