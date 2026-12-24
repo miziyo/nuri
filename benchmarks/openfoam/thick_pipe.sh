@@ -145,6 +145,9 @@ EOT
 { HEADER volScalarField T; echo "dimensions [0 0 0 1 0 0 0]; internalField uniform 300.5; boundaryField { ends { type zeroGradient; } outside { type fixedValue; value uniform 301; } solid_to_fluid { $(COUPLED solidThermo) } \"(back|front)\" { type wedge; } }"; } > "$CASE/0/solid/T"
 { HEADER volScalarField p; echo "dimensions [1 -1 -2 0 0 0 0]; internalField uniform 1e5; boundaryField { \"(ends|outside|solid_to_fluid)\" { type calculated; value uniform 1e5; } \"(back|front)\" { type wedge; } }"; } > "$CASE/0/solid/p"
 
+# turbulent_thick_pipe.py는 여기까지의 파일에서 유체 쪽만 난류로 바꿔 푼다.
+if [ -n "${PREPARE_ONLY:-}" ]; then exit 0; fi
+
 cd "$CASE"
 blockMesh > log.blockMesh
 splitMeshRegions -cellZones -overwrite > log.split
