@@ -67,7 +67,8 @@ struct HeatBoundary
     condition::WallHeat
 end
 
-# 칸 사이의 면. `position`은 열린 부분의 가운데, `flow_m3_s`는 아래 칸에서 위 칸으로 가는 유량이다.
+# 칸 사이의 면. `position`은 열린 부분의 가운데, `flow_m3_s`는 아래 칸에서 위 칸으로 가는 유량, `mixing_m2_s`는 난류가 열을 섞는 확산 계수
+# ν_t/Pr_t (층류에서는 0)이다.
 struct HeatFace
     lower::Int
     upper::Int
@@ -75,6 +76,7 @@ struct HeatFace
     position::NTuple{3, Float64}
     area_m2::Float64
     flow_m3_s::Float64
+    mixing_m2_s::Float64
 end
 
 # 포트의 칸 면. `inflow_m3_s`는 들어오는 유량이다 (나가면 음수).
@@ -90,6 +92,9 @@ end
 
 벽 조각 하나. `number`는 조건 `boundary` 안의 순서, `cell`은 열을 받는 칸, `weights`는 벽의 값을 읽는 칸의 무게다: 온도를 정한 벽에서는 기울기 ∂T/∂y = Σ w (T − T_벽),
 다른 벽에서는 벽 온도 T_벽 = Σ w T − (∂T/∂y) `mean_distance_m`이다. `normal`은 유체 바깥쪽 단위 벡터다. y는 벽에서 유체 쪽 거리다.
+`film_m`은 벽과 칸 사이의 열저항과 같은 저항을 갖는 멈춘 유체의 두께이고, 반복 풀이를 돕는 행렬만 읽는다.
+
+난류에서는 벽 옆의 온도 차이를 온도의 벽 법칙으로 정한다 (`turbulent_patch`). 이때 ∂T/∂y는 실제 기울기가 아니라 (열유속)/k이다.
 """
 struct HeatWallPatch
     boundary::Int
@@ -100,6 +105,7 @@ struct HeatWallPatch
     area_m2::Float64
     mean_distance_m::Float64
     weights::Vector{Pair{Int, Float64}}
+    film_m::Float64
 end
 
 """
@@ -197,7 +203,8 @@ function heat_faces(simulation::InternalFlowSimulation, numbers)
     for d in 1:3, cell in cuts.faces[d]
         lower, upper = numbers[cell - unit_offset(d)], numbers[cell]
         if lower > 0 && upper > 0
-            push!(faces, HeatFace(lower, upper, d, open_center(grid, cuts.distance, cell, d), cuts.aperture[cell, d] * grid.h^2, flux[cell, d] * grid.h^2))
+            push!(faces, HeatFace(lower, upper, d, open_center(grid, cuts.distance, cell, d), cuts.aperture[cell, d] * grid.h^2, flux[cell, d] * grid.h^2,
+                                  heat_mixing(simulation.turbulence, cell, d)))
         end
     end
     port_faces = HeatPortFace[]
@@ -220,7 +227,7 @@ function heat_faces(simulation::InternalOctreeSimulation, numbers)
     for f in eachindex(grid.faces)
         if grid.solved_faces[f] && grid.aperture[f] > 0
             lower, upper = numbers[grid.lower_cells[f]], numbers[grid.upper_cells[f]]
-            push!(faces, HeatFace(lower, upper, grid.faces[f][3], center_of(f), grid.aperture[f] * face_size(grid, f)^2, simulation.face_flux[f]))
+            push!(faces, HeatFace(lower, upper, grid.faces[f][3], center_of(f), grid.aperture[f] * face_size(grid, f)^2, simulation.face_flux[f], 0.0))
         end
     end
     port_faces = [HeatPortFace(number, numbers[cell], center_of(f), -side * simulation.face_flux[f])
@@ -317,7 +324,12 @@ function gradient_weights(centers, h::Real, cell::Integer, chosen)
     return [ntuple(a -> importance[k] * sum(inverse[a, b] * offsets[k][b] for b in 1:3) / h, 3) for k in eachindex(chosen)]
 end
 
-function HeatMesh(simulation::AbstractInternalFlow, boundaries::Vector{HeatBoundary})
+"""
+    HeatMesh(simulation, boundaries, diffusivity) -> HeatMesh
+
+풀어 둔 흐름의 칸, 면, 벽 조각. `diffusivity`는 유체의 열확산율 k/(ρ c) (m²/s)이고, 난류의 벽 법칙이 읽는다.
+"""
+function HeatMesh(simulation::AbstractInternalFlow, boundaries::Vector{HeatBoundary}, diffusivity::Real)
     numbers, centers, sizes, inside = heat_cells(simulation)
     faces, port_faces = heat_faces(simulation, numbers)
     owners = owner_cells(faces, inside)
@@ -327,27 +339,33 @@ function HeatMesh(simulation::AbstractInternalFlow, boundaries::Vector{HeatBound
         pieces = wall_pieces(simulation, boundary.faces)
         made = Vector{HeatWallPatch}(undef, length(pieces))
         Threads.@threads for position in eachindex(pieces)
-            made[position] = heat_patch(simulation, solved, numbers, (index, position), boundary.condition, pieces[position])
+            made[position] = heat_patch(simulation, solved, numbers, (index, position), boundary.condition, pieces[position], diffusivity)
         end
         append!(patches, made)
     end
     return HeatMesh(centers, sizes, owners, faces, port_faces, patches, gradient_table(centers, sizes, owners, faces)...)
 end
 
-function heat_patch(simulation::AbstractInternalFlow, solved, numbers, place::Tuple{Int, Int}, condition::WallHeat, piece)
+function heat_patch(simulation::AbstractInternalFlow, solved, numbers, place::Tuple{Int, Int}, condition::WallHeat, piece, diffusivity::Real)
     moment, area_vector, area = piece
     center = scale3(moment, 1 / area)
-    lookups = patch_lookups(simulation, solved, center)
     frame = plane_frame(scale3(area_vector, 1 / norm3(area_vector)))
-    quantity = condition isa GivenWallTemperature ? :slope : :wall_value
-    fit = best_fit(lookup -> fit_temperature(lookup, center, frame, quantity), lookups)
     cell = patch_cell(simulation, numbers, sub3(center, scale3(frame[3], simulation.region.nudge_m)))
     if cell == 0
         throw(ArgumentError("no fluid cell next to the wall at $(center); use a smaller cell size"))
     end
+    if solves_turbulence(simulation)
+        weights, film = turbulent_patch(simulation, solved, numbers, center, frame[3], diffusivity)
+        if condition isa GivenWallTemperature
+            weights = [number => weight / film for (number, weight) in weights]
+        end
+        return HeatWallPatch(place..., cell, center, frame[3], area, film, weights, film)
+    end
+    quantity = condition isa GivenWallTemperature ? :slope : :wall_value
+    fit = best_fit(lookup -> fit_temperature(lookup, center, frame, quantity), patch_lookups(simulation, solved, center))
     weights = [numbers[pressure_index(fit.lookup, place)] => weight for (place, weight) in fit.weights]
     mean_distance = sum(weight * center_distance(fit.lookup, place) for (place, weight) in fit.weights; init=0.0)
-    return HeatWallPatch(place..., cell, center, frame[3], area, mean_distance, weights)
+    return HeatWallPatch(place..., cell, center, frame[3], area, mean_distance, weights, local_cell_size(simulation, center) / 2)
 end
 
 # 온도의 (벽에서의 기울기 또는 벽 위의 값) 무게
@@ -387,7 +405,7 @@ struct HeatProblem
     boundaries::Vector{HeatBoundary}
     conductivity::Float64
     heat_capacity::Float64                  # ρ c (J/(m³ K))
-    port_temperatures::Vector{Float64}      # 들어오는 유체의 온도 (K)
+    port_temperatures::Vector{Float64}      # 들어오는 유체의 온도 (K). NaN이면 조금 되돌아오는 유체는 옆 칸의 온도다.
 end
 
 # 칸의 기울기를 구하고, 온전하지 않은 칸의 온도와 기울기를 합친 칸에서 잇는다.
@@ -429,12 +447,18 @@ end
         middle = (1 - share) * low_value + share * high_value
         upwind = face.flow_m3_s > 0 ? temperature[a] + dot3(gradients[a], from_lower) : temperature[b] + dot3(gradients[b], from_upper)
     end
-    return problem.heat_capacity * face.flow_m3_s * (middle + upwind) / 2 - problem.conductivity * face.area_m2 * (high_value - low_value) / span
+    return problem.heat_capacity * face.flow_m3_s * (middle + upwind) / 2 - face_conductivity(problem, face) * face.area_m2 * (high_value - low_value) / span
 end
 
-port_face_temperature(problem::HeatProblem, face::HeatPortFace, temperature, gradients) =
-    face.inflow_m3_s > 0 ? problem.port_temperatures[face.port] :
-    temperature[face.cell] + dot3(gradients[face.cell], sub3(face.position, problem.mesh.centers[face.cell]))
+face_conductivity(problem::HeatProblem, face::HeatFace) = problem.conductivity + problem.heat_capacity * face.mixing_m2_s
+
+function port_face_temperature(problem::HeatProblem, face::HeatPortFace, temperature, gradients)
+    if face.inflow_m3_s > 0
+        given = problem.port_temperatures[face.port]
+        return isnan(given) ? temperature[face.cell] : given
+    end
+    return temperature[face.cell] + dot3(gradients[face.cell], sub3(face.position, problem.mesh.centers[face.cell]))
+end
 
 # 칸마다 나가는 열 − 들어오는 열 (W). 온도에 대해 1차식이다. 온전하지 않은 칸의 열은 합친 칸에 더하고 0으로 둔다.
 # 유량의 균형이 정확히 0이 아니어도 고른 온도가 바뀌지 않게, 남는 유량 × 칸의 온도를 뺀다.
@@ -475,7 +499,7 @@ function simple_heat_matrix(problem::HeatProblem)
     add(row, column, value) = (push!(rows, mesh.owners[row]); push!(columns, mesh.owners[column]); push!(entries, value))
     for face in mesh.faces
         a, b = face.lower, face.upper
-        conductance = problem.conductivity * face.area_m2 / abs(mesh.centers[b][face.axis] - mesh.centers[a][face.axis])
+        conductance = face_conductivity(problem, face) * face.area_m2 / abs(mesh.centers[b][face.axis] - mesh.centers[a][face.axis])
         into_upper = conductance + problem.heat_capacity * max(face.flow_m3_s, 0.0)
         into_lower = conductance + problem.heat_capacity * max(-face.flow_m3_s, 0.0)
         add(b, b, into_upper); add(b, a, -into_upper)
@@ -485,7 +509,7 @@ function simple_heat_matrix(problem::HeatProblem)
         add(face.cell, face.cell, problem.heat_capacity * max(face.inflow_m3_s, 0.0))
     end
     for patch in mesh.patches
-        resistance = mesh.sizes[patch.cell] / (2 * problem.conductivity)
+        resistance = patch.film_m / problem.conductivity
         condition = problem.boundaries[patch.boundary].condition
         if condition isa GivenWallTemperature
             add(patch.cell, patch.cell, patch.area_m2 / resistance)
@@ -518,8 +542,8 @@ function InternalHeatSolver(simulation::AbstractInternalFlow, boundaries::Vector
         throw(ArgumentError("conductivity and specific heat must be positive, got $(conductivity) and $(specific_heat)"))
     end
     check_heat_boundaries(simulation.region, boundaries)
-    mesh = HeatMesh(simulation, boundaries)
     capacity = simulation.density * specific_heat
+    mesh = HeatMesh(simulation, boundaries, conductivity / capacity)
     problem = HeatProblem(mesh, boundaries, Float64(conductivity), capacity, Float64[])
     return InternalHeatSolver(simulation, mesh, boundaries, Float64(conductivity), capacity, IncompleteLU(simple_heat_matrix(problem)))
 end
@@ -535,7 +559,7 @@ wall_patches(solver::InternalHeatSolver, boundary::Integer) = [patch for patch i
     solve_internal_heat(solver, port_temperatures; conditions=Dict(), tolerance=1e-8) -> HeatSolution
 
 정상 온도를 푼다. `port_temperatures`는 포트마다 들어오는 유체의 온도 (K)다. 유체가 나가는 포트는 `nothing`이어도 된다.
-거꾸로 들어오면 오류를 낸다. 포트 면을 지나는 열은 유체가 나르는 것만 센다. `tolerance`는 열 균형의 상대 오차다.
+그 포트로 나가는 유량의 1 %보다 많이 거꾸로 들어오면 오류를 낸다. 그보다 적으면 (벽에 잘린 칸의 오차) 옆 칸의 온도로 들어온다고 본다. 포트 면을 지나는 열은 유체가 나르는 것만 센다. `tolerance`는 열 균형의 상대 오차다.
 `conditions`는 벽 조건의 번호 → 이번에 쓸 값이다. 온도를 정한 벽에는 온도만, 열유속을 정한 벽에는 열유속만 줄 수 있다.
 """
 function solve_internal_heat(solver::InternalHeatSolver, port_temperatures; conditions=Dict{Int, WallHeat}(), tolerance::Real=1e-8)
@@ -552,7 +576,7 @@ function solve_internal_heat(solver::InternalHeatSolver, port_temperatures; cond
     given = check_port_temperatures(simulation, mesh, port_temperatures)
 
     # 들어오는 온도의 평균을 0으로 옮겨 푼다. 큰 절대 온도의 반올림이 작은 온도 차이를 가리지 않는다.
-    inflows = [face for face in mesh.port_faces if face.inflow_m3_s > 0]
+    inflows = [face for face in mesh.port_faces if face.inflow_m3_s > 0 && !isnan(given[face.port])]
     start = sum(face.inflow_m3_s * given[face.port] for face in inflows) / sum(face.inflow_m3_s for face in inflows)
     moved_boundaries = [HeatBoundary(boundary.name, boundary.faces, move_temperature(boundary.condition, -start)) for boundary in boundaries]
     moved = HeatProblem(mesh, moved_boundaries, solver.conductivity, solver.heat_capacity, given .- start)
@@ -605,6 +629,9 @@ function check_heat_boundaries(region::FluidRegion, boundaries)
     return nothing
 end
 
+# 유체가 나가는 포트에서 거꾸로 들어와도 되는 유량의 비율
+const LARGEST_BACKFLOW = 0.01
+
 function check_port_temperatures(simulation::AbstractInternalFlow, mesh::HeatMesh, port_temperatures)
     if length(port_temperatures) != length(simulation.region.ports)
         throw(ArgumentError("port_temperatures needs one value for each port"))
@@ -613,11 +640,12 @@ function check_port_temperatures(simulation::AbstractInternalFlow, mesh::HeatMes
         throw(ArgumentError("the temperature needs at least one port with an inflow"))
     end
     return map(enumerate(port_temperatures)) do (number, value)
-        entering = any(face -> face.port == number && face.inflow_m3_s > 0, mesh.port_faces)
-        if value === nothing && entering
+        entering = sum(max(face.inflow_m3_s, 0.0) for face in mesh.port_faces if face.port == number; init=0.0)
+        leaving = sum(max(-face.inflow_m3_s, 0.0) for face in mesh.port_faces if face.port == number; init=0.0)
+        if value === nothing && entering > LARGEST_BACKFLOW * leaving
             throw(ArgumentError("fluid enters through port $(repr(simulation.region.ports[number].name)); give its temperature"))
         end
-        value === nothing ? 0.0 : Float64(value)
+        value === nothing ? NaN : Float64(value)
     end
 end
 

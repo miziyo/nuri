@@ -90,6 +90,7 @@
 | 133 | 유동: 칸이 굵을 때의 압력 강하 오차 줄이기 (2026-12-23) | NuriFlow3D | 관과 통, 지름에 칸 8개: icoFoam과 Re 100에서 −4.9 → −1.7 %, Re 300에서 −7.8 → −3.6 %. 칸 12개로 두 경우 모두 3 % 안 |
 | 134 | 충돌 해석: 점 용접과 그 파손 (2026-12-23) | NuriCrash | 용접점의 힘과 운동량 변화의 차이 1.1 % (C4). 모자 모양 단면: 용접 14개 38 kN, 전체 붙임 49 kN |
 | 137 | 유동: 관과 부품 안의 난류 (Realizable k-ε + 벽 법칙), 자동으로 켜고 끄기 (2026-12-24) | NuriFlow3D | 관 마찰 식과 +3~5 % (지름에 칸 16개), 비스듬한 관 +0.1 %. **관-통-관은 불합격** (압력 강하 −16 %, 정상에 닿지 못함, 한계 10 %, 보고서 137) |
+| 137b | 유동: 난류와 온도를 함께 풀기, 고체와 이은 난류 열전달 (2026-12-24) | NuriFlow3D, NuriCoupling3D | 곧은 관의 누셀 수가 Gnielinski 식과 +0.4~+6.8 % (Re 2만~100만, 공기와 물), 비스듬한 관 +9.1 %, +3.7 %. 데워지기 시작하는 관의 출구 온도는 OpenFOAM과 +2.7 %, +9.3 % (한계 10 %) |
 | 140 | 에이전트용 조작 목록과 CLI (2026-12-23) | NuriOperations (새 패키지) | 조작으로 푼 예제 네 개의 출력이 `nuri.jl run`과 같음. 예제의 키를 하나씩 틀리면 모두 잡음 |
 | 141 | MCP 서버와 에이전트 설정 파일 (2026-12-23) | NuriOperations | Claude Code, Codex, agy가 PC에서 저장소를 읽지 않고 구멍 뚫린 STEP 판의 최대 응력 324.69 MPa를 얻음. 서버는 약 4 s에 켜짐 |
 | 150 | CAD 만들기: 모델 파일, 돌출, 구멍, 둥글기, 모따기, 면 이름 (2026-12-23) | NuriCAD (새 패키지), NuriOperations | 부품 5개의 부피가 손 계산과 1e-15 안. 치수를 100번 바꾼 브래킷의 면 이름이 모두 맞는 자리에 있음 |
@@ -220,7 +221,7 @@
 - 유동은 STEP 형상의 안쪽 흐름을 푼다 (관, 매니폴드). `[[port]]`에 면 번호와 속도, 유량, 압력을 쓰고, `[[wall]]`에 움직이는 벽을 쓴다. 예: `examples/flow3d/pipe_tee.toml`. 코드: `internal_flow.jl`, `internal_flow_case.jl`.
 - 내부 유동의 포트 면은 비스듬해도 된다 (`internal_slanted_port.jl`). `[[port]]`의 `time_profile`로 속도나 압력을 시간에 따라 바꾼다 (`NuriCore`의 `time_signals.jl`, `internal_transient.jl`). `[[report.forces]]`로 벽이 받는 힘과 토크를 낸다 (`internal_wall_force.jl`). 예: `examples/flow3d/pulsating_pipe.toml`.
 - 가는 관과 큰 통이 같이 있으면 내부 유동을 옥트리로 푼다 (`[grid] type = "octree"`, `cells_across`). 균일 격자의 칸이 300만 개를 넘으면 저절로 고른다. 예: `examples/flow3d/pipe_tank.toml`. 코드: `internal_octree_levels.jl` (칸 크기), `internal_octree_grid.jl` (면과 이웃), `internal_octree_flow.jl` (풀이). 정상 흐름이면 속도가 급히 휘는 칸을 스스로 더 나눠 다시 푼다 (`flow_refinement`, `internal_octree_refinement.jl`). 비스듬한 포트도 된다.
-- 정상 내부 유동의 온도를 푼다 (작업 125). `[fluid]`에 `conductivity`, `specific_heat`, `[[port]]`에 `temperature`, `[[heat]]`에 벽의 조건 (온도, 열유속, 대류)을 쓴다. 예: `examples/flow3d/heated_pipe.toml`. 코드: `internal_heat.jl` (풀이), `internal_heat_case.jl` (케이스), `krylov.jl` (GMRES).
+- 정상 내부 유동의 온도를 푼다 (작업 125). `[fluid]`에 `conductivity`, `specific_heat`, `[[port]]`에 `temperature`, `[[heat]]`에 벽의 조건 (온도, 열유속, 대류)을 쓴다. 예: `examples/flow3d/heated_pipe.toml`. 코드: `internal_heat.jl` (풀이), `internal_heat_case.jl` (케이스), `krylov.jl` (GMRES). 난류에서도 풀린다 (작업 137b). 예: `examples/flow3d/turbulent_heated_pipe.toml`.
 - 내부 유동과 고체의 열전도를 이어 푼다 (작업 126, 솔버 `conjugate_heat3d`). `[flow]`는 `flow3d`, `[solid]`는 `heat3d_steady`와 같은 표다. 닿는 면은 저절로 찾는다. 예: `examples/coupling3d/cooling_plate.toml`. 코드: `packages/NuriCoupling3D`, `packages/NuriHeat3D/src/surface_exchange.jl`.
 - 1D 회로와 3D 부품 하나를 이은 정상 상태를 푼다 (작업 128, 솔버 `circuit_part3d`). `[circuit]`은 `system`, `[part.flow]`는 `flow3d`, `[part.solid]`는 `heat3d_steady`와 같은 표다. 회로에서 3D로 풀 자리는 `type = "external_part_tl"`로 적는다. 예: `examples/coupling3d/cooling_circuit.toml`. 코드: `circuit_part.jl` (번갈아 풀기, 1D 정상 상태), `circuit_part_case.jl` (케이스), NuriNetwork의 `thermal_liquid_external_part.jl` (1D 부품).
 - 1D 회로와 3D 부품을 시간에 따라 푼다 (작업 135). 같은 솔버 `circuit_part3d`에 `[time]` (`end_time`, `step`)을 쓰면 켜진다. 펌프 신호는 회로의 신호 블록으로, 열은 `time_profile`로 바꾼다. `[output] history`가 시각마다의 값을 CSV로 쓴다. 예: `examples/coupling3d/cooling_circuit_pulse.toml`. 코드: `circuit_part_transient.jl` (1D와 3D를 번갈아 전진), `transient_heat.jl` (유체와 고체의 온도), `packages/NuriFlow3D/src/internal_heat_transient.jl` (칸이 저장하는 열, 유량마다의 흐름), `packages/NuriSystem/src/system_stepper.jl` (1D를 조금씩 풀기).
@@ -236,7 +237,7 @@
    - 3D 부품 여러 개. 시작할 곳: `circuit_part_case.jl`이 `[part]` 하나만 받는다. `advance_circuit_part!`도 부품 하나를 가정한다.
    - 온도에 따라 변하는 3D 물성 (물의 점성은 20 °C에서 40 °C로 가면 약 35 % 작아진다).
    - 유체의 관성: 유량이 빨리 변할 때의 압력. 지금은 `result.flow_change_rate` 주의만 적는다.
-   - 난류: 내부 유동의 난류 모형은 작업 137로 끝났다 (정상 흐름, 균일 격자). 유체 온도와 잇는 일이 남았다. 시작할 곳: `turbulence_obstacle`, `internal_heat.jl`. 난류 열전달에는 난류 프란틀 수 (약 0.85)와 온도의 벽 법칙이 필요하다.
+   - 난류: 내부 유동의 난류 모형은 작업 137로 끝났다 (정상 흐름, 균일 격자). 유체 온도와 고체의 열전도도 난류에서 풀린다 (작업 137b, `turbulent_heat.jl`). 1D 회로와 이은 부품은 아직 층류로만 푼다. 이으려면 유량마다 ν_t와 벽 막의 두께도 바꿔야 한다 (`with_flow`는 섞임을 그대로 둔다). 막는 곳: `turbulence_obstacle`의 `circuit`.
    - **난류의 남은 불합격:** 관이 넓은 통으로 나오는 흐름 (Re 10만)의 압력 강하가 16 % 작다. 원인은 통 옆벽에 닿은 칸이다. 벽에 수직인 방향으로 네 배 가늘어야 흐름이 제자리에서 벽을 떠난다. 벽 옆 1차원 층의 식 세 가지는 0.216까지만 올라서 버렸다 (보고서 137의 "어느 칸이 중요한가"). 옥트리로 하면 칸이 약 200만 개다. 남은 후보는 벽에 맞춘 얇은 겹 격자다.
 2. **제트의 남은 오차 줄이기.** 지름에 칸 12~16개이면 Re 100에서 −1 %, Re 300에서 −2 % 안팎이 남고, 칸을 줄여도 천천히 준다 (보고서 133). 벽 마찰은 고쳤으므로 다음 후보는 대류 식과 통 입구의 모서리다. 급하지 않다.
 

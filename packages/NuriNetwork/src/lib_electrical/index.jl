@@ -545,6 +545,8 @@ include("thyristor.jl")
 include("dynamic_load.jl")
 include("stepper_drivers.jl")
 include("magnetic_core.jl")
+include("magnetic_core_fit.jl")
+include("modular_multilevel.jl")
 include("case_registry_312k.jl")
 include("case_registry_312l.jl")
 include("case_registry_312m.jl")
@@ -557,4 +559,6 @@ include("case_registry_312r.jl")
 export SimplifiedInductionMotor, SynchronousMachineFieldCircuit, MachineMeasurement, DCCable, ACCableThreePhase,
     OverheadLineFrequencyDependent, GateMultiplexer, NodeArrayConnector, FuelCell, Electrolyzer,
     RegulatedDCDCConverter, Thyristor, ThyristorEquivalent, TabulatedThyristor,
-    DynamicLoad, DynamicLoadDC, DynamicLoadAC, StepperMotorDriver, UnipolarStepperMotorDriver, MagneticCore
+    DynamicLoad, DynamicLoadDC, DynamicLoadAC, StepperMotorDriver, UnipolarStepperMotorDriver, MagneticCore,
+    ModularMultilevelConverterArm, ModularMultilevelConverterLeg, ModularMultilevelConverterThreePhase,
+    ModularMultilevelConverter, EEMMCSubmodule, EEMMCArmAverage

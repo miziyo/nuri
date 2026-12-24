@@ -74,7 +74,7 @@ function TransientHeat(simulation::NuriFlow3D.AbstractInternalFlow, boundaries::
         push!(walls, NuriFlow3D.HeatBoundary("interface", collect(Int, solid.faces), NuriFlow3D.FixedWallTemperature(0.0)))
     end
     NuriFlow3D.check_heat_boundaries(simulation.region, walls)
-    mesh = NuriFlow3D.HeatMesh(simulation, walls)
+    mesh = NuriFlow3D.HeatMesh(simulation, walls, conductivity / (simulation.density * specific_heat))
     side = nothing
     if solid !== nothing
         if solid.problem.density_heat_capacity_J_m3K <= 0

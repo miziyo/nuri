@@ -80,7 +80,8 @@ function solve_heat_case(solve, simulation::AbstractInternalFlow, settings, log:
     solution = solve(simulation, settings)
     for (index, boundary) in enumerate(solution.boundaries)
         cells = thermal_layer_cells(solution, index)
-        if cells < SMALLEST_THERMAL_LAYER_CELLS
+        # 난류에서는 얇은 층의 온도 차이를 벽 법칙으로 정하므로 칸 수를 보지 않는다.
+        if !solves_turbulence(simulation) && cells < SMALLEST_THERMAL_LAYER_CELLS
             size = smallest_cell_size(simulation) * cells / THERMAL_LAYER_CELLS
             push!(log, NuriCore.SettingDecision("heat.$(boundary.name).layer_cells", round(cells; sigdigits=2), :auto,
                 "주의: 벽 근처에서 온도가 변하는 층에 칸이 $(round(cells; sigdigits=2))개뿐이라 열전달을 믿기 어렵다. " *
