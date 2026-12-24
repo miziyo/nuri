@@ -36,14 +36,16 @@ end
 port_domains(component::GangedSwitch) = ntuple(_ -> Electrical, component.port_count)
 component_inputs(::GangedSwitch) = 1
 component_guards(::GangedSwitch) = 1
-guard_directions(::GangedSwitch) = (0,)
+guard_directions(::GangedSwitch) = (1,)
+crosses_from_rest(::GangedSwitch) = true
+next_mode(::GangedSwitch, mode, guard) = 1 - mode
 
 function settled_mode(component::GangedSwitch, view, point, mode)
     return input(point, view, 1) > component.threshold ? 1 : 0
 end
 
 @inline function guards!(values, component::GangedSwitch, view, point, mode)
-    values[view.guards[1]] = input(point, view, 1) - component.threshold
+    values[view.guards[1]] = threshold_guard(input(point, view, 1) - component.threshold, mode == 1)
     return nothing
 end
 

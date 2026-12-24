@@ -221,7 +221,7 @@ end
     EEComparator(; threshold_V=5e-3, low_output_V=0, high_output_V=5, output_resistance_Ohm=50)
 
 Comparator다. 포트 (+, −, out). 입력 저항은 무한대다. v₊ − v₋ > V_th이면 모드 1 (출력 V_OH), 아니면 모드 0
-(V_OL)이고 v_out = V_mode − R_out i_out이다. 감시 함수 g = v₊ − v₋ − V_th는 양쪽 교차를 검출한다.
+(V_OL)이고 v_out = V_mode − R_out i_out이다. 감시 함수는 `threshold_guard`다.
 입력 용량과 전파 지연은 0만 지원한다.
 """
 struct EEComparator <: Component
@@ -244,13 +244,15 @@ end
 port_domains(::EEComparator) = (Electrical, Electrical, Electrical)
 component_internals(::EEComparator) = 1
 component_guards(::EEComparator) = 1
-guard_directions(::EEComparator) = (0,)
+guard_directions(::EEComparator) = (1,)
+crosses_from_rest(::EEComparator) = true
+next_mode(::EEComparator, mode, guard) = 1 - mode
 
 settled_mode(component::EEComparator, view, point, mode) =
     across_difference(point, view) > component.threshold_V ? 1 : 0
 
 @inline function guards!(values, component::EEComparator, view, point, mode)
-    values[view.guards[1]] = across_difference(point, view) - component.threshold_V
+    values[view.guards[1]] = threshold_guard(across_difference(point, view) - component.threshold_V, mode == 1)
     return nothing
 end
 
