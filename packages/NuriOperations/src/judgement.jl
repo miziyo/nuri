@@ -271,7 +271,9 @@ function assembly_shaking_checks(result, decided)
         push!(found, record("name" => "joints", "status" => "warning", "text" => "크게 흔들릴 때 맞닿은 자리가 떨어지거나 미끄러질 만큼 힘을 받습니다. 볼트를 더 조이거나 흔드는 하중을 줄이십시오."))
     end
     if any(is_warning, decided("result.load_stiffening"))
-        push!(found, record("name" => "load_stiffening", "status" => "warning", "text" => "일정한 하중이 진동수를 많이 바꾸는데, 조립품에서는 그 효과를 넣지 않았습니다. 응답이 부정확할 수 있습니다."))
+        text = result.response.modal.problem.loaded_parts === nothing ? "일정한 하중이 진동수를 많이 바꾸는데, 그 효과를 넣지 않고 풀었습니다. 응답이 부정확할 수 있습니다." :
+               "일정한 하중이 부품을 눌러 진동수를 많이 낮춥니다. 일정한 하중의 응력이 실제보다 작게 나올 수 있습니다."
+        push!(found, record("name" => "load_stiffening", "status" => "warning", "text" => text))
     end
     return found
 end

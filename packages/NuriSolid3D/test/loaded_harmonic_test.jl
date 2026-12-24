@@ -181,7 +181,8 @@ reasons(result, name) = [decision.reason for decision in result.decisions.decisi
     @test glued(1e-5).peak_displacement_m ≈ glued(0.0).peak_displacement_m
     strong = run_solid3d_harmonic_case(pressed_case(3.5e4))
     @test any(contains("미끄러질"), reasons(strong, "result.overloaded_contact"))
-    @test_throws ArgumentError run_solid3d_harmonic_case(pressed_case(100.0; analysis=table(frequency_range=[10.0, 1000.0], load_stress="on")))
+    @test_throws ArgumentError run_solid3d_harmonic_case(pressed_case(100.0; contact=Any[table(parts=["lower", "upper"], type="frictionless")],
+                                                                          analysis=table(frequency_range=[10.0, 1000.0], load_stress="on")))
 end
 
 end

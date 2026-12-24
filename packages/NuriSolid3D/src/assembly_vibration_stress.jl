@@ -116,6 +116,11 @@ mutable struct PartRefinement
     limit::String
 end
 
+# 처음 나눌 때 부품의 자유도가 이 배보다 많아지면 (모든 요소를 나누면 8배) 최대에 가까운 응력이 부품의 절반쯤에 고르게 있는 것이다.
+const BROAD_STRESS_GROWTH = 4
+# 그때 늘어나는 자유도가 부품 하나의 몫 (한도 / 부품의 수)의 이 비율보다 크면 나누지 않는다. 작은 부품은 나눠도 싸다.
+const BROAD_STRESS_SHARE = 0.25
+
 """
     refine_part_vibrations(solve, response, step_log, parts; tolerance=0.03, max_refinements=4, max_dofs=300_000) -> (response, step_log, Vector{PartVibration})
 
@@ -123,6 +128,7 @@ end
 `response`, `step_log`, `parts`는 고른 격자의 응답, 판단 기록, 부품마다의 결과 (`check_part_vibrations`)다. 마지막 풀이의 기록을 돌려준다.
 
 고른 격자 두 개의 차이가 `tolerance` 안인 부품은 나누지 않는다. 응력이 고른 부품을 나누면 요소만 많아지고 답은 거의 그대로다. 그런 부품의 `check.refinement`는 `nothing`이다.
+최대에 가까운 응력이 넓게 퍼진 큰 부품도 같은 까닭으로 나누지 않는다 (`is_broadly_stressed`). 나누면 자유도의 한도를 혼자 써서 다른 부품을 끝까지 나누지 못한다.
 나머지 규칙은 부품 하나일 때 (`solve_stress_refined`)와 같다. 부품마다 따로 멈추고, 멈춘 부품의 격자는 그대로 둔다. 한 번 풀 때 아직 멈추지 않은 부품을 함께 나눈다.
 자유도의 합이 `max_dofs`를 넘으면 자유도가 가장 많이 느는 부품부터 나누기를 멈춘다.
 다른 부품을 나누면 전해지는 힘과 진동 모양이 바뀐다. 그래서 먼저 멈춘 부품의 응력도 마지막 응답에서 다시 견준다.
@@ -145,6 +151,12 @@ function refine_part_vibrations(solve, response::HarmonicResult{SolidAssembly}, 
     meshes = [part.problem.mesh for part in assembly.parts]
     finer = Union{Nothing, SolidMesh}[max(state.even.total_change, state.even.fatigue_change) <= tolerance ? nothing :
                                        next_part_mesh!(state, state.even.response, tolerance, max_refinements) for state in states]
+    for (number, state) in enumerate(states)
+        if finer[number] !== nothing && is_broadly_stressed(meshes[number], finer[number], max_dofs / length(states))
+            finer[number] = nothing
+            empty!(state.steps)
+        end
+    end
     # 마지막 응답에서 응력을 잰 부품인지.
     is_current = trues(length(parts))
     while true
@@ -160,6 +172,12 @@ function refine_part_vibrations(solve, response::HarmonicResult{SolidAssembly}, 
     end
     refined = [refined_part(state, part_response(response, number), known_spots[number], tolerance, is_current[number]) for (number, state) in enumerate(states)]
     return response, step_log, refined
+end
+
+# 최대에 가까운 응력이 부품에 넓게 퍼져 있어서, 나누면 자유도만 많이 느는지. `share_dofs`는 부품 하나의 몫이다.
+function is_broadly_stressed(mesh::SolidMesh, finer::SolidMesh, share_dofs::Real)
+    before, after = free_dof_count(mesh), free_dof_count(finer)
+    return after > BROAD_STRESS_GROWTH * before && after - before > BROAD_STRESS_SHARE * share_dofs
 end
 
 measured_response(state::PartRefinement, response) = state.measure === nothing ? response : MeasuredResponse(response, state.measure)
@@ -260,37 +278,47 @@ function refined_part(state::PartRefinement, response::HarmonicResult{SolidProbl
 end
 
 # 일정한 하중이 만든 응력이 진동수를 이보다 많이 바꾸면, 그 효과를 뺀 조립품의 응답을 믿기 어렵다.
+# 넣었어도 진동수를 이보다 많이 낮추면, 작은 변형으로 구한 일정한 하중의 응력이 실제보다 작을 수 있다 (누르는 힘이 굽힘을 키운다).
 const LARGEST_LOAD_STIFFENING = 0.05
 
 """
-    load_stiffening(response) -> Float64
+    load_stiffening(response) -> (Float64, Float64)
 
-일정한 하중이 만든 응력이 진동수를 바꾸는 비율의 어림값. 조립품은 이 효과를 강성에 넣지 않으므로 빠뜨린 크기를 알린다.
-모드 φ마다 φᵀ (K_T − K) φ / (2 φᵀ K φ)를 재고, 진동수 범위 안의 모드 (없으면 첫 모드) 가운데 가장 큰 값을 준다.
+일정한 하중이 만든 응력이 진동수를 바꾸는 비율의 (가장 작은 값, 가장 큰 값). 낮추면 음수다. 진동수 범위 안의 모드 (없으면 첫 모드)에서 잰다.
+모드 φ마다 a = φᵀ K_σ φ와 k = φᵀ K₀ φ로 √(1 + a / k) − 1을 구한다. 강성에 K_σ를 넣은 조립품이면 φᵀ K φ에서 a를 빼서 k를 얻는다.
 """
 function load_stiffening(response::HarmonicResult{SolidAssembly})
     if response.loaded_state === nothing
-        return 0.0
+        return 0.0, 0.0
     end
     modal, last_hz = response.modal, response.frequencies_hz[end]
     modes = 1:max(count(<=(last_hz), modal.frequencies_hz), 1)
     added = zeros(length(modes))
     for (problem, range, state) in zip(system_problems(modal.problem), part_dof_ranges(modal.problem), part_states(response))
-        free_map = free_dof_map(problem)
-        change = free_stiffness(problem, state.u, true, free_map) - free_stiffness(problem, zero(state.u), false, free_map)
         shapes = modal.modes[range, modes][free_dofs(problem), :]
-        added .+= [dot(shapes[:, mode], change * shapes[:, mode]) for mode in modes]
+        change = geometric_stiffness(problem, state.u) * shapes
+        added .+= [dot(shapes[:, mode], change[:, mode]) for mode in modes]
     end
     stiffness = (2 * pi .* modal.frequencies_hz[modes]) .^ 2 .* modal.modal_masses_kg[modes]
-    return maximum(abs, added ./ stiffness) / 2
+    unloaded = modal.problem.loaded_parts === nothing ? stiffness : stiffness .- added
+    return extrema(sqrt.(max.(1 .+ added ./ unloaded, 0.0)) .- 1)
 end
 
 function record_load_stiffening!(log::NuriCore.DecisionLog, response::HarmonicResult{SolidAssembly})
-    share = load_stiffening(response)
-    if response.loaded_state !== nothing
-        warning = share > LARGEST_LOAD_STIFFENING ? "경고: 한도 ($(solid_percent_text(LARGEST_LOAD_STIFFENING)))보다 커서 응답이 부정확할 수 있음. " : ""
-        push!(log, NuriCore.SettingDecision("result.load_stiffening", round(share; sigdigits=2), :auto,
-            "$(warning)일정한 하중이 만든 응력이 진동수를 약 $(solid_percent_text(share)) 바꾸지만, 조립품의 강성에는 넣지 않음"; estimate=share))
+    if response.loaded_state === nothing
+        return log
     end
+    lowest, highest = load_stiffening(response)
+    share = max(-lowest, highest)
+    effect = "일정한 하중이 만든 응력이 진동수를 많아야 $(solid_percent_text(share)) 바꿈"
+    limit = solid_percent_text(LARGEST_LOAD_STIFFENING)
+    if response.modal.problem.loaded_parts === nothing
+        warning = share > LARGEST_LOAD_STIFFENING ? "경고: 한도 ($(limit))보다 커서 응답이 부정확할 수 있음. " : ""
+        reason = "$(warning)$(effect). 강성에는 넣지 않음"
+    else
+        warning = -lowest > LARGEST_LOAD_STIFFENING ? "경고: 누르는 응력이 진동수를 한도 ($(limit))보다 많이 낮춤. 일정한 하중의 응력은 작은 변형으로 구해서 실제보다 작을 수 있음. " : ""
+        reason = "$(warning)$(effect). 강성에 넣고 풂"
+    end
+    push!(log, NuriCore.SettingDecision("result.load_stiffening", round(share; sigdigits=2), :auto, reason; estimate=share))
     return log
 end

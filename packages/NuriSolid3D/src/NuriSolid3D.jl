@@ -29,7 +29,7 @@ export NonlinearityAssessment, assess_geometric_nonlinearity, linear_kinematics_
 export HarmonicResult, solve_harmonic, vibration_at, largest_vibration_stress, overloaded_contact_share
 export ShakingStress, StressPair, CombinedStress, equivalent_amplitude
 export HarmonicCaseResult, run_solid3d_harmonic_case, solid3d_harmonic_summary
-export SolidAssembly, with_loads, SolidPart, ContactPatch, ContactPair, find_contact, contact_area, ContactSummary, ContactSolution, solve_contact
+export SolidAssembly, with_loads, with_load_stress, SolidPart, ContactPatch, ContactPair, find_contact, contact_area, ContactSummary, ContactSolution, solve_contact
 export BoltSection, bolt_section, ContactHistory, solve_contact_history
 export ContactCaseResult, run_solid3d_contact_case, solid3d_contact_summary, TouchingParts, touching_parts
 export geometric_stiffness, BucklingResult, linear_buckling, buckling_reason

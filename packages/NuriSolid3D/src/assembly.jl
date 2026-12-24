@@ -10,14 +10,18 @@
 - `:frictionless`, `:friction`: `contact_state` (같은 부품과 접촉의 `ContactSolution`)에서 밀고 있던 점만 잇는다.
   마찰이 없으면 법선 방향만, 마찰이 있으면 세 방향을 잇는다. 작은 진동에서는 떨어지거나 미끄러지지 않는다고 본다.
 
-떨어질 수 있는 접촉이 있는데 `contact_state`가 없으면 오류를 낸다. 하중이 만든 응력이 강성을 바꾸는 효과는 넣지 않는다.
+떨어질 수 있는 접촉이 있는데 `contact_state`가 없으면 오류를 낸다. 하중이 만든 응력이 강성을 바꾸는 효과는 `with_load_stress`로 넣는다.
 """
 struct SolidAssembly
     parts::Vector{SolidPart}
     pairs::Vector{ContactPair}
     # 접촉마다, 조각마다, 점마다 이어져 있는지
     connected::Vector{Vector{Vector{Bool}}}
+    # 부품마다 일정한 하중을 받은 해. 있으면 그 응력을 강성에 넣는다.
+    loaded_parts::Union{Nothing, Vector{SolidSolution}}
 end
+
+SolidAssembly(parts, pairs, connected) = SolidAssembly(parts, pairs, connected, nothing)
 
 function SolidAssembly(parts::Vector{SolidPart}, pairs::Vector{ContactPair}; contact_state::Union{Nothing, ContactSolution}=nothing)
     if contact_state === nothing
@@ -48,7 +52,28 @@ function with_loads(assembly::SolidAssembly, parts::Vector{SolidPart})
     if !is_same
         throw(ArgumentError("the new parts must have the same meshes, materials and supports"))
     end
-    return SolidAssembly(parts, assembly.pairs, assembly.connected)
+    return SolidAssembly(parts, assembly.pairs, assembly.connected, assembly.loaded_parts)
+end
+
+"""
+    with_load_stress(assembly, state) -> SolidAssembly
+
+일정한 하중의 접촉 해 `state`가 만든 응력을 강성에 넣은 조립품. 당기는 응력은 부품을 단단하게 하고 누르는 응력은 무르게 한다.
+강성은 부품마다 K₀ + K_σ다 (`geometric_stiffness`). 부품의 격자, 재료, 고정은 `state`와 같아야 한다.
+
+이은 자리의 양쪽은 함께 움직이고, 두 부품이 주고받는 힘은 크기가 같고 방향이 반대다. 그래서 부품이 돌 때 그 힘이 하는 일은 서로 지워진다.
+마찰 없는 접촉은 두 면이 따로 미끄러져서 지워지지 않는다. 그 항을 넣지 않았으므로 오류를 낸다.
+"""
+function with_load_stress(assembly::SolidAssembly, state::ContactSolution)
+    if any(pair -> pair.kind == :frictionless, assembly.pairs)
+        throw(ArgumentError("the stress of steady loads cannot be added to the stiffness of an assembly with frictionless contacts"))
+    end
+    is_same = length(state.parts) == length(assembly.parts) &&
+              all(is_same_structure(loaded.problem, part.problem) for (loaded, part) in zip(state.parts, assembly.parts))
+    if !is_same
+        throw(ArgumentError("state must be a solution of parts with the same meshes, materials and supports"))
+    end
+    return SolidAssembly(assembly.parts, assembly.pairs, assembly.connected, state.solutions)
 end
 
 # 떨어질 수 있는 접촉을 정적 해의 상태로 이은 조립품인지.
@@ -93,6 +118,10 @@ function free_stiffness(assembly::SolidAssembly, u, nonlinear::Bool, _)
     numberings = part_numberings(assembly.parts)
     rows_of_pairs = [contact_rows(pair, numberings) for pair in assembly.pairs]
     blocks = [free_stiffness(problem, zeros(dof_count(problem)), false, free_dof_map(problem)) for problem in system_problems(assembly)]
+    if assembly.loaded_parts !== nothing
+        blocks = [shifted_matrix(block, geometric_stiffness(problem, state.u), 1.0)
+                  for (block, problem, state) in zip(blocks, system_problems(assembly), assembly.loaded_parts)]
+    end
     stiffness = coupled_matrix(numberings, reduce(vcat, rows_of_pairs; init=ContactRows[]), blocks)
     for (pair_rows, pair_connected) in zip(rows_of_pairs, assembly.connected), (rows, connected) in zip(pair_rows, pair_connected)
         limits_n = [is_connected ? Inf : 0.0 for is_connected in connected]
