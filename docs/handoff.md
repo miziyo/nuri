@@ -383,19 +383,21 @@
 - 저장소에 `.mcp.json`을 넣지 않는다. 저장소를 여는 개발용 에이전트마다 서버가 켜진다. `nuri.jl connect`가 프로젝트 폴더에 쓴다.
 - 화면 조작은 `NuriScreen`이 더한다 (`shape_mesh`, `file_list`, `file_watch`, `ui_read`, `ui_edit`). CAD는 `model_*`를 `register_operation!`으로 더한다.
 
-#### 해석 화면 이어서 하기 (작업 189 다음, 2026-12-24)
+#### 해석 화면 이어서 하기 (작업 192 다음, 2026-12-24)
 
-먼저 읽을 것: `docs/screen.md` (쓰는 법, 구조), `docs/reports/160-analysis-screen-3d-view.md`, `docs/reports/161-analysis-screen-conditions.md`, `docs/reports/162-analysis-screen-results.md`, `docs/reports/163-analysis-screen-heat.md`, `docs/reports/164-analysis-screen-vibration.md`, `docs/reports/165-analysis-screen-flow.md`, `docs/reports/166-restore-removed-features.md`, `docs/reports/167-model-to-analysis.md`, `docs/reports/168-inner-space.md`, `docs/reports/169-point-values.md`, `docs/reports/178-old-shapes.md`, `docs/reports/179-inner-values.md`, `docs/reports/181-heat-over-time.md`, `docs/reports/183-shaking-screen.md`, `docs/reports/184-changing-heat.md`, `docs/reports/188-shaking-stress-refinement.md`, `docs/reports/189-shaking-fatigue.md`. 설계 문서: <https://claude.ai/artifact/1fy8m1cZxJMh3FWZUZkCLx>. 사용자가 2026-12-23에 만들기를 승인했다. 사용자는 시안의 모양이 마음에 들지 않지만 써 보고 고치겠다고 했고, 화면을 자유롭게 바꿀 수 있어야 한다고 했다.
+먼저 읽을 것: `docs/screen.md` (쓰는 법, 구조), `docs/reports/160-analysis-screen-3d-view.md`, `docs/reports/161-analysis-screen-conditions.md`, `docs/reports/162-analysis-screen-results.md`, `docs/reports/163-analysis-screen-heat.md`, `docs/reports/164-analysis-screen-vibration.md`, `docs/reports/165-analysis-screen-flow.md`, `docs/reports/166-restore-removed-features.md`, `docs/reports/167-model-to-analysis.md`, `docs/reports/168-inner-space.md`, `docs/reports/169-point-values.md`, `docs/reports/178-old-shapes.md`, `docs/reports/179-inner-values.md`, `docs/reports/181-heat-over-time.md`, `docs/reports/183-shaking-screen.md`, `docs/reports/184-changing-heat.md`, `docs/reports/188-shaking-stress-refinement.md`, `docs/reports/189-shaking-fatigue.md`, `docs/reports/192-changing-flow.md`. 설계 문서: <https://claude.ai/artifact/1fy8m1cZxJMh3FWZUZkCLx>. 사용자가 2026-12-23에 만들기를 승인했다. 사용자는 시안의 모양이 마음에 들지 않지만 써 보고 고치겠다고 했고, 화면을 자유롭게 바꿀 수 있어야 한다고 했다.
 
-지금 되는 것: 형상을 열어 구조 해석 케이스를 만들고, 재질, 고정, 하중, 자동 설정을 화면에서 정하고 (작업 161), 풀고, 판정과 응력과 변위를 본다 (작업 162). 구조 해석, 정상 열전도 (작업 163), 고유 진동 (작업 164), 관 속 흐름 (작업 165)을 화면만으로 끝낸다. 구조 해석과 열전도에서 작은 특징을 지우고 풀고, 지운 것을 하나씩 되살린다 (작업 166). CAD 모델에서 바로 해석을 만들고, 치수를 고친 뒤 같은 해석을 다시 푼다 (작업 167). 관의 쇠 형상에서 유체가 채우는 속 공간을 뽑아 흐름을 푼다 (작업 168). 3D 결과를 누르면 그 자리의 값이 숫자로 나온다 (작업 169). 형상이 CAD 모델보다 오래되면 알리고 다시 만든다 (작업 178). 구조와 열전도의 부품을 잘라 안쪽의 응력, 변위, 온도를 본다 (작업 179). 데우거나 식힐 때 시간마다의 온도를 막대와 그래프로 본다 (작업 181). 부품을 흔들 때 진동수마다의 변위와 응력을 본다 (작업 183). 온도와 열을 시간의 표로 바꾼다 (작업 184).
+지금 되는 것: 형상을 열어 구조 해석 케이스를 만들고, 재질, 고정, 하중, 자동 설정을 화면에서 정하고 (작업 161), 풀고, 판정과 응력과 변위를 본다 (작업 162). 구조 해석, 정상 열전도 (작업 163), 고유 진동 (작업 164), 관 속 흐름 (작업 165)을 화면만으로 끝낸다. 구조 해석과 열전도에서 작은 특징을 지우고 풀고, 지운 것을 하나씩 되살린다 (작업 166). CAD 모델에서 바로 해석을 만들고, 치수를 고친 뒤 같은 해석을 다시 푼다 (작업 167). 관의 쇠 형상에서 유체가 채우는 속 공간을 뽑아 흐름을 푼다 (작업 168). 3D 결과를 누르면 그 자리의 값이 숫자로 나온다 (작업 169). 형상이 CAD 모델보다 오래되면 알리고 다시 만든다 (작업 178). 구조와 열전도의 부품을 잘라 안쪽의 응력, 변위, 온도를 본다 (작업 179). 데우거나 식힐 때 시간마다의 온도를 막대와 그래프로 본다 (작업 181). 부품을 흔들 때 진동수마다의 변위와 응력을 본다 (작업 183). 온도와 열을 시간의 표로 바꾼다 (작업 184). 관 속 흐름의 유량, 속도, 압력도 시간의 표로 바꾸고, 시각마다의 압력 강하와 3D 그림을 본다 (작업 192).
 
-1. **흐름의 시간 변화를 화면에서.** `flow3d`의 `[[port]]`도 같은 `time_profile`을 쓴다. 화면의 표 (`web/time_table.js`)를 다시 쓸 수 있다. 흐름의 포트는 값이 갑자기 바뀌는 표를 받지 않는다.
-2. **일정한 하중이 함께 있을 때의 피로.** 지금은 흔들리는 응력만 봐서 `steady = true`인 하중이 있으면 판정하지 않는다. 평균 응력의 식은 보고서 189의 "한계"에 있다.
+1. **일정한 하중이 함께 있을 때의 피로.** 지금은 흔들리는 응력만 봐서 `steady = true`인 하중이 있으면 판정하지 않는다. 평균 응력의 식은 보고서 189의 "한계"에 있다.
 
 주의:
 
 - 새 해석은 `web/analyses.js`의 `ANALYSES`에 한 줄과 조건 파일 하나를 더한다. 본보기는 `web/heat_conditions.js`와 `web/flow_conditions.js`다. 풀기 전에 아는 값은 `setting_ops.jl`의 `known_before_run`에, 3D 색은 `surface_field.jl`의 `write_result_view`, `panels/results.js`의 `FIELDS_OF`, `result_view.js`의 `FIELDS`에, 판정은 `judgement.jl`의 `result_checks`와 `judge`에 더한다.
 - 시간에 따라 변하는 값은 `이름_times` 배열에 시각마다의 값을 차례로 잇고 `write_surface(…; times_s=…)`에 시각을 준다. `이름` 배열은 끝 시각의 값이다. `result_probe`는 이 배열이 있으면 `history`를 준다.
+- 시간에 따라 변하는 흐름은 `time.initial`이 시작 상태를 정한다 (`steady`: 시각 0의 값으로 푼 정상 흐름, `rest`: 멈춘 유체). 정상 흐름을 풀 때 `with_time_factor`로 포트를 시각 0에 멈춰 둔다. 기록은 `InternalFlowRecorder`의 `frames`에 있고, `show_frame!`이 그 시각의 상태를 풀이에 되돌려 놓는다. 보고서 192.
+- 표를 쓰는 조건은 `web/changing_value.js`의 `changingValue`를 쓴다. 갑자기 바뀌는 표를 받지 않으면 `canJump: false`를 준다.
+- 풀이가 있는 화면 시험은 다른 계산과 함께 돌리지 않는다. CPU 4개에서 OpenFOAM 하나와 함께 돌리면 2분 걸리던 `flow_check.js`가 7분을 넘겼다.
 - 시간의 표와 사인파는 `NuriCore`의 `time_signals.jl`이 읽는다. 열전도, 유동, 1D-3D 잇기가 함께 쓴다. 케이스 키의 틀은 `schema_shared.jl`의 `time_profile_key`다. 열전도의 조건은 `TimedValue`로 두고, 하중은 `load_in_time`이 조건마다 한 번만 조립한다.
 - 흔들기 해석은 고른 격자에서 진동 모양을 찾은 뒤, 최대 응력 근처의 요소를 나눈 격자에서는 그 모양을 고쳐 쓴다 (`modal.jl`의 `refined_modes`). 처음부터 다시 찾는 것보다 약 3배 빠르고 답은 같다. 요소 나누기는 정적 해석과 같은 `solve_stress_refined`다.
 - 입력 칸의 처음 글은 `make`가 `defaultValue`에도 넣는다. `refill`이 그것으로 고친 칸인지 알고, 고른 글자도 지킨다. 패널을 다시 그릴 때 `replaceChildren`을 바로 쓰면 고른 칸이 풀린다. `refill`을 쓴다.
@@ -405,7 +407,7 @@
 - `flow3d`는 갈래가 셋이다. 화면은 `case_check`의 `variant`가 `internal`일 때만 고친다 (`conditions.js`의 `isInternalFlow`).
 - 새 패널은 `web/panels/<이름>.js` 하나와 `web/look/layout.json`의 한 줄이다. 색은 `web/look/theme.css`의 변수만 쓴다. 3D의 색도 같은 변수에서 읽는다.
 - 화면에서만 되는 일을 만들지 않는다. 모든 일은 등록된 조작으로 한다. 그래야 에이전트도 같은 일을 한다.
-- 화면을 고치면 `node packages/NuriScreen/test/browser/screen_check.js`를 돌린다. Playwright가 필요하고 약 30초 걸린다. 조건은 `conditions_check.js`, 풀이와 결과는 `results_check.js` (1~2분), 열전도는 `heat_check.js` (1~2분), 진동은 `vibration_check.js` (1~2분), 흔들기는 `shake_check.js` (1~2분), 시간의 표는 `heat_change_check.js` (1~2분), 관 속 흐름은 `flow_check.js` (2~3분), 작은 특징은 `features_check.js` (1~2분), CAD 모델에서 해석 만들기는 `model_analysis_check.js` (1~2분), 속 공간 뽑기는 `inner_space_check.js` (약 1분)가 본다. 시험이 통과해도 사진 (`node … <폴더>`)을 눈으로 본다. 작업 163에서 숫자는 맞고 3D만 비어 있던 적이 있다. Julia 시험에는 들어 있지 않다.
+- 화면을 고치면 `node packages/NuriScreen/test/browser/screen_check.js`를 돌린다. Playwright가 필요하고 약 30초 걸린다. 조건은 `conditions_check.js`, 풀이와 결과는 `results_check.js` (1~2분), 열전도는 `heat_check.js` (1~2분), 진동은 `vibration_check.js` (1~2분), 흔들기는 `shake_check.js` (1~2분), 시간의 표는 `heat_change_check.js` (1~2분), 관 속 흐름은 `flow_check.js` (2~3분), 시간에 따라 변하는 흐름은 `flow_time_check.js` (2~3분), 작은 특징은 `features_check.js` (1~2분), CAD 모델에서 해석 만들기는 `model_analysis_check.js` (1~2분), 속 공간 뽑기는 `inner_space_check.js` (약 1분)가 본다. 시험이 통과해도 사진 (`node … <폴더>`)을 눈으로 본다. 작업 163에서 숫자는 맞고 3D만 비어 있던 적이 있다. Julia 시험에는 들어 있지 않다.
 - 3D의 보는 방향은 `view3d.js`의 `axesNow` (화면의 오른쪽, 위, 사용자 쪽 벡터)다. 가로 각과 세로 각으로 되돌리지 않는다. 그러면 위아래에서 막힌다 (2026-12-23 사용자가 회전이 막힌다고 해서 고쳤다). 사용자는 Firefox를 쓴다. 클라우드에서 Firefox로 시험하려면 conda-forge의 `firefox`, `geckodriver`와 apt의 `libegl1`, `libgl1-mesa-dri`, `xvfb`를 설치한다.
 - 답이 늦게 오는 일은 `app.target` (지금 여는 파일)과 비교하고 다르면 버린다. 지금 값에서 새 값을 만드는 고치기는 `app.case.edit`에 함수로 준다.
 - 결과가 지금 케이스의 것인지는 `runs.jl`의 `solved_content` (이름과 판정 기준을 뺀 케이스와 형상 파일의 지문)로 안다. 풀이에 쓰지 않는 키를 더하면 여기에서도 뺀다.
