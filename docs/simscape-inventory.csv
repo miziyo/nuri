@@ -428,7 +428,7 @@ library,section,group,block,path,benchmark
 "Simscape Electrical","Passive","","Eddy Current","ee_lib/Passive/Eddy Current","lib_electrical/bench_magnetic_elements (310i E1, E2)"
 "Simscape Electrical","Passive","","Incandescent Lamp","ee_lib/Passive/Incandescent Lamp","lib_electrical/bench_passives (300 P8)"
 "Simscape Electrical","Passive","","Inductor","ee_lib/Passive/Inductor","Foundation Inductor와 같은 식: bench_electrical_network (017b)"
-"Simscape Electrical","Passive","Lines","AC Cable (Three-Phase)","ee_lib/Passive/Lines/AC Cable (Three-Phase)",""
+"Simscape Electrical","Passive","Lines","AC Cable (Three-Phase)","ee_lib/Passive/Lines/AC Cable (Three-Phase)","lib_electrical/bench_ac_cable_three_phase (312m 11사례, Simscape)"
 "Simscape Electrical","Passive","Lines","Coupled Lines (Three-Phase)","ee_lib/Passive/Lines/Coupled Lines (Three-Phase)","lib_electrical/bench_coupled_lines (309b C2)"
 "Simscape Electrical","Passive","Lines","Coupled Lines (Pair)","ee_lib/Passive/Lines/Coupled Lines (Pair)","lib_electrical/bench_coupled_lines (309b C1)"
 "Simscape Electrical","Passive","Lines","DC Cable","ee_lib/Passive/Lines/DC Cable","lib_electrical/bench_dc_cable (312l C1~C2, 동축 이론 + Simscape 도착 시각·주 모드, 심선 전류는 다름)"
