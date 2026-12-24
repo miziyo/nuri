@@ -213,6 +213,17 @@ end
     edge(is_always) = NuriSolid3D.SingularPlace("끝", [(point, point .+ (0.0, 0.001, 0.0))], nothing, is_always)
     always = state_with(edge(true))
     @test NuriSolid3D.exclude_part_place!(always, :continue, 4) && isempty(always.places) && only(always.even.check.exclusion.spots).description == "끝"
+    # 먼저 멈춘 부품의 응력이 다른 부품을 나눈 뒤에 많이 바뀌면 정해지지 않은 것으로 본다.
+    louder = solve_harmonic(joined_beam(; force_n=(0.0, 0.0, 11.0)), (10.0, 60.0); damping_ratio=0.02)
+    function stopped(later, is_current)
+        state = state_with(edge(false))
+        state.status, state.steps = :converged, [NuriSolid3D.StressRefinementStep(1, 1, ratio * NuriSolid3D.largest_vibration_stress(part)[1], point) for ratio in (0.99, 1.0)]
+        return NuriSolid3D.refined_part(state, NuriSolid3D.part_response(later, 1), 0, 0.03, is_current)
+    end
+    changed, same, current = stopped(louder, false), stopped(response, false), stopped(response, true)
+    @test changed.check.refinement.status == :limit
+    @test changed.total_change ≈ 0.1 rtol = 1e-6
+    @test same.check.refinement.status == :converged && same.total_change ≈ current.total_change ≈ 1 / 0.99 - 1
     # 언제나 무한대라고 할 수 없는 자리는 응력이 계속 커질 때만 뺀다.
     @test !NuriSolid3D.exclude_part_place!(state_with(edge(false)), :continue, 4)
     @test NuriSolid3D.exclude_part_place!(state_with(edge(false)), :growing, 4)

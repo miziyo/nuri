@@ -131,31 +131,35 @@ function run_solid3d_harmonic_case(case::NuriCore.Case)
 
     response, step_log, change, coarse = solve_with_size_check(response_with, response_change, result -> dof_count(result.modal.problem),
                                                        sizes_m, adjustable, tolerance, max_dofs)
-    append!(log.decisions, filter(decision -> decision.name ∉ ("mesh.element_size", "analysis.buckling_check"), step_log.decisions))
-    record_harmonic_decisions!(log, response, change, tolerance, any(adjustable))
     stress_check, part_vibrations = nothing, PartVibration[]
+    even = response
     if is_assembly
-        part_vibrations = check_part_vibrations(coarse, response)
+        part_vibrations = check_part_vibrations(coarse, even)
         if refines
-            even = response
-            solve_finer(meshes) = assembly_response(assembly, meshes, analysis, system -> response_of(system; coarse=even))[1]
-            response, part_vibrations = refine_part_vibrations(solve_finer, even, part_vibrations; max_dofs=max_dofs,
-                                                               tolerance=get(mesh_table, "stress_tolerance", 0.03), max_refinements=get(mesh_table, "max_refinements", 4))
-            for part in part_vibrations
+            solve_finer(meshes) = assembly_response(assembly, meshes, analysis, system -> response_of(system; coarse=even))
+            # 접촉의 경고는 나눈 격자의 풀이가 준 것을 쓴다.
+            response, step_log, part_vibrations = refine_part_vibrations(solve_finer, even, step_log, part_vibrations; max_dofs=max_dofs,
+                                                                         tolerance=get(mesh_table, "stress_tolerance", 0.03), max_refinements=get(mesh_table, "max_refinements", 4))
+        end
+    end
+    append!(log.decisions, filter(decision -> decision.name ∉ ("mesh.element_size", "analysis.buckling_check"), step_log.decisions))
+    record_harmonic_decisions!(log, even, change, tolerance, any(adjustable))
+    if is_assembly
+        for part in part_vibrations
+            if refines
                 refinement = part.check.refinement
                 count, reason = refinement === nothing ? (0, "요소를 $(SIZE_CHECK_RATIO)배 크게 해도 최대 응력이 $(solid_percent_text(part.check.change))만 바뀌어서 나누지 않음") :
                                 (length(refinement.steps) - 1, refinement.reason)
                 push!(log, NuriCore.SettingDecision("mesh.stress_refinements", "$(part.name): $(count)", :auto, reason; estimate=part.check.change))
             end
-        end
-        for part in part_vibrations, spot in part.check.exclusion.spots
-            push!(log, NuriCore.SettingDecision("result.excluded_stress", "$(part.name): $(spot.description)", :auto, excluded_stress_reason(part.check.exclusion, spot)))
+            for spot in part.check.exclusion.spots
+                push!(log, NuriCore.SettingDecision("result.excluded_stress", "$(part.name): $(spot.description)", :auto, excluded_stress_reason(part.check.exclusion, spot)))
+            end
         end
         record_load_stiffening!(log, response)
     else
         stress_check = check_vibration_stress(coarse, response, singular_distance_m)
         if refines
-            even = response
             response, stress_check = refine_vibration_stress(mesh -> response_on(mesh, even)[1], even, stress_check; max_dofs=max_dofs,
                                                              tolerance=get(mesh_table, "stress_tolerance", 0.03), max_refinements=get(mesh_table, "max_refinements", 4))
             push!(log, NuriCore.SettingDecision("mesh.stress_refinements", length(stress_check.refinement.steps) - 1, :auto, stress_check.refinement.reason;
