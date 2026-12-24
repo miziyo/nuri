@@ -150,16 +150,7 @@ function run_solid3d_harmonic_case(case::NuriCore.Case)
     append!(log.decisions, filter(decision -> decision.name ∉ ("mesh.element_size", "analysis.buckling_check"), step_log.decisions))
     record_harmonic_decisions!(log, even, change, tolerance, any(adjustable))
     if is_assembly
-        for part in part_vibrations
-            if refines
-                refinement = part.check.refinement
-                count, reason = refinement === nothing ? (0, unrefined_part_reason(part.check.change, stress_tolerance)) : (length(refinement.steps) - 1, refinement.reason)
-                push!(log, NuriCore.SettingDecision("mesh.stress_refinements", "$(part.name): $(count)", :auto, reason; estimate=part.check.change))
-            end
-            for spot in part.check.exclusion.spots
-                push!(log, NuriCore.SettingDecision("result.excluded_stress", "$(part.name): $(spot.description)", :auto, excluded_stress_reason(part.check.exclusion, spot)))
-            end
-        end
+        record_part_stresses!(log, part_vibrations, refines, stress_tolerance)
         record_load_stiffening!(log, response)
     else
         stress_check = check_vibration_stress(coarse, response, singular_distance_m)
@@ -193,6 +184,21 @@ function run_solid3d_harmonic_case(case::NuriCore.Case)
         write_solid_vtk(output["vtk"], response, peak_hz)
     end
     return result
+end
+
+# 부품마다 요소를 나눈 수와 뺀 자리를 기록한다.
+function record_part_stresses!(log::NuriCore.DecisionLog, parts::Vector{<:PartVibration}, refines::Bool, tolerance::Real)
+    for part in parts
+        if refines
+            refinement = part.check.refinement
+            count, reason = refinement === nothing ? (0, unrefined_part_reason(part.check.change, tolerance)) : (length(refinement.steps) - 1, refinement.reason)
+            push!(log, NuriCore.SettingDecision("mesh.stress_refinements", "$(part.name): $(count)", :auto, reason; estimate=part.check.change))
+        end
+        for spot in part.check.exclusion.spots
+            push!(log, NuriCore.SettingDecision("result.excluded_stress", "$(part.name): $(spot.description)", :auto, excluded_stress_reason(part.check.exclusion, spot)))
+        end
+    end
+    return log
 end
 
 # 조립품에서 요소를 나누지 않은 부품에 적는 이유.
@@ -243,12 +249,13 @@ end
 const OVERLOADED_CONTACT_SHARE = 0.1
 
 # 부품마다의 격자로 푼 조립품의 응답. 일정한 하중으로 이음의 상태를 정하고, 흔드는 하중으로 푼다.
-# `uses_load_stress`이면 일정한 하중이 만든 응력을 강성에 넣는다.
-function assembly_response(assembly::AssemblyCase, meshes, analysis, response_of; uses_load_stress::Bool)
-    parts, pairs, log = build_assembly(assembly, meshes; uses_load=is_steady_load)
+# `uses_load_stress`이면 일정한 하중이 만든 응력을 강성에 넣는다. `is_steady`는 하중이 일정한지 보는 함수다.
+# `finish`는 일정한 하중을 받은 상태까지 담은 응답 (`HarmonicResult`)을 받아 돌려줄 응답을 만든다.
+function assembly_response(assembly::AssemblyCase, meshes, analysis, response_of; uses_load_stress::Bool, is_steady=is_steady_load, finish=identity)
+    parts, pairs, log = build_assembly(assembly, meshes; uses_load=is_steady)
     contact_state = assembly_state!(log, assembly, parts, pairs, analysis)
     shaking_log = NuriCore.DecisionLog()
-    shaking_parts = [solid_part!(shaking_log, part_case, part.problem.mesh; uses_load=!is_steady_load,
+    shaking_parts = [solid_part!(shaking_log, part_case, part.problem.mesh; uses_load=!is_steady,
                                   uses_displacement=contact_state !== nothing || uses_load_stress, previous=part.problem)
                      for (part_case, part) in zip(assembly.parts, parts)]
     add_new_decisions!(log, shaking_log)
@@ -259,18 +266,25 @@ function assembly_response(assembly::AssemblyCase, meshes, analysis, response_of
     if uses_load_stress && steady_state !== nothing
         joined = with_load_stress(joined, steady_state)
     end
-    response = with_steady_state(response_of(joined), steady_state)
+    response = finish(with_steady_state(response_of(joined), steady_state))
     if contact_state !== nothing
-        peak_hz = response.frequencies_hz[argmax(response.displacement_amplitudes_m)]
-        share = overloaded_contact_share(response, contact_state, peak_hz)
+        share, moment = largest_contact_overload(response, contact_state)
         if share > OVERLOADED_CONTACT_SHARE
             push!(log, NuriCore.SettingDecision("result.overloaded_contact", round(share; sigdigits=2), :auto,
-                "경고: 가장 크게 흔들릴 때 ($(round(peak_hz; sigdigits=5)) Hz) 접촉 넓이의 $(solid_percent_text(share))가 떨어지거나 미끄러질 만큼 힘을 받음. " *
+                "경고: 가장 크게 흔들릴 때 ($(moment)) 접촉 넓이의 $(solid_percent_text(share))가 떨어지거나 미끄러질 만큼 힘을 받음. " *
                 "이음이 버틴다고 보고 푼 결과라 실제와 다를 수 있음. 조이는 힘을 키우거나 흔드는 하중을 줄여야 함"; estimate=share))
         end
     end
     return response, log
 end
+
+# 이음의 가정을 넘는 넓이의 비율과, 그 비율을 잰 때를 적은 글.
+function largest_contact_overload(response::HarmonicResult{SolidAssembly}, contact_state::ContactSolution)
+    peak_hz = response.frequencies_hz[argmax(response.displacement_amplitudes_m)]
+    return overloaded_contact_share(response, contact_state, peak_hz), "$(round(peak_hz; sigdigits=5)) Hz"
+end
+largest_contact_overload(response::RandomResponse{SolidAssembly}, contact_state::ContactSolution) =
+    overloaded_contact_share(response, contact_state), "$(round(Int, PEAK_SIGMA_COUNT))σ"
 
 # 범위 안 공진의 진동수와 가장 큰 변위의 상대 변화 가운데 큰 값.
 function response_change(coarse::HarmonicResult, fine::HarmonicResult)

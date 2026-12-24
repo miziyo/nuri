@@ -330,7 +330,7 @@ function assembly_shaking_checks(result, decided)
         push!(found, record("name" => "joints", "status" => "warning", "text" => "크게 흔들릴 때 맞닿은 자리가 떨어지거나 미끄러질 만큼 힘을 받습니다. 볼트를 더 조이거나 흔드는 하중을 줄이십시오."))
     end
     if any(is_warning, decided("result.load_stiffening"))
-        text = result.response.modal.problem.loaded_parts === nothing ? "일정한 하중이 진동수를 많이 바꾸는데, 그 효과를 넣지 않고 풀었습니다. 응답이 부정확할 수 있습니다." :
+        text = NuriSolid3D.solved_problem(result.response).loaded_parts === nothing ? "일정한 하중이 진동수를 많이 바꾸는데, 그 효과를 넣지 않고 풀었습니다. 응답이 부정확할 수 있습니다." :
                "일정한 하중이 부품을 눌러 진동수를 많이 낮춥니다. 일정한 하중의 응력이 실제보다 작게 나올 수 있습니다."
         push!(found, record("name" => "load_stiffening", "status" => "warning", "text" => text))
     end
@@ -339,13 +339,16 @@ end
 
 function part_stress_record(part::NuriSolid3D.PartVibration)
     check = part.check
-    stresses = check.combined === nothing ? () : combined_entries(check.combined)
     refinements = check.refinement === nothing ? 0 : length(check.refinement.steps) - 1
-    return record("name" => part.name, "max_von_mises_Pa" => check.stress_pa, "frequency_Hz" => check.frequency_hz, "half_damping_stress_Pa" => check.half_damping_stress_pa,
-                  "total_change" => part.total_change, "fatigue_change" => part.fatigue_change,
+    return record("name" => part.name, "total_change" => part.total_change, "fatigue_change" => part.fatigue_change,
                   "refinements" => refinements, "is_settled" => is_stress_settled(check.change, check.refinement),
-                  "is_at_excluded_edge" => is_at_excluded_edge(check), stresses...)
+                  "is_at_excluded_edge" => is_at_excluded_edge(check), judged_entries(check)...)
 end
+
+# 부품 하나의 판정이 읽는 응력.
+judged_entries(check::NuriSolid3D.VibrationStressCheck) =
+    ("max_von_mises_Pa" => check.stress_pa, "frequency_Hz" => check.frequency_hz, "half_damping_stress_Pa" => check.half_damping_stress_pa,
+     (check.combined === nothing ? () : combined_entries(check.combined))...)
 
 # 공진에서 흔들리는 크기는 감쇠비에 반비례한다. 가정한 감쇠비면 절반일 때의 응력도 준다.
 function damping_check(damping, half_pa, decisions)
@@ -445,6 +448,9 @@ function assembly_stress_error(part, change)
     return max(is_settled ? change : UNSETTLED_ERROR_FACTOR * change, smallest)
 end
 
+part_stresses(part, is_damping_assumed) = stored_stresses(haskey(part, "pairs") ? part : nothing, part["max_von_mises_Pa"], part["frequency_Hz"],
+                                                          is_damping_assumed ? part["half_damping_stress_Pa"] : 0.0)
+
 is_part_settled(part) = get(part, "is_settled", max(part["total_change"], part["fatigue_change"]) <= LARGEST_VIBRATION_STRESS_CHANGE)
 
 """
@@ -455,19 +461,20 @@ is_part_settled(part) = get(part, "is_settled", max(part["total_change"], part["
 
 - `part`: 가장 나쁜 부품의 이름. `verdict`, `safety_factor`, `fatigue`, `reasons`는 그 부품의 답이다.
 - `parts`: 부품마다의 `name`, `verdict`, `safety_factor`, `fatigue_safety_factor`.
+
+`stresses_of(part, is_damping_assumed)`은 부품의 기록에서 판정할 응력을 읽는다. `options`는 `judge_shaken_part`에 넘긴다.
 """
-function judge_shaken_assembly(params, stored, parts, doubts)
+function judge_shaken_assembly(params, stored, parts, doubts; stresses_of=part_stresses, options...)
     names = [part["name"] for part in parts]
     materials = part_materials(params, names)
     bolts = [get(entry, "part", "") for entry in get(params, "bolt", Any[])]
     is_damping_assumed = any(check -> check["name"] == "damping" && check["status"] != "ok", stored["checks"])
     answers = map(parts) do part
         name = part["name"]
-        stresses = stored_stresses(haskey(part, "pairs") ? part : nothing, part["max_von_mises_Pa"], part["frequency_Hz"],
-                                   is_damping_assumed ? part["half_damping_stress_Pa"] : 0.0)
+        stresses = stresses_of(part, is_damping_assumed)
         changes = (total=assembly_stress_error(part, part["total_change"]), fatigue=assembly_stress_error(part, part["fatigue_change"]))
         part_doubts = part["is_at_excluded_edge"] ? [doubts; EXCLUDED_EDGE_TEXT] : doubts
-        answer = judge_shaken_part(merge(params, Dict("material" => materials[name])), stresses, changes, part_doubts)
+        answer = judge_shaken_part(merge(params, Dict("material" => materials[name])), stresses, changes, part_doubts; options...)
         verdict = answer["verdict"]
         if verdict == "fail" && !is_part_settled(part)
             verdict = "unknown"

@@ -251,7 +251,7 @@ function element_stress_peaks(result::HarmonicResult{SolidProblem}, exclusion::U
     return [argmax(first, candidates) for candidates in zip(peaks...)]
 end
 
-solved_problem(result::HarmonicResult{SolidProblem}) = result.modal.problem
+solved_problem(result::HarmonicResult) = result.modal.problem
 
 # 복소 변위 기울기 ∇u가 만드는, 한 주기의 최대 von Mises 응력. `steady_gradient`는 일정한 하중의 ∇u₀이다 (없으면 `nothing`).
 function amplitude_stress(material::LinearElastic, gradient, steady_gradient)
