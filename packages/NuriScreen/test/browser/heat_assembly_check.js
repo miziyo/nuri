@@ -146,7 +146,11 @@ async function main() {
       await page.keyboard.press('Enter');
       await written((data) => data.temperature.rise === -30);
       await conditions.getByText('빠진 조건이 없습니다').waitFor();
+      // 부품의 재질에 없는 값은 전체의 재질에서 가져온다. 둘 다 없을 때만 알린다.
       await edit([{ remove: 'part[1].material.thermal_expansion' }]);
+      await written((data) => data.part[0].material.thermal_expansion === undefined);
+      await conditions.getByText('빠진 조건이 없습니다').waitFor();
+      await edit([{ remove: 'material.thermal_expansion' }]);
       await conditions.getByText('solid #386의 재질에 선팽창 계수가 없습니다').waitFor();
     });
     assert.deepEqual(problems, []);

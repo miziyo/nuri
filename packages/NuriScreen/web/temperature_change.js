@@ -16,14 +16,14 @@ export const hasTemperature = (app) => {
   return Boolean(table.heat_case || table.rise || table.radial_gradient || table.gradient?.some((value) => value));
 };
 
-// 전체의 재질과 부품마다의 재질: [{ place, name (부품), table }]
-const materialTables = (data) => [...(data.material ? [{ place: 'material', table: data.material }] : []),
-  ...(data.part ?? []).flatMap((part, index) => (part.material ? [{ place: `part[${index + 1}].material`, name: part.name ?? part.solid, table: part.material.youngs_modulus === undefined ? { ...data.material, ...part.material } : part.material }] : []))];
+// 전체의 재질과 부품마다의 재질: [{ place, name (부품), table (그 자리에 적은 재질), used (풀 때 쓰는 재질: 부품에 없는 값은 전체의 값이다) }]
+const materialTables = (data) => [...(data.material ? [{ place: 'material', table: data.material, used: data.material }] : []),
+  ...(data.part ?? []).flatMap((part, index) => (part.material ? [{ place: `part[${index + 1}].material`, name: part.name ?? part.solid, table: part.material.youngs_modulus === undefined ? { ...data.material, ...part.material } : part.material, used: { ...data.material, ...part.material } }] : []))];
 
 export function missingTemperature(app) {
   const { data } = app.case, kind = kindOf(data.temperature);
   if (kind === 'none') return [];
-  const missing = materialTables(data).filter(({ table }) => table.thermal_expansion === undefined);
+  const missing = materialTables(data).filter(({ used }) => used.thermal_expansion === undefined);
   return [...(kind === 'case' && data.temperature.reference === undefined ? ['응력이 없던 온도를 적으십시오.'] : []),
     ...missing.map(({ name }) => `${name ? `${name}의 재질` : '재질'}에 선팽창 계수가 없습니다. 재질을 다시 고르거나 값을 적으십시오.`)];
 }
