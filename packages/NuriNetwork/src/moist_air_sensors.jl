@@ -165,10 +165,6 @@ end
     return nothing
 end
 
-# 습도 센서의 습도 지정 (ssc `HumiditySpec`).
-const MOIST_AIR_HUMIDITY_SPECS = (:relative_humidity, :specific_humidity, :mole_fraction, :humidity_ratio,
-    :wet_bulb_temperature)
-
 """
     MoistureTraceGasSensorMA(; humidity=true, humidity_spec=:relative_humidity, saturation_humidity=1,
         trace_gas=false, trace_gas_spec=:mass_fraction, water_droplets=false)
