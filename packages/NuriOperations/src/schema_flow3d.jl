@@ -150,6 +150,14 @@ function internal_flow_keys()
     ]
 end
 
+# 흔들리는 수조의 신호 하나: 사인이나 시각마다의 값.
+function tank_signal_key(name::AbstractString, text::AbstractString)
+    keys = [choice("type", ["sine", "table"], "시간에 따른 모양"; required=true), number("frequency_hz", "Hz", "진동수"; positive=true),
+            number("amplitude", "", "흔들리는 폭"), number("mean", "", "평균"),
+            key("times", :vector, "시각 목록"; unit="s"), key("values", :vector, "시각마다의 값. 점 사이는 3차 스플라인으로 잇는다")]
+    return table(name, keys, text; selector="type", variants=["sine" => variant("frequency_hz", "amplitude", "mean"), "table" => variant("times", "values")])
+end
+
 function free_surface_keys()
     boundary_keys = [
         choice("type", ["wall", "slip", "liquid_inflow", "open", "wave", "absorb"], "조건의 종류"; required=true),
@@ -169,6 +177,7 @@ function free_surface_keys()
             number("gas_density", "kg/m³", "공기의 밀도"; auto=true, default="auto", positive=true),
             number("gas_viscosity", "m²/s", "공기의 동점성 계수"; auto=true, default="auto", positive=true),
             number("surface_tension", "N/m", "표면 장력 (0이면 끔)"; auto=true, default="auto"),
+            number("contact_angle_deg", "도", "물이 \"wall\" 면과 만나는 각. 90보다 작으면 물이 벽을 타고 오른다"; default=90.0, positive=true),
         ], "처음에 물이 있는 자리"; required=true, at_most_one=[["level", "shapes"]]),
         fluid_key(; auto=true, required=false), domain_key(),
         geometry_key(; required=false, text="물속이나 물가에 고정된 몸"),
@@ -180,6 +189,12 @@ function free_surface_keys()
             key("free", :strings, "움직일 수 있는 방향"; auto=true, default="auto", choices=["x", "y", "z", "rx", "ry", "rz"]);
             vector3("pivot", "m", "몸이 매인 축의 처음 자리. 적지 않으면 무게 중심 둘레로 돈다")
         ], "물에 떠서 움직이는 몸"; exactly_one=[["density", "mass"]]),
+        table("tank_motion", [
+            choice("axis", ["x", "y", "z"], "수조가 기우는 축"), vector3("center", "m", "기우는 축 위의 점"; default=[0.0, 0.0, 0.0]),
+            key("motion_csv", :string, "운동 표 파일. 첫 줄: time_s와 angle_deg, displacement_x_m, displacement_y_m, displacement_z_m 가운데 쓸 열"),
+            tank_signal_key("angle_deg", "기운 각 (도)"), tank_signal_key("displacement_x", "x 방향으로 옮긴 거리 (m)"),
+            tank_signal_key("displacement_y", "y 방향으로 옮긴 거리 (m)"), tank_signal_key("displacement_z", "z 방향으로 옮긴 거리 (m)"),
+        ], "정해진 대로 흔들리는 닫힌 수조. 물은 수조에 붙은 좌표에서 푼다"),
         table("boundary", boundary_side_keys(boundary_keys, variants, "이 면의 조건: \"wall\", \"slip\", \"open\", \"absorb\" 또는 표"), "상자 여섯 면의 조건"),
         table("grid", [choice("type", ["uniform"], "격자의 종류"; default="uniform"),
                        number("cell_size", "m", "칸의 크기"; auto=true, default="auto", positive=true)], "격자"),

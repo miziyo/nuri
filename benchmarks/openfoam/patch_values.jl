@@ -33,8 +33,8 @@ function face_geometry(corners)
     return area, total > 0 ? weighted / total : middle
 end
 
-# 칸 중심: 면을 밑면으로 하는 각뿔의 부피 가중 평균.
-function cell_centers(areas, centers, owner, neighbour)
+# 칸 중심과 부피: 면을 밑면으로 하는 각뿔의 부피 가중 평균과 부피의 합.
+function cell_shapes(areas, centers, owner, neighbour)
     count = max(maximum(owner), maximum(neighbour))
     estimate, faces = [zeros(3) for _ in 1:count], zeros(count)
     sides(f) = f <= length(neighbour) ? (owner[f], neighbour[f]) : (owner[f],)
@@ -50,7 +50,7 @@ function cell_centers(areas, centers, owner, neighbour)
         weighted[cell] += pyramid * (0.75 * centers[f] + 0.25 * estimate[cell])
         volume[cell] += pyramid
     end
-    return weighted ./ volume
+    return weighted ./ volume, volume
 end
 
 function read_patches(path)
@@ -59,7 +59,7 @@ function read_patches(path)
     return [(name=m[1], faces=(parse(Int, m[3]) + 1):(parse(Int, m[3]) + parse(Int, m[2]))) for m in eachmatch(pattern, text)]
 end
 
-# 격자의 면과 칸: 면의 넓이 벡터와 중심, 칸 중심, 면의 주인 칸.
+# 격자의 면과 칸: 면의 넓이 벡터와 중심, 칸 중심과 부피, 면의 주인 칸.
 function read_mesh(case)
     mesh = joinpath(case, "constant", "polyMesh")
     points = [numbers(Float64, line) for line in list_lines(joinpath(mesh, "points"))]
@@ -68,8 +68,8 @@ function read_mesh(case)
     neighbour = [parse(Int, line) + 1 for line in list_lines(joinpath(mesh, "neighbour"))]
     geometry = [face_geometry(points[face]) for face in faces]
     areas, centers = first.(geometry), last.(geometry)
-    cells = cell_centers(areas, centers, owner, neighbour)
-    return (mesh=mesh, areas=areas, centers=centers, cells=cells, owner=owner)
+    cells, volumes = cell_shapes(areas, centers, owner, neighbour)
+    return (mesh=mesh, areas=areas, centers=centers, cells=cells, volumes=volumes, owner=owner)
 end
 
 function main(case, viscosity, time_name=nothing)
