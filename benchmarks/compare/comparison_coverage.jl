@@ -22,12 +22,18 @@ const KINDS = ("Simscape와 맞음", "비교했고 다름", "맞춘 블록과 �
 # Simscape와 1.5 % 안이다 (docs/reports/312n).
 # Thyristor는 기본 방식 (2-트랜지스터 등가 회로)의 역방향 누설 전류가 1.2e-3~5e-3 다르다 (docs/reports/312q).
 # Magnetic Core는 작은 고리 (1.4e-6)만 맞고 권선 구동 (Simscape가 기울기 규칙을 기록마다 다르게 고름)과 맴돌이는 2~4 % 다르다 (docs/reports/312r).
+# Fluids의 열교환기, 접합부, 이젝터의 크기는 docs/accuracy.md의 "느리거나 덜 정확한 것"에 있다.
 # Absolute Reference (2P)는 물 물성 표의 차이다. 3-Zone Pipe (2P)는 Z2의 영역 전환 순간에 9.5e-3까지 다르다. 변속기의 T3 4단, T4 6단은 부품이 아니라 사건 처리의 문제라 넣지 않는다.
 const STILL_DIFFERENT = Dict(
     "Simscape Foundation" => ["Absolute Reference (2P)"],
     "Simscape Electrical" => ["Accelerometer", "Piezo Bender", "Passive Harmonic Filter (Three-Phase)", "DC Cable",
-        "Frequency-Dependent Overhead Line (Three-Phase)", "Thyristor", "Magnetic Core"],
-    "Simscape Fluids" => ["3-Zone Pipe (2P)"],
+        "Frequency-Dependent Overhead Line (Three-Phase)", "Thyristor", "Magnetic Core", "Dynamic Load",
+        "Nonlinear Transformer"],
+    "Simscape Fluids" => ["3-Zone Pipe (2P)", "Thermostatic Expansion Valve (2P)", "Ejector (G)", "Ejector (MA)",
+        "T-Junction (MA)", "Y-Junction (IL)", "Plate Heat Exchanger (TL-TL)", "Heat Exchanger (TL-MA)", "Cooling Tower (TL-MA)",
+        "System-Level Heat Exchanger (G-G)", "System-Level Heat Exchanger (TL-TL)", "System-Level Heat Exchanger (MA-MA)",
+        "System-Level Heat Exchanger (TL-MA)", "System-Level Heat Exchanger (2P-2P)", "System-Level Condenser Evaporator (2P-TL)",
+        "System-Level Condenser Evaporator (2P-G)", "System-Level Condenser Evaporator (2P-MA)"],
     "Simscape Driveline" => ["Transmission"])
 
 # 재고표의 벤치마크 이름으로는 찾지 못하지만 Simscape와 맞은 기록이 있는 블록 → 그 기록의 이름 앞부분 (docs/problems/176).
