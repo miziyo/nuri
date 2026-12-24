@@ -504,7 +504,7 @@ library,section,group,block,path,benchmark
 "Simscape Electrical","Semiconductors & Converters","","IGBT (Ideal, Switching)","ee_lib/Semiconductors & Converters/IGBT (Ideal, Switching)","lib_electrical/bench_switching_devices (304a D1~D4)"
 "Simscape Electrical","Semiconductors & Converters","","Ideal Semiconductor Switch","ee_lib/Semiconductors & Converters/Ideal Semiconductor Switch","lib_electrical/bench_switching_devices (304a D1~D4)"
 "Simscape Electrical","Semiconductors & Converters","","MOSFET (Ideal, Switching)","ee_lib/Semiconductors & Converters/MOSFET (Ideal, Switching)","lib_electrical/bench_switching_devices (304a D1~D4)"
-"Simscape Electrical","Semiconductors & Converters","","N-Channel IGBT","ee_lib/Semiconductors & Converters/N-Channel IGBT",""
+"Simscape Electrical","Semiconductors & Converters","","N-Channel IGBT","ee_lib/Semiconductors & Converters/N-Channel IGBT","lib_electrical/bench_igbt (Simscape 312s 식 방식 11사례 2.3e-4, Vce(sat)·EG 온도 방식 다름; 표 방식 없음)"
 "Simscape Electrical","Semiconductors & Converters","","N-Channel JFET","ee_lib/Semiconductors & Converters/N-Channel JFET","lib_electrical/bench_transistors (304d Q3)"
 "Simscape Electrical","Semiconductors & Converters","","N-Channel LDMOS FET","ee_lib/Semiconductors & Converters/N-Channel LDMOS FET",""
 "Simscape Electrical","Semiconductors & Converters","","N-Channel MOSFET","ee_lib/Semiconductors & Converters/N-Channel MOSFET","lib_electrical/bench_transistors (304d Q5)"

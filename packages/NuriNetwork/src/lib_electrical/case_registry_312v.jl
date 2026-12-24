@@ -1,0 +1,12 @@
+# 작업 312v: N-Channel IGBT 케이스 파일 등록.
+register_network_component!("n_channel_igbt", NChannelIGBT,
+    (; Ices_A=:Ices_A, Vces_V=:Vces_V, threshold_V=:threshold_V, Vce_sat_V=:Vce_sat_V, Ice_sat_A=:Ice_sat_A,
+        Vge_sat_V=:Vge_sat_V, emission=:emission, early_voltage_V=:early_voltage_V, forward_beta=:forward_beta,
+        collector_resistance_Ohm=:collector_resistance_Ohm, emitter_resistance_Ohm=:emitter_resistance_Ohm,
+        gate_resistance_Ohm=:gate_resistance_Ohm, measurement_temperature_K=:measurement_temperature_K,
+        temperature_K=:temperature_K, temperature_dependence=:temperature_dependence, Ices2_A=:Ices2_A,
+        Vce_sat2_V=:Vce_sat2_V, second_temperature_K=:second_temperature_K, bandgap_eV=:bandgap_eV,
+        saturation_exponent=:saturation_exponent, mobility_exponent=:mobility_exponent,
+        capacitance_spec=:capacitance_spec, Cies_F=:Cies_F, Cres_F=:Cres_F, Coes_F=:Coes_F, Cge_F=:Cge_F,
+        Cgc_F=:Cgc_F, Cce_F=:Cce_F, transit_time_s=:transit_time_s);
+    symbol_keywords=(:temperature_dependence, :capacitance_spec))
