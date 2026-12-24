@@ -333,7 +333,7 @@ function judge_shaking_fatigue(params, stresses, change, required, can_be_shorte
     (_, _, half_frequency_hz), half_equivalent_pa = worst_pair(stresses.half_pairs, known_sensitivity)
     life_stress_pa = max(equivalent_pa, half_equivalent_pa) * (1 + change)
     fatigue, reasons = judge_fatigue(params, equivalent_pa * (1 + change), frequency_hz, required;
-                                     life_stress_pa=can_be_shorter ? life_stress_pa : nothing, stress_name=mean_pa > 0 ? "흔들리는 응력" : "최대 응력")
+                                     life_stress_pa=can_be_shorter ? life_stress_pa : nothing, stress_name=mean_pa > 0 ? "이렇게 키워서 본 응력" : "최대 응력")
     push!(fatigue, "amplitude_Pa" => amplitude_pa, "mean_Pa" => mean_pa, "equivalent_amplitude_Pa" => equivalent_pa)
     if fatigue["strength_Pa"] === nothing
         return fatigue, nothing, reasons
