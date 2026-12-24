@@ -17,7 +17,7 @@
 - `sweep`: `operation`, `sketch`와 윤곽, `path` (`sketch`, `start_mm`, `edges`) 또는 `helix`.
 - `draft`: `faces`, `from`, `angle_deg`. `text`: `text`, `at_mm`, `size_mm`, `depth_mm`, `turn_deg`, `font`, `bold`.
 - 윤곽의 변 (`edges`): `to`, 있으면 `through` (원호), `center_mm`와 `radii_mm` (타원), `spline_mm` (지날 점), `bezier_mm`와 `weights`.
-- `hole`: `face`, `centers_mm`, `radius_mm`, `depth_mm` (끝까지면 `through = true`), 있으면 `seat_radius_mm`와 `seat_depth_mm`, `sink_radius_mm`와 `sink_depth_mm`.
+- `hole`: `face`, `centers_mm` 또는 `inset_mm` (면의 모퉁이에서 들어온 거리), `radius_mm`, `depth_mm` (끝까지면 `through = true`), 있으면 `seat_radius_mm`와 `seat_depth_mm`, `sink_radius_mm`와 `sink_depth_mm`.
 - `revolve`: `extrude`와 같은 스케치, `axis`, `axis_at_mm`, `angle_deg`, `direction`.
 - `fillet`, `chamfer`: `between`, `around`, `size_mm`.
 - `shell`: `open` (비어 있으면 닫힌 채로), `thickness_mm`, `outside`, `round_corners`.
@@ -601,14 +601,26 @@ function add_profile!(step, feature, model::CadModel)
 end
 
 function profile_edges(lines, model::CadModel, where::AbstractString)
-    if !isa(lines, AbstractVector) || length(lines) < 2
+    has_formula = lines isa AbstractVector && any(line -> line isa AbstractDict && haskey(line, "formula"), lines)
+    if !isa(lines, AbstractVector) || length(lines) < (has_formula ? 1 : 2)
         throw(ModelError("profile", "`lines` needs at least two entries"; where=where))
     end
     edges = Dict{String, Any}[]
+    formula_starts = Tuple{Int, Vector{Float64}, String}[] # 식으로 정한 곡선의 (첫 변의 번호, 시작점, 자리)
     for (number, line) in enumerate(lines)
         line_where = "$(where).$(number)"
-        table = required_table(line, ("id", "to", "through", "ellipse", "spline", "bezier", "weights"), line_where)
+        table = required_table(line, ("id", "to", "through", "ellipse", "spline", "bezier", "weights", "formula", "range", "corners"), line_where)
         id = check_id(get(table, "id", nothing), "$(line_where).id")
+        if haskey(table, "formula") || haskey(table, "range") || haskey(table, "corners")
+            start, pieces = formula_edges(id, table, model, line_where)
+            repeated = findfirst(piece -> any(edge -> edge["id"] == piece["id"], edges), pieces)
+            if repeated !== nothing
+                throw(ModelError("duplicate_id", "two lines are named $(repr(pieces[repeated]["id"]))"; where="$(line_where).id"))
+            end
+            push!(formula_starts, (length(edges) + 1, start, line_where))
+            append!(edges, pieces)
+            continue
+        end
         if any(edge -> edge["id"] == id, edges)
             throw(ModelError("duplicate_id", "two lines are named $(repr(id))"; where="$(line_where).id"))
         end
@@ -624,6 +636,14 @@ function profile_edges(lines, model::CadModel, where::AbstractString)
             edge["center_mm"] = point_mm(table["ellipse"], model, "$(line_where).ellipse")
         end
         push!(edges, edge)
+    end
+    for (number, start, line_where) in formula_starts
+        before = edges[mod1(number - 1, length(edges))]["to"]
+        gap = distance2(before, start)
+        if gap > FORMULA_GAP_MM
+            throw(ModelError("open_profile", "the formula starts at $(start) mm, but the line before it ends at $(before) mm"; where="$(line_where).formula",
+                             hint="End the line before it at the start of the formula."))
+        end
     end
     # 타원의 호는 앞 선의 끝에서 시작하므로, 끝점을 모두 안 뒤에 반지름을 구한다.
     for (number, edge) in enumerate(edges)
@@ -681,14 +701,20 @@ end
 
 function plan_feature(::Val{:hole}, feature, model::CadModel, is_first::Bool)
     reject_first(feature, is_first)
-    centers = feature["at"]
-    if !isa(centers, AbstractVector) || isempty(centers)
-        throw(ModelError("bad_value", "`at` needs a list of centers [[a, b], ...]"; where=place(feature, "at")))
+    if haskey(feature, "at") == haskey(feature, "inset")
+        throw(ModelError("missing_key", "give exactly one of `at` and `inset`"; where=place(feature, "at")))
     end
-    step = Dict{String, Any}(
-        "face" => face_name(feature["face"], place(feature, "face")),
-        "centers_mm" => [point_mm(center, model, "$(place(feature, "at")).$(number)") for (number, center) in enumerate(centers)],
-        "radius_mm" => positive_length_mm(feature["diameter"], model, place(feature, "diameter")) / 2)
+    step = Dict{String, Any}("face" => face_name(feature["face"], place(feature, "face")),
+                             "radius_mm" => positive_length_mm(feature["diameter"], model, place(feature, "diameter")) / 2)
+    if haskey(feature, "inset")
+        step["inset_mm"] = positive_length_mm(feature["inset"], model, place(feature, "inset"))
+    else
+        centers = feature["at"]
+        if !isa(centers, AbstractVector) || isempty(centers)
+            throw(ModelError("bad_value", "`at` needs a list of centers [[a, b], ...]"; where=place(feature, "at")))
+        end
+        step["centers_mm"] = [point_mm(center, model, "$(place(feature, "at")).$(number)") for (number, center) in enumerate(centers)]
+    end
     add_head_room!(step, feature, model)
     return add_depth!(step, get(feature, "depth", "through"), "depth_mm", model, place(feature, "depth"))
 end
@@ -851,7 +877,10 @@ function plan_feature(::Val{:mirror}, feature, model::CadModel, is_first::Bool)
     return step
 end
 
-# 되풀이하거나 비출 작업의 id. 앞에 있고, 더하거나 파낸 입체가 있는 작업만 된다.
+const ROUND_TYPES = ("fillet", "chamfer")
+
+# 되풀이하거나 비출 작업의 id. 앞에 있고, 더하거나 파낸 입체가 있는 작업과 그 모서리의 둥글기, 모따기만 된다.
+# 둥글기는 모서리가 생긴 뒤에 해야 하므로, 모델에 적힌 차례로 돌려준다.
 function source_features(feature, model::CadModel)
     where = place(feature, "features")
     names = feature["features"]
@@ -861,12 +890,17 @@ function source_features(feature, model::CadModel)
     for name in names
         source = earlier_feature(name, feature, model, where)
         is_whole_mirror = source["type"] == "mirror" && !haskey(source, "features")
-        if source["type"] ∉ ("extrude", "revolve", "loft", "sweep", "hole", "text", "pattern", "mirror") || is_whole_mirror
+        if source["type"] ∉ ("extrude", "revolve", "loft", "sweep", "hole", "text", "pattern", "mirror", ROUND_TYPES...) || is_whole_mirror
             throw(ModelError("bad_source", "$(repr(name)) ($(source["type"])) cannot be copied"; where=where,
                              hint="Copy the extrudes, revolves and holes first, and put the $(source["type"]) after the copies."))
         end
     end
-    return String[name for name in names]
+    sources = filter(entry -> entry["id"] in names, model.features)
+    if all(source -> source["type"] in ROUND_TYPES, sources)
+        throw(ModelError("bad_source", "a $(sources[1]["type"]) can only be copied with the feature that makes its edge"; where=where,
+                         hint="Add the extrude, revolve or hole that makes the edge to `features`."))
+    end
+    return String[source["id"] for source in sources]
 end
 
 function reject_first(feature, is_first::Bool)
