@@ -14,16 +14,50 @@ function beam_end_forces(solution::ThinSolution, number::Integer)
 end
 
 """
-    support_reactions(solution) -> Vector{(point, force_n, torque_n_m)}
+    SupportReaction(name, position_m, force_n, torque_n_m)
 
-받친 점마다 받침이 구조에 주는 힘과 모멘트.
+받침이 구조에 주는 힘과 모멘트. 점을 받치면 점마다 하나이고 이름은 `"point 3"`이다. 변, 관의 끝, 껍질을 받치면 받침마다 하나이고 이름은 `"fixed 2"`다.
+모멘트는 `position_m` (점의 자리나 받친 절점의 평균 자리) 둘레의 값이다.
+"""
+struct SupportReaction
+    name::String
+    position_m::Point3
+    force_n::Point3
+    torque_n_m::Point3
+end
+
+"""
+    support_reactions(solution) -> Vector{SupportReaction}
+
+두 받침이 함께 잡은 절점의 힘은 앞의 받침에 넣는다.
 """
 function support_reactions(solution::ThinSolution)
-    points = sort(unique(reduce(vcat, [support.points for support in solution.model.supports]; init=Int[])))
-    return map(points) do point
-        values = solution.reactions[node_dofs(point)]
-        return (point=point, force_n=Tuple(values[1:3]), torque_n_m=Tuple(values[4:6]))
+    (; model, mesh) = solution
+    counted = Set{Int}()
+    found = SupportReaction[]
+    for (index, support) in enumerate(model.supports)
+        nodes = [node for node in place_nodes(mesh, model, support.place) if node ∉ counted]
+        union!(counted, nodes)
+        if !isempty(support.place.points)
+            append!(found, [total_reaction(solution, "point $(node)", [node]) for node in nodes])
+        elseif !isempty(nodes)
+            push!(found, total_reaction(solution, "fixed $(index)", nodes))
+        end
     end
+    return found
+end
+
+function total_reaction(solution::ThinSolution, name::AbstractString, nodes)
+    places = solution.mesh.coordinates_m[nodes]
+    center = scale3(reduce(add3, places), 1 / length(places))
+    force = torque = (0.0, 0.0, 0.0)
+    for (node, place) in zip(nodes, places)
+        values = solution.reactions[node_dofs(node)]
+        own = Tuple(values[1:3])
+        force = add3(force, own)
+        torque = add3(torque, add3(cross3(sub3(place, center), own), Tuple(values[4:6])))
+    end
+    return SupportReaction(name, center, force, torque)
 end
 
 # 막대 묶음 하나의 결과: 가장 큰 응력, 가장 크게 당기는 힘과 미는 힘, 가장 큰 모멘트. `*_at_m`은 그 자리다.
