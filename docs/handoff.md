@@ -430,7 +430,7 @@
 - 저장소에 `.mcp.json`을 넣지 않는다. 저장소를 여는 개발용 에이전트마다 서버가 켜진다. `nuri.jl connect`가 프로젝트 폴더에 쓴다.
 - 화면 조작은 `NuriScreen`이 더한다 (`shape_mesh`, `file_list`, `file_watch`, `ui_read`, `ui_edit`). CAD는 `model_*`를 `register_operation!`으로 더한다.
 
-#### 해석 화면 이어서 하기 (작업 220 다음, 2026-12-24)
+#### 해석 화면 이어서 하기 (작업 221 다음, 2026-12-24)
 
 먼저 읽을 것: `docs/screen.md` (쓰는 법, 구조), `docs/reports/160-analysis-screen-3d-view.md`, `docs/reports/161-analysis-screen-conditions.md`, `docs/reports/162-analysis-screen-results.md`, `docs/reports/163-analysis-screen-heat.md`, `docs/reports/164-analysis-screen-vibration.md`, `docs/reports/165-analysis-screen-flow.md`, `docs/reports/166-restore-removed-features.md`, `docs/reports/167-model-to-analysis.md`, `docs/reports/168-inner-space.md`, `docs/reports/169-point-values.md`, `docs/reports/178-old-shapes.md`, `docs/reports/179-inner-values.md`, `docs/reports/181-heat-over-time.md`, `docs/reports/183-shaking-screen.md`, `docs/reports/184-changing-heat.md`, `docs/reports/188-shaking-stress-refinement.md`, `docs/reports/189-shaking-fatigue.md`, `docs/reports/192-changing-flow.md`, `docs/reports/193-fatigue-with-steady-load.md`, `docs/reports/194-combined-stress-colors.md`, `docs/reports/195-shaken-assemblies.md`, `docs/reports/198-assembly-stress-refinement.md`, `docs/reports/199-assembly-load-stress.md`. 설계 문서: <https://claude.ai/artifact/1fy8m1cZxJMh3FWZUZkCLx>. 사용자가 2026-12-23에 만들기를 승인했다. 사용자는 시안의 모양이 마음에 들지 않지만 써 보고 고치겠다고 했고, 화면을 자유롭게 바꿀 수 있어야 한다고 했다.
 
@@ -440,7 +440,7 @@
 
 일정한 하중과 볼트가 만든 응력도 조립품의 강성에 넣는다 (작업 199, `with_load_stress`). 마찰 없는 접촉에서는 넣지 못한다. 접촉면이 돌 때 압력의 방향이 도는 항이 없기 때문이다. 응력이 넓게 퍼진 큰 부품은 나누지 않는다 (`is_broadly_stressed`).
 
-조립품의 고유 진동도 화면에서 푼다 (작업 220, `contactVibration`, `mode_part_view`). 비교 기준은 `benchmarks/calculix/solid3d_lap_joint/`다.
+조립품의 고유 진동도 화면에서 푼다 (작업 221, `contactVibration`, `mode_part_view`). 비교 기준은 `benchmarks/calculix/solid3d_lap_joint/`다.
 
 다음 후보 (순서는 추천이다):
 
