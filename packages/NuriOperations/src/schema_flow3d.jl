@@ -1,5 +1,5 @@
-# 3D 유동의 케이스 키. 솔버는 하나지만 적은 표에 따라 세 갈래로 풀고, 갈래마다 키가 다르다.
-# 외부 유동 (상자 안의 몸), 내부 유동 ([[port]]나 [[wall]]이 있음), 자유 수면 ([free_surface]가 있음).
+# 3D 유동의 케이스 키. 솔버는 하나지만 적은 표에 따라 네 갈래로 풀고, 갈래마다 키가 다르다.
+# 외부 유동 (상자 안의 몸), 내부 유동 ([[port]]나 [[wall]]이 있음), 자유 수면 ([free_surface]가 있음), 압축성 유동 ([gas]가 있음).
 
 const FLOW_SIDES = ["x_min", "x_max", "y_min", "y_max", "z_min", "z_max"]
 
@@ -177,7 +177,8 @@ function free_surface_keys()
             number("density", "kg/m³", "몸의 밀도"; positive=true); number("mass", "kg", "몸의 질량"; positive=true);
             vector3("center_of_mass", "m", "무게 중심. 적지 않으면 형상에서 구한다");
             key("inertia", :points, "관성 모멘트 3×3 행렬. 적지 않으면 형상에서 구한다"; unit="kg m²", count=3);
-            key("free", :strings, "움직일 수 있는 방향"; auto=true, default="auto", choices=["x", "y", "z", "rx", "ry", "rz"])
+            key("free", :strings, "움직일 수 있는 방향"; auto=true, default="auto", choices=["x", "y", "z", "rx", "ry", "rz"]);
+            vector3("pivot", "m", "몸이 매인 축의 처음 자리. 적지 않으면 무게 중심 둘레로 돈다")
         ], "물에 떠서 움직이는 몸"; exactly_one=[["density", "mass"]]),
         table("boundary", boundary_side_keys(boundary_keys, variants, "이 면의 조건: \"wall\", \"slip\", \"open\", \"absorb\" 또는 표"), "상자 여섯 면의 조건"),
         table("grid", [choice("type", ["uniform"], "격자의 종류"; default="uniform"),
@@ -190,8 +191,35 @@ function free_surface_keys()
     ]
 end
 
+function compressible_keys()
+    state_keys() = [number("pressure", "Pa", "압력 (절대 압력)"; required=true, positive=true), number("temperature", "K", "온도"; required=true, positive=true),
+                                                      vector3("velocity", "m/s", "속도"; default=[0.0, 0.0, 0.0])]
+    boundary_keys = [
+        choice("type", ["slip", "inflow", "outflow"], "조건의 종류"; required=true), vector3("velocity", "m/s", "들어오는 기체의 속도"),
+        number("temperature", "K", "들어오는 기체의 온도"; positive=true),
+        number("pressure", "Pa", "들어오는 기체의 압력, 또는 아음속으로 나가는 면의 압력. 적지 않으면 안쪽의 압력"; positive=true),
+    ]
+    variants = ["slip" => variant(), "inflow" => variant("velocity", "temperature"; optional=["pressure"]), "outflow" => variant(; optional=["pressure"])]
+    return [
+        table("gas", [number("gas_constant", "J/(kg K)", "기체 상수 R. 자동: 공기"; auto=true, default="auto", positive=true),
+                      number("heat_capacity_ratio", "", "비열비 γ. 자동: 공기"; auto=true, default="auto", positive=true)], "이상 기체. 점성은 없다"; required=true),
+        table("initial", [state_keys();
+                          tables("regions", [vector3("lower", "m", "작은 쪽 꼭짓점"; required=true); vector3("upper", "m", "큰 쪽 꼭짓점"; required=true); state_keys()],
+                                 "처음 상태가 다른 상자. 겹치면 뒤에 적은 것을 쓴다")], "처음 상태"; required=true),
+        domain_key(), geometry_key(; required=false, text="기체 안에 고정된 몸"),
+        table("boundary", [key(side, :text_or_table, "이 면의 조건: \"slip\", \"outflow\" 또는 표"; keys=boundary_keys, selector="type", variants=variants, default="slip") for side in FLOW_SIDES],
+              "상자 여섯 면의 조건"),
+        table("grid", [number("cell_size", "m", "칸의 크기. 두께가 칸 하나인 축은 풀지 않는다 (2D 흐름)"; auto=true, default="auto", positive=true)], "격자"),
+        table("time", [end_time_key(), cfl_key()], "시간"),
+        table("report", [tables("probes", flow_named_points(), "압력, 온도, 밀도, 속도, Mach 수를 재는 점")], "보고할 값"),
+        table("output", [vtk_key(), number("vtk_interval", "s", "VTK를 쓰는 시간 간격"; positive=true)], "결과 파일"; needs=["vtk_interval" => ["vtk"]]),
+    ]
+end
+
 function choose_flow_schema(params::AbstractDict)
-    if haskey(params, "free_surface")
+    if haskey(params, "gas")
+        return 4
+    elseif haskey(params, "free_surface")
         return 3
     elseif NuriFlow3D.is_internal_flow_case(params)
         return 2
@@ -206,5 +234,7 @@ function register_flow_schemas!()
                    internal_flow_keys(), "examples/flow3d/pipe_tee.toml"),
         CaseSchema("flow3d", "free_surface", "물과 공기의 경계가 움직이는 흐름 (파도, 탱크, 떠 있는 몸). [free_surface]를 적으면 이 갈래다",
                    free_surface_keys(), "examples/flow3d/dam_break_obstacle.toml"),
+        CaseSchema("flow3d", "compressible", "압축성 기체의 빠른 흐름 (충격파, 팽창파). 점성은 넣지 않는다. [gas]를 적으면 이 갈래다",
+                   compressible_keys(), "examples/openfoam_tutorials/forward_step.toml"),
     ]; choose=choose_flow_schema)
 end

@@ -88,7 +88,7 @@ end
 비정상 힘 기록 (`history`, 정상 해석이면 `nothing`), 온도 (`heat`: `HeatSolution`, 풀지 않았으면 `nothing`).
 """
 struct FlowCaseResult
-    simulation::Union{FlowSimulation, OctreeFlowSimulation, FreeSurfaceSimulation, AbstractInternalFlow}
+    simulation::Union{FlowSimulation, OctreeFlowSimulation, FreeSurfaceSimulation, AbstractInternalFlow, CompressibleSimulation}
     decisions::NuriCore.DecisionLog
     run_status::NamedTuple
     report::Vector{Pair{String, Float64}}
@@ -132,6 +132,7 @@ end
 - `[temperature]` (선택): `initial` (처음 온도 K), `reference` (부력이 0인 온도 K), `gravity` (m/s², 기본 [0, 0, −9.81]),
   `disturbance` (K: 처음 온도에 넣는 작은 흔들림. 아래에서 데우는 층은 흔들림이 있어야 돌기 시작한다). 모두 "auto"를 쓸 수 있다.
 - `[[heat]]` (선택): 상자 면의 일부에만 주는 열 조건. `side` ("x_min", …), `lower`, `upper` (네모의 두 모서리 m), `name`, `temperature` (K) 또는 `heat_flux` (W/m²).
+- `[gas]` (선택): 이상 기체의 압축성 유동 (충격파)으로 푼다. 이때 쓰는 표는 `run_flow3d_compressible`에 있다.
 - `[free_surface]` (선택): 물과 공기의 자유 수면 유동으로 푼다. 이때 쓰는 표는 `run_flow3d_free_surface`에 있다.
 - `[viscosity_model]` (선택): 변형 속도 γ에 따라 변하는 점성. `type` = "cross", "carreau" (`zero_shear`, `infinite_shear` (m²/s), `time_constant` (s), `exponent`),
   "power_law" (`consistency`, `exponent`, `minimum`, `maximum`), "herschel_bulkley" (`zero_shear`, `yield_stress` (m²/s²), `consistency`, `exponent`).
@@ -162,6 +163,12 @@ end
 """
 function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
                     log::NuriCore.DecisionLog=NuriCore.DecisionLog(), monitor=nothing, initial_field=nothing)
+    if haskey(params, "gas")
+        if initial_field !== nothing
+            throw(ArgumentError("initial_field is not available for compressible flow"))
+        end
+        return run_flow3d_compressible(params; base_directory=base_directory, log=log, monitor=monitor)
+    end
     if haskey(params, "free_surface")
         reject_box_materials(params, "free surface flow")
         if initial_field !== nothing

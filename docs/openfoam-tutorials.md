@@ -2,14 +2,14 @@
 
 - **목표 (사용자, 2026-12-24):** OpenFOAM의 기본적인 열유체 튜토리얼은 Nuri가 모두 풀 수 있어야 한다.
 - 튜토리얼은 OpenFOAM 1912 (`openfoam-examples` 꾸러미)의 것이다. 이름은 그 폴더의 이름이다.
-- 기본에서 뺀 것: 연소, 입자, 겹친 격자 (overset), 설계 최적화 (adjoint), 금융, 전자기, 구조, 격자 만들기 예제.
+- 기본에서 뺀 것: 연소, 입자, 겹친 격자 (overset), 설계 최적화 (adjoint), 금융, 전자기, 구조, 격자 만들기 예제, 격자 사이로 값을 옮기는 시험 (`icoFoam/cavityMappingTest`. 흐름은 `cavity`와 같고 한 단계만 푼다).
 - **"맞음"은 실제로 풀어 OpenFOAM과 비교하고 벤치마크로 남긴 것만 적는다.** 기능이 있어도 풀지 않았으면 "아직 풀지 않음"이다.
 
 | 상태 | 수 |
 |---|---|
-| 맞음 | 8 |
-| 아직 풀지 않음 (기능은 있다고 봄) | 8 |
-| 안 됨 (기능이 빠짐) | 26 |
+| 맞음 | 16 |
+| 아직 풀지 않음, 또는 풀었으나 맞지 않음 | 2 |
+| 안 됨 (기능이 빠짐) | 23 |
 
 ## 맞음
 
@@ -23,8 +23,16 @@
 | `buoyantBoussinesqPimpleFoam/BenardCells` | 아래를 데운 층의 자연 대류 | 열전달 0.3 %, 가장 큰 속도 0.2 % (높이에 칸 32개). 칸 16개에서는 3.4 %, 1.6 % | 거친 풀이의 열전달은 가는 풀이와 9 % 다름 |
 | `interFoam/laminar/damBreak` | 물기둥이 무너져 턱에 부딪힘 | 물 자리 5.0 % (0.2초), 13.5 % (0.4초). 앞끝 3 mm, 0.6 mm | 6.9 %, 24.7 % |
 | `interFoam/laminar/damBreakWithObstacle` | 3D 물기둥이 무너져 상자에 부딪힘. 옆면 하나는 열려 있다 | 물 자리 3.2 % (0.2초), 7.0 % (0.4초) (칸 32³) | 3.5 %, 10.3 % |
+| `interFoam/laminar/waves/stokesI` | 얕은 물에 규칙파를 만들고 흡수 | 파도 높이 3.9 % (자리 5곳의 가장 큰 차이), 파장 1.6 % | 6.4 %, 0.9 % |
+| `interFoam/laminar/waves/stokesII` | 더 얕은 물의 규칙파 | 파도 높이 6.4 %, 파장 0.6 % | 7.8 %, 1.6 % |
+| `interFoam/RAS/floatingObject` | 수조 안의 축에 매인 토막이 출렁이는 물에 흔들림 | 2초까지 자리 3.8 mm 안 (26 mm 흔들림), 기울기 0.8도 안 (7도 흔들림). **난류 모형을 끈 풀이와의 비교다** | 4.1 mm, 0.8도. 난류 모형을 켠 풀이와는 7.0 mm, 1.4도 |
+| `laplacianFoam/flange` | 플랜지의 비정상 열전도 | 온도 2.1 % (0.5초), 1.8 % (3초). 온도 범위 300 K에 대한 제곱 평균 | 3.8 %, 2.4 % |
 | `nonNewtonianIcoFoam/offsetCylinder` | 빨리 변형될수록 점성이 커지는 유체가 원기둥을 지남 | 속도 4.9 % (원기둥에서 0.2 m 안은 뺌), 압력 강하 −10 % (칸 0.125 m, 원기둥 반지름에 8개) | 5.3 %, −8 % |
 | `pisoFoam/laminar/porousBlockage` | 다공질 네모 뒤에서 떨어지는 소용돌이 | 진동수 +1.6 %, 평균 속도 3.4 %, 흔들리는 크기 −8.4 % (튜토리얼과 같은 칸) | +5.8 %, 3.4 %, +4.8 % |
+| `rhoCentralFoam/shockTube` | 막이 터진 관의 충격파 (1D) | 정확한 해와 밀도 0.6 %, 속도 1.1 %, 압력 0.4 % (평균). 같은 칸의 OpenFOAM은 0.5 %, 1.0 %, 0.4 % | |
+| `rhoCentralFoam/obliqueShock` | Mach 2.9, 벽에서 반사하는 비스듬한 충격파 | 밀도 1.1 %, 압력 1.4 %. 충격파 뒤의 압력은 정확한 식과 0.1 % 안 | 1.4 %, 1.7 % |
+| `rhoCentralFoam/wedge15Ma5` | Mach 5 흐름과 15° 쐐기 | 밀도 2.0 %, 압력 2.9 %. 충격파 뒤의 압력은 정확한 식과 0.1 % 안 | 2.0 %, 2.6 % |
+| `rhoCentralFoam/forwardStep` | Mach 3 흐름과 계단 | 밀도 3.4 %, 압력 4.2 % | 3.0 %, 3.9 % (두 OpenFOAM 풀이끼리는 2.3 %, 2.6 %) |
 
 `damBreakWithObstacle`은 0.4초까지만 비교했다 (튜토리얼은 2초까지). 튜토리얼은 격자를 저절로 나누지만, 기준은 고른 격자 (32³, 64³)로 풀었다.
 Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
@@ -35,17 +43,22 @@ Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 `offsetCylinder`의 "가는 OpenFOAM"은 칸을 2배로만 나눴다. 이 풀이 프로그램은 칸을 3배로 나누면 시간 간격을 125분의 1로 줄여도 발산했다.
 `porousBlockage`는 흐름이 대칭이라 그대로 두면 소용돌이가 늦게 자란다. 비교에서는 Nuri의 처음 속도에 작은 흔들림을 넣었다.
 
-## 아직 풀지 않음 (기능은 있다고 봄)
+`flange`의 "가는 OpenFOAM"은 같은 겉면을 사면체 약 8만 개로 채운 풀이다. 따로 짠 유한 요소 풀이와 Nuri의 차이는 0.8 % (0.5초), 0.6 % (3초)다.
+가장 큰 차이는 온도를 준 면의 가장자리에 있다. 칸을 줄이면 두 툴이 서로 가까워진다.
+
+`floatingObject`의 튜토리얼은 k-ε 난류 모형을 쓰고 몸을 4초까지 붙잡는다. Nuri의 자유 수면에는 난류 모형이 없다. 그래서 난류 모형을 끄고 몸을 처음부터 놓은 OpenFOAM과 2초까지 비교했다.
+난류 모형을 켠 풀이와는 처음 0.8초만 가깝다. 그 뒤에는 모형이 흔들림을 줄인다 (두 번째 봉우리 3.5도 대 4.5도). OpenFOAM은 2412다. 1912는 이 문제에서 발산한다 (`benchmarks/openfoam/floating_object.sh`).
+
+압축성 유동은 튜토리얼처럼 점성이 없다. 차이는 거의 모두 충격파의 두께에서 온다. `shockTube`의 비교 대상은 정확한 해다.
+
+파도 튜토리얼에서 Nuri는 파도를 만들고 흡수하는 구역을 양쪽에 한 파장씩 더 둔다. 입구가 다르므로 시각을 맞춰 비교하지 않고, 마지막 두 주기의 높이와 파장을 비교했다.
+
+## 아직 풀지 않음, 또는 풀었으나 맞지 않음
 
 | 튜토리얼 | 쓸 기능 | 확인할 것 |
 |---|---|---|
-| `laplacianFoam/flange` | 3D 비정상 열전도 (NuriHeat3D) | 형상을 격자 파일에서 꺼내야 함 |
-| `interFoam/laminar/waves/stokesI`, `stokesII` | 파도 만들기와 흡수 | 얕은 물의 파도 모양 |
-| `interFoam/RAS/floatingObject` | 떠 있는 몸 | 튜토리얼은 난류 모형을 씀 |
-| `interFoam/RAS/weirOverflow` | 유입과 유출 | 튜토리얼은 난류 모형을 씀 |
+| `interFoam/RAS/weirOverflow` | 유입과 유출 | **맞지 않음.** 둑 앞의 물 높이는 42.8 m로 OpenFOAM (42.4 m)과 0.8 % 안이다. 둑 위의 물은 11.4 m로 OpenFOAM (9.4 m)보다 21 % 깊다. 난류 모형을 끈 OpenFOAM도 9.3 m라서, 모형이 까닭은 아니다 |
 | `simpleFoam/squareBend` | 내부 유동의 난류 | 유입 조건 |
-| `icoFoam/elbow` | 상자 유동 + 몸, 또는 내부 유동 | 입구가 두 개인 2D 형상 |
-| `icoFoam/cavityMappingTest` | 공동 | |
 
 ## 안 됨 (기능이 빠짐)
 
@@ -54,13 +67,12 @@ Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 | 빠진 기능 | 이 기능이 필요한 튜토리얼 | 수 |
 |---|---|---|
 | 1. 난류와 다공질 저항 함께 풀기 | `porousSimpleFoam/angledDuct`, `straightDuctImplicit` (다공질 저항은 있다) | 2 |
-| 2. 상자 유동의 난류 (정상과 비정상)와 2D 관로 | `simpleFoam/pitzDaily`, `pimpleFoam/RAS/pitzDaily`, `pisoFoam/RAS/cavity`, `simpleFoam/backwardFacingStep2D`, `airFoil2D`, `turbulentFlatPlate`, `pipeCyclic`, `pimpleFoam/RAS/TJunction` | 8 |
+| 2. 상자 유동의 난류 (정상과 비정상)와 2D 관로 (옆면이 미끄럼) | `simpleFoam/pitzDaily`, `pimpleFoam/RAS/pitzDaily`, `pisoFoam/RAS/cavity`, `simpleFoam/backwardFacingStep2D`, `airFoil2D`, `turbulentFlatPlate`, `pipeCyclic`, `pimpleFoam/RAS/TJunction`, 층류인 `icoFoam/elbow` | 9 |
 | 3. 난류와 부력 함께 풀기 | `buoyantBoussinesqSimpleFoam/hotRoom`, `buoyantBoussinesqPimpleFoam/hotRoom`, `buoyantPimpleFoam/hotRoom`, `buoyantSimpleFoam/buoyantCavity`, `circuitBoardCooling` | 5 |
-| 4. 압축성 유동 (충격파) | `rhoCentralFoam/shockTube`, `obliqueShock`, `forwardStep`, `wedge15Ma5` | 4 |
-| 5. 부력이 있는 유체와 고체의 열전달, 복사 | `chtMultiRegionFoam/multiRegionHeater`, `buoyantSimpleFoam/hotRadiationRoom` | 2 |
-| 6. 도는 영역 | `simpleFoam/mixerVessel2D`, `pimpleFoam/laminar/mixerVesselAMI2D` | 2 |
-| 7. 90°가 아닌 접촉각, 흔들리는 수조 | `interFoam/laminar/capillaryRise`, `sloshingTank2D` | 2 |
-| 8. 점탄성 유체 | `pimpleFoam/laminar/planarPoiseuille` | 1 |
+| 4. 부력이 있는 유체와 고체의 열전달, 복사 | `chtMultiRegionFoam/multiRegionHeater`, `buoyantSimpleFoam/hotRadiationRoom` | 2 |
+| 5. 도는 영역 | `simpleFoam/mixerVessel2D`, `pimpleFoam/laminar/mixerVesselAMI2D` | 2 |
+| 6. 90°가 아닌 접촉각, 흔들리는 수조 | `interFoam/laminar/capillaryRise`, `sloshingTank2D` | 2 |
+| 7. 점탄성 유체 | `pimpleFoam/laminar/planarPoiseuille` | 1 |
 
 1~3번과 `simpleFoam/squareBend`는 난류를 맡은 작업 (작업 196)이 한다.
 
@@ -69,6 +81,7 @@ Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 ```
 apt-get install openfoam
 benchmarks/openfoam/tutorials.sh /tmp/tutorials benchmarks/data/openfoam_tutorials
+benchmarks/openfoam/floating_object.sh /tmp/floating <OpenFOAM 2412 conda 환경> benchmarks/data/openfoam_tutorials
 ```
 
 - 튜토리얼의 function object는 뺐다. OpenFOAM 1912의 Ubuntu 꾸러미는 그것을 켜면 멈춘다.

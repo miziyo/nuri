@@ -3,6 +3,7 @@
 module OpenFOAMTutorialFixtures
 
 using NuriFlow3D
+using NuriHeat3D
 using TOML
 
 const ROOT = normpath(joinpath(@__DIR__, ".."))
@@ -26,6 +27,15 @@ function solve_tutorial(name; changes...)
     return run_flow3d(params; base_directory=ROOT)
 end
 
+# 플랜지의 끝 시각 `time` (s)에 기준 칸의 중심에서 잰 온도 (K).
+function solve_flange(time, cells)
+    params = TOML.parsefile(joinpath(ROOT, "examples", "openfoam_tutorials", "flange.toml"))
+    params["geometry"]["stl"] = joinpath(ROOT, params["geometry"]["stl"])
+    params["time"]["end_time"], params["time"]["time_step"] = time, time / 60
+    params["probe"] = [Dict{String, Any}("name" => "cell$(n)", "point" => [cell.x, cell.y, cell.z]) for (n, cell) in enumerate(cells)]
+    return run_heat3d_case(params; transient=true).probe_values_K
+end
+
 """
     velocity_difference(simulation, cells; keep=cell -> true) -> Float64
 
@@ -43,6 +53,67 @@ function velocity_difference(simulation, cells; keep=cell -> true)
         scale += cell.U_x^2 + cell.U_y^2
     end
     return sqrt(difference / scale)
+end
+
+"""
+    gas_difference(simulation, cells) -> (density, pressure)
+
+기준 칸 중심에서 잰 밀도와 압력의 상대 차이 Σ |q − q_기준| / Σ q_기준. 충격파의 두께가 두 풀이에서 달라도 크게 튀지 않게 절댓값으로 잰다.
+기준 격자의 칸 크기가 거의 같으므로 칸 수로 센다.
+"""
+function gas_difference(simulation, cells)
+    density, pressure = 0.0, 0.0
+    for cell in cells
+        state = gas_state_at(simulation, (cell.x, cell.y, cell.z))
+        density += abs(state.density - cell.rho)
+        pressure += abs(state.pressure - cell.p)
+    end
+    return (density=density / sum(cell -> cell.rho, cells), pressure=pressure / sum(cell -> cell.p, cells))
+end
+
+# 한쪽 파의 압력 식 (Toro): 가운데 압력 `p`까지 가는 동안의 속도 변화
+function wave_speed_change(p, density, pressure, ratio)
+    if p > pressure
+        return (p - pressure) * sqrt(2 / ((ratio + 1) * density) / (p + (ratio - 1) / (ratio + 1) * pressure))
+    end
+    return 2 * sqrt(ratio * pressure / density) / (ratio - 1) * ((p / pressure)^((ratio - 1) / (2 * ratio)) - 1)
+end
+
+"""
+    shock_tube_exact(left, right, ratio, speed) -> (density, velocity, pressure)
+
+멈춘 두 기체의 충격파 관 (왼쪽 압력이 높다)의 정확한 해. `left`, `right`는 (밀도, 압력), `speed`는 막에서 잰 거리 / 시각 (m/s)이다.
+왼쪽으로 팽창파, 오른쪽으로 접촉면과 충격파가 간다.
+"""
+function shock_tube_exact(left, right, ratio, speed)
+    low, high = right[2], left[2]
+    for _ in 1:100
+        middle = (low + high) / 2
+        if wave_speed_change(middle, left..., ratio) + wave_speed_change(middle, right..., ratio) > 0
+            high = middle
+        else
+            low = middle
+        end
+    end
+    pressure = (low + high) / 2
+    velocity = wave_speed_change(pressure, right..., ratio)
+    left_sound = sqrt(ratio * left[2] / left[1])
+    star_sound = left_sound * (pressure / left[2])^((ratio - 1) / (2 * ratio))
+    right_sound = sqrt(ratio * right[2] / right[1])
+    shock = right_sound * sqrt((ratio + 1) / (2 * ratio) * pressure / right[2] + (ratio - 1) / (2 * ratio))
+    if speed <= -left_sound
+        return (left[1], 0.0, left[2])
+    elseif speed < velocity - star_sound
+        fan_velocity = 2 / (ratio + 1) * (left_sound + speed)
+        sound = fan_velocity - speed
+        return (left[1] * (sound / left_sound)^(2 / (ratio - 1)), fan_velocity, left[2] * (sound / left_sound)^(2 * ratio / (ratio - 1)))
+    elseif speed < velocity
+        return (left[1] * (pressure / left[2])^(1 / ratio), velocity, pressure)
+    elseif speed < shock
+        jump = (ratio - 1) / (ratio + 1)
+        return (right[1] * (pressure / right[2] + jump) / (jump * pressure / right[2] + 1), velocity, pressure)
+    end
+    return (right[1], 0.0, right[2])
 end
 
 """
@@ -94,6 +165,31 @@ function oscillation(times, values)
     crossings = [times[n] - values[n] * (times[n + 1] - times[n]) / (values[n + 1] - values[n])
                  for n in 1:length(values) - 1 if values[n] < 0 <= values[n + 1]]
     return ((length(crossings) - 1) / (crossings[end] - crossings[1]), (maximum(values) - minimum(values)) / 2)
+end
+
+
+"""
+    wave_shape(times, levels, places, period, guess) -> (heights, wavelength)
+
+마지막 두 주기에서 자리마다의 파도 높이 (마루 − 골, m)와 파장 (m). 파장은 자리마다의 위상에 곧은 선을 맞춰 구한다.
+`levels[n]`은 `places[n]` (m)의 물의 높이다. 위상은 한 바퀴를 구별하지 못하므로 어림한 파장 `guess` (m)가 필요하다.
+"""
+function wave_shape(times, levels, places, period, guess)
+    samples = range(times[end] - 2 * period, times[end]; length=401)[1:end-1]
+    curves = [[interpolate(times, level, t) for t in samples] for level in levels]
+    phases = [angle(sum(curve .* cis.(-2 * pi / period .* samples))) for curve in curves]
+    # 어림한 파장으로 예상한 위상과의 차이만 남기고 맞춘다.
+    travel = 2 * pi / guess .* (places .- places[1])
+    rest = [rem2pi(phases[n] + travel[n] - phases[1], RoundNearest) for n in eachindex(places)]
+    middle = sum(places) / length(places)
+    slope = sum((places .- middle) .* rest) / sum(abs2, places .- middle)
+    return (maximum.(curves) .- minimum.(curves), 2 * pi / (2 * pi / guess - slope))
+end
+
+function interpolate(times, values, t)
+    n = clamp(searchsortedlast(times, t), 1, length(times) - 1)
+    share = (t - times[n]) / (times[n + 1] - times[n])
+    return (1 - share) * values[n] + share * values[n + 1]
 end
 
 end
