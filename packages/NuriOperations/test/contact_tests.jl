@@ -34,6 +34,7 @@ type = "frictionless"
 
 @testset "접촉 해석의 판정" begin
     quantity(name, value) = record("name" => name, "value" => value)
+    quantity(name, value, parts) = record("name" => name, "value" => value, "parts" => parts)
     checks(status; change=0.0) = [record("name" => "stress_convergence", "status" => status, "text" => "이유", "change" => change)]
     stored(checks) = Dict("quantities" => [quantity("max_von_mises", 200e6), quantity("shaft_max_von_mises", 100e6), quantity("hub_max_von_mises", 200e6)], "checks" => checks)
     params(changes...) = merge(Dict{String, Any}("case" => Dict("solver" => "solid3d_contact"), "material" => Dict("yield_strength" => 400e6)), Dict{String, Any}(changes...))
@@ -51,6 +52,23 @@ type = "frictionless"
     unknown = judge(params("material" => Dict()), stored(checks("ok")))
     @test unknown["verdict"] == "unknown" && any(occursin("shaft, hub", reason) for reason in unknown["reasons"])
     @test judge(params(), stored(checks("warning")))["verdict"] == "unknown"
+    # 변위의 변화가 한도 (2%)는 넘어도 응력의 한도 (5%) 안이면, 그만큼을 오차로 더해서 판정한다.
+    moved(change) = [checks("ok"); record("name" => "displacement_convergence", "status" => "warning", "text" => "이유", "change" => change)]
+    @test judge(params(), stored(moved(0.03)))["verdict"] == "ok"
+    @test judge(params(), stored(moved(0.03)))["safety_factor"] ≈ 400 / (200 * 1.03)
+    @test judge(params(), stored(moved(0.06)))["verdict"] == "unknown"
+    # 맞닿은 면의 평균 압력도 약한 쪽의 항복 강도와 견준다. 뺀 자리는 이유에 알린다.
+    function pressed(pressure_pa)
+        result = stored(checks("ok"))
+        push!(result["quantities"], quantity("shaft-hub_mean_pressure", pressure_pa, ["shaft", "hub"]), quantity("excluded_von_mises_1", 9e9))
+        return judge(params(), result)
+    end
+    @test pressed(100e6)["verdict"] == "ok" && any(occursin("1곳", reason) for reason in pressed(100e6)["reasons"])
+    @test pressed(300e6)["verdict"] == "fail" && any(occursin("shaft-hub", reason) for reason in pressed(300e6)["reasons"])
+    # 이름에 "-"가 있어도 맞닿은 두 부품의 항복 강도만 쓴다. "plate"는 이 접촉과 무관하다.
+    strengths = Dict("plate" => 1e6, "plate-upper" => 400e6, "bolt" => 300e6)
+    pressures = Dict("quantities" => [quantity("plate-upper-bolt_mean_pressure", 100e6, ["plate-upper", "bolt"])])
+    @test NuriOperations.contact_pressure_margin(pressures, strengths, 0.0)[1] ≈ 3
     # 믿을 근거를 적지 않던 때의 결과도 판정하지 않는다.
     old = judge(params(), stored(JsonRecord[]))
     @test old["verdict"] == "unknown" && any(occursin("다시 풀면", reason) for reason in old["reasons"])
