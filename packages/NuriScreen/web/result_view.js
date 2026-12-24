@@ -214,7 +214,7 @@ export class ResultView {
       if (low < 0 || values[at] < values[low]) low = at;
     }
     const { origin_m: origin } = this.loaded, spot = (name, at) => ({ name, value: values[at] + lowest, location_m: origin.map((value, axis) => value + positions[3 * at + axis]) });
-    return high < 0 || values[high] - values[low] < 1e-3 ? [] : [spot('max_temperature', high), spot('min_temperature', low)];
+    return high < 0 || values[high] - values[low] < (isTemperature(this.name) ? 1e-3 : 0) ? [] : [spot('max_value', high), spot('min_value', low)];
   }
 
   // 그릴 표면이나 단면: { arrays, values }.
@@ -239,7 +239,7 @@ export class ResultView {
     const hasOver = values.some((value) => value > limit * 1.01);
     const shownValue = (value) => (value - zero) / scale;
     const digits = this.digitsOf(name, 3); // 온도 차이가 작아도 눈금이 서로 다르게 보인다.
-    const spots = this.times ? this.spotsNow(arrays, values, lowest) : shown.quantities.filter((entry) => entry.location_m && (entry.name === `max_${plainName(name)}` || entry.name === `min_${plainName(name)}` || (plainName(name) === 'von_mises' && entry.name.startsWith('excluded_von_mises')))
+    const spots = this.times ? this.spotsNow(arrays, values, lowest).filter((entry) => !isFluid || (name === 'speed' && entry.name.startsWith('max_'))) : shown.quantities.filter((entry) => entry.location_m && (entry.name === `max_${plainName(name)}` || entry.name === `min_${plainName(name)}` || (plainName(name) === 'von_mises' && entry.name.startsWith('excluded_von_mises')))
       && (!this.isSection || this.isOnSection(entry.location_m)));
     this.labels = spots.map((entry) => ({ point: entry.location_m, move: this.moveAt(entry.location_m), text: this.spotText(entry, unit, shownValue) })).concat(this.pointLabels());
     this.legend.replaceChildren(make('strong', {}, title), ...(this.times ? [make('span', { className: 'weak' }, timeText(this.times[this.moment]))] : []), ...(this.frequency === null ? [] : [make('span', { className: 'weak' }, `${short(this.frequency, 4)} Hz로 흔들 때`)]), make('span', { className: 'ramp' }),

@@ -2,9 +2,8 @@
 
 import { make, short } from './dom.js';
 import { boundariesOf, facesOf, facesText, heatText, KELVIN, timeUnitOf, TIME_UNITS } from './conditions.js';
-import { button, conditionCards, exact, group, numberInput, numberRow, weak } from './condition_cards.js';
-import { profileOf, rowsOf } from './time_profile.js';
-import { timeTable } from './time_table.js';
+import { conditionCards, exact, group, numberInput, numberRow, weak } from './condition_cards.js';
+import { changingValue } from './changing_value.js';
 
 const KINDS = { temperature: '정해진 온도', heat_flux: '들어오는 열', convection: '공기나 물로 식음' };
 // 열전달 계수의 어림값 (W/m²K). 교과서의 범위 안에서 고른 값이다: 가만있는 기체 2~25, 부는 기체 25~250, 흐르는 액체 100~20000 (Incropera, 표 1.1).
@@ -76,27 +75,8 @@ function sections(app, redraw, { isTimed = false } = {}) {
   const file = app.case, { chosenFaces, append, editEntry, card } = conditionCards(app);
   const areaOf = (faces) => faces.reduce((sum, face) => sum + face.area_m2, 0);
 
-  // 시간에 따라 변하는 값의 표와, 표와 숫자 하나를 오가는 단추. 온도는 표에 값 자체를, 열은 가장 큰 값과 그 값에 곱하는 수를 적는다.
-  // edit(지금의 조건 -> 고치기 목록). key: 값의 키. shown: 화면의 단위.
-  function changing({ entry, place, key, label, shown, edit }) {
-    const isHeat = key === 'flux' || key === 'volumetric', end = file.data.time?.end_time;
-    const baseOf = (current) => (isHeat ? current[key] ?? 0 : 1);
-    const editsFor = (current, rows, repeat) => {
-      if (!isHeat) return [...(current[key] === undefined ? [] : [{ remove: `${place}.${key}` }]), { set: `${place}.time_profile`, value: profileOf(rows, repeat, 'values') }];
-      const largest = rows.reduce((found, { value }) => (Math.abs(value) > Math.abs(found) ? value : found), 0) || 1;
-      return [{ set: `${place}.${key}`, value: exact(largest) }, { set: `${place}.time_profile`, value: profileOf(rows.map(({ time, value }) => ({ time, value: value / largest })), repeat, 'factors') }];
-    };
-    const profile = entry.time_profile;
-    if (!profile) {
-      if (!isTimed || typeof entry[key] !== 'number') return [];
-      const begin = () => (end ? edit((current) => editsFor(current, [{ time: 0, value: current[key] }, { time: end, value: current[key] }], false)) : app.notice('푸는 시간을 먼저 적으십시오.', true));
-      return [button('시간에 따라 바꾸기', begin, { 'aria-label': `${label}: 시간에 따라 바꾸기` })];
-    }
-    const change = (next, repeat) => edit((current) => (current.time_profile?.times ? editsFor(current, next(rowsOf(current.time_profile, baseOf(current))), repeat ?? Boolean(current.time_profile.repeat)) : []));
-    const settle = () => edit((current) => [{ remove: `${place}.time_profile` }, ...(isHeat ? [] : [{ set: `${place}.${key}`, value: current.time_profile.values?.[0] ?? current.time_profile.mean }])]);
-    return [...timeTable({ label, profile, base: baseOf(entry), end, ...shown, change, notice: (text) => app.notice(text, true) }),
-      button('시간에 따라 바꾸지 않기', settle, { 'aria-label': `${label}: 시간에 따라 바꾸지 않기` })];
-  }
+  // 시간에 따라 변하는 값. 온도는 표에 값 자체를, 열은 가장 큰 값과 그 값에 곱하는 수를 적는다.
+  const changing = ({ key, ...rest }) => changingValue({ app, key, isScaled: key === 'flux' || key === 'volumetric', canStart: isTimed, end: file.data.time?.end_time, ...rest });
 
   function drawEntry(entry, index) {
     const label = `열 조건 ${index + 1}`;

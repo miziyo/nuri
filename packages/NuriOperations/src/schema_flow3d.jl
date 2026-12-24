@@ -104,6 +104,7 @@ function internal_flow_keys()
         ], "격자"),
         table("time", [
             choice("mode", ["auto", "steady", "transient"], "자동: time_profile이 있으면 transient"; default="auto"),
+            choice("initial", ["auto", "steady", "rest"], "시각 0의 상태 (transient에서만). steady: 시각 0의 값으로 오래 흐르던 흐름, rest: 멈춘 유체. 자동: 시각 0에 흐르면 steady"; default="auto"),
             cfl_key(), end_time_key(), number("steady_tolerance", "", "정상으로 보는 변화의 크기"; auto=true, positive=true), scheme_key(),
         ], "시간"),
         table("report", [

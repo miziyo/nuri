@@ -67,6 +67,12 @@ export function heatText(entry) {
 export const LITER_PER_MINUTE = 1e-3 / 60; // m³/s
 
 export function flowText(entry) {
+  if (entry.time_profile) {
+    const isInflow = entry.type === 'inflow', isRate = typeof entry.flow_rate === 'number';
+    const range = profileRange(entry.time_profile, isInflow ? entry.flow_rate ?? entry.velocity : entry.pressure ?? 0);
+    const texts = range.map((value) => (isInflow ? short(isRate ? value / LITER_PER_MINUTE : value) : pressureText(value)));
+    return `${isInflow ? '' : '압력 '}${[...new Set(texts)].join('~')}${isInflow ? (isRate ? ' L/min' : ' m/s') : ''} (시간에 따라)`;
+  }
   if (entry.type !== 'inflow') return `압력 ${pressureText(entry.pressure ?? 0)}`;
   if (typeof entry.flow_rate === 'number') return `${short(entry.flow_rate / LITER_PER_MINUTE)} L/min`;
   return typeof entry.velocity === 'number' ? `${short(entry.velocity)} m/s` : '들어옴';

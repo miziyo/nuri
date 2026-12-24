@@ -54,20 +54,36 @@ function check_event_edges!(rhs, ranges, state, t, event_log)
     throw(NuriCore.ConvergenceError("edge events did not settle at t = $t"))
 end
 
+# 시작점에서 세 걸음 뒤의 상태를 `state_probe`에, 그 점의 출력을 rhs.y에 쓰고 탐침 시각 [s]을 돌려준다.
+# 시간 상수가 δ보다 훨씬 짧으면 탐침점이 물리 범위를 벗어나 대수 풀이가 실패한다. 그러면 δ를 1/10로 줄인다.
+function probe_start_state!(state_probe, rhs, state, t, delta_s)
+    dx = similar(state)
+    for reduction in 0:NuriODE.TRIAL_REDUCTIONS
+        copyto!(state_probe, state)
+        try
+            # 한 걸음은 1차 도함수가 0인 시작(인덕터 뒤 다이오드 전압 ∝ t²)을
+            # 0으로 본다. 현재 모드를 고정한 세 걸음은 3차 항까지 탐침한다.
+            for i in 0:2
+                rhs(dx, state_probe, t + i * delta_s)
+                state_probe .+= delta_s .* dx
+            end
+            evaluate_all_outputs!(rhs, state_probe, t + 3 * delta_s)
+            break
+        catch exception
+            if reduction == NuriODE.TRIAL_REDUCTIONS || !isa(exception, NuriCore.ConvergenceError)
+                rethrow()
+            end
+        end
+        delta_s /= 10
+    end
+    return t + 3 * delta_s
+end
+
 function start_event_modes!(rhs, ranges, state, t, t_end)
     # 상류 블록의 초기 모드가 맞아야 탐침점의 입력도 올바르다.
     refresh_event_modes!(rhs, ranges, state, t)
-    delta_s = 1e-9 * (t_end - t)
     state_probe = copy(state)
-    dx = similar(state)
-    # 한 걸음은 1차 도함수가 0인 시작(인덕터 뒤 다이오드 전압 ∝ t²)을
-    # 0으로 본다. 현재 모드를 고정한 세 걸음은 3차 항까지 탐침한다.
-    for i in 0:2
-        rhs(dx, state_probe, t + i * delta_s)
-        state_probe .+= delta_s .* dx
-    end
-    t_probe = t + 3 * delta_s
-    evaluate_all_outputs!(rhs, state_probe, t_probe)
+    t_probe = probe_start_state!(state_probe, rhs, state, t, 1e-9 * (t_end - t))
     probe_inputs = Vector{Float64}[]
     for i in eachindex(rhs.system.blocks)
         inputs!(rhs.input_sources, rhs.y, rhs.u, i)

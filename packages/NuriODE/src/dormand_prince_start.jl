@@ -25,10 +25,7 @@ function dopri5_starting_step!(k1, trial_rhs, trial_state, problem, method, firs
     trial_step_s = min(trial_step_s, maximum_step_s)
 
     # Euler 시험점에서 기울기를 한 번 더 구한다.
-    for i in eachindex(y)
-        trial_state[i] = y[i] + trial_step_s * k1[i]
-    end
-    problem.rhs!(trial_rhs, trial_state, t + trial_step_s)
+    trial_step_s = evaluate_trial_slope!(problem.rhs!, trial_state, trial_rhs, y, k1, t, trial_step_s)
 
     # 두 기울기의 차분으로 이차 도함수의 가중 크기를 추정한다.
     difference_sum = 0.0

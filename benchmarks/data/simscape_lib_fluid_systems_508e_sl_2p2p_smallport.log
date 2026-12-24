@@ -1,0 +1,39 @@
+# 2P 쪽 포트 면적 1e-5 m^2 (블록 area_A1, area_B1, area_A2, area_B2, 2P 저장조와 유량원). 기본 끝 시간으로 푼 기록:
+row 1 nominal ok 16.8 s ReachedStopTime PS_L3=-99.9626087 drift=-9.95e-14
+row 2 m1x0.1 ok 834.8 s ReachedStopTime PS_L3=-22.0918444 drift=-0.129
+row 3 m1x0.3 ok 14.7 s ReachedStopTime PS_L3=-43.2324748 drift=10
+row 4 m1x0.5 ok 11.5 s ReachedStopTime PS_L3=-75.3945736 drift=-2.01e-05
+row 5 m1x2 ok 11.9 s ReachedStopTime PS_L3=-119.065375 drift=8.53e-14
+row 6 Q_nominal=0.3 FAILED 1.7 s: 모델 sl508e_m에 대한 Simscape 네트워크를 컴파일하는 중 오류가 발생했습니다. | ['sl508e_m/X']: Two-Phase Fluid 1 outlet temperature at nominal operating condition은(는) Two-Phase Fluid 2 inlet temperature at nominal operating condition보다 크거나 같아야 합니다.
+row 1 m2x0.1 ok 51.5 s ReachedStopTime PS_L3=-27.2650336 drift=-14.2
+row 2 m2x0.3 ok 13.0 s ReachedStopTime PS_L3=-46.5928597 drift=-1.42e-14
+row 3 m2x0.5 ok 13.0 s ReachedStopTime PS_L3=-74.1811425 drift=-4.26e-14
+row 4 m2x2 ok 12.5 s ReachedStopTime PS_L3=-128.609871 drift=-1.87e-06
+row 5 in1_sub5K ok 14.0 s ReachedStopTime PS_L3=-32.1387814 drift=0.277
+row 6 in1_x0.1 ok 14.0 s ReachedStopTime PS_L3=-45.5373219 drift=-0.302
+row 7 in1_x0.5 ok 13.0 s ReachedStopTime PS_L3=-89.065962 drift=-0.146
+row 8 in1_sup10K ok 12.4 s ReachedStopTime PS_L3=-112.312613 drift=-1.02e-09
+row 1 in2_x0.1 ok 16.2 s ReachedStopTime PS_L3=-71.1760456 drift=3.69e-13
+row 2 in2_x0.5 ok 11.9 s ReachedStopTime PS_L3=-109.62528 drift=-2.84e-14
+row 3 in2_sup5K ok 12.1 s ReachedStopTime PS_L3=-12.3683596 drift=5.33e-15
+row 4 in2_sub5K ok 16.3 s ReachedStopTime PS_L3=-15.5213574 drift=64.1
+row 5 capacity_outlet_h250 ok 22.8 s ReachedStopTime PS_L3=-97.4795572 drift=68
+row 6 capacity_outlet_sub5K ok 21.4 s ReachedStopTime PS_L3=-101.745014 drift=59.7
+row 7 capacity_outlet_x0 ok 20.9 s ReachedStopTime PS_L3=-143.860711 drift=-30.8
+row 8 Q_nominal=0.2 ok 23.5 s ReachedStopTime PS_L3=-122.391375 drift=15.6
+row 9 Q_nominal=0.05 ok 12.1 s ReachedStopTime PS_L3=-49.9775577 drift=3.55e-14
+row 10 Q_nominal=0.1 ok 11.8 s ReachedStopTime PS_L3=-99.9626087 drift=-9.95e-14
+row 11 Q_nominal=0.4 FAILED 1.8 s: 모델 sl508e_m에 대한 Simscape 네트워크를 컴파일하는 중 오류가 발생했습니다. | ['sl508e_m/X']: Failed to determine size of heat exchanger from the specified nominal operating condition. Try reducing Nominal rate of heat transfer or increasing Nominal mass flow rate.
+# 마지막 10 % 변화가 큰 행을 끝 시간 10배로 다시 풀어 CSV에서 바꿨다:
+row 1 m1x0.3 ok 50.2 s ReachedStopTime PS_L3=-50.6175693 drift=-12.2
+row 2 m2x0.1 ok 360.5 s ReachedStopTime PS_L3=-17.1154395 drift=1
+row 3 in1_sub5K ok 13.4 s ReachedStopTime PS_L3=-31.4809913 drift=-6.75e-14
+row 4 in1_x0.1 ok 13.4 s ReachedStopTime PS_L3=-45.0560524 drift=1.07e-13
+row 5 in1_x0.5 ok 12.8 s ReachedStopTime PS_L3=-89.2460314 drift=-5.97e-13
+# 진동 행 (마지막 10 % 평균, 최솟값, 최댓값 열 포함, 끝 시간 10배):
+row 1 m1x0.3 ok 48.9 s ReachedStopTime PS_L3=-50.6175693 drift=-12.2
+row 2 in2_sub5K ok 53.4 s ReachedStopTime PS_L3=-22.7238446 drift=-6.59
+row 3 capacity_outlet_h250 ok 96.4 s ReachedStopTime PS_L3=-144.385129 drift=-35.4
+row 4 capacity_outlet_sub5K ok 93.3 s ReachedStopTime PS_L3=-157.635709 drift=-8.67
+row 5 capacity_outlet_x0 ok 96.7 s ReachedStopTime PS_L3=-134.899346 drift=24.2
+row 6 Q_nominal=0.2 ok 113.0 s ReachedStopTime PS_L3=-140.926629 drift=-1.24
