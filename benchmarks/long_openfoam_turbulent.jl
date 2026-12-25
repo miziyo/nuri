@@ -142,7 +142,7 @@ function compare_plate()
             plan = NuriFlow3D.plan_internal_flow(params; base_directory=ROOT)
             simulation = InternalFlowSimulation(plan.region, 0.00125; turbulence=true, turbulence_intensity=plan.turbulence.intensity,
                                                 turbulence_length=plan.turbulence.mixing_length, shear_stress_turbulence=true, nu=plan.nu, density=plan.density,
-                                                scheme=plan.scheme, cfl=Float64(plan.cfl), reference_velocity=plan.reference_velocity, reference_length=plan.length_scale)
+                                                scheme=plan.scheme, cfl=min(Float64(plan.cfl), 1.0), reference_velocity=plan.reference_velocity, reference_length=plan.length_scale)
             start_from!(simulation, coarse.simulation)
             status = run_until_steady!(simulation; end_time=PLATE_TIMES[2], cfl=Float64(plan.cfl))
         end
