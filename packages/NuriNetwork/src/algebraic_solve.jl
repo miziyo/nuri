@@ -192,8 +192,8 @@ function solve_network_once!(work::NetworkWorkspace, block, x, u, t)
     if work.cached && t == work.cache_time_s && x == work.cache_x && u == work.cache_u && work.modes == work.cache_modes
         return nothing
     end
-    if work.linearization.active && solve_linearized_network!(work, block, x, u, t)
-        return nothing
+    if work.linearization.active
+        return solve_linearized_network!(work, block, x, u, t)
     end
     work.cached = false
     # 실패하면 다음 시도가 발산한 값에서 시작하지 않도록 시작값을 되돌린다.
