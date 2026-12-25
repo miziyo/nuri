@@ -23,8 +23,8 @@ function StaggeredGrid(origin, h::Real, dims)
     if h <= 0
         throw(ArgumentError("cell size h must be positive, got $(h)"))
     end
-    if any(dims .< 2)
-        throw(ArgumentError("each grid dimension needs at least 2 cells, got $(dims)"))
+    if any(dims .< 1)
+        throw(ArgumentError("each grid dimension needs at least 1 cell, got $(dims)"))
     end
     origin_tuple = (Float64(origin[1]), Float64(origin[2]), Float64(origin[3]))
     dims_tuple = (Int(dims[1]), Int(dims[2]), Int(dims[3]))
@@ -99,38 +99,46 @@ const SERIAL_CELL_LIMIT = 16_384
 """
     threaded_slabs(body, cells)
 
-`cells`의 세 번째 번호 (z 층)마다 작업을 나눠 스레드로 실행한다. `body(cell)`은 칸 하나를 처리한다.
-같은 층 안의 칸은 한 스레드가 차례로 처리한다. 층이 스레드보다 적으면 (2D) 두 번째 번호마다 나눈다. 칸이 적으면 (`SERIAL_CELL_LIMIT` 이하)
-스레드를 나누는 비용이 더 크므로 한 스레드로 처리한다.
+`cells`의 칸마다 `body(cell)`을 부른다. 일을 나누는 방법은 `threaded_rows`와 같다.
 """
 function threaded_slabs(body, cells::CartesianIndices{3})
     first_range = cells.indices[1]
-    second_range = cells.indices[2]
-    third_range = cells.indices[3]
+    threaded_rows(cells) do iy, iz
+        for ix in first_range
+            body(CartesianIndex(ix, iy, iz))
+        end
+    end
+    return nothing
+end
+
+"""
+    threaded_rows(body, cells)
+
+`cells`의 x 방향 줄마다 `body(iy, iz)`를 부른다. 세 번째 번호 (z 층)마다 작업을 나눠 스레드로 실행한다.
+같은 층 안의 줄은 한 스레드가 차례로 처리한다. 층이 스레드보다 적으면 (2D) 두 번째 번호마다 나눈다. 칸이 적으면 (`SERIAL_CELL_LIMIT` 이하)
+스레드를 나누는 비용이 더 크므로 한 스레드로 처리한다.
+"""
+function threaded_rows(body, cells::CartesianIndices{3})
+    _, second_range, third_range = cells.indices
     if length(cells) <= SERIAL_CELL_LIMIT || Threads.nthreads() == 1
-        for iz in third_range
-            for iy in second_range
-                for ix in first_range
-                    body(CartesianIndex(ix, iy, iz))
-                end
-            end
+        for iz in third_range, iy in second_range
+            body(iy, iz)
         end
-        return nothing
-    end
-    if length(third_range) < Threads.nthreads()
+    elseif length(third_range) < Threads.nthreads()
         Threads.@threads for iy in second_range
-            for iz in third_range, ix in first_range
-                body(CartesianIndex(ix, iy, iz))
+            for iz in third_range
+                body(iy, iz)
             end
         end
-        return nothing
-    end
-    Threads.@threads for iz in third_range
-        for iy in second_range
-            for ix in first_range
-                body(CartesianIndex(ix, iy, iz))
+    else
+        Threads.@threads for iz in third_range
+            for iy in second_range
+                body(iy, iz)
             end
         end
     end
     return nothing
 end
+
+# 배열의 번호 걸음: 한 칸 옆이 x, y, z 방향으로 메모리에서 몇 자리 떨어져 있는가. 줄 하나를 빠르게 훑을 때 쓴다.
+index_steps(field) = (1, size(field, 1), size(field, 1) * size(field, 2))

@@ -3,23 +3,13 @@
 # 엇갈림 위치를 고려한 실수 배열 번호. 칸 중심 번호 = (x − origin)/h + 1.5,
 # 성분 d의 면 번호는 d 방향만 (x − origin)/h + 2.
 function fractional_index(grid::StaggeredGrid, point, staggered_axis::Integer)
-    index = zeros(3)
-    for a in 1:3
-        shift = a == staggered_axis ? 2.0 : 1.5
-        index[a] = (point[a] - grid.origin[a]) / grid.h + shift
-    end
-    return index
+    return ntuple(a -> (point[a] - grid.origin[a]) / grid.h + (a == staggered_axis ? 2.0 : 1.5), Val(3))
 end
 
 function trilinear(field, grid::StaggeredGrid, point, staggered_axis::Integer, component)
     index = fractional_index(grid, point, staggered_axis)
-    base = zeros(Int, 3)
-    weight = zeros(3)
-    for a in 1:3
-        largest_base = size(field, a) - 1
-        base[a] = clamp(floor(Int, index[a]), 1, largest_base)
-        weight[a] = clamp(index[a] - base[a], 0.0, 1.0)
-    end
+    base = ntuple(a -> clamp(floor(Int, index[a]), 1, size(field, a) - 1), Val(3))
+    weight = ntuple(a -> clamp(index[a] - base[a], 0.0, 1.0), Val(3))
     total = 0.0
     for corner in CartesianIndices((0:1, 0:1, 0:1))
         factor = 1.0
@@ -55,7 +45,8 @@ function velocity_gradient(simulation, point, d::Integer, b::Integer)
     step = simulation.grid.h / 2
     forward = (point[1] + (b == 1 ? step : 0.0), point[2] + (b == 2 ? step : 0.0), point[3] + (b == 3 ? step : 0.0))
     backward = (point[1] - (b == 1 ? step : 0.0), point[2] - (b == 2 ? step : 0.0), point[3] - (b == 3 ? step : 0.0))
-    return (velocity_at(simulation, forward)[d] - velocity_at(simulation, backward)[d]) / (2 * step)
+    (; u, grid) = simulation
+    return (trilinear(u, grid, forward, d, d) - trilinear(u, grid, backward, d, d)) / (2 * step)
 end
 
 """
@@ -96,17 +87,14 @@ function control_volume_flux_force(simulation, lower_index, upper_index)
     force = zeros(3)
     pressure_force = zeros(3)
     for axis in 1:3
-        others = [b for b in 1:3 if b != axis]
+        others = axis == 1 ? (2, 3) : axis == 2 ? (1, 3) : (1, 2)
         for side in (-1, 1)
             plane_index = side < 0 ? lower_index[axis] : upper_index[axis]
             plane_coordinate = grid.origin[axis] + plane_index * h
             for second in lower_index[others[2]]:(upper_index[others[2]] - 1)
                 for first in lower_index[others[1]]:(upper_index[others[1]] - 1)
-                    point = zeros(3)
-                    point[axis] = plane_coordinate
-                    point[others[1]] = grid.origin[others[1]] + (first + 0.5) * h
-                    point[others[2]] = grid.origin[others[2]] + (second + 0.5) * h
-                    position = (point[1], point[2], point[3])
+                    in_plane = (grid.origin[others[1]] + (first + 0.5) * h, grid.origin[others[2]] + (second + 0.5) * h)
+                    position = ntuple(a -> a == axis ? plane_coordinate : a == others[1] ? in_plane[1] : in_plane[2], Val(3))
                     velocity = velocity_at(simulation, position)
                     pressure = pressure_at(simulation, position)
                     normal_velocity = side * velocity[axis]

@@ -25,7 +25,7 @@ struct QuickScheme <: ConvectionScheme end
 struct CentralScheme <: ConvectionScheme end
 
 # 칸 `cell`의 e 방향 아래 면에서 성분 d의 면값 (QUICK).
-function face_value(::QuickScheme, u, cell, d, e, advecting, upper_index)
+Base.@propagate_inbounds function face_value(::QuickScheme, u, cell, d, e, advecting, upper_index)
     offset = unit_offset(e)
     index = cell[e]
     if index <= 2 || index >= upper_index
@@ -37,7 +37,7 @@ function face_value(::QuickScheme, u, cell, d, e, advecting, upper_index)
     return (6 * u[cell, d] + 3 * u[cell - offset, d] - u[cell + offset, d]) / 8
 end
 
-face_value(::CentralScheme, u, cell, d, e, advecting, upper_index) = 0.5 * (u[cell - unit_offset(e), d] + u[cell, d])
+Base.@propagate_inbounds face_value(::CentralScheme, u, cell, d, e, advecting, upper_index) = 0.5 * (u[cell - unit_offset(e), d] + u[cell, d])
 
 """
     momentum_flux(scheme, u, cell, d, e, h, nu, upper_index) -> Float64
@@ -49,7 +49,7 @@ face_value(::CentralScheme, u, cell, d, e, advecting, upper_index) = 0.5 * (u[ce
 a는 그 면의 e 방향 속도 (이웃 두 값의 평균), φ는 그 면의 u_d (보간 방법에 따름)다.
 점성이 변하면 (`BoxViscosity`) 점성 몫은 ν (∂u_d/∂x_e + ∂u_e/∂x_d)이다.
 """
-@inline function momentum_flux(scheme::ConvectionScheme, u, cell, d, e, h, nu, upper_index)
+Base.@propagate_inbounds function momentum_flux(scheme::ConvectionScheme, u, cell, d, e, h, nu, upper_index)
     advecting = 0.5 * (u[cell, e] + u[cell - unit_offset(d), e])
     value = face_value(scheme, u, cell, d, e, advecting, upper_index)
     return advecting * value - viscous_flux(nu, u, cell, d, e, h)
@@ -61,7 +61,6 @@ end
 모든 안쪽 면에서 r_d = Σ_e (F_e(I) − F_e(I + e_e)) / h (m/s²)를 계산한다.
 영역 경계의 수직 면 값은 뒤에서 경계 조건이 덮어쓴다. `viscosity`는 동점성 계수 (m²/s) 또는 `BoxViscosity`다.
 """
-momentum_rhs!(rhs, u, grid::StaggeredGrid, nu::Real, scheme::ConvectionScheme) = advance_rhs!(rhs, u, grid, Float64(nu), scheme)
 momentum_rhs!(rhs, u, grid::StaggeredGrid, viscosity::BoxViscosity, scheme::ConvectionScheme) = advance_rhs!(rhs, u, grid, viscosity, scheme)
 
 function advance_rhs!(rhs, u, grid::StaggeredGrid, viscosity, scheme::ConvectionScheme)
@@ -80,3 +79,67 @@ function advance_rhs!(rhs, u, grid::StaggeredGrid, viscosity, scheme::Convection
     end
     return rhs
 end
+
+# 점성이 일정하면 줄마다 훑는다. 값은 `momentum_flux`를 칸마다 부른 것과 같고, 컴파일러가 여러 칸을 한 번에 셈할 수 있어서 훨씬 빠르다.
+function momentum_rhs!(rhs, u, grid::StaggeredGrid, viscosity::Real, scheme::ConvectionScheme)
+    h, nu, dims = grid.h, Float64(viscosity), grid.dims
+    steps = index_steps(u)
+    component_step = length(u) ÷ 3
+    fill!(rhs, 0.0)
+    threaded_rows(interior_cells(grid)) do iy, iz
+        first_cell = LinearIndices(u)[2, iy, iz, 1]
+        for d in 1:3, e in 1:3
+            places = (first_cell + (d - 1) * component_step, first_cell + (e - 1) * component_step)
+            add_row = (columns, near_lower, near_upper) ->
+                add_flux_differences!(rhs, scheme, u, places .+ (first(columns) - 1), length(columns), steps[d], steps[e], near_lower, near_upper, h, nu)
+            for_each_row_part(add_row, dims, e, iy, iz)
+        end
+    end
+    return rhs
+end
+
+# x 방향 줄을, 칸의 e 방향 아래 면과 위 면이 영역 경계 바로 옆인가가 같은 조각으로 나눠 `visit(칸 범위 (1부터), 아래가 옆, 위가 옆)`을 부른다.
+function for_each_row_part(visit, dims, e::Integer, iy::Integer, iz::Integer)
+    if e == 1
+        # 줄의 양 끝 칸만 경계 옆 면에 닿는다.
+        visit(1:1, true, dims[1] == 1)
+        visit(2:(dims[1] - 1), false, false)
+        visit(max(dims[1], 2):dims[1], false, true)
+    else
+        index = e == 2 ? iy : iz
+        visit(1:dims[1], index <= 2, index >= dims[e] + 1)
+    end
+    return nothing
+end
+
+# 줄 하나에서 성분 d의 e 방향 플럭스 차이 (F(I) − F(I + e_e)) / h를 더한다. `places`는 첫 칸의 (u_d, u_e) 자리다.
+# `near_lower`, `near_upper`는 칸의 아래 면과 위 면이 영역 경계 바로 옆인가 (중심 보간을 쓰는 면)다.
+function add_flux_differences!(rhs, scheme, u, places, count, step_d, step_e, near_lower::Bool, near_upper::Bool, h, nu)
+    @inbounds @simd ivdep for shift in 0:(count - 1)
+        place, carrier = places[1] + shift, places[2] + shift
+        lower_flux = row_flux(scheme, u, place, carrier, step_d, step_e, near_lower, h, nu)
+        upper_flux = row_flux(scheme, u, place + step_e, carrier + step_e, step_d, step_e, near_upper, h, nu)
+        rhs[place] += (lower_flux - upper_flux) / h
+    end
+    return rhs
+end
+
+# `momentum_flux`와 같은 값. `place`는 u_d, `carrier`는 u_e의 자리다.
+Base.@propagate_inbounds function row_flux(scheme, u, place, carrier, step_d, step_e, is_near_boundary::Bool, h, nu)
+    advecting = 0.5 * (u[carrier] + u[carrier - step_d])
+    value = row_face_value(scheme, u, place, step_e, advecting, is_near_boundary)
+    return advecting * value - nu * (u[place] - u[place - step_e]) / h
+end
+
+# `face_value`와 같은 값. 바람의 방향으로 갈라지지 않고 두 값을 모두 셈한 뒤 고른다.
+Base.@propagate_inbounds function row_face_value(::QuickScheme, u, place, step, advecting, is_near_boundary::Bool)
+    below, above = u[place - step], u[place]
+    if is_near_boundary
+        return 0.5 * (below + above)
+    end
+    from_below = (6 * below + 3 * above - u[place - 2 * step]) / 8
+    from_above = (6 * above + 3 * below - u[place + step]) / 8
+    return ifelse(advecting > 0, from_below, from_above)
+end
+
+Base.@propagate_inbounds row_face_value(::CentralScheme, u, place, step, advecting, is_near_boundary::Bool) = 0.5 * (u[place - step] + u[place])

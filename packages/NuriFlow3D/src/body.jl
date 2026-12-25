@@ -189,11 +189,10 @@ end
 
 # 부호 거리의 단위 기울기 (바깥 법선).
 function distance_gradient(shape::Shape, position, step::Float64)
-    gradient = zeros(3)
-    for e in 1:3
+    gradient = ntuple(Val(3)) do e
         forward = (position[1] + (e == 1 ? step : 0.0), position[2] + (e == 2 ? step : 0.0), position[3] + (e == 3 ? step : 0.0))
         backward = (position[1] - (e == 1 ? step : 0.0), position[2] - (e == 2 ? step : 0.0), position[3] - (e == 3 ? step : 0.0))
-        gradient[e] = (signed_distance(shape, forward) - signed_distance(shape, backward)) / (2 * step)
+        (signed_distance(shape, forward) - signed_distance(shape, backward)) / (2 * step)
     end
     magnitude = sqrt(gradient[1]^2 + gradient[2]^2 + gradient[3]^2)
     if magnitude < 1e-12

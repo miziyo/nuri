@@ -7,7 +7,7 @@ solver = "flow3d"
 
 [domain]
 lower = [0.0, -20.0, -10.0]
-upper = [1.0, 20.0, 20.0]
+upper = [0.5, 20.0, 20.0]
 
 [geometry]
 stl = "examples/openfoam_tutorials/sloshing_tank_corners.stl"
