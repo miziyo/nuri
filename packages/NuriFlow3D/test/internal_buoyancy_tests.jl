@@ -96,6 +96,26 @@
         nusselt = (0.825 + 0.387 * 1e7^(1 / 6) / (1 + (0.492 / 0.7)^(9 / 16))^(8 / 27))^2
         @test NuriFlow3D.upright_conductance(0.7, 1e7 / 0.2^3, 0.2) * 0.2 ≈ nusselt
         @test NuriFlow3D.upright_conductance(0.7, 0.0, 0.2) == 0.0
+        # 읽은 점이 데워진 층 안에 있으면 식의 온도 차이는 층 밖과의 차이다. 벽 300 K 위, 읽은 점 60 K 위, 층 밖 0 K 위:
+        # 열 0.105 k (R 300)^(1/3) 300을 온도 차이 240 K가 나르므로 막은 0.8배다.
+        warm, still = simulation.heat.samples[1].weights[1].first, findfirst(!=(simulation.heat.samples[1].weights[1].first), 1:length(simulation.heat.temperature))
+        layered = NuriFlow3D.WallTemperatureSample([warm => 1.0], 1.0, nothing)
+        upright = NuriFlow3D.HeatWallPatch(1, 1, patches[1].cell, patches[1].center, (1.0, 0.0, 0.0), 1.0, 1.0, Pair{Int, Float64}[], 1.0)
+        far_film = NuriFlow3D.natural_film(simulation, simulation.heat, upright, layered, FixedWallTemperature(300.0), 1.0)
+        simulation.heat.temperature[warm] = 60.0
+        @test NuriFlow3D.natural_film(simulation, simulation.heat, upright, layered, FixedWallTemperature(300.0), 1.0, Inf, [still => 1.0]) ≈ 0.8 * far_film
+        # 층 밖이 벽보다 뜨거우면 이 식을 쓰지 않는다.
+        simulation.heat.temperature[still] = 400.0
+        @test NuriFlow3D.natural_film(simulation, simulation.heat, upright, layered, FixedWallTemperature(300.0), 1.0, Inf, [still => 1.0]) == 1.0
+        simulation.heat.temperature[[warm, still]] .= 0.0
+        # 옆으로 누운 중력에서 길이 10 m인 바닥의 층은 1 m로 보므로 벽 옆의 점 (1.5 m) 그대로 읽는다. 100 m이면 10 m로 보고, 방의 가운데 (맞은편 벽이 가까워지기 전)에서 멈춘다.
+        depth(height) = begin
+            mesh = simulation.heat.mesh
+            weights = NuriFlow3D.outer_samples(simulation, NuriFlow3D.heat_cells(simulation)[1], mesh.patches, simulation.heat.samples, fill(height, length(mesh.patches)))
+            abs(sum(weight * mesh.centers[number][2] for (number, weight) in weights[1]) - mesh.patches[1].center[2])
+        end
+        @test depth(10.0) ≈ 1.5
+        @test 1.5 < depth(100.0) <= 5.0
         # 이상 기체 (β = 1/T)의 Ra는 가운데 온도의 세제곱에 반비례한다. 300 K의 공기와 500 K의 벽 사이는 400 K다.
         # β가 1/T가 아니면 성질이 온도와 무관하다 (이 시험의 유체와 물).
         @test NuriFlow3D.film_thinning(1 / 300, 300.0, 100.0) ≈ (300 / 400)^3

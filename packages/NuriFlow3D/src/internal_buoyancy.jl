@@ -17,6 +17,7 @@ abstract type WallRadiation end
 - `warmth`: 같은 값을 격자의 칸 배열에 넣은 것. 부력이 읽는다.
 - `face_places`, `port_places`: `mesh`의 면이 격자에서 어느 면인지 (칸, 축, 유량에 곱하는 부호).
 - `samples`: 난류에서 벽 조각마다 온도를 읽는 칸과 무게, 벽에서 잰 거리, 난류 에너지를 읽는 칸.
+- `wall_heights`: 벽 조각마다 유체가 벽을 따라 오르는 길이 (m). `outer_weights`: 데워진 층 밖의 온도를 읽는 온도 번호 => 무게 (`outer_samples`).
 - `radiation`: 기체의 복사 (`GasRadiation`). 없으면 `nothing`이다.
 """
 mutable struct BuoyantHeat <: MarchingHeat
@@ -37,6 +38,7 @@ mutable struct BuoyantHeat <: MarchingHeat
     port_places::Vector{Tuple{CartesianIndex{3}, Int, Int}}
     samples::Vector{WallTemperatureSample}
     wall_heights::Vector{Float64}
+    outer_weights::Vector{Vector{Pair{Int, Float64}}}
     gradients::Vector{NTuple{3, Float64}}
     residual::Vector{Float64}
     damping::Vector{Float64}
@@ -81,9 +83,10 @@ function add_buoyant_heat!(simulation::InternalFlowSimulation, boundaries::Vecto
     heated = flux_excess(maximum(fluxes; init=0.0), conductivity, pull, simulation.nu * capacity / conductivity)
     levels = [start; ports; [level for boundary in moved for level in condition_temperatures(boundary.condition)]]
     count = length(cells)
+    heights = isempty(samples) ? Float64[] : wall_heights(simulation, boundaries, Tuple(Float64.(gravity)))
     heat = BuoyantHeat(mesh, moved, Float64(conductivity), capacity, ports, Float64(expansion), Float64(reference_temperature), Tuple(Float64.(gravity)),
                        max(maximum(levels) - minimum(levels), heated, 1e-6), cells, volumes, fill(start, count), scalar_field(grid), face_places, port_places, samples,
-                       isempty(samples) ? Float64[] : wall_heights(simulation, boundaries, Tuple(Float64.(gravity))), fill((0.0, 0.0, 0.0), count), zeros(count), zeros(count), 0.0, nothing)
+                       heights, outer_samples(simulation, numbers, mesh.patches, samples, heights), fill((0.0, 0.0, 0.0), count), zeros(count), zeros(count), 0.0, nothing)
     simulation.heat = heat
     spread_warmth!(heat)
     return simulation
@@ -163,7 +166,7 @@ function refresh_heat_mesh!(simulation::InternalFlowSimulation, heat::BuoyantHea
     Threads.@threads for number in eachindex(heat.samples)
         patch, sample = mesh.patches[number], heat.samples[number]
         condition = heat.boundaries[patch.boundary].condition
-        film = natural_film(simulation, heat, patch, sample, condition, thermal_film(simulation, sample, diffusivity), heat.wall_heights[number])
+        film = natural_film(simulation, heat, patch, sample, condition, thermal_film(simulation, sample, diffusivity), heat.wall_heights[number], heat.outer_weights[number])
         mesh.patches[number] = turbulent_wall_patch(patch, sample, film, condition)
     end
     return mesh
@@ -226,36 +229,71 @@ function length_along(direction::NTuple{3, Float64}, corners, within)
     return high > low ? high - low : Inf
 end
 
+# 세운 벽을 따라 오르는 난류 자연 대류 층의 두께와 벽의 높이의 비. Eckert와 Jackson (1950)의 식 δ/x = 0.565 Gr^(−1/10) Pr^(−8/15) [1 + 0.494 Pr^(2/3)]^(−1/10)은
+# 공기의 Gr 1e7~1e9에서 0.13~0.08이다.
+const RISING_LAYER_SHARE = 0.1
+
+# 벽 조각마다 데워진 층 밖의 온도를 읽는 칸 (온도 번호 => 무게). 벽 옆에서 읽은 점 (`sample`)에서 한 칸씩 층의 두께까지 나간다.
+# 맞은편 벽이 더 가까워지거나 유체가 끝나면 멈춘다. 층이 벽 옆의 점보다 얇거나 벽이 수평이면 벽 옆의 점 그대로다.
+function outer_samples(simulation::InternalFlowSimulation, numbers, patches, samples, heights)
+    solved, h = solved_faces(simulation), simulation.grid.h
+    found = Vector{Vector{Pair{Int, Float64}}}(undef, length(samples))
+    Threads.@threads for number in eachindex(samples)
+        patch, chosen = patches[number], samples[number].weights
+        depth = isfinite(heights[number]) ? RISING_LAYER_SHARE * heights[number] : 0.0
+        for distance in (WALL_SAMPLE_CELLS * h):h:(depth + h)
+            reach = min(distance, max(depth, WALL_SAMPLE_CELLS * h))
+            point = add3(patch.center, scale3(patch.normal, -reach))
+            cells = sample_cells(simulation, solved, numbers, point)
+            if isempty(cells) || wall_distance(simulation.region, point, 2 * reach) < 0.9 * reach
+                break
+            end
+            chosen = [numbers[cell] => weight for (cell, weight) in cells]
+        end
+        found[number] = chosen
+    end
+    return found
+end
+
 # 벽 온도와 흐름의 온도 차이 (K). 열유속이나 바깥 온도를 정한 벽에서는 막의 두께에 따라 달라진다.
 wall_excess(condition::GivenWallTemperature, patch, level, film, conductivity) = given_temperature(condition, patch) - level
 wall_excess(condition::WallHeatFlux, patch, level, film, conductivity) = condition.flux_W_m2 * film / conductivity
 wall_excess(condition::WallConvection, patch, level, film, conductivity) = (condition.ambient_K - level) / (1 + conductivity / (max(condition.h_W_m2K, floatmin()) * film))
 
 """
-    natural_film(simulation, heat, patch, sample, condition, forced_film, height_m=Inf) -> Float64
+    natural_film(simulation, heat, patch, sample, condition, forced_film, height_m=Inf, outer=sample.weights) -> Float64
 
 자연 대류를 함께 본 막의 두께 (m). 부력의 얇은 층이 칸 하나보다 훨씬 얇으면 벽 옆 칸의 난류 에너지가 거의 0이어서, 흐름의 벽 법칙만으로는 열이
 수십 배 적게 나온다. 큰 벽의 난류 자연 대류는 벽의 길이와 무관하게 h = C k (g β ΔT/(ν α))^(1/3)이므로 이 식을 칸마다 쓸 수 있다.
 세운 벽에서는 벽의 높이 `height_m`까지 본다 (`upright_conductance`). 작은 판에서는 층류의 얇은 층이 열을 더 잘 빼기 때문이다.
 기체의 성질은 벽과 흐름의 가운데 온도에서 본다 (`film_thinning`).
+식의 온도 차이는 벽과 데워진 층 밖 (`outer`)의 차이다. 막은 벽과 `sample` 사이의 저항이므로, 층 안에서 이미 푼 온도 차이의 몫을 뺀다.
 벽 법칙의 막 `forced_film`과 이 식의 막 가운데 얇은 쪽을 쓴다. 칸이 층보다 가늘면 벽 법칙의 막이 더 얇으므로 이 식은 저절로 빠진다.
 """
-function natural_film(simulation::InternalFlowSimulation, heat::BuoyantHeat, patch::HeatWallPatch, sample::WallTemperatureSample, condition::WallHeat, forced_film::Real, height_m::Real=Inf)
+function natural_film(simulation::InternalFlowSimulation, heat::BuoyantHeat, patch::HeatWallPatch, sample::WallTemperatureSample, condition::WallHeat, forced_film::Real, height_m::Real=Inf, outer=sample.weights)
     diffusivity = heat.conductivity / heat.heat_capacity
     level = sum(weight * heat.temperature[number] for (number, weight) in sample.weights)
+    ambient = sum(weight * heat.temperature[number] for (number, weight) in outer)
     lift_up = scale3(heat.gravity, -heat.expansion / (simulation.nu * diffusivity))   # 온도 차이 1 K의 Ra/L³ (1/m³)
     away = -dot3(lift_up, patch.normal)
     along = norm3(add3(lift_up, scale3(patch.normal, away)))
     film = forced_film
     for _ in 1:(condition isa GivenWallTemperature ? 1 : FILM_SWEEPS)
         excess = wall_excess(condition, patch, level, film, heat.conductivity)
-        thinning = film_thinning(heat.expansion, heat.reference_temperature, level + excess / 2)
-        conductance = max(RISING_NUSSELT * cbrt(max(away * excess * thinning, 0.0)),
-                          upright_conductance(simulation.nu / diffusivity, along * abs(excess) * thinning, height_m))
-        film = min(forced_film, 1 / max(conductance, floatmin()))
+        whole = excess + level - ambient   # 벽과 층 밖의 온도 차이
+        if whole * excess <= 0
+            return forced_film
+        end
+        thinning = film_thinning(heat.expansion, heat.reference_temperature, ambient + whole / 2)
+        conductance = max(RISING_NUSSELT * cbrt(max(away * whole * thinning, 0.0)),
+                          upright_conductance(simulation.nu / diffusivity, along * abs(whole) * thinning, height_m))
+        film = min(forced_film, clamp(excess / whole, SMALLEST_LAYER_SHARE, 1.0) / max(conductance, floatmin()))
     end
     return film
 end
+
+# 벽 옆에서 읽은 점까지의 온도 차이는 전체의 이 몫보다 작게 보지 않는다. 층을 거의 다 푼 때에 막이 0이 되지 않게 막는다.
+const SMALLEST_LAYER_SHARE = 0.5
 
 # 막의 두께는 온도 차이의 세제곱근에만 달려 있어서 한 번 되풀이할 때마다 오차가 3분의 1이 된다.
 const FILM_SWEEPS = 6

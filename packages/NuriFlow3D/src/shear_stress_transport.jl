@@ -87,8 +87,12 @@ function update_frequency!(simulation, model::TurbulenceModel, frequency::Freque
             omega[cell] = model.epsilon[cell] / (LOG_LAYER_CMU * model.k[cell])
         end
     end
-    for entries in model.inlets, (outer, _, _, _) in entries
-        omega[outer] = model.epsilon[outer] / max(LOG_LAYER_CMU * model.k[outer], floatmin())
+    for (opening, entries) in zip(simulation.openings, model.inlets)
+        enters = brings_turbulence(opening.port) && inlet_speed(simulation, opening) != 0
+        for (outer, inner, _, _) in entries
+            # 나가는 포트의 바깥 칸은 안쪽 칸과 같다. 안쪽 칸의 ε은 아직 전 단계의 값이라서 ω를 그대로 옮긴다.
+            omega[outer] = enters ? model.epsilon[outer] / max(LOG_LAYER_CMU * model.k[outer], floatmin()) : omega[inner]
+        end
     end
     Threads.@threads for cell in model.free_cells
         k, distance = model.k[cell], model.wall_distance[cell]
