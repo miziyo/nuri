@@ -4,7 +4,7 @@ using Test
 using NuriGrid3D
 using NuriGeometry
 using NuriCore
-import NuriGrid3D: ImplicitRegion, element_quadrature, surface_measure
+import NuriGrid3D: ImplicitRegion, cut_signature, element_quadrature, surface_measure
 
 @testset "NuriGrid3D" begin
     @testset "옥트리 이웃과 2:1 균형" begin
@@ -232,6 +232,25 @@ end
         @test !isa(grown, NuriGrid3D.TouchingShape)
         @test signed_distance(grown, (0.1, 0.0, 0.0)) ≈ signed_distance(shape, (0.0, 0.0, 0.0)) - 0.01
     end
+end
+
+@testset "잘린 모양이 같은 칸 찾기" begin
+    h = 0.1
+    signature(shape, corner) = cut_signature(ImplicitRegion(shape), corner, h)
+    shaft = Cylinder((0.0, 0.0, 1.0), (0.0, 0.0, 1.0), 0.25, 2.0)
+    @test signature(shaft, (0.2, 0.0, 0.31)) == signature(shaft, (0.2, 0.0, 1.27))
+    # 단면의 다른 자리와, 끝면이 지나는 칸은 다르다.
+    @test signature(shaft, (0.2, 0.0, 0.31)) != signature(shaft, (0.2, 0.01, 0.31))
+    @test signature(shaft, (0.2, 0.0, 0.31)) != signature(shaft, (0.2, 0.0, 1.95))
+    notched = ShapeDifference(shaft, Box((0.25, 0.05, 1.0), (0.04, 0.04, 0.1)))
+    @test signature(notched, (0.2, 0.0, 0.31)) == signature(shaft, (0.2, 0.0, 0.31))
+    @test signature(notched, (0.2, 0.0, 1.0)) != signature(shaft, (0.2, 0.0, 1.0))
+    # 평면만 있는 삼각형 도형은 평면으로 적고, 구처럼 나눌 수 없는 도형은 적지 않는다.
+    corners = [(x, y, z) for z in (0.0, 2.0) for (x, y) in ((0.0, 0.0), (0.25, 0.0), (0.0, 0.25))]
+    bar = TriangleMesh(corners, [(1, 3, 2), (4, 5, 6), (1, 2, 5), (1, 5, 4), (2, 3, 6), (2, 6, 5), (3, 1, 4), (3, 4, 6)])
+    @test signature(bar, (0.1, 0.1, 0.31)) !== nothing
+    @test signature(bar, (0.1, 0.1, 0.31)) == signature(bar, (0.1, 0.1, 1.27))
+    @test signature(Sphere((0.0, 0.0, 0.0), 0.25), (0.2, 0.0, 0.0)) === nothing
 end
 
 @testset "파낸 면이 격자선과 겹칠 때의 표면 넓이" begin

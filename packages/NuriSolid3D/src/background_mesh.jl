@@ -322,26 +322,57 @@ const NEGLIGIBLE_VOLUME_FRACTION = 1e-4
     classify_elements!(mesh, elements)
 
 요소마다 상태와 부피 비율 θ를 정한다. 중심의 거리로 확실히 안 (φ < −(√3/2) h) 또는 밖이면 그대로 정한다.
-그 밖에는 형상 경계로 잘라 부피를 잰다 (`cut_element_volume`). 두께가 h보다 훨씬 얇은 조각도 찾는다.
+그 밖에는 형상 경계로 잘라 부피를 잰다 (`cut_element_volume`). 두께가 h보다 훨씬 얇은 조각도 찾는다. 똑같이 잘린 요소는 한 번만 잰다.
 """
 function classify_elements!(mesh::SolidMesh, elements)
     region = shape_region(mesh)
-    Threads.@threads :greedy for element in elements
-        h = element_size(mesh, element)
+    near_boundary = zeros(Bool, length(elements))
+    Threads.@threads :greedy for index in eachindex(elements)
+        element = elements[index]
         distance = signed_distance(mesh.shape, reference_to_physical(mesh, element, (0.0, 0.0, 0.0)))
-        half_diagonal_m = sqrt(3.0) / 2 * h
-        if abs(distance) > half_diagonal_m
-            fraction = distance < 0 ? 1.0 : 0.0
+        if abs(distance) > sqrt(3.0) / 2 * element_size(mesh, element)
+            set_volume_fraction!(mesh, element, distance < 0 ? 1.0 : 0.0)
         else
-            fraction = NuriGrid3D.volume_measure(cut_element_volume(mesh, region, element, DEFAULT_SUBDIVISION_DEPTH)) / h^3
+            near_boundary[index] = true
         end
-        if fraction >= 1 - NEGLIGIBLE_VOLUME_FRACTION
-            mesh.state[element], mesh.volume_fraction[element] = :inside, 1.0
-        elseif fraction <= NEGLIGIBLE_VOLUME_FRACTION
-            mesh.state[element], mesh.volume_fraction[element] = :outside, 0.0
-        else
-            mesh.state[element], mesh.volume_fraction[element] = :cut, fraction
+    end
+    groups = equally_cut_elements(mesh, region, elements[near_boundary])
+    Threads.@threads :greedy for group in groups
+        volume_m3 = NuriGrid3D.volume_measure(cut_element_volume(mesh, region, group[1], DEFAULT_SUBDIVISION_DEPTH))
+        for element in group
+            set_volume_fraction!(mesh, element, volume_m3 / element_size(mesh, element)^3)
         end
     end
     return mesh
+end
+
+function set_volume_fraction!(mesh::SolidMesh, element::Integer, fraction::Real)
+    if fraction >= 1 - NEGLIGIBLE_VOLUME_FRACTION
+        mesh.state[element], mesh.volume_fraction[element] = :inside, 1.0
+    elseif fraction <= NEGLIGIBLE_VOLUME_FRACTION
+        mesh.state[element], mesh.volume_fraction[element] = :outside, 0.0
+    else
+        mesh.state[element], mesh.volume_fraction[element] = :cut, fraction
+    end
+    return nothing
+end
+
+# 크기와 잘린 모양이 같은 요소끼리 묶은 목록 (`NuriGrid3D.cut_signature`). 모양을 적을 수 없는 요소는 혼자 둔다.
+function equally_cut_elements(mesh::SolidMesh, region::ImplicitRegion, elements)
+    signatures = Vector{Union{Nothing, Vector{Int}}}(undef, length(elements))
+    Threads.@threads for index in eachindex(elements)
+        corner = element_lower_corner(mesh, elements[index])
+        signatures[index] = NuriGrid3D.cut_signature(region, corner, element_size(mesh, elements[index]))
+    end
+    groups = Vector{Int}[]
+    group_of = Dict{Tuple{Int, Vector{Int}}, Int}()
+    for (element, signature) in zip(elements, signatures)
+        number = signature === nothing ? 0 : get!(group_of, (mesh.elements[element].level, signature), length(groups) + 1)
+        if number in 1:length(groups)
+            push!(groups[number], element)
+        else
+            push!(groups, [element])
+        end
+    end
+    return groups
 end

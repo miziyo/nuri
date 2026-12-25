@@ -111,18 +111,24 @@ function shifted_matrix(stiffness::SparseMatrixCSC, mass::SparseMatrixCSC, shift
 end
 
 # 블록을 V와 M-직교하게 만들고 서로도 M-직교하게 만든다. 반올림 오차 때문에 두 번 한다. V에 이미 든 방향은 버린다.
-function orthonormal_block(block::Matrix{Float64}, basis::Matrix{Float64}, mass_basis::Matrix{Float64}, mass::SparseMatrixCSC)
-    for _ in 1:2
-        lengths = [sqrt(max(dot(column, mass * column), 0.0)) for column in eachcol(block)]
+# M과의 곱 (`products`)도 같은 식으로 함께 바꾼다. 첫 번에서 많이 줄어든 벡터는 곱의 오차가 커지므로 그 뒤에 한 번만 다시 곱한다.
+function orthonormal_block(block::Matrix{Float64}, basis::Matrix{Float64}, mass_basis::Matrix{Float64}, mass::SparseMatrixCSC,
+                           products::Matrix{Float64}=mass * block)
+    for round in 1:2
+        lengths = [sqrt(max(dot(column, product), 0.0)) for (column, product) in zip(eachcol(block), eachcol(products))]
         nonzero = findall(>(0), lengths)
-        block = block[:, nonzero] ./ transpose(lengths[nonzero])
-        block -= basis * (transpose(mass_basis) * block)
-        decomposition = eigen(Symmetric(transpose(block) * (mass * block)))
+        scales = transpose(lengths[nonzero])
+        coefficients = transpose(mass_basis) * (block[:, nonzero] ./ scales)
+        block = block[:, nonzero] ./ scales .- basis * coefficients
+        products = products[:, nonzero] ./ scales .- mass_basis * coefficients
+        decomposition = eigen(Symmetric(transpose(block) * products))
         kept = findall(>(1e-20), decomposition.values)
         # 크기가 1이던 벡터에서 1e-10보다 적게 남은 방향은 반올림 오차다.
-        block = block * (decomposition.vectors[:, kept] ./ transpose(sqrt.(decomposition.values[kept])))
+        combination = decomposition.vectors[:, kept] ./ transpose(sqrt.(decomposition.values[kept]))
+        block = block * combination
+        products = round == 1 ? mass * block : products * combination
     end
-    return block, mass * block
+    return block, products
 end
 
 # 정해진 시작 벡터 (난수 대신 서로 다른 진동수의 사인): 재현할 수 있게 한다.

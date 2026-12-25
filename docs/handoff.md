@@ -158,6 +158,7 @@
 | 198 | 흔들리는 조립품에서 최대 응력 근처의 요소를 나누기 (2026-12-24) | NuriSolid3D, NuriOperations | `docs/reports/198-assembly-stress-refinement.md`. 붙인 판의 응력이 CalculiX와 0.1~1.1% (앞에서는 4.4~4.7%) |
 | 250 | 구조, 소성, 정상 열전도를 빠르게 (2026-12-25) | NuriGrid3D, NuriHeat3D, NuriSolid3D | `docs/reports/250-faster-solids-and-heat.md`. 소성 약 3배, 정상 열전도 약 3배, 고유 진동 약 1.7배. 답은 같음 |
 | 252 | 유동의 칸 계산을 빠르게, 2D 문제를 칸 1겹으로, 여러 구역의 고체 전도를 암시적으로 (2026-12-25) | NuriFlow3D | `docs/reports/252-faster-flow-and-solid-conduction.md`. 균일 격자 유동이 약 2~4배, 2D는 여기서 다시 약 2배 빠름. 답은 같음 |
+| 253 | 길고 얇은 구조 부품을 빠르게 (2026-12-25) | NuriGrid3D, NuriSolid3D | `docs/reports/253-faster-long-parts.md`. 비틀림 좌굴 약 1.6배, 소성 약 1.8배. 같은 모양으로 잘린 요소는 적분 규칙을 함께 쓰고, 자리가 같은 행렬은 소거 순서를 다시 쓴다. 답은 같음 |
 | 170 | 1D 블록 연결 화면: 블록을 끌어 놓고, 선으로 잇고, 풀고, 그래프를 본다 (2026-12-23) | NuriDiagram (새 패키지), NuriScreen | 화면에서만 만든 RC 회로가 V(1 − e^(−t/RC))와 5.4 µV (5 V의 1.1e-6) 안. 예제 1D 케이스 73개를 모두 읽음 |
 
 - defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
