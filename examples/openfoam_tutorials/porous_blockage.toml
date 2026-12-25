@@ -10,7 +10,7 @@ viscosity = 0.005       # m²/s
 
 [domain]
 lower = [-2.0, -2.0, 0.0]
-upper = [6.0, 2.0, 0.25]
+upper = [6.0, 2.0, 0.125]
 
 [boundary]
 x_min = {type = "inflow", velocity = [1.0, 0.0, 0.0]}

@@ -32,6 +32,55 @@ end
 
 level_cells(level::PoissonLevel) = CartesianIndices((2:level.dims[1] + 1, 2:level.dims[2] + 1, 2:level.dims[3] + 1))
 
+# 줄이 이보다 짧으면 줄마다 드는 준비가 계산보다 크다.
+const SHORTEST_ROW = 8
+
+# 줄을 x 방향으로 잡는가. x 방향이 얇은 영역 (2D 문제)에서는 y 방향으로 잡는다.
+has_rows_along_x(level::PoissonLevel) = level.dims[1] >= min(SHORTEST_ROW, level.dims[2])
+
+"""
+    for_each_cell_row(visit, level)
+
+층의 칸을 줄로 나눠 줄마다 `visit(배열 자리의 범위)`를 부른다. 줄은 여러 스레드에 나눈다.
+"""
+function for_each_cell_row(visit, level::PoissonLevel)
+    places = LinearIndices(level.solution)
+    if has_rows_along_x(level)
+        threaded_rows(level_cells(level)) do iy, iz
+            first_cell = places[2, iy, iz]
+            visit(first_cell:(first_cell + level.dims[1] - 1))
+        end
+    else
+        step = size(level.solution, 1)
+        threaded_rows(cells_across_y(level)) do ix, iz
+            first_cell = places[ix, 2, iz]
+            visit(first_cell:step:(first_cell + step * (level.dims[2] - 1)))
+        end
+    end
+    return nothing
+end
+
+# 적흑 색 하나의 칸만 줄마다 부른다. 색은 번호의 합 (i + j + k)의 홀짝이다.
+function for_each_color_row(visit, level::PoissonLevel, color::Integer)
+    places = LinearIndices(level.solution)
+    if has_rows_along_x(level)
+        threaded_rows(level_cells(level)) do iy, iz
+            first_cell = places[2, iy, iz]
+            visit((first_cell + mod(color - iy - iz, 2)):2:(first_cell + level.dims[1] - 1))
+        end
+    else
+        step = size(level.solution, 1)
+        threaded_rows(cells_across_y(level)) do ix, iz
+            first_cell = places[ix, 2, iz]
+            visit((first_cell + step * mod(color - ix - iz, 2)):(2 * step):(first_cell + step * (level.dims[2] - 1)))
+        end
+    end
+    return nothing
+end
+
+# y 방향 줄의 자리 (x, z 번호). `threaded_rows`는 뒤의 두 번호를 넘긴다.
+cells_across_y(level::PoissonLevel) = CartesianIndices((2:level.dims[2] + 1, 2:level.dims[1] + 1, 2:level.dims[3] + 1))
+
 """
     MultigridPoisson
 
@@ -148,44 +197,44 @@ end
 # 자식 칸의 상대 번호 범위.
 child_offsets(coarse::PoissonLevel) = CartesianIndices((0:coarse.factor[1] - 1, 0:coarse.factor[2] - 1, 0:coarse.factor[3] - 1))
 
+# 거친 칸 줄 (iy, iz)의 자식 줄마다 `visit(그 줄의 첫 자식 칸 자리)`를 부른다.
+function for_each_child_row(visit, coarse::PoissonLevel, fine_places, iy::Integer, iz::Integer)
+    start = child_start(coarse, CartesianIndex(2, iy, iz))
+    for shift_z in 0:(coarse.factor[3] - 1), shift_y in 0:(coarse.factor[2] - 1)
+        visit(fine_places[start[1], start[2] + shift_y, start[3] + shift_z])
+    end
+    return nothing
+end
+
+# 거친 면의 계수: 그 위에 있는 가는 면 계수의 합을 d 방향 묶음 수로 나눈다.
 function restrict_coefficients!(coarse::PoissonLevel, fine::PoissonLevel)
-    coarse_faces = CartesianIndices((2:coarse.dims[1] + 2, 2:coarse.dims[2] + 2, 2:coarse.dims[3] + 2))
-    for coarse_cell in coarse_faces
-        start = child_start(coarse, coarse_cell)
-        for d in 1:3
-            # 거친 면이 영역 안이어야 한다 (다른 두 방향 번호가 안쪽).
-            inside = true
-            for e in 1:3
-                if e != d && coarse_cell[e] > coarse.dims[e] + 1
-                    inside = false
-                end
-            end
-            if !inside
-                continue
-            end
-            # 거친 면 위의 가는 면: d 방향 상대 번호는 0, 다른 방향은 자식 범위 전체.
+    for d in 1:3
+        # d 방향의 면은 칸보다 하나 많다.
+        last_index = (coarse.dims[1] + 1 + (d == 1), coarse.dims[2] + 1 + (d == 2), coarse.dims[3] + 1 + (d == 3))
+        children = CartesianIndices((0:(d == 1 ? 0 : coarse.factor[1] - 1), 0:(d == 2 ? 0 : coarse.factor[2] - 1), 0:(d == 3 ? 0 : coarse.factor[3] - 1)))
+        threaded_slabs(CartesianIndices((2:last_index[1], 2:last_index[2], 2:last_index[3]))) do coarse_cell
+            start = child_start(coarse, coarse_cell)
             total = 0.0
-            for shift in child_offsets(coarse)
-                if shift[d] != 0
-                    continue
-                end
+            @inbounds for shift in children
                 total += fine.face_coefficient[start + shift, d]
             end
-            coarse.face_coefficient[coarse_cell, d] = total / coarse.factor[d]
+            @inbounds coarse.face_coefficient[coarse_cell, d] = total / coarse.factor[d]
         end
     end
     return coarse
 end
 
 function update_inverse_diagonal!(level::PoissonLevel)
-    level.inverse_diagonal .= 0.0
-    for cell in level_cells(level)
-        diagonal = 0.0
-        for d in 1:3
-            diagonal -= level.face_coefficient[cell, d] + level.face_coefficient[cell + unit_offset(d), d]
-        end
-        if abs(diagonal) > 1e-12
-            level.inverse_diagonal[cell] = 1 / diagonal
+    coefficient, inverse_diagonal = level.face_coefficient, level.inverse_diagonal
+    _, step_y, step_z = index_steps(inverse_diagonal)
+    component_step = length(inverse_diagonal)
+    for_each_cell_row(level) do cells
+        @inbounds @simd ivdep for cell in cells
+            in_y, in_z = cell + component_step, cell + 2 * component_step
+            diagonal = -(coefficient[cell] + coefficient[cell + 1])
+            diagonal -= coefficient[in_y] + coefficient[in_y + step_y]
+            diagonal -= coefficient[in_z] + coefficient[in_z + step_z]
+            inverse_diagonal[cell] = ifelse(abs(diagonal) > 1e-12, 1 / diagonal, 0.0)
         end
     end
     for (cell, coefficient) in level.anchors
@@ -210,14 +259,20 @@ result = A φ (모든 안쪽 칸).
 function apply_operator!(result, level::PoissonLevel, field)
     wrap_level!(field, level)
     coefficient = level.face_coefficient
-    threaded_slabs(level_cells(level)) do cell
-        total = 0.0
-        @inbounds for d in 1:3
-            offset = unit_offset(d)
-            total += coefficient[cell + offset, d] * (field[cell + offset] - field[cell])
-            total += coefficient[cell, d] * (field[cell - offset] - field[cell])
+    _, step_y, step_z = index_steps(field)
+    component_step = length(field)
+    for_each_cell_row(level) do cells
+        @inbounds @simd ivdep for cell in cells
+            in_y, in_z = cell + component_step, cell + 2 * component_step
+            here = field[cell]
+            total = coefficient[cell + 1] * (field[cell + 1] - here)
+            total += coefficient[cell] * (field[cell - 1] - here)
+            total += coefficient[in_y + step_y] * (field[cell + step_y] - here)
+            total += coefficient[in_y] * (field[cell - step_y] - here)
+            total += coefficient[in_z + step_z] * (field[cell + step_z] - here)
+            total += coefficient[in_z] * (field[cell - step_z] - here)
+            result[cell] = total
         end
-        @inbounds result[cell] = total
     end
     for (cell, anchor) in level.anchors
         result[cell] -= anchor * field[cell]
@@ -227,8 +282,11 @@ end
 
 function compute_residual!(level::PoissonLevel)
     apply_operator!(level.residual, level, level.solution)
-    threaded_slabs(level_cells(level)) do cell
-        @inbounds level.residual[cell] = level.source[cell] - level.residual[cell]
+    (; residual, source) = level
+    for_each_cell_row(level) do cells
+        @inbounds @simd ivdep for cell in cells
+            residual[cell] = source[cell] - residual[cell]
+        end
     end
     return level
 end
@@ -254,46 +312,79 @@ function smooth_color!(level::PoissonLevel, color::Integer)
     coefficient = level.face_coefficient
     field = level.solution
     wrap_level!(field, level)
-    threaded_slabs(level_cells(level)) do cell
-        if (cell[1] + cell[2] + cell[3]) % 2 != color
-            return
+    source, inverse_diagonal = level.source, level.inverse_diagonal
+    _, step_y, step_z = index_steps(field)
+    component_step = length(field)
+    for_each_color_row(level, color) do cells
+        @inbounds @simd ivdep for cell in cells
+            in_y, in_z = cell + component_step, cell + 2 * component_step
+            neighbor_sum = coefficient[cell + 1] * field[cell + 1]
+            neighbor_sum += coefficient[cell] * field[cell - 1]
+            neighbor_sum += coefficient[in_y + step_y] * field[cell + step_y]
+            neighbor_sum += coefficient[in_y] * field[cell - step_y]
+            neighbor_sum += coefficient[in_z + step_z] * field[cell + step_z]
+            neighbor_sum += coefficient[in_z] * field[cell - step_z]
+            # 고립 칸 (몸 안)은 그대로 둔다.
+            inverse = inverse_diagonal[cell]
+            field[cell] = ifelse(inverse == 0.0, field[cell], (source[cell] - neighbor_sum) * inverse)
         end
-        @inbounds inverse = level.inverse_diagonal[cell]
-        if inverse == 0.0
-            return
-        end
-        neighbor_sum = 0.0
-        @inbounds for d in 1:3
-            offset = unit_offset(d)
-            neighbor_sum += coefficient[cell + offset, d] * field[cell + offset]
-            neighbor_sum += coefficient[cell, d] * field[cell - offset]
-        end
-        @inbounds field[cell] = (level.source[cell] - neighbor_sum) * inverse
     end
     return nothing
 end
 
 function restrict_residual!(coarse::PoissonLevel, fine::PoissonLevel)
-    threaded_slabs(level_cells(coarse)) do coarse_cell
-        start = child_start(coarse, coarse_cell)
-        total = 0.0
-        @inbounds for child in child_offsets(coarse)
-            total += fine.residual[start + child]
+    source, residual = coarse.source, fine.residual
+    coarse_places, fine_places = LinearIndices(source), LinearIndices(residual)
+    threaded_rows(level_cells(coarse)) do iy, iz
+        coarse_start = coarse_places[2, iy, iz]
+        @inbounds for cell in coarse_start:(coarse_start + coarse.dims[1] - 1)
+            source[cell] = 0.0
         end
-        @inbounds coarse.source[coarse_cell] = total
+        for_each_child_row(coarse, fine_places, iy, iz) do fine_start
+            add_child_row!(source, residual, coarse_start, fine_start, coarse.dims[1], coarse.factor[1])
+        end
     end
     return coarse
 end
 
+# 자식 칸 한 줄의 값을 거친 칸에 더한다.
+function add_child_row!(source, residual, coarse_start, fine_start, count, factor)
+    if factor == 2
+        @inbounds @simd ivdep for n in 0:(count - 1)
+            source[coarse_start + n] = (source[coarse_start + n] + residual[fine_start + 2n]) + residual[fine_start + 2n + 1]
+        end
+    else
+        @inbounds @simd ivdep for n in 0:(count - 1)
+            source[coarse_start + n] += residual[fine_start + n]
+        end
+    end
+    return nothing
+end
+
 function prolong_correction!(fine::PoissonLevel, coarse::PoissonLevel)
-    threaded_slabs(level_cells(coarse)) do coarse_cell
-        start = child_start(coarse, coarse_cell)
-        @inbounds correction = coarse.solution[coarse_cell]
-        @inbounds for child in child_offsets(coarse)
-            fine.solution[start + child] += correction
+    solution, correction = fine.solution, coarse.solution
+    coarse_places, fine_places = LinearIndices(correction), LinearIndices(solution)
+    threaded_rows(level_cells(coarse)) do iy, iz
+        for_each_child_row(coarse, fine_places, iy, iz) do fine_start
+            add_parent_row!(solution, correction, fine_start, coarse_places[2, iy, iz], coarse.dims[1], coarse.factor[1])
         end
     end
     return fine
+end
+
+# 거친 칸 한 줄의 보정을 자식 칸에 더한다.
+function add_parent_row!(solution, correction, fine_start, coarse_start, count, factor)
+    if factor == 2
+        @inbounds @simd ivdep for n in 0:(count - 1)
+            solution[fine_start + 2n] += correction[coarse_start + n]
+            solution[fine_start + 2n + 1] += correction[coarse_start + n]
+        end
+    else
+        @inbounds @simd ivdep for n in 0:(count - 1)
+            solution[fine_start + n] += correction[coarse_start + n]
+        end
+    end
+    return nothing
 end
 
 """
@@ -332,17 +423,25 @@ function precondition!(poisson::MultigridPoisson, output, input)
 end
 
 function interior_dot(level::PoissonLevel, first, second)
+    places = LinearIndices(first)
     total = 0.0
-    @inbounds for cell in level_cells(level)
-        total += first[cell] * second[cell]
+    for iz in 2:(level.dims[3] + 1), iy in 2:(level.dims[2] + 1)
+        first_cell = places[2, iy, iz]
+        @inbounds @simd for cell in first_cell:(first_cell + level.dims[1] - 1)
+            total += first[cell] * second[cell]
+        end
     end
     return total
 end
 
 function interior_max_abs(level::PoissonLevel, field)
+    places = LinearIndices(field)
     largest = 0.0
-    @inbounds for cell in level_cells(level)
-        largest = max(largest, abs(field[cell]))
+    for iz in 2:(level.dims[3] + 1), iy in 2:(level.dims[2] + 1)
+        first_cell = places[2, iy, iz]
+        @inbounds @simd for cell in first_cell:(first_cell + level.dims[1] - 1)
+            largest = max(largest, abs(field[cell]))
+        end
     end
     return largest
 end
@@ -389,8 +488,10 @@ function solve_poisson!(poisson::MultigridPoisson, solution, source; tolerance::
     residual = finest.residual
     apply_operator!(residual, finest, solution)
     add_coupling!(residual, coupling, solution)
-    for cell in level_cells(finest)
-        residual[cell] = source[cell] - residual[cell]
+    for_each_cell_row(finest) do cells
+        @inbounds @simd ivdep for cell in cells
+            residual[cell] = source[cell] - residual[cell]
+        end
     end
     residual_norm = interior_max_abs(finest, residual)
     if residual_norm <= tolerance
@@ -411,22 +512,35 @@ function solve_poisson!(poisson::MultigridPoisson, solution, source; tolerance::
         if curvature == 0
             return (iteration, residual_norm)
         end
-        alpha = rho / curvature
-        for cell in level_cells(finest)
-            solution[cell] += alpha * direction[cell]
-            cg_residual[cell] -= alpha * product[cell]
-        end
+        advance_solution!(finest, solution, cg_residual, direction, product, rho / curvature)
         residual_norm = interior_max_abs(finest, cg_residual)
         if residual_norm <= tolerance
             return (iteration, residual_norm)
         end
         precondition!(poisson, preconditioned, cg_residual)
         rho_next = interior_dot(finest, cg_residual, preconditioned)
-        beta = rho_next / rho
+        advance_direction!(finest, direction, preconditioned, rho_next / rho)
         rho = rho_next
-        for cell in level_cells(finest)
+    end
+    return (max_iterations, residual_norm)
+end
+
+# 켤레 기울기법의 두 갱신: x ← x + α p, r ← r − α A p와 p ← z + β p.
+function advance_solution!(level::PoissonLevel, solution, residual, direction, product, alpha)
+    for_each_cell_row(level) do cells
+        @inbounds @simd ivdep for cell in cells
+            solution[cell] += alpha * direction[cell]
+            residual[cell] -= alpha * product[cell]
+        end
+    end
+    return nothing
+end
+
+function advance_direction!(level::PoissonLevel, direction, preconditioned, beta)
+    for_each_cell_row(level) do cells
+        @inbounds @simd ivdep for cell in cells
             direction[cell] = preconditioned[cell] + beta * direction[cell]
         end
     end
-    return (max_iterations, residual_norm)
+    return nothing
 end

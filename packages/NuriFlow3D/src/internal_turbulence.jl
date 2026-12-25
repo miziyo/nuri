@@ -48,7 +48,7 @@ function start_turbulence!(simulation, intensity, mixing_length, is_standard::Bo
     pocket_velocity = fill(NaN, (array_size(grid)..., 3))
     pocket_velocity[pockets] .= 0.0
     model = TurbulenceModel(intensity, mixing_length, k, epsilon, copy(k), copy(epsilon), zeros(array_size(grid)), zeros(array_size(grid)), zeros(array_size(grid)), distance,
-                            free_cells, wall_cells, side_areas(grid, cuts), fill(simulation.nu, (array_size(grid)..., 3, 3)), fill(simulation.nu, (array_size(grid)..., 3)),
+                            free_cells, cells_near_fluid(cuts.distance, h), wall_cells, side_areas(grid, cuts), fill(simulation.nu, (array_size(grid)..., 3, 3)), fill(simulation.nu, (array_size(grid)..., 3)),
                             [], copy(simulation.u), (cuts.aperture .> 0) .| (cuts.distance .> 0), area_jumps(grid, simulation.region, cuts),
                             flux_shares(cuts.aperture), zeros(array_size(grid)..., 3, 3),
                             pockets, pocket_velocity, is_standard, nothing)
@@ -97,6 +97,19 @@ function fill_incoming_turbulence!(simulation::InternalFlowSimulation)
     model.epsilon[is_fluid] .= sum(inlet -> inlet.epsilon, inlets) / length(inlets)
     update_viscosity!(simulation, model)
     return simulation
+end
+
+# 옆면으로 유체가 지나갈 수 있는 칸: 자기나 바로 옆 칸의 속도 면이 벽 속으로 한 칸 (h)보다 깊지 않다. 유령 칸 가운데 위쪽 겹만 넣는다.
+function cells_near_fluid(distance, h::Float64)
+    sizes = size(distance)[1:3]
+    all_cells = CartesianIndices(sizes)
+    is_near = falses(sizes)
+    for cell in all_cells
+        if any(d -> distance[cell, d] > -h, 1:3)
+            is_near[intersect(all_cells, cell - oneunit(cell):cell + oneunit(cell))] .= true
+        end
+    end
+    return filter(cell -> is_near[cell], vec(collect(CartesianIndices(map(n -> 2:n, sizes)))))
 end
 
 # 속도 면 (cell, d)의 운동량 칸과 e 방향 아래 이웃 칸 사이의 열린 넓이 비율. 두 칸이 같은 값을 쓰므로 주고받는 힘이 같다.
@@ -356,7 +369,7 @@ end
 function share_flux!(model::TurbulenceModel)
     flux, share, side_flux = model.flux, model.lower_share, model.side_flux
     sizes = size(flux)[1:3]
-    threaded_slabs(CartesianIndices(map(n -> 2:n, sizes))) do cell
+    Threads.@threads for cell in model.near_cells
         @inbounds for d in 1:3
             before = cell - unit_offset(d)
             lower_part, upper_part = 0.0, 0.0
@@ -547,7 +560,6 @@ function update_face_viscosity!(simulation, model::TurbulenceModel)
     grid, cuts, nu = simulation.grid, simulation.cuts, simulation.nu
     h = grid.h
     lowest_speed = 1e-6 * simulation.reference_velocity
-    upper = array_size(grid)
     # 벽에 가까운 면의 거리와 마찰 속도 (두 칸의 평균)
     face_mean(field, cell, d) = @inbounds begin
         first_value, second_value = field[cell], field[cell - unit_offset(d)]
@@ -558,7 +570,7 @@ function update_face_viscosity!(simulation, model::TurbulenceModel)
         distance > 0 ? distance : cuts.aperture[cell, d] * h / 4
     end
     # e 방향 아래 이웃과의 사이 점성
-    function between(cell, d, e)
+    Base.@propagate_inbounds function between(cell, d, e)
         other = cell - unit_offset(e)
         first_gap, second_gap = face_gap(cell, d), face_gap(other, d)
         nearest = min(first_gap, second_gap)
@@ -576,8 +588,8 @@ function update_face_viscosity!(simulation, model::TurbulenceModel)
         back = unit_offset(d)
         return nu + (eddy[cell] + eddy[other] + eddy[cell - back] + eddy[other - back]) / 4
     end
-    threaded_slabs(CartesianIndices(ntuple(a -> 2:upper[a], 3))) do cell
-        for d in 1:3
+    Threads.@threads for cell in model.near_cells
+        @inbounds for d in 1:3
             if cuts.distance[cell, d] <= -h
                 continue
             end

@@ -16,7 +16,7 @@ exponent = 3.0
 
 [domain]
 lower = [-5.0, -1.5, 0.0]
-upper = [5.0, 2.5, 0.25]
+upper = [5.0, 2.5, 0.125]
 
 [boundary]
 x_min = {type = "inflow", velocity = [1.0, 0.0, 0.0]}

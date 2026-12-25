@@ -7,18 +7,18 @@ solver = "flow3d"
 
 [domain]
 lower = [-18.0, 0.0, 0.0]
-upper = [90.0, 1.5, 54.0]
+upper = [90.0, 0.75, 54.0]
 
 [[free_surface.shapes]]
 type = "box"
-center = [-9.0, 0.75, 10.0]
+center = [-9.0, 0.375, 10.0]
 size = [18.0, 10.0, 20.0]
 
 [geometry]
 stl = "examples/openfoam_tutorials/weir.stl"
 
 [boundary]
-x_min = {type = "liquid_inflow", flow_rate = 112.5, follow_surface = true}
+x_min = {type = "liquid_inflow", flow_rate = 56.25, follow_surface = true}
 x_max = "open"
 y_min = "slip"
 y_max = "slip"
@@ -31,12 +31,12 @@ cell_size = 0.75
 
 [[report.gauges]]
 name = "upstream"
-point = [-9.0, 0.75, 0.0]
+point = [-9.0, 0.375, 0.0]
 
 [[report.gauges]]
 name = "crest"
-point = [7.5, 0.75, 0.0]
+point = [7.5, 0.375, 0.0]
 
 [[report.gauges]]
 name = "downstream"
-point = [60.0, 0.75, 0.0]
+point = [60.0, 0.375, 0.0]

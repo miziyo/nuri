@@ -33,7 +33,7 @@ end
 
 # 정상 해가 하나가 아니다: 처음 흔들림에 따라 소용돌이가 12개나 13개가 된다. OpenFOAM과 같은 12개가 되게 온도를 물결 모양으로 시작한다.
 function twelve_rolls(cells_per_metre)
-    grid = StaggeredGrid((0.0, 0.0, 0.0), 1 / cells_per_metre, (9 * cells_per_metre, cells_per_metre, 2))
+    grid = StaggeredGrid((0.0, 0.0, 0.0), 1 / cells_per_metre, (9 * cells_per_metre, cells_per_metre, 1))
     insulated = SideHeat(:gradient, 0.0)
     start(x) = 301 - x[2] - 0.3 * sin(pi * x[2]) * cos(11 * pi * x[1] / 9)
     heat = BoxHeat(grid; diffusivity=1e-3, expansion=1e-3, reference_temperature=300.0, gravity=(0.0, -9.81, 0.0), initial_temperature=start,
@@ -68,8 +68,8 @@ function compare_benard()
                 maximum(abs, fine_speeds), maximum(abs, coarse_speeds), roll_count(fine_speeds), roll_count(coarse_speeds))
         for (cells, limit) in ((16, 0.05), (32, 0.02))
             simulation = twelve_rolls(cells)
-            nusselt = side_heat_flow(simulation, 2, :lower) / (1e-3 * 9 * 2 / cells)
-            speeds = [velocity_at(simulation, (x, 0.5, 1 / cells))[2] for x in 0.01:0.02:9]
+            nusselt = side_heat_flow(simulation, 2, :lower) / (1e-3 * 9 / cells)
+            speeds = [velocity_at(simulation, (x, 0.5, 0.5 / cells))[2] for x in 0.01:0.02:9]
             @printf("OPENFOAM benard cells=%d Nu=%.4f v_max=%.5f rolls=%d\n", cells, nusselt, maximum(abs, speeds), roll_count(speeds))
             @test roll_count(speeds) == roll_count(fine_speeds)
             @test nusselt ≈ floor_nusselt(fine) rtol = limit
@@ -178,7 +178,7 @@ function compare_capillary()
     @testset "모세관을 오르는 물 (interFoam capillaryRise)" begin
         recorder = solve_tutorial("capillary_rise").history
         times = recorded_column(recorder, "time_s")
-        levels = recorded_column(recorder, "liquid_volume_m3") ./ (2e-4 * 1e-3)
+        levels = recorded_column(recorder, "liquid_volume_m3") ./ (1e-4 * 1e-3)
         checked = 0.01:0.01:0.5
         exact, balance = capillary_column(checked)
         worst(values) = maximum(abs.(values .- exact)) / balance
@@ -302,7 +302,7 @@ end
 
 # 위아래로 대칭인 흐름이라 그대로 두면 소용돌이가 늦게 자란다. 처음 속도에 작은 흔들림을 넣는다.
 function porous_wake(cells_per_metre; settle=100.0, end_time=150.0)
-    grid = StaggeredGrid((-2.0, -2.0, 0.0), 1 / cells_per_metre, (8 * cells_per_metre, 4 * cells_per_metre, 2))
+    grid = StaggeredGrid((-2.0, -2.0, 0.0), 1 / cells_per_metre, (8 * cells_per_metre, 4 * cells_per_metre, 1))
     zone = PorousZone((-0.5, -0.5, -1.0), (0.5, 0.5, 1.0), (1000.0, 1000.0, 1000.0))
     start(x) = (1.0, 0.05 * exp(-(x[1] - 1)^2 - x[2]^2), 0.0)
     simulation = FlowSimulation(grid, DomainBoundaries((VelocityBC((1.0, 0.0, 0.0)), SlipBC(), SlipBC()), (OutflowBC(), SlipBC(), SlipBC()));
@@ -368,7 +368,7 @@ function compare_mixer()
         bands = zeros(25, 3)
         monitor(simulation, _) = simulation.time >= 1.0 && add_mixer_bands!(bands, simulation)
         elapsed = @elapsed result = solve_tutorial("mixer_vessel"; monitor=monitor)
-        torque = Dict(result.report)["torque_N_m_mean"] / 0.00325   # 깊이 1 m마다
+        torque = Dict(result.report)["torque_N_m_mean"] / 0.001625   # 깊이 1 m마다
         for (name, limited) in (("mixer_vessel_x4", true), ("mixer_vessel_x2", false), ("mixer_vessel", false))
             profile = read_cells(name)
             areas = [bands[round(Int, row.radius / MIXER_BAND + 0.5), :] for row in profile]
