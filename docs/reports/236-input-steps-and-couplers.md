@@ -33,7 +33,7 @@
 - NuriNetwork, NuriSystem, NuriDiagram의 시험과 정리 규칙을 모두 통과했다.
 - 새 시험 (`packages/NuriNetwork/test/equation_component.jl` 6-3, 6-4): 입력이 뛰는 조임 회로와 Newton 반복의 끝.
 - 새 시험 (`packages/NuriNetwork/test/moist_air_mixture.jl`): 물성, 야코비안, 닫힌 체적의 보존, 원천, 분리, 습공기 부품과의 일치, 케이스 파일.
-- 예제 128개: 맞음 97, 다름 10, 못 풂 21 (전에는 92, 7, 29). 전에 맞던 92개는 모두 그대로 맞는다.
+- 예제 128개: 맞음 97, 다름 8, 못 풂 23 (전에는 92, 7, 29). 전에 맞던 92개는 모두 그대로 맞는다.
 
 | 새로 풀린 예제 | 가장 큰 차이 | 걸린 시간 |
 |---|---|---|
@@ -43,7 +43,7 @@
 | `PipeFlowWithEntrainedWaterDroplets` | 1.1e-6 | 19 s |
 | `SimpleDehumidifier` | 2.5e-6 | 12 s |
 | `EngineCoolingSystem` | 1.3e-4 (다름) | 88 s |
-| `WaterHammerEffect` | 5.8e-4 (다름) | 28 s |
+| `WaterHammerEffect` | 2.6e-4 (다름) | 28 s |
 | `MedicalVentilatorWithLungModel` | 6.4e-4 (다름) | 242 s (대부분 첫 번역 시간) |
 
 ## 명세와 다른 점
@@ -57,20 +57,20 @@
   결과가 4.8e-6으로 맞는다.
 - `EngineCoolingSystem`은 허용 오차 1e-7로 푼다. 1e-8에서는 유량이 0에 가까운 조임 때문에 걸음이 매우 작아진다.
   1e-6으로 풀어도 차이가 같다. 정답 쪽의 허용 오차 (1e-3)가 차이의 까닭으로 보인다. 더 엄격한 정답으로 확인하지는 않았다.
-- `WaterHammerEffect`의 차이 5.8e-4의 원인은 아직 모른다.
+- `WaterHammerEffect`의 차이 2.6e-4의 원인은 아직 모른다.
 - `MedicalVentilatorWithLungModel`의 차이는 압축기가 켜지는 짧은 순간의 온도에만 있다 (약 0.002 K). 압력과 유량은 2e-5 안에서 맞는다.
   까닭은 아직 모른다.
 - 습공기의 비열과 엔탈피는 Simscape처럼 따로 표에서 읽는다. 그래서 닫힌 체적의 에너지는 드나든 에너지의 약 2e-5만큼 어긋난다.
 - 미량 기체와 물방울의 키는 블록 연결 화면의 목록에 아직 나오지 않는다. 케이스 파일에서만 쓸 수 있다.
 - `VehicleHVACSystem`과 `AircraftEnvironmentalControlSystem`은 풀리기 시작하지만 28분과 31분에도 끝나지 않아 멈췄다.
-  연료 전지와 수전해 예제는 기체 원천 포트가 있는 자체 부품이 더 필요하다. 산소 발생기는 상태 기계 (Stateflow)가 더 필요하다.
+  연료 전지는 700기압 수소 탱크의 감압 밸브가 시작 순간에 풀리지 않는다. 수전해는 시간 걸음이 매우 작아 끝나지 않는다. 산소 발생기는 상태 기계 (Stateflow)가 더 필요하다.
 - 입력을 나누어 따라가는 일은 60번이 한계다. 매우 큰 변화에서는 여전히 실패할 수 있다.
 
 ## 다른 툴보다 덜 정확하거나 느린 것
 
 - `EngineCoolingSystem` (88 s), `PneumaticActuationCircuit` (88 s), `BuildingVentilation` (78 s)은 푸는 데 1분이 넘는다.
 - `PneumaticActuatorWithHumidity` (약 130~150 s)와 `GammaStirlingEngine` (280초 안에 끝나지 않음)은 아직 느리다.
-- `WaterHammerEffect`는 5.8e-4, `MedicalVentilatorWithLungModel`은 6.4e-4, `EngineCoolingSystem`은 1.3e-4 다르다.
+- `WaterHammerEffect`는 2.6e-4, `MedicalVentilatorWithLungModel`은 6.4e-4, `EngineCoolingSystem`은 1.3e-4 다르다.
 
 ## 질문
 
