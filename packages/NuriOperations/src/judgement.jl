@@ -554,7 +554,7 @@ const LARGEST_FLOW_IMBALANCE = 1e-3
 
 function result_checks(result::NuriFlow3D.FlowCaseResult)
     simulation = result.simulation
-    if !isa(simulation, NuriFlow3D.AbstractInternalFlow)
+    if !is_internal_flow(result)
         return JsonRecord[]
     elseif result.history !== nothing
         found = [turbulence_check(result), start_check(result)]

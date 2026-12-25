@@ -88,6 +88,7 @@ function external_flow_keys()
         table("grid", [
             choice("type", ["uniform", "octree"], "uniform: 같은 칸, octree: 몸 근처만 가는 칸"; default="uniform"),
             number("cell_size", "m", "칸의 크기 (octree에서는 가장 가는 칸)"; auto=true, default="auto", positive=true),
+            choice("body_surface", ["auto", "cut", "smooth"], "cut: 몸의 표면으로 칸을 자른다 (2차 정확), smooth: 표면을 두 칸 폭으로 번지게 한다 (1차 정확). 자동: 쓸 수 있으면 cut"; default="auto"),
             number("cells_across_body", "", "octree: 몸의 가장 얇은 변에 둘 칸의 수. cell_size가 자동일 때 쓴다"; auto=true, default="auto", positive=true),
             number("max_hours", "h", "octree: 자동으로 칸을 고를 때 풀이 시간의 한도"; auto=true, default="auto", positive=true),
             key("levels", :integer, "octree: 가장 큰 칸 = cell_size × 2^levels"; auto=true, default="auto"),
@@ -105,7 +106,7 @@ function external_flow_keys()
             number("reference_area", "m²", "힘 계수의 넓이"; positive=true), number("reference_velocity", "m/s", "힘 계수의 속도"; positive=true),
             number("reference_length", "m", "Strouhal 수의 길이"; positive=true),
             choice("force_method", ["control_volume", "surface"], "힘을 재는 방법"; default="control_volume"),
-            key("force_box_margin", :integer, "힘을 재는 상자와 몸 사이의 칸 수"; default=4),
+            key("force_box_margin", :integer, "힘을 재는 상자와 몸 사이의 칸 수 (옥트리에서 몸의 표면으로 칸을 자르면 2)"; default=4),
             report_point_keys()...,
         ], "보고할 값"),
         table("output", [vtk_key(), history_key("단계마다 힘을 적을 CSV의 경로. 몸이 없으면 probes의 속도를 적는다")], "결과 파일"),

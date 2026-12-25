@@ -547,7 +547,7 @@ end
 # 내부 유동: 벽의 압력과, 유체 안을 고른 간격으로 잰 3D 표본 (`volume`). 시간에 따라 변하면 남긴 시각마다 잰다. 화면이 표본을 잘라 단면의 속도와 압력을 그린다.
 function write_result_view(folder, case, result::NuriFlow3D.FlowCaseResult, object)
     simulation = result.simulation
-    if !isa(simulation, NuriFlow3D.AbstractInternalFlow)
+    if !is_internal_flow(result)
         return nothing
     end
     catalog = numbered_faces(case)

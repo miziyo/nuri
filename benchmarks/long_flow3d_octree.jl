@@ -5,7 +5,9 @@
 #           `sphere auto`: 칸 수를 자동으로 고른다 (작업 107e, 예상 시간 30분 안).
 #   dfg:    DFG 3D-1Z (examples/flow3d/dfg_3d_1z_octree.toml, 원기둥 둘레 H/64). 판정 c_D ∈ [6.05, 6.25], Δp ∈ [0.165, 0.175].
 #   dfg3z:  DFG 3D-3Z (examples/flow3d/dfg_3d_3z_octree.toml). 기준 c_D,max 3.2978 (Bayraktar·Mierka·Turek 2012). 판정 3% 안.
-#           c_L,min은 기준 −0.0110과 차이 0.02 안 (작업 107c. H/64는 −0.052로 불합격, H/128은 −0.0045).
+#           c_L,min은 기준 −0.0110과 차이 0.02 안. 작업 254 (표면으로 칸을 자름): H/96은 3.345, −0.0079로 합격,
+#           H/64는 3.433, −0.050으로 불합격.
+#           `dfg3z 96`: 원기둥 둘레 H/96, 후류 H/48. 약 3시간 걸린다 (스레드 1개, 다른 계산과 함께).
 #           `dfg3z 128`: 원기둥 둘레 H/128 (단계 4). c_D,max는 t ≈ 4 s에 오므로 end_time 4.5 s까지만 푼다.
 #   dfg2d:  DFG 2D-1 (Re 20)을 z로 얇은 옥트리 격자로 푼다. 기준 c_D 5.5795 (판정 3% 안), c_L 0.0106 (차이 0.02 안).
 #           `dfg2d 128`: 원기둥 둘레 H/128. 둘 다 t = 4 s까지. H/64는 약 2분이다.
@@ -104,8 +106,12 @@ else
             params["grid"]["cell_size"] = 0.41 / 128
             params["grid"]["levels"] = 4
             params["time"]["end_time"] = 4.5
+        elseif resolution == 96
+            params["grid"]["cell_size"] = 0.41 / 96
+            params["grid"]["refine_boxes"][1]["cell_size"] = 0.41 / 48
+            params["time"]["end_time"] = 5.0
         elseif resolution != 64
-            throw(ArgumentError("dfg3z resolution must be 64 or 128"))
+            throw(ArgumentError("dfg3z resolution must be 64, 96 or 128"))
         end
         history_path = joinpath(tempdir(), "nuri_dfg_3d3z_octree_h$(resolution).csv")
         params["output"] = Dict{String, Any}("history" => history_path)
@@ -115,7 +121,7 @@ else
             resolution, Int(report["cells"]), result.run_status.steps, report["force_coefficient_x_max"],
             report["force_coefficient_y_max"], report["force_coefficient_y_min"], report["delta_p_Pa"], history_path, elapsed)
         @test abs(report["force_coefficient_x_max"] / 3.2978 - 1) < 0.03
-        # 양력 판정 (작업 107c). H/64는 지금 −0.052로 불합격한다. 한계를 넓히지 않는다.
+        # 양력 판정 (작업 107c). H/64는 −0.050으로 불합격한다. 한계를 넓히지 않는다.
         @test abs(report["force_coefficient_y_min"] + 0.0110) < 0.02
     end
 end

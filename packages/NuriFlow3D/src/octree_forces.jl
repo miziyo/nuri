@@ -148,7 +148,7 @@ end
     F(tⁿ⁺¹ᐟ²) = ½ (Tⁿ + Tⁿ⁺¹) + Pⁿ⁺¹ − (Mⁿ⁺¹ − Mⁿ)/dt
 
 T는 상자 둘레 수송·점성 몫, P는 이번 단계 압력 몫, M = ρ Σ V_c u_c는 상자 안 운동량이다.
-필드: `times`, `forces` (N).
+필드: `times`, `forces` (N). `torques`는 비어 있다 (도는 몸은 옥트리에서 풀지 않는다).
 """
 mutable struct OctreeForceRecorder
     inside::Vector{Bool}
@@ -156,6 +156,7 @@ mutable struct OctreeForceRecorder
     forces::Vector{NTuple{3, Float64}}
     surface_times::Vector{Float64}
     surface_forces::Vector{NTuple{3, Float64}}
+    torques::Vector{Float64}
     previous_time::Float64
     previous_momentum::NTuple{3, Float64}
     previous_transport::NTuple{3, Float64}
@@ -164,7 +165,7 @@ end
 function OctreeForceRecorder(simulation::OctreeFlowSimulation, lower, upper)
     inside = cells_in_box(simulation.mesh, lower, upper)
     transport, _ = octree_flux_force(simulation, inside)
-    return OctreeForceRecorder(inside, Float64[], NTuple{3, Float64}[], Float64[], NTuple{3, Float64}[],
+    return OctreeForceRecorder(inside, Float64[], NTuple{3, Float64}[], Float64[], NTuple{3, Float64}[], Float64[],
                                simulation.time, octree_box_momentum(simulation, inside), transport)
 end
 
