@@ -64,6 +64,11 @@
         end
         simulation = make(plan.heat.boundaries)
         patches = simulation.heat.mesh.patches
+        # 세운 벽의 식이 읽는 높이는 중력 방향으로 잰다. 바닥과 천장에는 높이가 없다. 중력을 옆으로 돌리면 바닥이 길이 10 m의 세운 벽이 된다.
+        # 데운 자리는 상자 안의 1 m만 센다.
+        @test simulation.heat.wall_heights == fill(Inf, length(patches))
+        heights = NuriFlow3D.wall_heights(simulation, plan.heat.boundaries, (-9.81, 0.0, 0.0))
+        @test [unique(round.(heights[[patch.boundary == number for patch in patches]]; digits=9)) for number in 1:3] == [[1.0], [10.0], [10.0]]
         area(number) = sum(patch.area_m2 for patch in patches if patch.boundary == number)
         # 상자가 칸이나 삼각형의 경계와 맞지 않아도 넓이가 정확하다.
         @test [area(1), area(2), area(3)] ≈ [1.0, 99.0, 100.0]
@@ -84,6 +89,16 @@
         @test film((0.0, 1.0, 0.0), -300.0) ≈ 1 / (0.15 * per_length)
         @test film((1.0, 0.0, 0.0), 300.0) ≈ 1 / (0.105 * per_length) rtol = 0.01
         @test film((1.0, 0.0, 0.0), 0.0) == 1.0
+        # 높이까지 보는 식: Pr 0.7, 높이 0.2 m, Ra 1e7에서 Churchill과 Chu의 √Nu = 0.825 + 0.387 Ra^(1/6)/[1 + (0.492/Pr)^(9/16)]^(8/27)
+        nusselt = (0.825 + 0.387 * 1e7^(1 / 6) / (1 + (0.492 / 0.7)^(9 / 16))^(8 / 27))^2
+        @test NuriFlow3D.upright_conductance(0.7, 1e7 / 0.2^3, 0.2) * 0.2 ≈ nusselt
+        @test NuriFlow3D.upright_conductance(0.7, 0.0, 0.2) == 0.0
+        # 이상 기체 (β = 1/T)의 Ra는 가운데 온도의 세제곱에 반비례한다. 300 K의 공기와 500 K의 벽 사이는 400 K다.
+        # β가 1/T가 아니면 성질이 온도와 무관하다 (이 시험의 유체와 물).
+        @test NuriFlow3D.film_thinning(1 / 300, 300.0, 100.0) ≈ (300 / 400)^3
+        @test NuriFlow3D.film_thinning(3e-3, 300.0, 100.0) == 1.0
+        @test NuriFlow3D.film_thinning(2e-4, 300.0, 50.0) == 1.0
+        @test NuriFlow3D.upright_conductance(0.7, 1e9, Inf) ≈ NuriFlow3D.upright_nusselt(0.7) * 1e3
     end
 
     @testset "케이스 파일" begin

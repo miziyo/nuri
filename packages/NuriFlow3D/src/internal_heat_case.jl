@@ -122,6 +122,10 @@ function buoyancy_from_table(params::AbstractDict, port_temperatures, boundaries
     push!(log, NuriCore.SettingDecision("temperature.boussinesq", round(abs(expansion) * span; sigdigits=3), :auto,
         abs(expansion) * span > 0.1 ? "주의: β ΔT가 0.1보다 크다. 밀도가 부력에서만 변한다는 가정이 맞지 않을 수 있다" :
                                       "β ΔT. 0.1보다 작으므로 밀도가 부력에서만 변한다고 본다"))
+    is_gas = is_ideal_gas(expansion, reference)
+    push!(log, NuriCore.SettingDecision("temperature.is_ideal_gas", is_gas, :auto,
+        is_gas ? "부피 팽창률이 기준 온도의 역수다. 난류에서 벽의 자연 대류는 벽과 유체의 가운데 온도의 성질로 센다" :
+                 "부피 팽창률이 기준 온도의 역수가 아니다. 유체의 성질이 온도와 무관하다고 본다"))
     return (expansion=expansion, initial=Float64(initial), reference=Float64(reference), gravity=Tuple(Float64.(gravity)), span=span)
 end
 

@@ -340,6 +340,12 @@ function gradient_weights(centers, h::Real, cell::Integer, chosen)
     return [ntuple(a -> importance[k] * sum(inverse[a, b] * offsets[k][b] for b in 1:3) / h, 3) for k in eachindex(chosen)]
 end
 
+# 조건 하나가 받는 벽 조각. 면 번호의 차례로 놓인다 (`wall_pieces`).
+function boundary_pieces(simulation::AbstractInternalFlow, boundaries::Vector{HeatBoundary}, boundary::HeatBoundary, faces=boundary.faces)
+    cuts = [(axis, corner[axis]) for other in boundaries if other.within !== nothing for corner in other.within for axis in 1:3]
+    return wall_pieces(simulation, faces; cuts, keep=point -> takes_point(boundary, boundaries, point))
+end
+
 """
     HeatMesh(simulation, boundaries, diffusivity) -> HeatMesh
 
@@ -351,9 +357,8 @@ function HeatMesh(simulation::AbstractInternalFlow, boundaries::Vector{HeatBound
     owners = owner_cells(faces, inside)
     patches = HeatWallPatch[]
     solved = solved_faces(simulation)
-    cuts = [(axis, corner[axis]) for boundary in boundaries if boundary.within !== nothing for corner in boundary.within for axis in 1:3]
     for (index, boundary) in enumerate(boundaries)
-        pieces = wall_pieces(simulation, boundary.faces; cuts, keep=point -> takes_point(boundary, boundaries, point))
+        pieces = boundary_pieces(simulation, boundaries, boundary)
         if isempty(pieces)
             throw(ArgumentError("wall $(repr(boundary.name)) has no surface inside the given box"))
         end

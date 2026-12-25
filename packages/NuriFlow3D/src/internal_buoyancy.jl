@@ -36,6 +36,7 @@ mutable struct BuoyantHeat <: MarchingHeat
     face_places::Vector{Tuple{CartesianIndex{3}, Int}}
     port_places::Vector{Tuple{CartesianIndex{3}, Int, Int}}
     samples::Vector{WallTemperatureSample}
+    wall_heights::Vector{Float64}
     gradients::Vector{NTuple{3, Float64}}
     residual::Vector{Float64}
     damping::Vector{Float64}
@@ -82,7 +83,7 @@ function add_buoyant_heat!(simulation::InternalFlowSimulation, boundaries::Vecto
     count = length(cells)
     heat = BuoyantHeat(mesh, moved, Float64(conductivity), capacity, ports, Float64(expansion), Float64(reference_temperature), Tuple(Float64.(gravity)),
                        max(maximum(levels) - minimum(levels), heated, 1e-6), cells, volumes, fill(start, count), scalar_field(grid), face_places, port_places, samples,
-                       fill((0.0, 0.0, 0.0), count), zeros(count), zeros(count), 0.0, nothing)
+                       isempty(samples) ? Float64[] : wall_heights(simulation, boundaries, Tuple(Float64.(gravity))), fill((0.0, 0.0, 0.0), count), zeros(count), zeros(count), 0.0, nothing)
     simulation.heat = heat
     spread_warmth!(heat)
     return simulation
@@ -162,7 +163,7 @@ function refresh_heat_mesh!(simulation::InternalFlowSimulation, heat::BuoyantHea
     Threads.@threads for number in eachindex(heat.samples)
         patch, sample = mesh.patches[number], heat.samples[number]
         condition = heat.boundaries[patch.boundary].condition
-        film = natural_film(simulation, heat, patch, sample, condition, thermal_film(simulation, sample, diffusivity))
+        film = natural_film(simulation, heat, patch, sample, condition, thermal_film(simulation, sample, diffusivity), heat.wall_heights[number])
         mesh.patches[number] = turbulent_wall_patch(patch, sample, film, condition)
     end
     return mesh
@@ -171,8 +172,44 @@ end
 # 뜨거운 유체가 떠나는 쪽을 보는 벽 (위를 보는 뜨거운 바닥, 아래를 보는 찬 천장)의 Nu/Ra^(1/3) (Lloyd와 Moran 1974, Ra 1e7 이상)
 const RISING_NUSSELT = 0.15
 
-# 세운 벽의 Nu/Ra^(1/3): Churchill과 Chu (1975)의 식에서 Ra가 큰 끝. Pr 0.7에서 0.105이다.
+# 세운 벽의 Nu/Ra^(1/3): Churchill과 Chu (1975)의 식 √Nu = 0.825 + √C Ra^(1/6)에서 Ra가 큰 끝 C. Pr 0.7에서 0.105이다.
 upright_nusselt(prandtl) = 0.387^2 / (1 + (0.492 / prandtl)^(9 / 16))^(16 / 27)
+
+# 같은 식을 벽의 높이 L (m)까지 넣어 Nu/L (1/m)로 쓴 것. `rayleigh_per_volume`은 Ra/L³이다. 높이 0.2 m, Ra 1e7~1e8의 판에서는 큰 벽의 식보다 30~40 % 크다.
+upright_conductance(prandtl, rayleigh_per_volume, height_m) =
+    rayleigh_per_volume == 0 ? 0.0 : (0.825 / sqrt(height_m) + sqrt(upright_nusselt(prandtl)) * rayleigh_per_volume^(1 / 6))^2
+
+# 부피 팽창률이 기준 온도의 역수이면 이상 기체로 본다. 이 비율만큼 달라도 된다 (값을 줄여 적은 만큼).
+# 기체가 아니면 케이스가 준 성질이 온도와 무관하다고 본다. 그것이 Boussinesq 근사의 뜻이다.
+const GAS_TOLERANCE = 0.05
+is_ideal_gas(expansion, reference_temperature) = abs(expansion * reference_temperature - 1) <= GAS_TOLERANCE
+
+# 얇은 층의 평균 온도 (벽과 흐름의 가운데)에서 기체의 Ra가 기준 온도의 Ra보다 줄어드는 비율. `warmth`는 그 온도에서 기준 온도를 뺀 값 (K)이다.
+# 이상 기체의 밀도와 β는 모두 1/T로 변한다. μ, k, c_p는 그대로이므로 Ra ∝ ρ² β는 그 세제곱으로 변한다.
+film_thinning(expansion, reference_temperature, warmth) =
+    is_ideal_gas(expansion, reference_temperature) ? 1 / max(1 + expansion * warmth, SMALLEST_SWELLING)^3 : 1.0
+const SMALLEST_SWELLING = 0.1   # 되풀이하는 도중의 지나친 온도에서 부호가 바뀌지 않게 막는다
+
+# 벽 조각마다 그 조각이 있는 면의 높이 (m): 중력 방향으로 잰 면의 길이. 조건의 상자가 있으면 상자 안의 길이다. 순서는 `HeatMesh`의 조각과 같다.
+function wall_heights(simulation::InternalFlowSimulation, boundaries::Vector{HeatBoundary}, gravity::NTuple{3, Float64})
+    strength = norm3(gravity)
+    if strength == 0
+        return fill(Inf, sum(length(boundary_pieces(simulation, boundaries, boundary)) for boundary in boundaries; init=0))
+    end
+    catalog = simulation.region.wall_region.catalog
+    up = scale3(gravity, -1 / strength)
+    heights = Float64[]
+    for boundary in boundaries, face in sort(unique(boundary.faces))
+        levels = [dot3(up, Tuple(Float64.(catalog.vertices[vertex]))) for (triangle, owner) in zip(catalog.triangles, catalog.triangle_face) if owner == face for vertex in triangle]
+        low, high = extrema(levels)
+        if boundary.within !== nothing
+            ends = map((a, b, slope) -> minmax(a * slope, b * slope), boundary.within[1], boundary.within[2], up)
+            low, high = max(low, sum(first, ends)), min(high, sum(last, ends))
+        end
+        append!(heights, fill(high > low ? high - low : Inf, length(boundary_pieces(simulation, boundaries, boundary, [face]))))
+    end
+    return heights
+end
 
 # 벽 온도와 흐름의 온도 차이 (K). 열유속이나 바깥 온도를 정한 벽에서는 막의 두께에 따라 달라진다.
 wall_excess(condition::GivenWallTemperature, patch, level, film, conductivity) = given_temperature(condition, patch) - level
@@ -180,23 +217,26 @@ wall_excess(condition::WallHeatFlux, patch, level, film, conductivity) = conditi
 wall_excess(condition::WallConvection, patch, level, film, conductivity) = (condition.ambient_K - level) / (1 + conductivity / (max(condition.h_W_m2K, floatmin()) * film))
 
 """
-    natural_film(simulation, heat, patch, sample, condition, forced_film) -> Float64
+    natural_film(simulation, heat, patch, sample, condition, forced_film, height_m=Inf) -> Float64
 
 자연 대류를 함께 본 막의 두께 (m). 부력의 얇은 층이 칸 하나보다 훨씬 얇으면 벽 옆 칸의 난류 에너지가 거의 0이어서, 흐름의 벽 법칙만으로는 열이
 수십 배 적게 나온다. 큰 벽의 난류 자연 대류는 벽의 길이와 무관하게 h = C k (g β ΔT/(ν α))^(1/3)이므로 이 식을 칸마다 쓸 수 있다.
+세운 벽에서는 벽의 높이 `height_m`까지 본다 (`upright_conductance`). 작은 판에서는 층류의 얇은 층이 열을 더 잘 빼기 때문이다.
+기체의 성질은 벽과 흐름의 가운데 온도에서 본다 (`film_thinning`).
 벽 법칙의 막 `forced_film`과 이 식의 막 가운데 얇은 쪽을 쓴다. 칸이 층보다 가늘면 벽 법칙의 막이 더 얇으므로 이 식은 저절로 빠진다.
 """
-function natural_film(simulation::InternalFlowSimulation, heat::BuoyantHeat, patch::HeatWallPatch, sample::WallTemperatureSample, condition::WallHeat, forced_film::Real)
+function natural_film(simulation::InternalFlowSimulation, heat::BuoyantHeat, patch::HeatWallPatch, sample::WallTemperatureSample, condition::WallHeat, forced_film::Real, height_m::Real=Inf)
     diffusivity = heat.conductivity / heat.heat_capacity
     level = sum(weight * heat.temperature[number] for (number, weight) in sample.weights)
     lift_up = scale3(heat.gravity, -heat.expansion / (simulation.nu * diffusivity))   # 온도 차이 1 K의 Ra/L³ (1/m³)
     away = -dot3(lift_up, patch.normal)
     along = norm3(add3(lift_up, scale3(patch.normal, away)))
-    upright = upright_nusselt(simulation.nu / diffusivity)
     film = forced_film
     for _ in 1:(condition isa GivenWallTemperature ? 1 : FILM_SWEEPS)
         excess = wall_excess(condition, patch, level, film, heat.conductivity)
-        conductance = max(RISING_NUSSELT * cbrt(max(away * excess, 0.0)), upright * cbrt(along * abs(excess)))
+        thinning = film_thinning(heat.expansion, heat.reference_temperature, level + excess / 2)
+        conductance = max(RISING_NUSSELT * cbrt(max(away * excess * thinning, 0.0)),
+                          upright_conductance(simulation.nu / diffusivity, along * abs(excess) * thinning, height_m))
         film = min(forced_film, 1 / max(conductance, floatmin()))
     end
     return film

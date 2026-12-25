@@ -1,8 +1,10 @@
 # 복사를 빨아들이는 공기의 OpenFOAM 튜토리얼 hotRadiationRoom: 찬 방에 놓인 500 K의 상자 (난류 + 부력 + P1 복사).
 # 쓰임: julia -t 2 --project=. benchmarks/long_openfoam_radiation.jl [light] [room]   (인수가 없으면 light만)
 # light: OpenFOAM이 구한 공기의 온도를 그대로 넣고 복사만 견준다. room: 흐름과 온도까지 모두 푼다.
-# room은 지금 불합격이다 (바닥, 천장, 옆벽의 복사). OpenFOAM의 벽 법칙에는 자연 대류가 없어서 상자의 대류 열이 Nuri의 5분의 1쯤이다. 고친 뒤에 확인하려고 남겼다 (보고서 137h).
-# 기준은 튜토리얼의 격자 (칸 약 0.1 m)를 열이 맞을 때까지 푼 OpenFOAM이다. 만드는 명령: benchmarks/openfoam/radiation_room.sh
+# room은 지금 불합격이다 (천장과 옆벽의 복사). Nuri의 공기가 1.6 K 더 뜨겁다. 고친 뒤에 확인하려고 남겼다 (보고서 137j).
+# light의 기준은 튜토리얼의 격자 (칸 약 0.1 m)를 열이 맞을 때까지 푼 OpenFOAM이다. 만드는 명령: benchmarks/openfoam/radiation_room.sh
+# room의 기준은 벽까지 가는 칸으로 푼 OpenFOAM이다. 만드는 명령: benchmarks/openfoam/radiation_room_fine.sh. 튜토리얼의 격자는 상자를 감싼 얇은 층을 풀지 못한다.
+# 상자의 대류 열은 기준이 칸에 따라 10 % 다르므로 적기만 한다.
 module RadiationTutorialBenchmark
 
 using NuriFlow3D
@@ -28,8 +30,8 @@ function block_means(heat, blocks)
     return [totals[block][2:3] ./ totals[block][1] for block in blocks]
 end
 
-function compare(label, solution, heat)
-    walls, air = read_cells("radiation_room_walls"), read_cells("radiation_room_air")
+function compare(label, solution, heat, reference)
+    walls, air = read_cells("$(reference)_walls"), read_cells("$(reference)_air")
     for (index, (name, row)) in enumerate(zip(WALLS, walls))
         @printf("OPENFOAM %s %s radiation=%.0f (%.0f) W convection=%.0f (%.0f) W\n", label, name, solution.wall_radiation_W[index], row.radiation_W,
                 solution.wall_heat_W[index], row.convection_W)
@@ -60,7 +62,7 @@ function compare_light()
         for (face, flux) in zip(heat.radiation.faces, heat.radiation.wall_heat_W_m2)
             radiated[heat.mesh.patches[face.patch].boundary] += flux * face.area_m2
         end
-        compare("light", (wall_radiation_W=radiated, wall_heat_W=warmed), heat)
+        compare("light", (wall_radiation_W=radiated, wall_heat_W=warmed), heat, "radiation_room")
     end
 end
 
@@ -71,7 +73,7 @@ function compare_room()
         @printf("OPENFOAM room steady=%s balance=%.1f W seconds=%.0f\n", result.run_status.steady, report["heat_balance_W"], elapsed)
         # 뜨거운 공기 기둥이 계속 흔들려서 정상 판정은 받지 못한다. 대신 열의 균형을 본다.
         @test abs(report["heat_balance_W"]) <= 0.05 * report["box_heat_W"]
-        compare("room", NuriFlow3D.buoyant_solution(result.simulation), result.simulation.heat)
+        compare("room", NuriFlow3D.buoyant_solution(result.simulation), result.simulation.heat, "radiation_room_fine")
     end
 end
 
