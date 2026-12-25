@@ -135,7 +135,8 @@ end
     run_flow3d(params; base_directory=".", log=DecisionLog(), monitor=nothing, initial_field=nothing) -> FlowCaseResult
 
 케이스 표 (TOML을 읽은 사전)로 해석한다. `initial_field`에 이전 해석 상태 (`FlowSimulation`, 보통 거친 격자)를 주면
-그 속도를 보간해 시작한다 (격자 차례 풀기: 정상 해는 시작값과 무관하므로 정상에 빨리 닿는다). 표:
+그 속도를 보간해 시작한다 (격자 차례 풀기: 정상 해는 시작값과 무관하므로 정상에 빨리 닿는다).
+형상 안쪽의 정상 흐름에서는 `InternalFlowSimulation`을 준다 (`start_from!`). 표:
 
 - `[fluid]`: `viscosity` (동점성 계수 m²/s), `density` (kg/m³, 기본 1). 온도도 풀려면 `conductivity` (W/(m K)), `specific_heat` (J/(kg K)),
   부력을 넣으려면 `expansion` (부피 팽창률 1/K). 균일 격자에서만 온도를 푼다.
@@ -199,10 +200,7 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
     end
     if is_internal_flow_case(params)
         reject_box_materials(params, "internal flow"; allowed=("porous",))
-        if initial_field !== nothing
-            throw(ArgumentError("initial_field is not available for internal flow"))
-        end
-        return run_flow3d_internal(params; base_directory=base_directory, log=log, monitor=monitor)
+        return run_flow3d_internal(params; base_directory=base_directory, log=log, monitor=monitor, initial_field=initial_field)
     end
     fluid = get(params, "fluid", Dict{String, Any}())
     if !haskey(fluid, "viscosity")

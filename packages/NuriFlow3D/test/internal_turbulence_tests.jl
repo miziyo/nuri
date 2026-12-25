@@ -412,5 +412,18 @@ const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "st
         from_rest = run_until_steady!(still; end_time=0.01, cfl=1.0)
         @test from_coarse.residual < from_rest.residual
         @test_throws ArgumentError start_from!(InternalFlowSimulation(region, diameter / 10; settings...), coarse)
+        # 케이스 표로 풀 때는 `initial_field`로 준다. 같은 칸으로 한 단계만 풀면 그 답이 그대로 남는다.
+        case = Dict{String, Any}(
+            "fluid" => Dict{String, Any}("viscosity" => 1e-7), "geometry" => Dict{String, Any}("step" => TURBULENT_PIPE_STEP),
+            "port" => [Dict{String, Any}("faces" => [3], "type" => "inflow", "velocity" => 1.0), Dict{String, Any}("faces" => [2], "type" => "outflow")],
+            "grid" => Dict{String, Any}("cell_size" => diameter / 6), "time" => Dict{String, Any}("end_time" => 0.004))
+        first_answer = run_flow3d(case).simulation
+        case["time"]["end_time"] = 1e-5
+        started, still = run_flow3d(case; initial_field=first_answer).simulation, run_flow3d(case).simulation
+        change(answer) = maximum(abs, answer.turbulence.k - first_answer.turbulence.k) / maximum(first_answer.turbulence.k)
+        @test velocity_at(started, center)[1] ≈ velocity_at(first_answer, center)[1] rtol = 0.02
+        @test change(started) < 0.05 < change(still)
+        case["time"]["mode"] = "transient"
+        @test_throws "initial_field" run_flow3d(case; initial_field=first_answer)
     end
 end

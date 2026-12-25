@@ -1,0 +1,48 @@
+# OpenFOAM 튜토리얼 incompressible/simpleFoam/airFoil2D: 시위 35 m인 날개 둘레의 난류 (2D). 바람 26 m/s, 받음각 8°, Re 9천만.
+# 실행: julia -t 2 --project=. bin/nuri.jl run examples/openfoam_tutorials/airfoil_fine.toml    (멈춘 유체에서 시작하면 5시간 넘게 걸린다)
+# 벤치마크 long_openfoam_aerodynamic.jl은 airfoil.toml (칸 32개)의 답에서 시작해 16초만 푼다.
+# 위와 아래의 경계는 날개에서 시위의 6배쯤 떨어진 대칭면이다.
+[case]
+name = "airfoil_fine"
+solver = "flow3d"
+
+[fluid]
+viscosity = 1e-5        # m²/s
+
+[geometry]
+step = "examples/openfoam_tutorials/shapes/airfoil_fine.step"
+
+[[port]]
+name = "inlet"
+faces = ["flow.side.inlet"]
+type = "inflow"
+velocity = 26.003
+profile = "uniform"
+
+[[port]]
+name = "outlet"
+faces = ["flow.side.outlet"]
+type = "pressure"
+
+# 앞면과 뒷면이 대칭면이면 2D 흐름이다.
+[symmetry]
+faces = ["flow.start", "flow.end", "flow.side.top", "flow.side.bottom"]
+
+# 벽이 닿지 않은 포트에서는 난류의 크기를 꼭 적는다. 튜토리얼의 ν_t 0.14 m²/s에 맞춘 값이다.
+[turbulence]
+intensity = 0.01
+mixing_length = 0.80
+
+[grid]
+cell_size = 0.546875    # 시위에 칸 64개. 두께에는 칸 하나
+
+[time]
+scheme = "bounded_quick"  # 날개 옆의 느린 층이 칸보다 얇다. quick은 그 옆의 속도를 지나치게 키운다
+end_time = 45.0
+
+# 날개의 앞끝과 뒤끝이 칸보다 가늘어서 벽의 압력을 모으면 양력이 5 % 작고 저항이 2배다. 그래서 둘레의 상자를 지나는 운동량으로 잰다.
+# 양력 계수 = lift_force_y_N / (½ · 26.003² · 35.05 · 0.546875)
+[[report.forces]]
+name = "lift"
+box_lower = [-35.0, -35.0, 0.0]
+box_upper = [35.0, 35.0, 0.546875]

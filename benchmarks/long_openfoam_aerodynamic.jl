@@ -45,7 +45,11 @@ end
 
 function compare_airfoil()
     @testset "날개 둘레의 흐름 (simpleFoam airFoil2D)" begin
-        elapsed = @elapsed result = solve_tutorial("airfoil"; monitor=print_progress)
+        # 칸 64개를 멈춘 유체에서 풀면 처음 생긴 소용돌이가 떠내려갈 때까지 너무 오래 걸린다. 그래서 칸 32개의 답에서 시작한다.
+        elapsed = @elapsed begin
+            coarse = solve_tutorial("airfoil"; monitor=print_progress)
+            result = solve_tutorial("airfoil_fine"; monitor=print_progress, initial_field=coarse.simulation, time=Dict("end_time" => 16.0))
+        end
         simulation = result.simulation
         dynamic = sum(abs2, WIND) / 2
         faces = read_cells("airfoil")

@@ -19,12 +19,12 @@ function read_cells(name)
     return [NamedTuple{names}(Tuple(parse.(Float64, split(line, ',')))) for line in lines[2:end]]
 end
 
-function solve_tutorial(name; monitor=nothing, changes...)
+function solve_tutorial(name; monitor=nothing, initial_field=nothing, changes...)
     params = TOML.parsefile(joinpath(ROOT, "examples", "openfoam_tutorials", name * ".toml"))
     for (table, values) in changes
         merge!(get!(params, String(table), Dict{String, Any}()), values)
     end
-    return run_flow3d(params; base_directory=ROOT, monitor=monitor)
+    return run_flow3d(params; base_directory=ROOT, monitor=monitor, initial_field=initial_field)
 end
 
 # 플랜지의 끝 시각 `time` (s)에 기준 칸의 중심에서 잰 온도 (K).
