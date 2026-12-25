@@ -7,7 +7,7 @@ const MAXIMUM_TABLE_SIZE = 200
 # `system_level_heat_exchanger_*`는 두 쪽의 키워드를 이름을 만들어 넘기므로 서명을 따라갈 수 없다.
 function system_level_defaults(volumes_m3, pressure_drops_Pa)
     defaults = Dict{Symbol, Any}(:area_A1_m2 => 0.01, :area_B1_m2 => 0.01, :area_A2_m2 => 0.01, :area_B2_m2 => 0.01,
-        :flow_arrangement => :counter, :heat_nominal_W => 1000, :T_out_nominal_1_K => nothing, :laminar_nusselt => 3, :blend_exponent => 2, :T_in_nominal_1_K => 333.15, :T_in_nominal_2_K => 293.15)
+        :flow_arrangement => :counter, :heat_nominal_W => 1000, :T_out_nominal_1_K => nothing, :laminar_nusselt => 3.66, :blend_exponent => 2.5, :T_in_nominal_1_K => 333.15, :T_in_nominal_2_K => 293.15)
     for side in 1:2
         defaults[Symbol("mdot_nominal_$(side)_kg_s")] = 0.1
         defaults[Symbol("p_in_nominal_$(side)_Pa")] = 101325

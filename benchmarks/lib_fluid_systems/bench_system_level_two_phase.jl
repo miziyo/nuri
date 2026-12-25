@@ -9,11 +9,9 @@
 # Simscape 회로 (쪽마다): 저장조 (p_in, 상태) → 유량원 (ṁ, 일 없음) → 유량 센서 → 블록 → 센서 → 저장조 (p_in − Δp).
 # ṁ < 0이면 B가 입구다. R-134a는 Nuri 표 (two_phase_predefined_fluid(:r134a))를 Simscape에 넣었다.
 # 뺀 행: 교차 흐름 (cross, 아직 없음), 벽 열용량 (wall_thermal_mass, 아직 없음), 응결수 날림 (fraction_entrained, 아직 없음),
-# Simscape 내장 습공기 표 행 (simscape_default_table_nominal),
-# 증발 쪽 과냉 입구 in2_sub5K (Simscape도 정상에 이르지 않고, Nuri는 기본 포트에서 1.4 s에 걸음이 막힌다.
-# 큰 포트 역류로 쪽 압력이 저장조 아래로 떨어지며 플래시 증발한다. 보고서의 남은 문제).
-# Simscape 자체가 정상에 이르지 않고 진동하는 행 (기록에 PS_L3_mean_last10pct가 있는 행, 기본 기록의 in2_sub5K)은
-# 시간 평균과 넓은 한계로 본다.
+# Simscape 내장 습공기 표 행 (simscape_default_table_nominal).
+# Simscape 자체가 정상에 이르지 않은 행 (PS_L3_mean_last10pct가 있거나, 끝 10 % 동안 Q가 10 % 넘게 변한 행)은
+# 넓은 한계로 본다. 평균이 있으면 평균과, 없으면 끝 값과 비교한다.
 module SystemLevelTwoPhaseBenchmark
 
 using NuriNetwork
@@ -26,15 +24,15 @@ include(joinpath(@__DIR__, "heat_exchanger_fixtures.jl"))
 const R134A = two_phase_predefined_fluid(:r134a)
 const WATER = air_free_water()
 
-# 상대 오차 한계. 측정 (2026-12-24)은 docs/reports/508e-two-phase-system-level.md 표.
-# 아래 한계는 측정 최대의 약 1.5배다. 식은 공개 문서 뼈대와 기록으로 고른 추정이라 탈명목 차이가 크다.
-# 명목 행: 작은 포트는 명목 맞춤 그대로 (1e-3), 기본 포트는 포트 역류 섞임 차이 (보고서 남은 문제 1)가 남는다.
+# 상대 오차 한계 (측정 최대의 약 1.2~2.5배). 측정 (2026-12-25, docs/reports/255-system-level-two-phase-accuracy.md):
+# - 명목 행: 작은 포트 3.9e-4, 기본 포트 7.7e-3 (2P-TL).
+# - 명목 밖: 작은 포트 4.4e-2 (2P-2P m2x0.1, Simscape 기록도 끝 10 % 동안 6 % 변함), 기본 포트 3.3e-2 (2P-TL 출구 지정).
+# - Simscape가 정상에 이르지 않은 행: 0.43 (2P-2P 작은 포트, Q_N 0.2 kW).
 const SMALL_PORT_NOMINAL_LIMIT = 1e-3
-const SMALL_PORT_LIMIT = 0.4
-const DEFAULT_PORT_NOMINAL_LIMIT = 0.5
-const DEFAULT_PORT_LIMIT = 1.3
-const OSCILLATING_LIMIT = 1.0
-const MAXIMUM_TIME_S = 3000.0
+const SMALL_PORT_LIMIT = 0.06
+const DEFAULT_PORT_NOMINAL_LIMIT = 1e-2
+const DEFAULT_PORT_LIMIT = 0.04
+const OSCILLATING_LIMIT = 0.5
 
 function csv_records(name)
     path = joinpath(dirname(@__DIR__), "data", "simscape_lib_fluid_systems_508e_$name.csv")
@@ -119,59 +117,59 @@ function reservoir_energy(spec)
     return (energy_spec=:superheating, reservoir_superheating_K=value)
 end
 
-# 쪽 i 회로: 입구 저장조 → 유량원 → 블록 입구 포트, 블록 출구 포트 → 저장조.
+# 쪽 i 회로 (Simscape 탐침과 같은 순서): 저장조 A → 유량원 (ṁ, A 쪽이 양) → 블록 A, 블록 B → 저장조 B.
+# ṁ < 0이면 저장조 압력을 바꾸어 B가 입구가 된다.
 function add_probe_side!(network, side, record, area)
     mass_flow = record["in_m$side"]
     inlet_pressure = 1e6 * record["in_pin$(side)_MPa"]
     drop = 1e6 * record["in_dp$(side)_MPa"]
     energy = reservoir_energy(record["in_e2p$side"])
-    inlet_node = mass_flow > 0 ? "a$side" : "b$side"
-    outlet_node = mass_flow > 0 ? "b$side" : "a$side"
+    pressure_A = mass_flow > 0 ? inlet_pressure : inlet_pressure - drop
+    pressure_B = mass_flow > 0 ? inlet_pressure - drop : inlet_pressure
     add_component!(network, "fluid$side", TwoPhaseFluidProperties2P(R134A), "s$side")
-    add_component!(network, "ra$side", Reservoir2P(; pressure_spec=:specified, reservoir_pressure_Pa=inlet_pressure,
+    add_component!(network, "ra$side", Reservoir2P(; pressure_spec=:specified, reservoir_pressure_Pa=pressure_A,
         area_m2=area, energy...), "s$side")
-    add_component!(network, "src$side", FlowRateSource2P(; source_type=:constant, mass_flow_kg_s=abs(mass_flow),
-        power_spec=:none, area_A_m2=area, area_B_m2=area), "s$side", inlet_node)
-    add_component!(network, "rb$side", Reservoir2P(; pressure_spec=:specified,
-        reservoir_pressure_Pa=inlet_pressure - drop, area_m2=area, energy...), outlet_node)
+    add_component!(network, "src$side", FlowRateSource2P(; source_type=:constant, mass_flow_kg_s=mass_flow,
+        power_spec=:none, area_A_m2=area, area_B_m2=area), "s$side", "a$side")
+    add_component!(network, "rb$side", Reservoir2P(; pressure_spec=:specified, reservoir_pressure_Pa=pressure_B,
+        area_m2=area, energy...), "b$side")
     return nothing
 end
 
-# 쪽 2 회로 (열액체, 기체, 습공기; 저장조·유량원 면적 100 m²). 유량이 음수면 B2가 입구다.
+# 쪽 2 회로 (열액체, 기체, 습공기; 저장조·유량원 면적 100 m²). 쪽 1과 같은 순서다.
 function add_other_side!(network, record, kind)
     mass_flow = record["in_m2"]
     inlet_pressure = 1e6 * record["in_pin2_MPa"]
     drop = 1e6 * record["in_dp2_MPa"]
     temperature = record["in_T2_K"]
-    inlet_node = mass_flow > 0 ? "a2" : "b2"
-    outlet_node = mass_flow > 0 ? "b2" : "a2"
-    outlet_pressure = inlet_pressure - drop
+    pressure_A = mass_flow > 0 ? inlet_pressure : inlet_pressure - drop
+    pressure_B = mass_flow > 0 ? inlet_pressure - drop : inlet_pressure
     if kind == "2PG"
-        add_component!(network, "ra2", ReservoirG(; pressure_spec=:specified, reservoir_pressure_Pa=inlet_pressure,
+        add_component!(network, "ra2", ReservoirG(; pressure_spec=:specified, reservoir_pressure_Pa=pressure_A,
             reservoir_temperature_K=temperature, area_m2=100), "s2")
-        add_component!(network, "src2", FlowRateSourceG(; source_type=:constant, mass_flow_kg_s=abs(mass_flow),
-            area_A_m2=100, area_B_m2=100), "s2", inlet_node)
-        add_component!(network, "rb2", ReservoirG(; pressure_spec=:specified, reservoir_pressure_Pa=outlet_pressure,
-            reservoir_temperature_K=temperature, area_m2=100), outlet_node)
+        add_component!(network, "src2", FlowRateSourceG(; source_type=:constant, mass_flow_kg_s=mass_flow,
+            power_spec=:none, area_A_m2=100, area_B_m2=100), "s2", "a2")
+        add_component!(network, "rb2", ReservoirG(; pressure_spec=:specified, reservoir_pressure_Pa=pressure_B,
+            reservoir_temperature_K=temperature, area_m2=100), "b2")
         return nothing
     elseif kind == "2PMA"
         reservoir(pressure) = ReservoirMA(; pressure_spec=:specified, reservoir_pressure_Pa=pressure,
             temperature_spec=:specified, reservoir_temperature_K=temperature, humidity_spec=:relative_humidity,
             humidity_value=record["in_RH2"], area_m2=100)
         add_component!(network, "air2", MoistAirPropertiesMA(), "s2")
-        add_component!(network, "ra2", reservoir(inlet_pressure), "s2")
-        add_component!(network, "src2", FlowRateSourceMA(; source_type=:constant, mass_flow_kg_s=abs(mass_flow),
-            area_A_m2=100, area_B_m2=100), "s2", inlet_node)
-        add_component!(network, "rb2", reservoir(outlet_pressure), outlet_node)
+        add_component!(network, "ra2", reservoir(pressure_A), "s2")
+        add_component!(network, "src2", FlowRateSourceMA(; source_type=:constant, mass_flow_kg_s=mass_flow,
+            area_A_m2=100, area_B_m2=100), "s2", "a2")
+        add_component!(network, "rb2", reservoir(pressure_B), "b2")
         return nothing
     end
     add_component!(network, "water2", ThermalLiquidSettingsTL(WATER), "s2")
-    add_component!(network, "ra2", ReservoirTL(; pressure_spec=:specified, reservoir_pressure_Pa=inlet_pressure,
+    add_component!(network, "ra2", ReservoirTL(; pressure_spec=:specified, reservoir_pressure_Pa=pressure_A,
         reservoir_temperature_K=temperature, area_m2=100), "s2")
-    add_component!(network, "src2", FlowRateSourceTL(; source_type=:constant, mass_flow_kg_s=abs(mass_flow),
-        area_m2=100), "s2", inlet_node)
-    add_component!(network, "rb2", ReservoirTL(; pressure_spec=:specified, reservoir_pressure_Pa=outlet_pressure,
-        reservoir_temperature_K=temperature, area_m2=100), outlet_node)
+    add_component!(network, "src2", FlowRateSourceTL(; source_type=:constant, mass_flow_kg_s=mass_flow,
+        area_m2=100), "s2", "a2")
+    add_component!(network, "rb2", ReservoirTL(; pressure_spec=:specified, reservoir_pressure_Pa=pressure_B,
+        reservoir_temperature_K=temperature, area_m2=100), "b2")
     return nothing
 end
 
@@ -201,17 +199,20 @@ function steady_heat(record, keywords, kind)
     add_component!(network, "hx", component, "a1", "b1", "a2", "b2")
     system = BlockSystem()
     add_block!(system, "net", NetworkBlock(network))
-    # 끝 시간은 Simscape 정지 시간과 3000 s 중 작은 값 (작은 유량 행은 Simscape가 15000 s까지 돌렸다).
+    # 끝 시간은 Simscape 정지 시간과 같다 (작은 유량 행은 150000 s까지).
     result = simulate(system, BDF(; relative_tolerance=1e-7, absolute_tolerance=1e-8);
-        t_end=min(record["stop_time"], MAXIMUM_TIME_S), n_steps=50)
+        t_end=record["stop_time"], n_steps=50)
     heats = result.outputs["net"][1, :]
     return heats[end], sum(heats[(end - 5):end]) / 6
 end
 
-oscillating(record) = get(record, "PS_L3_mean_last10pct", "") isa Float64
+# Simscape가 정상에 이르지 않은 행 (머리말).
+has_mean(record) = get(record, "PS_L3_mean_last10pct", "") isa Float64
+oscillating(record) = has_mean(record) ||
+    abs(get(record, "PS_L3_drift_last10pct", 0.0) / record["Q1_W"]) > 0.1
 
 # simscape_default_table_nominal: Simscape 내장 습공기 표 행 (Nuri 표와 다르다).
-const SKIPPED_TAGS = ("in2_sub5K", "simscape_default_table_nominal")
+const SKIPPED_TAGS = ("simscape_default_table_nominal",)
 
 function compare(name, nominal_limit, limit)
     kind = occursin("2ptl", name) ? "2PTL" : occursin("2pg", name) ? "2PG" : occursin("2pma", name) ? "2PMA" : "2P2P"
@@ -230,7 +231,7 @@ function compare(name, nominal_limit, limit)
         reference = record["Q1_W"]
         computed = final
         if group === :oscillating
-            reference = get(record, "PS_L3_mean_last10pct", "") isa Float64 ? record["PS_L3_mean_last10pct"] : reference
+            reference = has_mean(record) ? record["PS_L3_mean_last10pct"] : reference
             computed = mean
         end
         error = abs(computed / reference - 1)

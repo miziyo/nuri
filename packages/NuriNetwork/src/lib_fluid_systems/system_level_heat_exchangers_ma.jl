@@ -65,7 +65,7 @@ function system_level_ma_segment(side::SystemLevelSideMA, mass_flow, T_u, x_u, T
     viscosity = (viscosity_u + viscosity_j) / 2
     conductivity = (conductivity_u + conductivity_j) / 2
     prandtl = (prandtl_u + prandtl_j) / 2
-    nusselt = system_level_nusselt(side, system_level_reynolds(mass_flow, viscosity), prandtl)
+    nusselt = system_level_nusselt(side, system_level_reynolds(side, mass_flow, viscosity), prandtl)
     coefficient = side.geometry_factor * nusselt * conductivity / SYSTEM_LEVEL_SEGMENTS / specific_heat
     # 벽 비습도 min(W_u, W_s): 포화 질량 분율 x_s가 x_u보다 작을 때만 벽에서 응결한다.
     saturation = chamber_saturation_humidity(air, pressure, T_w, side.fluid.saturation_humidity)
@@ -491,16 +491,16 @@ system_level_steady_initial(side::SystemLevelSideMA, inlet) =
     vcat(fill(inlet[1], SYSTEM_LEVEL_SEGMENTS), fill(inlet[2], SYSTEM_LEVEL_SEGMENTS))
 system_level_inlet_temperature(side::SystemLevelSide, inlet) = inlet[1]
 
-# 명목점 맞춤의 이분법에서 앞 정상 해를 다음 시작값으로 쓸지 여부.
-system_level_warm_fit(side::SystemLevelSide) = true
+# 습공기는 응결 잠열이 더해져 현열의 상한을 쓸 수 없다.
+system_level_heat_limit(side::SystemLevelSideMA, flow, inlet, pressure, difference_K) = Inf
 
-# 명목 구간 UA (G = 1, 입구 물성) [W/K].
-system_level_unit_conductance(side::SystemLevelSide, flow, inlet, pressure) =
-    system_level_segment_conductance(with_geometry(side, 1.0), flow, inlet[1], inlet[1], pressure)
-
-function system_level_unit_conductance(side::SystemLevelSideMA, flow, inlet, pressure)
-    _, viscosity, conductivity, prandtl = moist_air_pipe_properties(side.fluid.air, inlet[1], inlet[2])
-    nusselt = system_level_nusselt(side, system_level_reynolds(flow, viscosity), prandtl)
+# 명목 UA / N (G = 1). 습공기는 비습도를 입구 값에 두고 현열로 명목 출구 온도를 센다.
+function system_level_unit_conductance(side::SystemLevelSideMA, flow, inlet, heat_W, pressure)
+    air = side.fluid.air
+    outlet_K = clamp(inlet[1] + heat_W / (flow * moist_air_specific_heat(air, inlet[1], inlet[2])),
+        air.minimum_temperature_K, air.maximum_temperature_K)
+    _, viscosity, conductivity, prandtl = moist_air_pipe_properties(air, (inlet[1] + outlet_K) / 2, inlet[2])
+    nusselt = system_level_nusselt(side, system_level_reynolds(side, flow, viscosity), prandtl)
     return nusselt * conductivity / SYSTEM_LEVEL_SEGMENTS
 end
 
@@ -512,47 +512,47 @@ system_level_capacity(side::SystemLevelSideMA, flow, inlet, pressure) =
 """
     system_level_moist_fit(sides, heat_W, flows, inlets, pressures, arrangement)
 
-습공기 쪽이 있는 명목점 맞춤: 두 쪽의 명목 구간 UA (입구 물성)를 같게 두고 |Q₁| = Q_nominal이 되는
+습공기 쪽이 있는 명목점 맞춤: 두 쪽의 명목 구간 UA (명목 입구와 출구 물성)를 같게 두고 |Q₁| = Q_nominal이 되는
 형상 배율 (G₁, G₂)를 이분법으로 찾는다. (G₁, G₂, 정상 해)를 돌려준다.
 """
 function system_level_moist_fit(sides, heat_W, flows, inlets, pressures, arrangement)
     n = SYSTEM_LEVEL_SEGMENTS
     orders = (collect(1:n), arrangement === :parallel ? collect(1:n) : collect(n:-1:1))
-    unit = ntuple(index -> system_level_unit_conductance(sides[index], flows[index], inlets[index],
-        pressures[index]), 2)
+    unit = system_level_unit_conductances(sides, heat_W, flows, inlets, pressures)
     geometry(conductance) = (conductance / unit[1], conductance / unit[2])
     scaled(conductance) = ntuple(index -> with_geometry(sides[index], geometry(conductance)[index]), 2)
-    warm = Ref(system_level_steady_start(sides, inlets))
-    function transferred(conductance)
-        heat, unknowns = system_level_moist_steady_solution(scaled(conductance), flows, inlets, pressures, orders;
-            start=warm[])
-        # 2상 쪽은 정상 해가 여럿일 수 있어 매번 입구 상태에서 시작한다 (앞 해에서 시작하면 Q가 단조롭지 않다).
-        if system_level_warm_fit(sides[1]) && system_level_warm_fit(sides[2])
-            warm[] = unknowns
-        end
-        return abs(heat)
-    end
+    solution(conductance, start) = system_level_moist_steady_solution(scaled(conductance), flows, inlets, pressures,
+        orders; start=start)
     capacity = min(system_level_capacity(sides[1], flows[1], inlets[1], pressures[1]),
         system_level_capacity(sides[2], flows[2], inlets[2], pressures[2]))
-    low = 1e-6 * capacity
-    high = capacity
-    while transferred(high) < heat_W
-        high *= 2
+    # 2상 쪽에서는 정상 해가 여럿이고 Q(UA)가 단조롭지 않다. 작은 UA에서 앞 해를 시작값으로 조금씩 키워
+    # Q_nominal을 처음 넘는 구간을 찾는다.
+    growth = any(side -> side isa SystemLevelSide2P, sides) ? 1.2 : 2.0
+    high = 1e-2 * min(capacity, heat_W / 100)
+    low = high / growth
+    start = system_level_steady_start(sides, inlets)
+    heat, unknowns = solution(high, start)
+    while abs(heat) < heat_W
+        low = high
+        start = unknowns
+        high *= growth
         if high > 1e6 * capacity
             throw(ArgumentError("nominal heat transfer $heat_W W is not reachable"))
         end
+        heat, unknowns = solution(high, start)
     end
-    for _ in 1:60
+    for _ in 1:45
         middle = sqrt(low * high)
-        if transferred(middle) < heat_W
+        heat, unknowns = solution(middle, start)
+        if abs(heat) < heat_W
             low = middle
+            start = unknowns
         else
             high = middle
         end
     end
     conductance = sqrt(low * high)
-    _, unknowns = system_level_moist_steady_solution(scaled(conductance), flows, inlets, pressures, orders;
-        start=warm[])
+    _, unknowns = solution(conductance, start)
     return geometry(conductance)..., unknowns
 end
 

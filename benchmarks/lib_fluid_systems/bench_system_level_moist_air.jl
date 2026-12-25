@@ -18,13 +18,13 @@ using Test
 include(joinpath(@__DIR__, "heat_exchanger_fixtures.jl"))
 const WATER = air_free_water()
 
-# 상대 오차 한계 (측정 최대의 약 1.5~3배). 측정 (2026-12-23):
-# - 명목 행 (nominal_counter, nominal_parallel): Q MA-MA 4.6e-5, TL-MA 3.6e-5.
-# - 그 밖의 행: Q MA-MA 4.4e-3 (Q_nominal = 3 kW), TL-MA 1.9e-2 (b = 0.6, 508b TL-TL과 같은 열액체 쪽 Nu 꼴 차이).
-# - 응결 유량 W (Simscape 값이 1e-5 kg/s 넘는 행): 5.3e-2 (MA-MA m1x2, W = 1.5e-5로 작음), 나머지 3.5e-2 이하.
+# 상대 오차 한계 (측정 최대의 약 1.3~3배). 측정 (2026-12-25, docs/reports/255-system-level-two-phase-accuracy.md):
+# - 명목 행 (nominal_counter, nominal_parallel): Q MA-MA 5e-5, TL-MA 4e-5.
+# - 그 밖의 행: Q MA-MA 4.4e-3 (Q_nominal = 3 kW), TL-MA 2.1e-3 (b = 0.6). 나머지 행은 1.5e-3, 4.2e-4 이하.
+# - 응결 유량 W (Simscape 값이 1e-5 kg/s 넘는 행): 1.04e-2 (Simscape 내장 표 행), 나머지 2.8e-3 이하.
 const NOMINAL_LIMIT = 1.5e-4
-const HEAT_LIMITS = Dict("MAMA" => 1e-2, "TLMA" => 3e-2)
-const CONDENSATION_LIMIT = 8e-2
+const HEAT_LIMITS = Dict("MAMA" => 6e-3, "TLMA" => 3e-3)
+const CONDENSATION_LIMIT = 1.5e-2
 
 function csv_records(name)
     path = joinpath(dirname(@__DIR__), "data", "simscape_lib_fluid_systems_508c_$name.csv")

@@ -138,6 +138,27 @@ end
         @test heats[1] + heats[2] ≈ 0 atol = 1e-6
     end
 
+    @testset "4b. 기본 포트 (0.01 m²): 역류 섞임이 줄인 열량이 Simscape와 같다" begin
+        # 기록: benchmarks/data/simscape_lib_fluid_systems_508e_sl_{2p2p,2ptl}.csv의 명목 행과 쪽 1 유량 0.1배 행.
+        for (flow, reference) in ((1e-3, -56.624), (1e-4, -41.344))
+            network = PhysicalNetwork()
+            add_two_phase_system_level_side!(network, 1, 100.0; mass_flow=flow, pressure_Pa=1e6, enthalpy_J_kg=440e3)
+            add_two_phase_system_level_side!(network, 2, 100.0; mass_flow=-1e-3, pressure_Pa=1e5, enthalpy_J_kg=230e3)
+            add_component!(network, "hx", SystemLevelHeatExchanger2P2P(), "a1", "b1", "a2", "b2")
+            system = BlockSystem()
+            add_block!(system, "net", NetworkBlock(network))
+            result = simulate(system, BDF(; relative_tolerance=1e-7, absolute_tolerance=1e-8); t_end=1500.0, n_steps=4)
+            @test result.outputs["net"][1, end] ≈ reference rtol = 5e-3
+        end
+    end
+
+    @testset "4c. 큰 명목 열: 처음 만나는 해로 맞춘다" begin
+        # 구간 상태가 한 방향으로 변해야 한다 (가짜 해에서는 마지막 구간이 다시 데워진다).
+        condenser = SystemLevelCondenserEvaporator2PTL(; liquid=TWO_PHASE_SYSTEM_LEVEL_WATER, heat_nominal_W=200)
+        energies = condenser.side_1.fluid.initial_energies_J_kg
+        @test energies[1] > energies[2] > energies[3]
+    end
+
     @testset "5. 케이스 파일" begin
         component = NuriNetwork.network_component_from_params(Dict{String, Any}(
             "type" => "system_level_heat_exchanger_2p_2p", "inlet_spec_2" => "quality", "x_in_nominal_2" => 0.2))

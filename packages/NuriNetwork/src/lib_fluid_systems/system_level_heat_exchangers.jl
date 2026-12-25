@@ -6,8 +6,8 @@
 # - 구간 경계 k (A에서 0, B에서 N)의 유량은 포트 유량 사이에서 선형이다: ṁ_k = ṁ_A − (k/N)(ṁ_A + ṁ_B).
 # - 구간 j의 열: Q_j = UA_j (T_w,j − T̄_j), T̄_j = (T_in,j + T_j) / 2. T_in,j는 풍상 쪽 값
 #   (구간 1은 포트 안쪽 온도 T_A, 구간 N은 T_B, 그 밖은 이웃 구간 온도).
-# - UA_j = G Nu k̄ / N, Nu = (Nu_lam^n + (a Re^b Pr̄^c)^n)^(1/n), Re = |ṁ̄_j| D_ref / (S_ref μ̄),
-#   물성 x̄ = (x(T_in,j) + x(T_j)) / 2. G는 명목점의 정상 3구간 모델에서 |Q| = Q_nominal이 되게 맞춘다.
+# - UA_j = G Nu k̄ / N, Nu = (Nu_lam^n + (a Re^b Pr̄^c)^n)^(1/n), Re = |ṁ̄_j| D / (S μ̄),
+#   S = 포트 A의 면적, D = √(4 S / π), 물성 x̄ = (x(T_in,j) + x(T_j)) / 2. G는 명목점의 정상 3구간 모델에서 |Q| = Q_nominal이 되게 맞춘다.
 # - 벽: 구간마다 Q_1,j + Q_2,j = 0 (벽 열용량 없음).
 # - 압력 손실: p_X − p = K ṁ_X √(ṁ_X² + ṁ_th²) / (4 ρ̄), ρ̄ = (ρ(T_A, p) + ρ(T_B, p)) / 2, ṁ_th = 1e-4 ṁ_nominal.
 #   K는 명목점 (ρ̄ = 명목 입구·출구 온도의 밀도 평균, 압력 p_in − Δp/2)에서 Δp_nominal이 되게 맞춘다.
@@ -16,8 +16,6 @@
 # - 기체는 구간 사이 흐름도 전엔탈피 h + (ṁ/(ρ S))²/2를 나른다 (S = 포트 면적 평균).
 
 const SYSTEM_LEVEL_SEGMENTS = 3
-const SYSTEM_LEVEL_REFERENCE_DIAMETER_M = 0.1
-const SYSTEM_LEVEL_REFERENCE_AREA_M2 = 0.01
 const SYSTEM_LEVEL_FLOW_ARRANGEMENTS = (:counter, :parallel)
 # 쪽 하나의 내부 미지수: (ṁ_A, Φ_A, T_out,A, ṁ_B, Φ_B, T_out,B, T_A, T_B).
 const SYSTEM_LEVEL_SIDE_INTERNALS = 8
@@ -114,9 +112,11 @@ function system_level_nusselt(side::SystemLevelSide, reynolds, prandtl)
     return (side.laminar_nusselt^exponent + turbulent^exponent)^(1 / exponent)
 end
 
-# Re = √(ṁ² + 1e-24) D_ref / (S_ref μ).
-function system_level_reynolds(mass_flow, viscosity)
-    return sqrt(mass_flow^2 + 1e-24) * SYSTEM_LEVEL_REFERENCE_DIAMETER_M / (SYSTEM_LEVEL_REFERENCE_AREA_M2 * viscosity)
+# Re = √(ṁ² + 1e-24) D / (S μ), S는 포트 A의 면적, D = √(4 S / π)는 같은 면적의 원 지름이다.
+function system_level_reynolds(side::SystemLevelSide, mass_flow, viscosity)
+    area = side.area_A_m2
+    diameter = sqrt(4 * area / pi)
+    return sqrt(mass_flow^2 + 1e-24) * diameter / (area * viscosity)
 end
 
 """
@@ -128,7 +128,7 @@ function system_level_segment_conductance(side::SystemLevelSide, mass_flow, inle
     viscosity = (side_viscosity(side, inlet_K, pressure) + side_viscosity(side, segment_K, pressure)) / 2
     conductivity = (side_conductivity(side, inlet_K, pressure) + side_conductivity(side, segment_K, pressure)) / 2
     prandtl = (side_prandtl(side, inlet_K, pressure) + side_prandtl(side, segment_K, pressure)) / 2
-    nusselt = system_level_nusselt(side, system_level_reynolds(mass_flow, viscosity), prandtl)
+    nusselt = system_level_nusselt(side, system_level_reynolds(side, mass_flow, viscosity), prandtl)
     return side.geometry_factor * nusselt * conductivity / SYSTEM_LEVEL_SEGMENTS
 end
 
@@ -229,16 +229,56 @@ function system_level_steady_solution(sides, flows, inlets_K, pressures, orders)
 end
 
 """
+    system_level_nominal_heats(side_1, side_2, heat_W, inlets)
+
+명목 UA를 셀 때 두 쪽이 받는 열 (Q₁, Q₂) [W]다. 뜨거운 쪽은 Q_nominal을 잃고 찬 쪽은 얻는다.
+"""
+function system_level_nominal_heats(side_1, side_2, heat_W, inlets)
+    if system_level_inlet_temperature(side_1, inlets[1]) > system_level_inlet_temperature(side_2, inlets[2])
+        return (-heat_W, heat_W)
+    end
+    return (heat_W, -heat_W)
+end
+
+"""
+    system_level_unit_conductances(sides, heat_W, flows, inlets, pressures)
+
+두 쪽의 명목 UA / N (G = 1) [W/K]다. 블록 전체를 명목 입구에서 명목 출구 (Q_nominal을 주고받은 상태)까지의
+한 구간으로 보고 센다.
+"""
+function system_level_unit_conductances(sides, heat_W, flows, inlets, pressures)
+    difference_K = abs(system_level_inlet_temperature(sides[1], inlets[1]) -
+                       system_level_inlet_temperature(sides[2], inlets[2]))
+    for index in 1:2
+        if heat_W > system_level_heat_limit(sides[index], flows[index], inlets[index], pressures[index], difference_K)
+            throw(ArgumentError("nominal heat transfer $heat_W W is not reachable"))
+        end
+    end
+    heats = system_level_nominal_heats(sides[1], sides[2], heat_W, inlets)
+    return ntuple(index -> system_level_unit_conductance(with_geometry(sides[index], 1.0), flows[index],
+        inlets[index], heats[index], pressures[index]), 2)
+end
+
+# 정상 3구간 모델이 낼 수 있는 가장 큰 열 [W]의 상한. 구간의 산술 평균 온도 때문에 ṁ c_p ΔT의 두 배까지 간다.
+system_level_heat_limit(side::SystemLevelSide, flow, inlet, pressure, difference_K) =
+    2 * system_level_capacity(side, flow, inlet, pressure) * difference_K
+
+# 명목 UA / N (G = 1): 쪽 하나가 입구 상태에서 열 heat_W를 받는다.
+function system_level_unit_conductance(side::SystemLevelSide, flow, inlet, heat_W, pressure)
+    outlet_K = system_level_outlet(side, inlet[1], pressure, heat_W / flow)
+    return system_level_segment_conductance(side, flow, inlet[1], outlet_K, pressure)
+end
+
+"""
     system_level_fit_geometry(sides, heat_W, flows, inlets_K, pressures, arrangement)
 
-명목점에서 |Q| = Q_nominal이 되는 형상 배율 (G₁, G₂)를 이분법으로 찾는다. 두 쪽의 명목 구간 UA
-(입구 온도 물성)가 같게 G₁:G₂를 정한다. `:counter`는 쪽 2가 구간 N → 1로 흐른다.
+명목점에서 |Q| = Q_nominal이 되는 형상 배율 (G₁, G₂)를 이분법으로 찾는다. 두 쪽의 명목 UA
+(명목 입구와 출구의 물성 평균)가 같게 G₁:G₂를 정한다. `:counter`는 쪽 2가 구간 N → 1로 흐른다.
 """
 function system_level_fit_geometry(sides, heat_W, flows, inlets_K, pressures, arrangement)
     n = SYSTEM_LEVEL_SEGMENTS
     orders = (collect(1:n), arrangement === :parallel ? collect(1:n) : collect(n:-1:1))
-    unit = ntuple(index -> system_level_segment_conductance(with_geometry(sides[index], 1.0), flows[index],
-        inlets_K[index], inlets_K[index], pressures[index]), 2)
+    unit = system_level_unit_conductances(sides, heat_W, flows, map(tuple, inlets_K), pressures)
     # 구간 UA가 두 쪽 모두 conductance가 되는 형상 배율.
     geometry(conductance) = (conductance / unit[1], conductance / unit[2])
     function transferred(conductance)
@@ -335,7 +375,7 @@ function system_level_keywords_side(fluid, index, keywords, default_volume)
         area_A_m2=pick("area_A#_m2", 0.01), area_B_m2=pick("area_B#_m2", 0.01),
         nominal_mass_flow_kg_s=pick("mdot_nominal_#_kg_s", 0.1), nusselt_a=pick("a_#", 0.023),
         nusselt_b=pick("b_#", 0.8), nusselt_c=pick("c_#", 0.33),
-        laminar_nusselt=get(keywords, :laminar_nusselt, 3.0), blend_exponent=get(keywords, :blend_exponent, 2.0),
+        laminar_nusselt=get(keywords, :laminar_nusselt, 3.66), blend_exponent=get(keywords, :blend_exponent, 2.5),
         initial_pressure_Pa=pick("p_init_#_Pa", 101325.0), initial_temperature_K=pick("T_init_#_K", 293.15))
 end
 
@@ -369,7 +409,7 @@ System-Level Heat Exchanger (G-G)다. 기본 부피 0.1 m³, Δp_nominal 1 kPa (
 쪽 i (1, 2)의 키워드: `mdot_nominal_i_kg_s=0.1`, `delta_p_nominal_i_Pa`, `p_in_nominal_i_Pa=101325`,
 `T_in_nominal_i_K` (333.15, 293.15), `volume_i_m3`, `area_Ai_m2=0.01`, `area_Bi_m2=0.01`, `p_init_i_Pa=101325`,
 `T_init_i_K=293.15`, `a_i=0.023`, `b_i=0.8`, `c_i=0.33`. 공통: `flow_arrangement=:counter` (`:parallel`),
-`heat_nominal_W=1000` (또는 `T_out_nominal_1_K`), `laminar_nusselt=3`, `blend_exponent=2`.
+`heat_nominal_W=1000` (또는 `T_out_nominal_1_K`), `laminar_nusselt=3.66`, `blend_exponent=2.5`.
 명목점 맞춤은 `gas`로 하고, 회로망에서는 연결 묶음의 Gas Properties (G)를 쓴다. 식은 `SystemLevelHeatExchanger`.
 """
 SystemLevelHeatExchangerGG(; gas=DEFAULT_GAS, keywords...) =

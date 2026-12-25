@@ -148,6 +148,24 @@ const SYSTEM_LEVEL_WATER = water_thermal_liquid_predefined()
         @test heat[1] + heat[2] ≈ 0 atol = 1e-6
     end
 
+    @testset "4b. 명목 밖의 유량: Simscape와 같다" begin
+        # 기록: benchmarks/data/simscape_lib_fluid_systems_508b_off_{gg,tltl}.csv의 m1x0.3 행 (쪽 2는 B2 → A2 대향류).
+        liquid = SystemLevelHeatExchangerTLTL(; fluid=SYSTEM_LEVEL_WATER)
+        references = ((true, SystemLevelHeatExchangerGG(), 1000.0, -521.4896), (false, liquid, 1e4, -571.6829))
+        for (gas, component, drop, reference) in references
+            network = PhysicalNetwork()
+            add_system_level_side!(network, 1, gas, SYSTEM_LEVEL_WATER; mass_flow=0.03, inlet_pressure_Pa=101325.0,
+                drop_Pa=drop, temperature_K=333.15)
+            add_system_level_side!(network, 2, gas, SYSTEM_LEVEL_WATER; mass_flow=-0.1,
+                inlet_pressure_Pa=101325.0 - drop, drop_Pa=-drop, temperature_K=293.15)
+            add_component!(network, "hx", component, "a1", "b1", "a2", "b2")
+            system = BlockSystem()
+            add_block!(system, "net", NetworkBlock(network))
+            result = simulate(system, BDF(; relative_tolerance=1e-9, absolute_tolerance=1e-10); t_end=1500.0, n_steps=4)
+            @test result.outputs["net"][1, end] ≈ reference rtol = 2e-4
+        end
+    end
+
     @testset "5. 케이스 파일" begin
         component = NuriNetwork.network_component_from_params(Dict{String, Any}(
             "type" => "system_level_heat_exchanger_tl_g", "flow_arrangement" => "parallel", "a_1" => 0.03,
