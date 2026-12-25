@@ -42,6 +42,9 @@ const SNAP_FRACTION = 1e-10
 
 # 2점 가우스 규칙 ([0, 1] 구간): 3차 다항식까지 정확하다.
 const GAUSS_POINTS_UNIT = (0.5 - 0.5 / sqrt(3.0), 0.5 + 0.5 / sqrt(3.0))
+const GAUSS_RULE_2 = (GAUSS_POINTS_UNIT, (0.5, 0.5))
+# 3점 가우스 규칙 ([0, 1] 구간): 5차 다항식까지 정확하다.
+const GAUSS_RULE_3 = ((0.5 - 0.5 * sqrt(0.6), 0.5, 0.5 + 0.5 * sqrt(0.6)), (5 / 18, 8 / 18, 5 / 18))
 
 # 사면체 4점 규칙 (2차 다항식까지 정확): 무게중심 좌표 (a, b, b, b)와 그 순열, 가중치 V/4.
 const TET_RULE_A = 0.5854101966249685
@@ -60,7 +63,7 @@ const KUHN_TETRAHEDRA = map(((1, 2, 3), (1, 3, 2), (2, 1, 3), (2, 3, 1), (3, 1, 
 end
 
 """
-    element_quadrature(region, corner, h; subdivisions=1, with_surface=true) -> ElementQuadrature
+    element_quadrature(region, corner, h; subdivisions=1, with_surface=true, box_gauss=0) -> ElementQuadrature
 
 칸 K (아래 모서리 `corner`, 변 `h`)와 형상 Ω의 적분점. `region`은 `ImplicitRegion` 또는 `Shape`다.
 
@@ -68,25 +71,43 @@ end
    전부 안이면 2×2×2 가우스 점을 쓰고, 칸 면과 겹치는 평면 경계가 있으면 그 면에 2×2 가우스 점을 둔다.
 2. 경계가 지나면 칸을 8개로 나누고 작은 칸마다 같은 판단을 한다. `subdivisions`번까지 되풀이한다.
 3. 끝까지 경계가 지나는 작은 칸은 쿤 사면체 6개로 나누고 `clip_by_formula`로 원자마다 자른다.
-   마지막에 남은 경계 삼각형에서 진짜 경계인 부분 (`true_boundary_pieces`)만 경계 적분점으로 쓴다.
+   마지막에 남은 경계 삼각형에서 진짜 경계인 부분 (`add_true_boundary_pieces!`)만 경계 적분점으로 쓴다.
 
 `with_surface = false`이면 경계 적분점을 만들지 않는다 (부피만 필요할 때 빠르다).
+`box_gauss`가 2나 3이면, 축에 나란한 평면만 지나는 칸은 더 나누지 않는다. 남는 부분이 상자이므로 방향마다 가우스 점 `box_gauss`개로 정확히 적분한다
+(`axis_aligned_part`). 점이 적어 빠르지만, 적분점을 표면의 표본으로도 쓰는 계산 (접촉)에는 맞지 않는다.
 """
 function element_quadrature(region::ImplicitRegion, corner::Point3, h::Float64; subdivisions::Integer=1,
-                            partitions::Vector{<:ImplicitRegion}=ImplicitRegion[], with_surface::Bool=true)
+                            partitions::Vector{<:ImplicitRegion}=ImplicitRegion[], with_surface::Bool=true, box_gauss::Integer=0)
+    if box_gauss ∉ (0, 2, 3)
+        throw(ArgumentError("box_gauss must be 0, 2 or 3, got $(box_gauss)"))
+    end
     quadrature = ElementQuadrature()
-    settings = (region=region, partitions=partitions, corner=corner, h=h, with_surface=with_surface)
-    return add_divided_cube!(quadrature, settings, (0.0, 0.0, 0.0), 1.0, Int(subdivisions))
+    settings = (partitions=near_partitions(partitions, corner, h), corner=corner, h=h, with_surface=with_surface, box_gauss=Int(box_gauss))
+    return add_divided_cube!(quadrature, region, settings, (0.0, 0.0, 0.0), 1.0, Int(subdivisions))
+end
+
+# 경계가 칸을 지날 수 있는 경계 조건 영역만 남긴다. |∇φ| ≤ 1이므로 중심에서 잰 거리가 대각선의 절반보다 크면 칸 전체가 한쪽에 있다.
+function near_partitions(partitions::Vector{<:ImplicitRegion}, corner::Point3, h::Float64)
+    center = add3(corner, (h / 2, h / 2, h / 2))
+    reach_m = (1 + FRAGMENT_MARGIN) * sqrt(3.0) / 2 * h
+    return filter(partition -> abs(signed_distance(partition.shape, center)) <= reach_m, partitions)
 end
 
 # 작은 칸을 `depth`번까지 나누며 적분점을 더한다.
-function add_divided_cube!(quadrature::ElementQuadrature, settings, sub_corner, sub_size::Float64, depth::Int)
+function add_divided_cube!(quadrature::ElementQuadrature, region::ImplicitRegion, settings, sub_corner, sub_size::Float64, depth::Int)
     corner, h = settings.corner, settings.h
-    local_region = localize_region(settings.region, add3(corner, scale3(sub_corner, h)), h * sub_size)
+    local_region = localize_region(region, add3(corner, scale3(sub_corner, h)), h * sub_size)
     status, atom_status = add_cube_if_resolved!(quadrature, local_region, settings.partitions, corner, h, sub_corner, sub_size,
                                                 settings.with_surface)
     if status != :mixed
         return quadrature
+    end
+    if settings.box_gauss > 0
+        part = axis_aligned_part(local_region, simplify_formula(local_region.formula, atom_status), corner, h, sub_corner, sub_size)
+        if part !== nothing
+            return add_box_part!(quadrature, local_region, part, settings)
+        end
     end
     if depth == 0
         formula = simplify_formula(local_region.formula, atom_status)
@@ -94,9 +115,10 @@ function add_divided_cube!(quadrature::ElementQuadrature, settings, sub_corner, 
                                  settings.with_surface)
     end
     half_size = sub_size / 2
+    child_region = holds_in_children(local_region) ? local_region : region
     for c in 0:1, b in 0:1, a in 0:1
         child_corner = (sub_corner[1] + a * half_size, sub_corner[2] + b * half_size, sub_corner[3] + c * half_size)
-        add_divided_cube!(quadrature, settings, child_corner, half_size, depth - 1)
+        add_divided_cube!(quadrature, child_region, settings, child_corner, half_size, depth - 1)
     end
     return quadrature
 end
@@ -108,11 +130,11 @@ function add_cube_if_resolved!(quadrature, region, partitions, corner, h, sub_co
     status, touching_faces, atom_status = cube_status(region, cube_corner, h * sub_size)
     if status == :inside
         add_gauss_cube!(quadrature, sub_corner, sub_size, h)
-        # 같은 면에 놓인 평면이 여럿이면 하나만 쓴다. `true_boundary_pieces`가 그 자리의 모든 평면을 함께 본다.
+        # 같은 면에 놓인 평면이 여럿이면 하나만 쓴다. `add_true_boundary_pieces!`가 그 자리의 모든 평면을 함께 본다.
         for (atom_id, axis, side) in (with_surface ? unique(face -> face[2:3], touching_faces) : ())
             # 이 면에 바깥에서 닿은 다른 입체가 있을 수 있으므로 논리식을 줄이지 않는다.
             add_gauss_face!(quadrature, region, region.formula, partitions, atom_id, axis, side,
-                            corner, sub_corner, sub_size, h)
+                            corner, sub_corner, (sub_size, sub_size, sub_size), h)
         end
     end
     return status, atom_status
@@ -160,7 +182,9 @@ end
 function atom_cube_status!(touching, atom::PlaneAtom, atom_id, cube_corner, cube_size)
     largest = -Inf
     smallest = Inf
-    zero_offsets = NTuple{3, Int}[]
+    zero_count = 0
+    # 값이 0인 꼭짓점들의 오프셋 합. 꼭짓점 4개가 한 면에 있으면 그 축의 합이 0 또는 4다.
+    zero_offset_sum = (0, 0, 0)
     for vertex in 1:8
         offset = cube_vertex_offset(vertex)
         point = add3(cube_corner, scale3(Float64.(offset), cube_size))
@@ -171,16 +195,17 @@ function atom_cube_status!(touching, atom::PlaneAtom, atom_id, cube_corner, cube
         largest = max(largest, value)
         smallest = min(smallest, value)
         if value == 0.0
-            push!(zero_offsets, offset)
+            zero_count += 1
+            zero_offset_sum = zero_offset_sum .+ offset
         end
     end
     if largest < 0
         return :inside
     end
-    if (largest == 0 || smallest == 0) && length(zero_offsets) == 4
+    if (largest == 0 || smallest == 0) && zero_count == 4
         for axis in 1:3
-            if all(offset -> offset[axis] == zero_offsets[1][axis], zero_offsets)
-                side = zero_offsets[1][axis] == 1 ? 1 : -1
+            if zero_offset_sum[axis] == 0 || zero_offset_sum[axis] == 4
+                side = zero_offset_sum[axis] == 4 ? 1 : -1
                 push!(touching, (atom_id, axis, side))
                 return largest == 0 ? :touching : :touching_outside
             end
@@ -260,40 +285,45 @@ function formula_status(formula::FormulaOr, atom_status)
     return result
 end
 
-# 칸 면과 겹친 평면 경계에 2×2 가우스 점을 더한다. 면의 일부만 경계이거나 경계 조건 영역이 면을 나누면 삼각형으로 자른다.
-function add_gauss_face!(quadrature, region, formula, partitions, atom_id, axis, side, corner, sub_corner, sub_size, h)
-    face_coordinate = side > 0 ? sub_corner[axis] + sub_size : sub_corner[axis]
+# 상자 (모서리 sub_corner, 변 sub_sizes)의 면과 겹친 평면 경계에 2×2 가우스 점을 더한다. 면의 일부만 경계이거나 경계 조건 영역이 면을 나누면 삼각형으로 자른다.
+function add_gauss_face!(quadrature, region, formula, partitions, atom_id, axis, side, corner, sub_corner, sub_sizes, h)
+    face_coordinate = side > 0 ? sub_corner[axis] + sub_sizes[axis] : sub_corner[axis]
     tangent_axes = axis == 1 ? (2, 3) : (axis == 2 ? (1, 3) : (1, 2))
-    face_center = ntuple(index -> index == axis ? face_coordinate : sub_corner[index] + sub_size / 2, 3)
+    face_center = ntuple(index -> index == axis ? face_coordinate : sub_corner[index] + sub_sizes[index] / 2, 3)
     # 칸에서 밖으로 향하는 방향. 파낸 자리에서는 원자의 법선과 반대다.
     normal = ntuple(index -> index == axis ? Float64(side) : 0.0, 3)
     corners = ntuple(4) do number
-        first = number == 2 || number == 3 ? sub_size : 0.0
-        second = number >= 3 ? sub_size : 0.0
+        first = number == 2 || number == 3 ? sub_sizes[tangent_axes[1]] : 0.0
+        second = number >= 3 ? sub_sizes[tangent_axes[2]] : 0.0
         ntuple(index -> index == axis ? face_coordinate :
                         (index == tangent_axes[1] ? sub_corner[index] + first : sub_corner[index] + second), 3)
     end
     to_physical = xi -> add3(corner, scale3(xi, h))
-    snap_m = SNAP_FRACTION * h * sub_size
+    largest_size = maximum(sub_sizes)
+    snap_m = SNAP_FRACTION * h * largest_size
     halves = [ClipTriangle((corners[1], corners[2], corners[3]), atom_id, normal),
               ClipTriangle((corners[1], corners[3], corners[4]), atom_id, normal)]
-    pieces = reduce(vcat, [true_boundary_pieces(region, formula, half, to_physical, snap_m) for half in halves])
-    if pieces != halves || partition_may_split(partitions, to_physical(face_center), map(to_physical, corners), h * sub_size, snap_m)
+    pieces = ClipTriangle[]
+    side_values = AtomSides(region)
+    for half in halves
+        add_true_boundary_pieces!(pieces, side_values, region, formula, half, to_physical, snap_m)
+    end
+    if pieces != halves || partition_may_split(partitions, to_physical(face_center), map(to_physical, corners), h * largest_size, snap_m)
         for piece in pieces
             add_partitioned_triangle!(quadrature, partitions, piece.points, normal, corner, h, snap_m)
         end
         return quadrature
     end
-    weight = (h * sub_size)^2 / 4
+    weight = h^2 * sub_sizes[tangent_axes[1]] * sub_sizes[tangent_axes[2]] / 4
     for second in GAUSS_POINTS_UNIT
         for first in GAUSS_POINTS_UNIT
             point = ntuple(3) do index
                 if index == axis
                     face_coordinate
                 elseif index == tangent_axes[1]
-                    sub_corner[index] + first * sub_size
+                    sub_corner[index] + first * sub_sizes[index]
                 else
-                    sub_corner[index] + second * sub_size
+                    sub_corner[index] + second * sub_sizes[index]
                 end
             end
             push!(quadrature.surface_points, point)
@@ -349,57 +379,75 @@ function add_clipped_cube!(quadrature::ElementQuadrature, region::ImplicitRegion
     if !with_surface
         return quadrature
     end
+    pieces = ClipTriangle[]
+    side_values = AtomSides(region)
     for triangle in triangles
         # 줄인 논리식에는 이 칸에 바깥에서 닿은 입체가 없으므로 온전한 논리식을 쓴다.
-        for piece in true_boundary_pieces(region, region.formula, triangle, to_physical, snap_m)
-            add_partitioned_triangle!(quadrature, partitions, piece.points, piece.normal, corner, h, snap_m)
-        end
+        add_true_boundary_pieces!(pieces, side_values, region, region.formula, triangle, to_physical, snap_m)
+    end
+    for piece in pieces
+        add_partitioned_triangle!(quadrature, partitions, piece.points, piece.normal, corner, h, snap_m)
     end
     return quadrature
 end
 
-"""
-    true_boundary_pieces(region, formula, triangle, to_physical, snap_m) -> Vector{ClipTriangle}
+# 삼각형 하나를 볼 때 원자마다 적는 값. 삼각형마다 새로 만들지 않고 다시 쓴다.
+struct AtomSides
+    behind::Vector{Bool}
+    ahead::Vector{Bool}
+    is_crossing::Vector{Bool}
+end
 
-자르기로 생긴 삼각형에서 Ω의 진짜 경계인 부분. 삼각형 바로 뒤 (법선 반대쪽)의 논리식 A와 바로 앞의 논리식 B에서
+AtomSides(region::ImplicitRegion) = AtomSides(ntuple(_ -> zeros(Bool, length(region.atoms)), 3)...)
+
+"""
+    add_true_boundary_pieces!(pieces, sides, region, formula, triangle, to_physical, snap_m)
+
+자르기로 생긴 삼각형에서 Ω의 진짜 경계인 부분을 `pieces`에 더한다. 삼각형 바로 뒤 (법선 반대쪽)의 논리식 A와 바로 앞의 논리식 B에서
 (A 그리고 B 아님)인 곳이 경계다. 삼각형이 놓인 원자는 앞뒤 값이 다르고, 나머지 원자로 삼각형을 잘라 정확히 구한다.
 오목한 모서리에서 삼각형의 일부만 경계일 때 넓이가 정확해진다. 맞닿은 두 입체의 접촉면 같은 내부 면은 빠진다.
 """
-function true_boundary_pieces(region::ImplicitRegion, formula::ImplicitFormula, triangle::ClipTriangle, to_physical, snap_m)
+function add_true_boundary_pieces!(pieces::Vector{ClipTriangle}, sides::AtomSides, region::ImplicitRegion, formula::ImplicitFormula,
+                                   triangle::ClipTriangle, to_physical, snap_m)
     points = map(to_physical, triangle.points)
     centroid = scale3(add3(add3(points[1], points[2]), points[3]), 1 / 3)
     # `clip_value`가 0 근처 값을 옮기므로 자른 점은 원자에서 문턱의 몇 배까지 벗어난다.
     contact_m = 10 * snap_m
     radius_m = maximum(point -> norm3(sub3(point, centroid)), points) + contact_m
-    # |∇ψ| ≤ 1이므로 중심 값이 삼각형 반지름보다 크면 삼각형 전체가 한쪽에 있다. 나머지 (가까운 원자)만 자세히 본다.
-    center_values = Float64[atom_value(atom, centroid) for atom in region.atoms]
-    near_atoms = [id for id in eachindex(center_values) if id == triangle.atom_id || abs(center_values[id]) <= radius_m]
     step = scale3(triangle.normal, SIDE_STEP_SNAPS * snap_m)
-    behind = center_values .< 0
-    ahead = copy(behind)
-    crossing = Int[]
-    for atom_id in near_atoms
-        atom = region.atoms[atom_id]
-        values = map(point -> atom_value(atom, point), points)::NTuple{3, Float64}
+    behind, ahead, is_crossing = sides.behind, sides.ahead, sides.is_crossing
+    for atom_id in eachindex(region.atoms)
+        center_value = region_atom_value(region, atom_id, centroid)
+        behind[atom_id] = ahead[atom_id] = center_value < 0
+        is_crossing[atom_id] = false
+        # |∇ψ| ≤ 1이므로 중심 값이 삼각형 반지름보다 크면 삼각형 전체가 한쪽에 있다. 나머지 (가까운 원자)만 자세히 본다.
+        if atom_id != triangle.atom_id && abs(center_value) > radius_m
+            continue
+        end
+        values = map(point -> region_atom_value(region, atom_id, point), points)
         if atom_id == triangle.atom_id || all(value -> abs(value) <= contact_m, values)
             # 굽은 원자의 삼각형은 0 등위면에서 조금 떨어져 있으므로 값의 부호가 아니라 늘어나는 방향을 본다.
-            behind[atom_id] = atom_value(atom, sub3(centroid, step)) < atom_value(atom, add3(centroid, step))
+            behind[atom_id] = region_atom_value(region, atom_id, sub3(centroid, step)) < region_atom_value(region, atom_id, add3(centroid, step))
             ahead[atom_id] = !behind[atom_id]
         elseif all(<=(contact_m), values)
             behind[atom_id] = ahead[atom_id] = true
         elseif all(>=(-contact_m), values)
             behind[atom_id] = ahead[atom_id] = false
         else
-            push!(crossing, atom_id)
+            is_crossing[atom_id] = true
         end
     end
-    if isempty(crossing)
-        return formula_holds(formula, behind) && !formula_holds(formula, ahead) ? [triangle] : ClipTriangle[]
+    if !any(is_crossing)
+        if formula_holds(formula, behind) && !formula_holds(formula, ahead)
+            push!(pieces, triangle)
+        end
+        return pieces
     end
-    behind_status = [id in crossing ? :mixed : (behind[id] ? :inside : :outside) for id in eachindex(behind)]
-    ahead_status = [id in crossing ? :mixed : (ahead[id] ? :inside : :outside) for id in eachindex(ahead)]
-    kept = clip_triangles_by_formula(region, simplify_formula(formula, behind_status), true, [triangle], to_physical, snap_m)
-    return clip_triangles_by_formula(region, simplify_formula(formula, ahead_status), false, kept, to_physical, snap_m)
+    status_of(is_inside, crosses) = crosses ? :mixed : (is_inside ? :inside : :outside)
+    behind_formula = simplify_formula(formula, map(status_of, behind, is_crossing))
+    ahead_formula = simplify_formula(formula, map(status_of, ahead, is_crossing))
+    kept = clip_triangles_by_formula(region, behind_formula, true, [triangle], to_physical, snap_m)
+    return append!(pieces, clip_triangles_by_formula(region, ahead_formula, false, kept, to_physical, snap_m))
 end
 
 # 삼각형 앞뒤를 볼 때 옮기는 거리: 반올림 문턱의 10⁶배 (칸 크기의 1e-4배)
@@ -496,6 +544,35 @@ function clip_value(atom::ImplicitAtom, sense::Bool, point, to_physical, snap_m)
     return sense ? value : -value
 end
 
+# 이웃한 사면체는 꼭짓점을 나눠 가진다. 최근에 구한 값 8개를 기억해 같은 점의 값을 다시 구하지 않는다.
+struct RecentValues
+    points::Vector{Point3}
+    values::Vector{Float64}
+end
+
+const RECENT_COUNT = 8
+RecentValues() = RecentValues(sizehint!(Point3[], RECENT_COUNT), sizehint!(Float64[], RECENT_COUNT))
+
+# 평면과 원기둥은 값을 다시 구하는 편이 찾는 것보다 빠르다.
+remembered_clip_value!(recent::RecentValues, atom::Union{PlaneAtom, CylinderSideAtom}, sense::Bool, point, to_physical, snap_m) =
+    clip_value(atom, sense, point, to_physical, snap_m)
+
+function remembered_clip_value!(recent::RecentValues, atom::ImplicitAtom, sense::Bool, point, to_physical, snap_m)
+    for index in eachindex(recent.points)
+        if recent.points[index] == point
+            return recent.values[index]
+        end
+    end
+    value = clip_value(atom, sense, point, to_physical, snap_m)::Float64
+    if length(recent.points) == RECENT_COUNT
+        popfirst!(recent.points)
+        popfirst!(recent.values)
+    end
+    push!(recent.points, point)
+    push!(recent.values, value)
+    return value
+end
+
 """
     clip_by_atom(atom, atom_id, sense, tetrahedra, triangles, to_physical, snap_m) -> (tetrahedra, triangles)
 
@@ -510,8 +587,9 @@ end
 function clip_by_atom(atom::ImplicitAtom, atom_id::Int, sense::Bool, tetrahedra, triangles, to_physical, snap_m)
     kept_tetrahedra = Tetrahedron[]
     kept_triangles = ClipTriangle[]
+    recent = RecentValues()
     for tetrahedron in tetrahedra
-        values = map(point -> clip_value(atom, sense, point, to_physical, snap_m), tetrahedron)
+        values = map(point -> remembered_clip_value!(recent, atom, sense, point, to_physical, snap_m), tetrahedron)
         clip_tetrahedron!(kept_tetrahedra, kept_triangles, tetrahedron, values, atom_id)
     end
     clip_triangles_by_atom!(kept_triangles, atom, sense, triangles, to_physical, snap_m)
@@ -710,6 +788,9 @@ end
 영역 경계가 칸 면 가운데를 지나도 영역 넓이가 정확해진다 (적분점 하나하나로 고르면 O(h) 오차).
 """
 function add_partitioned_triangle!(quadrature::ElementQuadrature, partitions, points, normal, corner, h, snap_m)
+    if isempty(partitions)
+        return add_triangle!(quadrature, points[1], points[2], points[3], normal, h)
+    end
     pieces = [ClipTriangle(points, 0, normal)]
     to_physical = xi -> add3(corner, scale3(xi, h))
     for partition in partitions

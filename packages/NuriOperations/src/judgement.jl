@@ -858,8 +858,8 @@ end
 """
     judge(params, stored) -> JsonRecord 또는 nothing
 
-케이스 `params`와 저장한 결과 `stored` (`result.json`)로 판정한다. 구조 정적 해석, 접촉 해석, 흔들리는 하중의 응답, 불규칙한 진동, 열전도, 고유 진동, 내부 유동이 아니면 `nothing`이다.
-흔들리는 하중의 응답은 `judge_shaking`이, 불규칙한 진동은 `judge_random_shaking`이, 열전도는 `judge_temperature`가, 고유 진동은 `judge_vibration`이, 접촉 해석은 `judge_contact`가, 내부 유동은 `judge_pressure_drop`이 판정한다.
+케이스 `params`와 저장한 결과 `stored` (`result.json`)로 판정한다. 구조 정적 해석, 접촉 해석, 막대로 된 뼈대, 흔들리는 하중의 응답, 불규칙한 진동, 열전도, 고유 진동, 내부 유동이 아니면 `nothing`이다.
+흔들리는 하중의 응답은 `judge_shaking`이, 불규칙한 진동은 `judge_random_shaking`이, 열전도는 `judge_temperature`가, 고유 진동은 `judge_vibration`이, 접촉 해석은 `judge_contact`가, 막대로 된 뼈대는 `judge_frame`이, 내부 유동은 `judge_pressure_drop`이 판정한다.
 
 - `verdict`: `"ok"` (여유가 기준보다 큼), `"fail"` (작음), `"unknown"` (항복 강도가 없거나, 최대 응력을 확인하지 못함).
 - `safety_factor`: 항복 강도 / 최대 응력. 마지막으로 요소를 줄였을 때의 변화만큼 응력을 키워서 잰다.
@@ -881,6 +881,8 @@ function judge(params, stored)
         return judge_pressure_drop(params, stored)
     elseif solver == "solid3d_contact"
         return judge_contact(params, stored)
+    elseif solver == "thin3d_static"
+        return judge_frame(params, stored)
     elseif solver != "solid3d_static"
         return nothing
     end

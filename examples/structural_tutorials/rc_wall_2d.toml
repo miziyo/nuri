@@ -1,0 +1,60 @@
+# FreeCAD FEM rc_wall_2d
+# 철근 콘크리트 벽: 너비 4 m, 높이 2 m의 벽이 너비 0.5 m, 높이 2 m의 다리 두 개에 놓인다. 두께 150 mm.
+# 다리의 바닥을 고정하고 윗변을 아래로 1 MN으로 누른다. 필요한 철근의 비율을 셈한다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/rc_wall_2d.toml
+[case]
+name = "rc_wall_2d"
+solver = "thin3d_static"
+
+[geometry]
+points = [
+    [0, -2, 0], [0.5, -2, 0], [3.5, -2, 0], [4, -2, 0],
+    [0, 0, 0], [0.5, 0, 0], [3.5, 0, 0], [4, 0, 0],
+    [0, 2, 0], [0.5, 2, 0], [3.5, 2, 0], [4, 2, 0],
+]
+
+[[shell]]
+name = "wall"
+corners = [[1, 2, 6, 5], [3, 4, 8, 7], [5, 6, 10, 9], [6, 7, 11, 10], [7, 8, 12, 11]]
+thickness = 0.15
+
+[shell.material]
+name = "콘크리트 C35/45"
+youngs_modulus = 32e9
+poisson_ratio = 0.17
+
+[[fixed]]
+edges = [[1, 2], [3, 4]]
+
+[[fixed]]
+shells = ["wall"]
+components = ["z"]
+
+[[load]]
+edges = [[9, 10], [10, 11], [11, 12]]
+force = [0.0, -1e6, 0.0]
+
+[[reinforcement]]
+shell = "wall"
+yield_stress = 315e6
+compressive_strength = 15.75e6
+friction_angle_deg = 30.0
+
+[mesh]
+element_size = 0.05
+
+[[point]]
+name = "middle"
+position = [2.05, 0.05, 0]
+
+[[point]]
+name = "top"
+position = [2.05, 1.95, 0]
+
+[[point]]
+name = "shear"
+position = [0.75, 0.95, 0]
+
+[[point]]
+name = "leg"
+position = [0.25, -1.05, 0]

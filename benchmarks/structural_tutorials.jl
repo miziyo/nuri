@@ -5,6 +5,7 @@ module StructuralTutorials
 using NuriCore
 using NuriHeat3D
 using NuriSolid3D
+using NuriThin3D
 using Printf
 using TOML
 
@@ -61,6 +62,15 @@ const TOLERANCES = [
     "nafems_le11" => (0.01, true),
     "nafems_fv32" => (5e-4, true),
     "nafems_fv52" => (0.01, true),
+    "crane_truss" => (1e-5, true),
+    # CalculiX의 둥근 보 요소는 단면이 1 % 작다. 네모 단면으로 바꾸면 두 툴이 0.07 % 안에서 같다.
+    "crane_frame" => (0.012, true),
+    "slender_beams" => (3e-3, true),
+    "rc_wall_2d" => (3e-3, true),
+    # 이론값과는 0.2 % 안에서 같다 (NuriThin3D의 시험). CalculiX의 층은 두께 방향으로 2점만 보아 콘크리트의 응력이 5 % 작다.
+    "rc_cantilever" => (0.055, true),
+    "wrinkled_sheet" => (0.03, true),
+    "crossed_tubes" => (0.01, true),
 ]
 
 const STRESS_INDEX = Dict("xx" => (1, 1), "yy" => (2, 2), "zz" => (3, 3), "xy" => (1, 2), "yz" => (2, 3), "zx" => (3, 1))
@@ -72,6 +82,15 @@ function point_component(point::PointValues, key)
         return point.displacement_m[findfirst(key[end], "xyz")]
     end
     return point.stress_pa[STRESS_INDEX[key]...]
+end
+
+# 막대와 껍질의 점: 변위 (`ux`), 회전 (`rx`), 껍질의 응력 (`2t_xx`: 둘째 층의 법선 쪽 면. `b`는 반대쪽 면).
+function point_component(point::ThinPointValues, key)
+    if occursin('_', key)
+        layer, component = split(key, '_')
+        return point.layers[parse(Int, layer[1:(end - 1)])][layer[end] == 't' ? 1 : 2][STRESS_INDEX[component]...]
+    end
+    return (startswith(key, "r") ? point.rotation_rad : point.displacement_m)[findfirst(key[end], "xyz")]
 end
 
 """
@@ -101,7 +120,7 @@ function compare_result(result, reference)
         end
     end
     points = get(reference, "points", Dict{String, Any}())
-    kind(key) = startswith(key, "u") ? "u" : "stress"
+    kind(key) = startswith(key, "u") ? "u" : startswith(key, "r") ? "r" : "stress"
     entries = [(point_name, key, expected) for (point_name, table) in points for (key, expected) in table if key != "position"]
     for (point_name, key, expected) in sort(entries)
         point = only(filter(candidate -> candidate.name == point_name, result.points))
