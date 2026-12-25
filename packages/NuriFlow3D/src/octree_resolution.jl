@@ -21,13 +21,20 @@ const STEADY_FLOW_THROUGHS = 2
 automatic_octree_levels(cells_across::Real) = cells_across >= 24 - 1e-9 ? AUTO_OCTREE_LEVELS + 1 : AUTO_OCTREE_LEVELS
 
 """
+    octree_root_dims(extent, root_size) -> NTuple{3, Int}
+
+영역의 변 `extent` (m)마다의 뿌리 칸 수 (반올림).
+"""
+octree_root_dims(extent, root_size::Real) = ntuple(a -> max(1, round(Int, extent[a] / root_size)), 3)
+
+"""
     build_flow_tree(lower, extent, fine_size, levels, band, boxes, shape) -> (tree, root_size, root_dims)
 
 뿌리 칸으로 영역을 덮고 상자 `boxes`와 몸 둘레 `band`겹을 나눈 옥트리.
 """
 function build_flow_tree(lower, extent, fine_size::Real, levels::Integer, band::Real, boxes, shape)
     root_size = fine_size * 2^levels
-    root_dims = ntuple(a -> max(1, round(Int, extent[a] / root_size)), 3)
+    root_dims = octree_root_dims(extent, root_size)
     tree = Octree(Tuple(lower), root_size, root_dims)
     for box in boxes
         box_level = clamp(round(Int, log2(root_size / Float64(box["cell_size"]))), 0, levels)

@@ -104,10 +104,15 @@
         far_film = NuriFlow3D.natural_film(simulation, simulation.heat, upright, layered, FixedWallTemperature(300.0), 1.0)
         simulation.heat.temperature[warm] = 60.0
         @test NuriFlow3D.natural_film(simulation, simulation.heat, upright, layered, FixedWallTemperature(300.0), 1.0, Inf, [still => 1.0]) ≈ 0.8 * far_film
-        # 열린 흐름에서는 h³ = h_벽 법칙³ + h_자연³이다. 두 막이 같으면 막은 2^(−1/3)배다. 닫힌 틈에서는 얇은 쪽을 쓴다.
-        both(open) = NuriFlow3D.natural_film(simulation, simulation.heat, upright, layered, FixedWallTemperature(300.0), 0.8 * far_film, Inf, [still => 1.0], open)
-        @test both(true) ≈ 0.8 * far_film / cbrt(2)
-        @test both(false) ≈ 0.8 * far_film
+        # 열린 흐름에서는 1/막³ = (1/벽 법칙의 막³ − 1/거리³) + 1/자연 대류의 막³이다. 닫힌 틈에서는 얇은 쪽을 쓴다.
+        natural = 0.8 * far_film
+        both(forced, distance, open) = NuriFlow3D.natural_film(simulation, simulation.heat, upright, NuriFlow3D.WallTemperatureSample([warm => 1.0], distance, nothing),
+                                                               FixedWallTemperature(300.0), forced, Inf, [still => 1.0], open)
+        @test both(natural, 100 * natural, true) ≈ natural / cbrt(2 - 1e-6)
+        @test both(natural, 100 * natural, false) ≈ natural
+        # 벽 법칙의 막이 거리와 같으면 전도뿐이다. 흐름이 보태는 열이 없으므로 더하지 않는다 (층을 칸으로 푼 상자).
+        @test both(natural, natural, true) ≈ natural
+        @test both(0.5 * natural, 0.5 * natural, true) ≈ 0.5 * natural
         # 층 밖이 벽보다 뜨거우면 이 식을 쓰지 않는다.
         simulation.heat.temperature[still] = 400.0
         @test NuriFlow3D.natural_film(simulation, simulation.heat, upright, layered, FixedWallTemperature(300.0), 1.0, Inf, [still => 1.0]) == 1.0

@@ -9,6 +9,7 @@ include("initial_displacements.jl")
 include("domain_parameters.jl")
 include("composite_component.jl")
 include("dependent_states.jl")
+include("varying_constraints.jl")
 include("network_linearization.jl")
 include("algebraic_solve.jl")
 include("jacobian_sinks.jl")
@@ -18,6 +19,7 @@ include("mode_settling.jl")
 include("network_block.jl")
 include("linearized_solve.jl")
 include("filtered_inputs.jl")
+include("fixed_inputs.jl")
 include("impulse_reset.jl")
 include("electrical_passive.jl")
 include("electrical_sources.jl")
@@ -124,7 +126,10 @@ include("thermal_sources_sensors.jl")
 include("magnetic_elements.jl")
 include("magnetic_sources_sensors.jl")
 include("reluctance_force_actuator.jl")
+include("equation_delays.jl")
 include("equation_tape.jl")
+include("equation_constraints.jl")
+include("equation_modes.jl")
 include("equation_component.jl")
 include("signal_ports.jl")
 include("moist_air_mixture/mixture_case.jl")
@@ -181,7 +186,7 @@ export ThermalLiquid, ThermalLiquidEnergy, THERMAL_LIQUID_ENERGY_SUFFIX, Thermal
     ThermodynamicPropertiesSensorTL, TransportPropertiesSensorTL, port_node_suffixes, initial_internals,
     PipeTL, TranslationalMechanicalConverterTL, RotationalMechanicalConverterTL,
     ExternalPartTL, set_external_part!, ramp_external_part!, external_parts
-export Gas, GasEnergy, GasModel, PerfectGas, GasProperties, GasPropertiesG, ReservoirG, CapG,
+export Gas, GasEnergy, GasModel, PerfectGas, SemiperfectGas, RealGas, GasProperties, GasPropertiesG, ReservoirG, CapG,
     InfiniteFlowResistanceG, FlowResistanceG, LocalRestrictionG, ConstantVolumeChamberG, PressureSourceG,
     FlowRateSourceG, FlowRateSensorG, MachNumberSensorG, PressureTemperatureSensorG, ThermodynamicPropertiesSensorG,
     TransportPropertiesSensorG, PipeG, TranslationalMechanicalConverterG, RotationalMechanicalConverterG

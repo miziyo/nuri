@@ -299,3 +299,10 @@ function refine_starts!(z, wrapped::SignalPorts, view, point, mode)
     end
     return nothing
 end
+
+has_delays(wrapped::SignalPorts) = has_delays(wrapped.component)
+forget_component_history!(wrapped::SignalPorts) = forget_component_history!(wrapped.component)
+
+function record_component_history!(wrapped::SignalPorts, view, point, mode, new_segment)
+    return record_component_history!(wrapped.component, inner_view(wrapped, view), inner_point(wrapped, view, point), mode, new_segment)
+end

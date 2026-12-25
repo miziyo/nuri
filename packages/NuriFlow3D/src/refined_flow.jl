@@ -199,6 +199,9 @@ function march_levels!(simulation::InternalFlowSimulation, dt::Real)
         advance_scalars!(level, level.turbulence, dt * level.refined.time_share)
     end
     update_viscosity!(simulation, simulation.turbulence)
+    if simulation.heat !== nothing
+        advance_heat!(simulation, simulation.heat, dt)
+    end
     simulation.time += dt
     simulation.steps += 1
     return simulation
@@ -229,13 +232,20 @@ function level_at(simulation::InternalFlowSimulation, point)
     if !is_refined(simulation)
         return simulation
     end
-    for level in Iterators.reverse(flow_levels(simulation))
+    levels = flow_levels(simulation)
+    return levels[level_number(levels, point)]
+end
+
+# 점을 담는 칸을 푸는 단계의 번호. 격자 밖의 점이면 첫 단계다.
+function level_number(levels, point)
+    for number in length(levels):-1:2
+        level = levels[number]
         cell = CartesianIndex(ntuple(a -> floor(Int, (point[a] - level.grid.origin[a]) / level.grid.h) + 2, 3))
         if checkbounds(Bool, level.refined.is_own, cell) && level.refined.is_own[cell]
-            return level
+            return number
         end
     end
-    return simulation
+    return 1
 end
 
 velocity_at(simulation::InternalFlowSimulation, point) = uniform_velocity(level_at(simulation, point), point)

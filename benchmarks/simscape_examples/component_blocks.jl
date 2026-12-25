@@ -28,7 +28,8 @@ const PORT_LAYOUTS = Dict(
     "reluctance_force_actuator" => "N R S C", "translational_hydro_mechanical_converter" => "C A R",
     "translational_mechanical_converter_il" => "A C R", "translational_mechanical_converter_tl" => "A C H R",
     "translational_mechanical_converter_g" => "A C H R", "translational_mechanical_converter_2p" => "A C H R",
-    "translational_mechanical_converter_ma" => "A C H S < R > >F", "thermal_resistor" => "+ H −",
+    "translational_mechanical_converter_ma" => "A C H S < R > >F", "thermal_resistor" => "+ H −", "dc_motor" => "+ R − C",
+    "gate_driver" => "< G S",
     "external_force_source_pb" => "< R", "external_torque_source_ab" => "< R",
     "external_angular_velocity_source_ab" => "< R", "external_translational_velocity_source_pb" => "< R",
     "pipe_g" => "A H B", "pipe_tl" => "A H B", "pipe_2p" => "A H B", "pipe_ma" => "A H S B > >F",
@@ -68,6 +69,10 @@ function port_roles(type, shape, count, block)
         # 회전 포트 하나는 보이지 않을 수 있다. 값의 앞부분이 보이는 포트의 이름이다.
         fr_only = startswith(get(block.parameters, "visible_rotational_ports", ""), r"(\S*\.)?Fr\b")
         layout = filter(!=(fr_only ? "Br" : "Fr"), layout)
+    end
+    if type == "cam_and_follower_ab_pb" && contains(string(get(block.parameters, "translational_follower_port", "")), r"\bBt\b")
+        # 종동절 쪽을 Bt로 고르면 블록 그림에서 Ft와 Bt의 자리가 바뀐다.
+        layout = [get(Dict("Bt" => "Ft", "Ft" => "Bt"), name, name) for name in layout]
     end
     roles = Tuple{Symbol, Any}[]
     input = output = 0
@@ -159,6 +164,16 @@ const PARAMETER_ALIASES = Dict("environment_spec" => "pressure_spec", "p0" => "p
     "coulomb_coefficient" => "Col_coef", "viscous_coefficient" => "visc_coef", "normal_force" => "N_constant",
     "restitution" => "coeff_rest", "force_tolerance" => "f_tol", "mdot0" => "mdot_init")
 
+# 기체 물성의 종류. Simscape는 이름이나 번호 (1, 2, 3)로 준다.
+function gas_model_name(parameters)
+    kind = lowercase(parameters["gas_spec"])
+    return contains(kind, "semi") || startswith(kind, "2") ? "semiperfect" :
+        contains(kind, "real") || startswith(kind, "3") ? "real" : "perfect"
+end
+
+# 유효 범위를 표에서 정하는 선택인지 본다 (첫 번째 선택, `from_props`).
+is_first_choice(text) = startswith(text, "1 ") || contains(text, "from_props")
+
 # 블록에 따라 이름이 다르거나 고른 방식에 따라 다른 매개변수에 있는 값.
 function parameter_source(parameters, name)
     if haskey(parameters, name)
@@ -172,8 +187,13 @@ function parameter_source(parameters, name)
     elseif name == "velocity_tolerance"
         return haskey(parameters, "v_tol") ? "v_tol" : "w_tol"
     elseif name in ("p_min", "p_max", "T_min", "T_max") && haskey(parameters, "gas_spec")
-        kind = lowercase(parameters["gas_spec"])
-        return name * (contains(kind, "semi") ? "_semiperfect" : contains(kind, "real") ? "_real" : "_perfect")
+        kind = gas_model_name(parameters)
+        range_flag = Dict("real" => "pT_region_flag", "semiperfect" => "T_range_flag")
+        from_table = kind == "real" || (kind == "semiperfect" && startswith(name, "T"))
+        # 유효 범위를 표에서 정하면 옮기지 않는다 (Nuri의 기본값과 같다).
+        return from_table && is_first_choice(parameters[range_flag[kind]]) ? "" : "$(name)_$kind"
+    elseif endswith(name, "_TLU") && haskey(parameters, "gas_spec")
+        return name * get(Dict("semiperfect" => "1", "real" => "2"), gas_model_name(parameters), "")
     end
     return get(PARAMETER_ALIASES, name, name)
 end
@@ -236,6 +256,12 @@ function component_parameters(netlist, block, type, warnings)
             continue
         end
         params[name] = case_value(found.value, keyword)
+    end
+    if type == "gas_properties_g"
+        params["gas_spec"] = gas_model_name(block.parameters)
+        if params["gas_spec"] == "real"
+            foreach(key -> delete!(params, key), ("R", "Z"))
+        end
     end
     if haskey(mapping, :num_ports) && haskey(block.parameters, "num_ports")
         found = physical_value(netlist, block, block.parameters["num_ports"])

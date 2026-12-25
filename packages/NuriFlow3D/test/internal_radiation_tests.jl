@@ -1,4 +1,6 @@
 # 기체의 복사 (P1 근사) 시험: 두 벽 사이의 정확한 해, 단열 벽의 균형, 케이스 파일.
+import TOML
+
 @testset "기체의 복사" begin
     root = normpath(joinpath(@__DIR__, "..", "..", ".."))
     table(pairs...) = Dict{String, Any}(pairs...)
@@ -13,9 +15,9 @@
                     "temperature" => table("gravity" => [0.0, -1e-6, 0.0], "initial" => 400.0), "radiation" => table("absorption" => absorption, "emissivity" => emissivity),
                     "heat" => Any[wall("hot", "left", 500.0), wall("cold", "right", 300.0)], "grid" => table("cell_size" => cell_m),
                     "turbulence" => table("model" => "none")), table((String(key) => value for (key, value) in changes)...))
-    make(params) = begin
+    make(params; settings...) = begin
         plan = NuriFlow3D.plan_internal_flow(params; base_directory=root)
-        simulation = InternalFlowSimulation(plan.region, cell_m; nu=plan.nu, density=plan.density, reference_velocity=1.0, reference_length=side_m)
+        simulation = InternalFlowSimulation(plan.region, cell_m; nu=plan.nu, density=plan.density, reference_velocity=1.0, reference_length=side_m, settings...)
         NuriFlow3D.add_buoyant_heat!(simulation, plan.heat.boundaries; conductivity=plan.heat.conductivity, specific_heat=1.0, expansion=0.0,
                                      reference_temperature=400.0, initial_temperature=400.0, gravity=(0.0, 0.0, 0.0))
         add_radiation!(simulation; plan.heat.radiation...)
@@ -30,7 +32,7 @@
             slip = 2 * (2 - emissivity) / emissivity * m / (3 * absorption)
             c, s = cosh(m * side_m), sinh(m * side_m)
             a, b = [1.0 -slip; c + slip * s s + slip * c] \ [4 * sigma * 500.0^4 - middle, 4 * sigma * 300.0^4 - middle]
-            places = [NuriFlow3D.cell_center(simulation.grid, cell)[1] for cell in simulation.heat.cells]
+            places = [NuriFlow3D.cell_center(simulation.grid, cell)[1] for cell in only(simulation.heat.level_cells)]
             exact = @. middle + a * cosh(m * places) + b * sinh(m * places)
             @test maximum(abs, radiation.incident .- exact) < 0.003 * maximum(exact)
             solution = NuriFlow3D.buoyant_solution(simulation)
@@ -57,6 +59,24 @@
         lost = Dict(run_flow3d(lossy; base_directory=root).report)
         @test lost["insulated_heat_W"] == 0
         @test abs(lost["heat_balance_W"]) < 0.01 * exact * area
+    end
+
+    @testset "벽 옆만 나눈 격자" begin
+        # 온도가 고른 기체의 정확한 해를 나눈 격자에서도 얻는다. 벽의 복사열은 고르게 나눈 격자의 값과 같다.
+        case = plates(30.0, 1.0; mirrored=["flow.side.bottom", "flow.side.top"], emissivity=0.6)
+        uniform = make(case)
+        refined = make(case; turbulence=true, refinement=WallRefinement(; levels=1, layer_cells=4))
+        @test length(refined.heat.radiation.incident) == sum(length, refined.heat.level_cells) > length(uniform.heat.radiation.incident)
+        expected = NuriFlow3D.buoyant_solution(uniform).wall_radiation_W
+        @test NuriFlow3D.buoyant_solution(refined).wall_radiation_W[1:2] ≈ expected[1:2] rtol = 0.005
+        # 더운 벽과 찬 벽 사이에서 도는 난류의 공기: 더운 벽에서 나온 열이 모두 찬 벽으로 간다.
+        # 더운 벽의 열 (W)은 고르게 1.25 mm 칸으로 나눈 답과 같다. 그 답은 오래 걸려서 benchmarks/long_wall_refinement.jl box2d가 다시 푼다.
+        result = run_flow3d(TOML.parsefile(joinpath(root, "examples", "openfoam_tutorials", "radiating_box.toml")); base_directory=root)
+        report = Dict(result.report)
+        passed = report["hot_heat_W"] + report["hot_radiation_W"]
+        @test abs(passed + report["cold_heat_W"] + report["cold_radiation_W"]) < 0.01 * passed
+        @test report["hot_heat_W"] ≈ 0.09238 rtol = 0.05
+        @test report["hot_radiation_W"] ≈ 0.19214 rtol = 0.02
     end
 
     @testset "잘못된 값" begin

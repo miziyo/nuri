@@ -1,0 +1,54 @@
+# 더운 벽과 찬 벽 사이에서 도는 공기와 기체의 복사 (한 변 0.1 m의 2D 상자). 벽 옆의 칸만 한 번 나눈다 (`[wall_refinement]`).
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/radiating_box.toml
+# OpenFOAM 튜토리얼은 아니다. 같은 상자를 고르게 1.25 mm 칸으로 나눈 답과 견준다 (benchmarks/long_wall_refinement.jl box2d, 보고서 262).
+[case]
+name = "radiating_box"
+solver = "flow3d"
+
+[fluid]
+viscosity = 1.5e-5     # m²/s
+density = 1.2          # kg/m³
+conductivity = 0.026   # W/(m K)
+specific_heat = 1000.0 # J/(kg K)
+expansion = 3.3333e-3  # 1/K
+
+[geometry]
+step = "examples/openfoam_tutorials/shapes/cavity.step"
+
+[symmetry]
+faces = ["flow.start", "flow.end"]
+
+[temperature]
+initial = 350.0
+reference = 350.0
+gravity = [0.0, -9.81, 0.0]
+
+[radiation]
+absorption = 5.0
+emissivity = 1.0
+
+[[heat]]
+name = "hot"
+faces = ["flow.side.left"]
+kind = "temperature"
+temperature = 400.0
+
+[[heat]]
+name = "cold"
+faces = ["flow.side.right"]
+kind = "temperature"
+temperature = 300.0
+
+[grid]
+type = "uniform"
+cell_size = 0.0025
+
+[wall_refinement]
+levels = 1
+
+[time]
+mode = "steady"
+end_time = 100.0
+
+[turbulence]
+model = "realizable_k_epsilon"

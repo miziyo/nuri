@@ -159,7 +159,7 @@ end
 """
     HeatSolution
 
-- `temperature`: 온도 (K). 균일 격자는 칸 배열 (유체가 없는 칸은 `NaN`), 옥트리는 칸 번호 순서의 목록이다.
+- `temperature`: 온도 (K). 균일 격자는 칸 배열 (유체가 없는 칸은 `NaN`), 벽 옆을 나눈 격자는 `LevelTemperature`, 옥트리는 칸 번호 순서의 목록이다.
 - `port_temperatures_K`: 포트마다 유량으로 평균한 온도. 유체가 나가는 포트에서는 풀이 결과, 들어오는 포트에서는 준 값이다.
   유량이 0인 포트에서는 포트 옆 칸의 평균이다.
 - `wall_heat_W`: `boundaries` 순서로 유체에 들어가는 열. `wall_temperatures_K`: 벽 온도의 (넓이 평균, 최솟값, 최댓값).
@@ -182,8 +182,11 @@ struct HeatSolution{T, S <: AbstractInternalFlow}
     wall_radiation_W::Vector{Float64}
 end
 
-# (번호 표, 칸 중심, 칸 크기, 중심이 유체 안인지). 번호 표는 격자의 칸을 온도의 번호로 바꾼다: 균일 격자는 배열, 옥트리는 목록
+# (번호 표, 칸 중심, 칸 크기, 중심이 유체 안인지). 번호 표는 격자의 칸을 온도의 번호로 바꾼다: 균일 격자는 배열, 벽 옆을 나눈 격자는 `LevelNumbers`, 옥트리는 목록
 function heat_cells(simulation::InternalFlowSimulation)
+    if is_refined(simulation)
+        return refined_heat_cells(simulation)
+    end
     grid = simulation.grid
     numbers = zeros(Int, array_size(grid))
     cells = [cell for cell in interior_cells(grid) if has_pressure(simulation.poisson, cell)]
@@ -222,11 +225,16 @@ function heat_faces(simulation::InternalFlowSimulation, numbers)
                                   heat_mixing(simulation.turbulence, cell, d)))
         end
     end
+    return faces, heat_port_faces(simulation, numbers, flux)
+end
+
+function heat_port_faces(simulation::InternalFlowSimulation, numbers, flux)
+    grid, cuts = simulation.grid, simulation.cuts
     port_faces = HeatPortFace[]
     for (number, opening) in enumerate(simulation.openings), (cell, face, d, side) in opening_faces(opening)
         push!(port_faces, HeatPortFace(number, numbers[cell], open_center(grid, cuts.distance, face, d), -side * flux[face, d] * grid.h^2))
     end
-    return faces, port_faces
+    return port_faces
 end
 
 # 포트의 칸 면마다 (유체 쪽 칸, 면 번호, 축, 바깥 방향)
@@ -733,8 +741,10 @@ function spread_temperature(simulation::AbstractInternalFlow, mesh::HeatMesh, te
     end
     shown = [owner == cell ? temperature[cell] : clamp(temperature[cell], lowest[cell], highest[cell]) for (cell, owner) in enumerate(mesh.owners)]
     numbers = heat_cells(simulation)[1]
-    return map(number -> number == 0 ? NaN : shown[number], numbers)
+    return place_values(simulation, numbers, shown)
 end
+
+place_values(simulation::AbstractInternalFlow, numbers, values) = map(number -> number == 0 ? NaN : values[number], numbers)
 
 """
     thermal_layer_cells(solution, index) -> Float64
@@ -776,7 +786,8 @@ shown_cells(simulation::InternalOctreeSimulation) = findall(simulation.grid.acti
 점의 온도 (K). 둘레의 유체 칸에 1차식을 맞춰 읽는다.
 """
 function temperature_at(solution::HeatSolution, point)
-    lookups = patch_lookups(solution.simulation, solved_faces(solution.simulation), point)
+    simulation, temperature = temperature_level(solution, point)
+    lookups = patch_lookups(simulation, solved_faces(simulation), point)
     for lookup in lookups
         grid = lookup.grid
         middle = CartesianIndex(ntuple(a -> clamp(floor(Int, (point[a] - grid.origin[a]) / grid.h) + 2, 2, grid.dims[a] + 1), 3))
@@ -784,7 +795,7 @@ function temperature_at(solution::HeatSolution, point)
         cells = [cell for cell in near if has_pressure(lookup, cell) && center_distance(lookup, cell) > 0]
         if length(cells) >= 8 || lookup === last(lookups) && !isempty(cells)
             weights = linear_fit_weights([scale3(sub3(cell_center(grid, cell), point), 1 / grid.h) for cell in cells])
-            return sum(weight * solution.temperature[pressure_index(lookup, cell)] for (cell, weight) in zip(cells, weights))
+            return sum(weight * temperature[pressure_index(lookup, cell)] for (cell, weight) in zip(cells, weights))
         end
     end
     throw(ArgumentError("no fluid cell near $(point)"))

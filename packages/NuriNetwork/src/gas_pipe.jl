@@ -9,11 +9,12 @@ const GAS_PIPE_CHOKED_TOLERANCE = 0.01
         dynamic_compressibility=true, fluid_inertia=false, initial_pressure_Pa=101325, initial_temperature_K=293.15,
         initial_mass_flow_kg_s=0)
 
-길이 L, 단면적 S, 수력 직경 D_h인 기체 관이다 (Simscape Pipe (G)와 같은 해, 완전 기체).
+길이 L, 단면적 S, 수력 직경 D_h인 기체 관이다 (Simscape Pipe (G)와 같은 해).
 포트 순서는 (A, A 에너지, B, B 에너지, 열 포트 H)다. 상태는 관 안 기체의 압력 p_I와 온도 T_I다.
 V = S L, ρ_I = ρ(T_I, p_I), h_I = h(T_I)이고 ṁ_X, Φ_X는 포트 X (A, B)에서 관으로 들어가는 질량·에너지 유량이다.
 - 질량: ṗ_I V ρ_I/p_I − Ṫ_I V ρ_I/T_I = ṁ_A + ṁ_B,
-- 에너지: ṗ_I V (h_I/(Z R T_I) − 1) + Ṫ_I V ρ_I (c_p − h_I/T_I) + Ė_k = Φ_A + Φ_B + Q_H.
+- 에너지: ṗ_I V (h_I/(Z R T_I) − 1) + Ṫ_I V ρ_I (c_p − h_I/T_I) + Ė_k = Φ_A + Φ_B + Q_H
+  (표로 준 기체는 `gas_volume_slopes`를 쓴다).
 포트 X마다 막힘을 포함한 포트 압력 p_X, 막힘 압력 p_X,ch, 단열 온도 T_XI, 관성 압력 I_X (관성이 없으면 0)가 있다.
 - 단열: h(T_XI) + (ṁ_X/(S ρ_XI))²/2 = h_I + (ṁ_X/(S ρ_I))²/2, ρ_XI = ρ(T_XI, p_X),
 - 운동량: p_X − p_I − I_X = δv⁺ ṁ_X/S + Δp_f(ṁ_X), δv = (1/ρ_I − 1/ρ_XI) ṁ_X/S, δv⁺ = max(δv, 0),
@@ -43,7 +44,7 @@ struct PipeG <: Component
     initial_pressure_Pa::Float64
     initial_temperature_K::Float64
     initial_mass_flow_kg_s::Float64
-    gas::GasProperties{PerfectGas}
+    gas::GasProperties
 end
 
 function PipeG(; length_m=5, area_m2=0.01, hydraulic_diameter_m=0.1, added_length_m=0.1, roughness_m=15e-6,
@@ -153,7 +154,7 @@ Newton 갱신 z ← z − s Δz의 걸음 비율 s다. 관성이 없으면 포�
     scale = 1.0
     pressure_Pa = state(p, view, 1)
     temperature_K = state(p, view, 2)
-    choked_flow = gas_density(gas, temperature_K, pressure_Pa) * gas_sound_speed(gas, temperature_K) *
+    choked_flow = gas_density(gas, temperature_K, pressure_Pa) * gas_sound_speed(gas, temperature_K, pressure_Pa) *
         component.area_m2
     for k in 1:2
         if !component.fluid_inertia
@@ -193,26 +194,35 @@ end
 end
 
 """
-    gas_pipe_heat_flow(pipe, flow_a_kg_s, flow_b_kg_s, temperature_a_K, temperature_b_K, wall_temperature_K,
-        temperature_K)
+    gas_pipe_heat_flow(pipe, flow_a_kg_s, flow_b_kg_s, (T_A, p_A), (T_B, p_B), wall_temperature_K, (T_I, p_I))
 
-관 벽에서 기체로 들어가는 열유량 Q_conv + Q_cond [W]와 편미분 (∂/∂ṁ_A, ∂/∂ṁ_B, ∂/∂T_A, ∂/∂T_B, ∂/∂T_H)을 반환한다.
-완전 기체의 μ, k, Pr = c_p μ/k는 상수다. ṁ_avg = (ṁ_A − ṁ_B)/2, Re_avg = ṁ_avg D_h/(S μ)에서
+관 벽에서 기체로 들어가는 열유량 Q_conv + Q_cond [W]와 편미분 (∂/∂ṁ_A, ∂/∂ṁ_B, (∂/∂T_A, ∂/∂p_A), (∂/∂T_B, ∂/∂p_B),
+∂/∂T_H)을 반환한다. 흐름마다의 μ, k, Pr은 들어오는 절점의 값과 관 안의 값의 평균이다. ṁ_avg = (ṁ_A − ṁ_B)/2, Re_avg = ṁ_avg D_h/(S μ_I)에서
 Q_conv는 A 절점 온도로 들어오는 흐름 ṁ_avg와 B 절점 온도로 들어오는 흐름 −ṁ_avg의 `pipe_wall_convection`을
-Re_avg의 −Re_lam/100 ~ Re_lam/100에서 3차 이음한 값이다. Q_cond = k S_H/D_h (T_H − T_I), S_H = 4 S L/D_h다.
+Re_avg의 −Re_lam/100 ~ Re_lam/100에서 3차 이음한 값이다. Q_cond = k_I S_H/D_h (T_H − T_I), S_H = 4 S L/D_h다.
 """
-function gas_pipe_heat_flow(pipe, flow_a_kg_s, flow_b_kg_s, temperature_a_K, temperature_b_K, wall_temperature_K,
-        temperature_K)
+function gas_pipe_heat_flow(pipe, flow_a_kg_s, flow_b_kg_s, state_a, state_b, wall_temperature_K, state_I)
     gas = pipe.gas
-    viscosity_Pa_s = gas_dynamic_viscosity(gas)
-    conductivity_W_mK = gas_conductivity(gas)
-    prandtl = gas_specific_heat(gas) * viscosity_Pa_s / conductivity_W_mK
+    temperature_K, pressure_Pa = state_I
+    viscosity_Pa_s = gas_dynamic_viscosity(gas, temperature_K, pressure_Pa)
+    conductivity_W_mK = gas_conductivity(gas, temperature_K, pressure_Pa)
+    prandtl = gas_prandtl(gas, temperature_K, pressure_Pa)
 
+    # 한 방향 흐름의 (Q, ∂Q/∂ṁ, ∂Q/∂T_in, ∂Q/∂p_in, ∂Q/∂T_H). 물성도 들어오는 절점의 온도와 압력에 따라 바뀐다.
+    function one_way_convection(flow_kg_s, inlet)
+        inlet_temperature, inlet_pressure = seed_duals(inlet)
+        inlet_viscosity = (gas_dynamic_viscosity(gas, inlet_temperature, inlet_pressure) + viscosity_Pa_s) / 2
+        inlet_conductivity = (gas_conductivity(gas, inlet_temperature, inlet_pressure) + conductivity_W_mK) / 2
+        inlet_prandtl = (gas_prandtl(gas, inlet_temperature, inlet_pressure) + prandtl) / 2
+        heat = pipe_wall_convection(pipe, flow_kg_s, inlet[1], wall_temperature_K, dual_value(inlet_viscosity),
+            dual_value(inlet_conductivity), dual_value(inlet_prandtl))
+        property_heat = heat[5] * inlet_viscosity + heat[6] * inlet_conductivity + heat[7] * inlet_prandtl
+        temperature_slope, pressure_slope = convert(LocalDual{2}, property_heat).partials
+        return heat[1], heat[2], heat[3] + temperature_slope, pressure_slope, heat[4]
+    end
     average_flow = (flow_a_kg_s - flow_b_kg_s) / 2
-    forward = pipe_wall_convection(pipe, average_flow, temperature_a_K, wall_temperature_K, viscosity_Pa_s,
-        conductivity_W_mK, prandtl)
-    backward = pipe_wall_convection(pipe, -average_flow, temperature_b_K, wall_temperature_K, viscosity_Pa_s,
-        conductivity_W_mK, prandtl)
+    forward = one_way_convection(average_flow, state_a)
+    backward = one_way_convection(-average_flow, state_b)
     heat_forward = forward[1]
     heat_backward = backward[1]
 
@@ -243,10 +253,10 @@ function gas_pipe_heat_flow(pipe, flow_a_kg_s, flow_b_kg_s, temperature_a_K, tem
     heat_W = convection_W + conduction_W
     flow_a_slope = average_flow_slope / 2
     flow_b_slope = -average_flow_slope / 2
-    temperature_a_slope = weight * forward[3]
-    temperature_b_slope = (1 - weight) * backward[3]
-    wall_slope = weight * forward[4] + (1 - weight) * backward[4] + conduction_factor
-    return heat_W, flow_a_slope, flow_b_slope, temperature_a_slope, temperature_b_slope, wall_slope
+    state_a_slopes = (weight * forward[3], weight * forward[4])
+    state_b_slopes = ((1 - weight) * backward[3], (1 - weight) * backward[4])
+    wall_slope = weight * forward[5] + (1 - weight) * backward[5] + conduction_factor
+    return heat_W, flow_a_slope, flow_b_slope, state_a_slopes, state_b_slopes, wall_slope
 end
 
 # 포트 X 하나의 식 6개 (운동량, 대류 에너지, 나가는 온도, 이음, 막힘, 단열)를 이중수로 조립한다.
@@ -256,8 +266,8 @@ end
     pressure_Pa = state(point, view, 1)
     temperature_K = state(point, view, 2)
     density_I = gas_density(gas, temperature_K, pressure_Pa)
-    enthalpy_I = gas_enthalpy(gas, temperature_K)
-    viscosity_Pa_s = gas_dynamic_viscosity(gas)
+    enthalpy_I = gas_enthalpy(gas, temperature_K, pressure_Pa)
+    viscosity_Pa_s = gas_dynamic_viscosity(gas, temperature_K, pressure_Pa)
     half_length_m = (component.length_m + component.added_length_m) / 2
 
     mass_port = 2k - 1
@@ -294,7 +304,7 @@ end
     # 단열 온도 쪽 밀도와 음속, 막힘 유량 ṁ_ch = −ρ(T_XI, p_X,ch) a(T_XI) S.
     density_X = gas_density(gas, adiabatic_temperature, port_pressure)
     choked_density = gas_density(gas, adiabatic_temperature, choked_pressure)
-    sound_speed_X = gas_sound_speed(gas, adiabatic_temperature)
+    sound_speed_X = gas_sound_speed(gas, adiabatic_temperature, port_pressure)
     choked_flow = -choked_density * sound_speed_X * area_m2
 
     # 속도 변화 δv = (1/ρ_I − 1/ρ_XI) ṁ/S와 그 양의 부분, ṁ의 음의 부분.
@@ -327,8 +337,8 @@ end
     # 식 5 (막힘): p_X,ch − p_I − I_X − (δv⁺ min(ṁ, 0)/S + Δp_f(ṁ_ch)) = 0.
     choked_equation = choked_drop - (velocity_change * negative_flow / area_m2 + choked_loss)
     # 식 6 (단열, c_p로 나눈 K 단위): h(T_XI) + (ṁ/(S ρ_XI))²/2 − ht_I = 0.
-    adiabatic_equation = (gas_enthalpy(gas, adiabatic_temperature) + (mass_flow / (area_m2 * density_X))^2 / 2 -
-        inner_total_enthalpy) / gas_specific_heat(gas)
+    adiabatic_equation = (gas_enthalpy(gas, adiabatic_temperature, port_pressure) + (mass_flow / (area_m2 * density_X))^2 / 2 -
+        inner_total_enthalpy) / gas_enthalpy_scale(gas)
 
     stamp_dual_rows!(residual, jacobian, rows, columns,
         (momentum_equation, energy_equation, outlet_equation, blend_equation, choked_equation, adiabatic_equation))
@@ -348,17 +358,20 @@ end
     add_jacobian!(jacobian, port_node(view, heat_port), heat_column, 1.0)
     flow_a_kg_s = pipe_g_flow(component, view, point, 1)
     flow_b_kg_s = pipe_g_flow(component, view, point, 2)
-    wall_heat_W, flow_a_slope, flow_b_slope, temperature_a_slope, temperature_b_slope, wall_slope = gas_pipe_heat_flow(
-        component, flow_a_kg_s, flow_b_kg_s, across(point, view, 2), across(point, view, 4),
-        across(point, view, heat_port), state(point, view, 2))
+    wall_heat_W, flow_a_slope, flow_b_slope, state_a_slopes, state_b_slopes, wall_slope = gas_pipe_heat_flow(
+        component, flow_a_kg_s, flow_b_kg_s, (across(point, view, 2), across(point, view, 1)),
+        (across(point, view, 4), across(point, view, 3)), across(point, view, heat_port),
+        (state(point, view, 2), state(point, view, 1)))
     residual[heat_column] += heat_W - wall_heat_W
     add_jacobian!(jacobian, heat_column, heat_column, 1.0)
     if !component.fluid_inertia
         add_jacobian!(jacobian, heat_column, pipe_g_column(view, 1, 1), -flow_a_slope)
         add_jacobian!(jacobian, heat_column, pipe_g_column(view, 2, 1), -flow_b_slope)
     end
-    add_jacobian!(jacobian, heat_column, port_node(view, 2), -temperature_a_slope)
-    add_jacobian!(jacobian, heat_column, port_node(view, 4), -temperature_b_slope)
+    add_jacobian!(jacobian, heat_column, port_node(view, 2), -state_a_slopes[1])
+    add_jacobian!(jacobian, heat_column, port_node(view, 1), -state_a_slopes[2])
+    add_jacobian!(jacobian, heat_column, port_node(view, 4), -state_b_slopes[1])
+    add_jacobian!(jacobian, heat_column, port_node(view, 3), -state_b_slopes[2])
     add_jacobian!(jacobian, heat_column, port_node(view, heat_port), -wall_slope)
     return nothing
 end

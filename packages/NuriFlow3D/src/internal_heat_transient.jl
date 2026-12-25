@@ -29,6 +29,9 @@ end
 풀이는 포트 바깥으로 관을 몇 칸 잇는다. 그 부분은 형상에 없으므로 세지 않는다.
 """
 function heat_cell_volumes(simulation::AbstractInternalFlow)
+    if is_refined(simulation)
+        throw(ArgumentError("a grid refined at the walls gives only the steady temperature"))
+    end
     region = simulation.region
     _, centers, sizes, _ = heat_cells(simulation)
     volumes = [volume * share_inside_ports(region, center, h) for (volume, center, h) in zip(open_volumes(simulation), centers, sizes)]
@@ -62,9 +65,9 @@ function share_inside_ports(region::FluidRegion, center, h::Real)
     return inside_port_plane(region, center, h) == center ? 1.0 : 0.0
 end
 
-function open_volumes(simulation::InternalFlowSimulation)
+open_volumes(simulation::InternalFlowSimulation) = open_volumes(simulation, heat_cells(simulation)[1])
+function open_volumes(simulation::InternalFlowSimulation, numbers)
     grid = simulation.grid
-    numbers = heat_cells(simulation)[1]
     return [open_volume(simulation.cuts, cell) * grid.h^3 for cell in interior_cells(grid) if numbers[cell] > 0]
 end
 

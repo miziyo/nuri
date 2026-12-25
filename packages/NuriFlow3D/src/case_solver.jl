@@ -163,13 +163,15 @@ end
 - `[geometry]` (선택): 몸 (`NuriGeometry.shape_from_table`).
 - `[fixed_geometry]` (선택): `[motion]`으로 움직이는 몸과 함께 있는 멈춘 몸 (통의 벽, 방해판). 표는 `[geometry]`와 같다.
   두 몸이 겹치면 안 된다. 균일 격자에서만 푼다.
-- `[grid]`: `type` ("uniform" 기본, "octree": `run_flow3d_octree`), `cell_size` (m 또는 "auto").
+- `[grid]`: `type` ("uniform" 기본, "octree": `run_flow3d_octree`), `cell_size` (m 또는 "auto"),
+  `body_surface` (물체의 표면을 다루는 방법. "cut": 표면으로 칸을 자른다 (`cut_body_region`, 2차 정확). "smooth": 표면을 두 칸 폭으로 번지게 한다 (BDIM, 1차 정확).
+  "auto": 쓸 수 있으면 "cut").
 - `[time]`: `mode` ("steady": 정상까지, "transient": `end_time`까지 힘을 기록, "auto": 정상),
   `cfl`, `end_time` (s), `steady_tolerance`, `scheme` ("quick", "central", "auto"),
   `initial` ("rest", "inflow", "auto"), `statistics_start` (s, 비정상 통계를 낼 시작 시각, 기본 0).
 - `[report]` (선택): `reference_area` (m²), `reference_velocity` (m/s), `force_method`
   ("control_volume" 기본: 몸을 둘러싼 상자의 운동량 수지, 2D DFG D/7.8에서 기준값과 0.7%;
-  "surface": 표면 적분, 같은 경우 −3%), `force_box_margin` (칸 수, 기본 4),
+  "surface": 표면 적분, 같은 경우 −3%), `force_box_margin` (칸 수, 기본 4. 옥트리에서 몸의 표면으로 칸을 자르면 2),
   `[[report.probes]]` (`name`, `point`), `[[report.pressure_differences]]` (`name`, `first`, `second`),
   `reference_length` (m, 비정상에서 Strouhal 수 St = f L / U를 낸다).
 - `[output]` (선택): `vtk` (마지막 장), `history` (비정상 기록 CSV: 몸이 있으면 힘, 없으면 `[[report.probes]]`의 속도).
@@ -276,6 +278,7 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
         reference_velocity = max(reference_velocity, buoyant_speed(heat, grid))
     end
     boundaries = DomainBoundaries(Tuple(lower_conditions), Tuple(upper_conditions))
+    cuts_body = choose_body_surface!(log, params, shape, boundaries, lower, adjusted_upper; solves_more=heat !== nothing || any(!=(0), acceleration))
     if any(!=(0), acceleration)
         total_nu = nu + (polymer_model === nothing ? 0.0 : polymer_model.viscosity)
         reference_velocity = max(reference_velocity, driven_speed(acceleration, extent, periodic_axes(boundaries), total_nu))
@@ -351,22 +354,31 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
     elseif initial_name != "rest"
         throw(ArgumentError("unknown time.initial $(repr(initial_name)); available: rest, inflow, auto"))
     end
-    simulation = FlowSimulation(grid, boundaries; nu=nu, density=density, shape=shape, scheme=scheme,
-                                cfl=Float64(cfl), reference_velocity=reference_velocity,
-                                initial_velocity=initial_velocity, motion=motion, heat=heat,
-                                viscosity_model=viscosity_model, porous_zones=porous_zones, fixed_shape=fixed_shape,
-                                polymer_model=polymer_model, acceleration=acceleration)
+    if cuts_body
+        region = cut_body_region(shape, boundaries, lower, adjusted_upper)
+        simulation = InternalFlowSimulation(region, grid.h; grid=cut_body_grid(region, grid.h), nu=nu, density=density, scheme=scheme, cfl=Float64(cfl),
+                                            reference_velocity=reference_velocity, reference_length=length_scale)
+        start_body_flow!(simulation, initial_velocity)
+    else
+        simulation = FlowSimulation(grid, boundaries; nu=nu, density=density, shape=shape, scheme=scheme,
+                                    cfl=Float64(cfl), reference_velocity=reference_velocity,
+                                    initial_velocity=initial_velocity, motion=motion, heat=heat,
+                                    viscosity_model=viscosity_model, porous_zones=porous_zones, fixed_shape=fixed_shape,
+                                    polymer_model=polymer_model, acceleration=acceleration)
+    end
     report_table = get(params, "report", Dict{String, Any}())
     recorder, probe_rows = nothing, nothing
     if mode == "steady"
-        status = run_until_steady!(simulation; end_time=Float64(end_time), steady_tolerance=Float64(steady_tolerance),
-                                   length_scale=length_scale, monitor=monitor)
+        limits = cuts_body ? (;) : (length_scale=length_scale,)
+        status = run_until_steady!(simulation; end_time=Float64(end_time), steady_tolerance=Float64(steady_tolerance), monitor=monitor, limits...)
         if !status.steady
             push!(log, NuriCore.SettingDecision("result.steady", false, :auto,
                 "end_time까지 정상에 닿지 않음 (잔차 $(round(status.residual; sigdigits=3))). 비정상 흐름이거나 end_time이 짧음"))
         end
     else
-        if shape !== nothing
+        if cuts_body
+            recorder = BodyForceRecorder(simulation, BodyForceBox(simulation, shape, force_box_margin(report_table, simulation)))
+        elseif shape !== nothing
             box_lower, box_upper = force_box(simulation, shape, motion, report_table, Float64(end_time))
             if get(report_table, "force_method", "control_volume") == "control_volume"
                 check_force_box(porous_zones, box_lower, box_upper)
@@ -392,11 +404,13 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
         status = (steady=false, time=progress.time, steps=progress.steps, residual=NaN)
     end
     statistics_start = Float64(get(time_table, "statistics_start", 0.0))
-    report = build_report(simulation, shape, report_table; recorder=recorder, statistics_start=statistics_start)
+    report = (cuts_body ? body_flow_report : build_report)(simulation, shape, report_table; recorder=recorder, statistics_start=statistics_start)
     if heat_case !== nothing
         append!(report, box_heat_report(simulation, heat_case, report_table))
     end
-    append!(report, porous_report(simulation, porous_names))
+    if !cuts_body
+        append!(report, porous_report(simulation, porous_names))
+    end
     output = get(params, "output", Dict{String, Any}())
     if haskey(output, "vtk")
         write_flow_vtk(joinpath(base_directory, output["vtk"]), simulation)
@@ -506,6 +520,41 @@ function dynamic_force_scale(simulation, table::AbstractDict)
     end
     return nothing
 end
+
+# 이 표가 있으면 표면으로 칸을 자르는 풀이를 쓸 수 없다.
+const SMOOTH_BODY_TABLES = ("motion", "fixed_geometry", "viscosity_model", "porous", "polymer")
+
+# 물체의 표면으로 칸을 자를 것인가 (`grid.body_surface`). 물체가 없으면 거짓이다. `solves_more`이면 온도나 미는 힘도 푼다.
+function choose_body_surface!(log::NuriCore.DecisionLog, params::AbstractDict, shape, boundaries::DomainBoundaries, lower, upper; solves_more::Bool=false)
+    if shape === nothing
+        return false
+    end
+    tables = filter(name -> haskey(params, name), collect(SMOOTH_BODY_TABLES))
+    force_method = get(get(params, "report", Dict{String, Any}()), "force_method", "control_volume")
+    obstacle = if !isempty(tables)
+        "[$(tables[1])]과 함께 풀 수 없다"
+    elseif solves_more
+        "온도나 미는 힘과 함께 풀 수 없다"
+    elseif force_method != "control_volume"
+        "힘을 표면 적분 (report.force_method = $(repr(force_method)))으로 잰다"
+    else
+        cut_body_obstacle(shape, boundaries, lower, upper)
+    end
+    choice = NuriCore.decide_setting!(log, get(params, "grid", Dict{String, Any}()), "body_surface"; name="grid.body_surface") do
+        obstacle === nothing ? ("cut", "물체의 표면으로 칸을 자른다: 힘이 칸 크기의 제곱에 비례해 정확해진다") :
+                               ("smooth", "표면을 두 칸 폭으로 번지게 한다 (1차 정확). 칸을 자르는 방법을 쓰지 못하는 이유: $(obstacle)")
+    end
+    if choice != "cut" && choice != "smooth"
+        throw(ArgumentError("unknown grid.body_surface $(repr(choice)); available: cut, smooth, auto"))
+    elseif choice == "cut" && obstacle !== nothing
+        throw(ArgumentError("grid.body_surface = \"cut\" is not available here: $(obstacle)"))
+    end
+    return choice == "cut"
+end
+
+# `initial_velocity`는 정지 상태 (수 세 개)이거나 점의 함수다. 정지 상태면 이미 만든 상태 (유입만 있고 발산이 0)를 그대로 쓴다.
+start_body_flow!(simulation::AbstractInternalFlow, initial_velocity::Tuple) = simulation
+start_body_flow!(simulation::AbstractInternalFlow, initial_velocity) = start_from_velocity!(simulation, initial_velocity)
 
 replace_coordinate(x, axis, value) = (axis == 1 ? value : x[1], axis == 2 ? value : x[2], axis == 3 ? value : x[3])
 

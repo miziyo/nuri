@@ -60,7 +60,7 @@ const ROTATING_ZONE_KEYS = Set(["center", "angular_velocity", "radius", "length"
   표에 없는 면은 모두 멈춘 벽이다.
 - `[rotating_zone]` (선택): 날개가 도는 원기둥 영역. `center` (축 위의 가운데 점, m), `angular_velocity` (축 방향의 벡터, rad/s), `radius` (m), `length` (축 방향 길이 m, 기본은 끝까지).
   영역 안의 벽은 모두 함께 돈다. 날개를 그 자리에 멈춰 두고 회전 좌표로 푸는 정상 흐름이다 (MRF). 그래서 날개와 방해판의 상대 위치가 답에 남는다. 난류에서만 쓸 수 있다.
-- `[symmetry]` (선택): `faces`. 흐름이 거울처럼 대칭인 면이고 마찰이 없다. 축에 수직이고 형상의 상자 끝에 있어야 한다. 온도는 아직 함께 구할 수 없다.
+- `[symmetry]` (선택): `faces`. 흐름이 거울처럼 대칭인 면이고 마찰이 없다. 축에 수직이고 형상의 상자 끝에 있어야 한다. 온도를 풀 때 대칭면으로는 열이 지나가지 않는다.
   얇은 판의 앞면과 뒷면을 모두 적으면 2D 흐름을 푼다. 두께에 칸이 하나만 있어도 되므로, 두께를 칸 크기쯤으로 만들면 빠르다.
 - `[[heat]]` (선택): 벽의 열 조건. `faces`, `name` (기본 heat1, heat2, …), `kind = "temperature"` (`temperature`: K),
   `"heat_flux"` (`flux`: W/m², 유체로 들어가면 양수), `"convection"` (`h`: W/(m² K), `ambient`: K). 표에 없는 벽은 단열이다.
@@ -77,7 +77,7 @@ const ROTATING_ZONE_KEYS = Set(["center", "angular_velocity", "radius", "length"
   다시 푼다 (넓은 곳을 지나는 제트). 정상 흐름에서 자동으로 켜진다. "auto"는 균일 격자의 칸이 너무 많을 때만 "octree"를 고른다.
 - `[wall_refinement]` (선택): 벽 옆의 칸만 더 가늘게 나눈다. `levels` (절반으로 나누는 횟수, 기본 2), `faces` (나눌 벽의 번호나 이름, 기본 모든 벽),
   `layer_cells` (단계마다 벽에서 앞 단계 칸의 몇 배까지 나눌지, 기본 4), `[[wall_refinement.boxes]]` (벽과 관계없이 함께 나눌 상자, `lower`와 `upper`).
-  균일 격자에서 k-ε 난류의 정상 흐름에만 쓴다. 얇은 경계층이 벽에서 떨어지는 굽은 관 등에 필요하다.
+  균일 격자에서 k-ε 난류의 정상 흐름에만 쓴다. 유체의 온도와 부력, 기체의 복사도 함께 풀 수 있다. 고체와는 함께 쓸 수 없다. 얇은 경계층이 벽에서 떨어지는 굽은 관 등에 필요하다.
 - `[time]`: `mode` ("auto", "steady", "transient"), `cfl`, `scheme` ("auto", "quick", "central", "bounded_quick"), `end_time` (s), `steady_tolerance`.
   "auto"는 `time_profile`이 있으면 "transient", 없으면 "steady"다.
   "steady"의 중간 상태는 실제 시간의 흐름이 아니다. 앞의 상태들을 섞어 정상 해로 건너뛴다 (`run_until_steady!`).
@@ -120,8 +120,11 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
         throw(ArgumentError("[rotating_zone] works only for a steady turbulent flow on a uniform grid: set grid.type = \"uniform\", time.mode = \"steady\" and turbulence.model = \"$(STANDARD_MODEL)\""))
     end
     refinement = wall_refinement_from_table(catalog, get(params, "wall_refinement", nothing))
-    if refinement !== nothing && (octree !== nothing || transient || heat !== nothing || !isempty(porous_zones) || initial_field !== nothing || adjustable_inflow)
-        throw(ArgumentError("[wall_refinement] works only for a steady turbulent flow on a uniform grid, without heat, porous zones, an initial field or a 1D circuit"))
+    if refinement !== nothing && (octree !== nothing || transient || !isempty(porous_zones) || initial_field !== nothing || adjustable_inflow)
+        throw(ArgumentError("[wall_refinement] works only for a steady turbulent flow on a uniform grid, without porous zones, an initial field or a 1D circuit"))
+    end
+    if refinement !== nothing && heat !== nothing && solve_heat !== solve_fluid_heat
+        throw(ArgumentError("[wall_refinement] can solve the temperature of the fluid alone; it does not work with a solid"))
     end
     if octree === nothing
         simulation = InternalFlowSimulation(region, Float64(cell_size); turbulence=turbulence.model, turbulence_intensity=turbulence.intensity,

@@ -284,7 +284,7 @@ struct GasHeatExchangerInterface{F} <: Component
     threshold_kg_s::Float64
     initial_pressure_Pa::Float64
     initial_temperature_K::Float64
-    gas::GasProperties{PerfectGas}
+    gas::GasProperties
 end
 
 """

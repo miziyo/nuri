@@ -84,7 +84,7 @@ end
 
 """
     EquationComponent(; ports, equations, parameters, states, variables, definitions, flows, inputs, outputs,
-        separate_fluids)
+        modes, transitions, separate_fluids)
 
 식을 글로 적은 부품이다. 식 F(e, w, ẋ; x, u, t) = 0을 회로망의 다른 식과 함께 푼다.
 
@@ -97,12 +97,18 @@ end
 - `flows`: 흐름량 이름 (`p.i`) => 포트에서 부품으로 들어가는 흐름량의 식. 적지 않은 포트의 흐름량은 0이다.
 - `starts`: 포트 위치량 이름 (`p.v`, 신호 포트는 이름) => 풀이를 시작할 값. 적지 않으면 분야의 공칭값이다.
 - `inputs`: 신호 입력의 이름. `outputs`: 이름 => 신호 출력의 식 (이름 차례로 번호를 붙인다).
+- `modes`: 모드의 이름. 첫 모드에서 시작한다. 식에서 `mode`는 지금 모드의 번호 (1부터)다.
+- `transitions`: `"locked -> sliding: f > 25 || f < -25"`처럼 전환과 조건. 조건이 참이 되는 시각을 찾아 멈춘다.
+  `"free -> free: x < 0 && v < 0; velocity = -0.8 * v"`는 그 순간에 포트 1과 2의 상대 속도를 바꾼다. 속도는 양쪽
+  관성에 충격량을 나누어 바꾼다. 이때 `mode`를 쓰는 식은 하나여야 한다.
 - `separate_fluids`: `true`이면 포트마다 다른 유체를 이을 수 있다 (예: 연료 전지의 수소 쪽과 공기 쪽).
   `false`이면 같은 분야의 포트는 물성을 함께 쓴다.
 - `equations`: `왼쪽 == 오른쪽` 꼴의 식. 수는 (변수) + (상태) + (`signal_out` 포트)의 수와 같아야 한다.
+  상태만 있는 비선형 제약식 (`x^2 + y^2 == l^2`)은 시간으로 미분해서 푼다 (`differentiate_constraints`).
 
 식에는 `+ - * / ^`, 비교, `&& || !`, `조건 ? a : b`, 시각 `t`, `pi`와 `TAPE_FUNCTIONS`의 함수,
-`lookup(격자, …, 표, 값, …, "nearest")`를 쓸 수 있다. 조건이 바뀌는 시각을 따로 찾지 않으므로 값이 뛰는 조건은
+`lookup(격자, …, 표, 값, …, "nearest")`를 쓸 수 있다. `delay(식, 지연 시간, 최대 지연, 시작 전의 값)`은 지난 값
+v(t − τ)다. 최대 지연 [s]은 상수이고, 시작 전의 값을 적지 않으면 식의 첫 값을 쓴다. 조건이 바뀌는 시각을 따로 찾지 않으므로 값이 뛰는 조건은
 시간 간격이 줄어든다.
 """
 struct EquationComponent <: Component
@@ -119,6 +125,7 @@ struct EquationComponent <: Component
     linear::Bool
     port_starts::Vector{Union{Nothing, Float64}}
     separate_fluids::Bool
+    modes::EquationModes
 end
 
 # 이름 => 값의 묶음을 이름 차례로 늘어놓는다.
@@ -152,7 +159,8 @@ parameter_value(value::AbstractArray) = Float64.(value)
 parameter_value(value) = throw(ArgumentError("parameters must be numbers or arrays, got $(repr(value))"))
 
 function EquationComponent(; ports, equations, parameters=Dict(), states=Dict(), variables=Dict(), definitions=Dict(),
-        flows=Dict(), inputs=String[], outputs=Dict(), starts=Dict(), separate_fluids=false)
+        flows=Dict(), inputs=String[], outputs=Dict(), starts=Dict(), modes=String[], transitions=String[],
+        separate_fluids=false)
     port_list = equation_ports(ports)
     state_entries = named_entries(states, "states")
     variable_entries = named_entries(variables, "variables")
@@ -176,6 +184,11 @@ function EquationComponent(; ports, equations, parameters=Dict(), states=Dict(),
     add_leaf!("t")
     foreach(entry -> add_leaf!(first(entry)), state_entries)
     foreach(add_leaf!, String.(inputs))
+    mode_names = String.(modes)
+    if !allunique(mode_names) || isempty(mode_names) != isempty(transitions)
+        throw(ArgumentError("modes need different names and at least one transition"))
+    end
+    isempty(mode_names) || add_leaf!("mode")
     values = Dict{String, Any}(name => parameter_value(value) for (name, value) in named_entries(parameters, "parameters"))
     formulas = Dict{String, Any}(name => read_expression(text) for (name, text) in named_entries(definitions, "definitions"))
     clash = intersect(keys(leaves), union(keys(values), keys(formulas)))
@@ -184,7 +197,8 @@ function EquationComponent(; ports, equations, parameters=Dict(), states=Dict(),
     end
     builder = TapeBuilder(leaves, values, formulas, state_rates, length(leaves) + length(state_rates))
 
-    equation_steps = [equation_step!(builder, text) for text in equations]
+    nodes = differentiate_constraints([read_expression(string(text)) for text in equations], Dict(state_entries), values, formulas)
+    equation_steps = [equation_step!(builder, node, text) for (node, text) in zip(nodes, equations)]
     expected = length(variable_entries) + length(state_entries) + length(signal_ports)
     if length(equation_steps) != expected
         throw(ArgumentError("$expected equations are needed (variables, states and signal_out ports), got $(length(equation_steps))"))
@@ -197,11 +211,18 @@ function EquationComponent(; ports, equations, parameters=Dict(), states=Dict(),
     if !isempty(flow_formulas)
         throw(ArgumentError("flow $(first(keys(flow_formulas))) is not a port flow; use $(join([port.flow_name for port in port_list], ", "))"))
     end
+    mode_transitions = [equation_transition(text, mode_names) for text in transitions]
+    guard_steps = [expression_step!(builder, transition.condition) for transition in mode_transitions]
+    velocity_steps = [transition.velocity === nothing ? 0 : expression_step!(builder, transition.velocity)
+        for transition in mode_transitions]
+    switched = switched_equation(mode_transitions, nodes, flow_steps)
     output_steps = [expression_step!(builder, read_expression(string(text))) for (_, text) in named_entries(outputs, "outputs")]
     tape, number = finish_tape(builder, n_unknowns + 1)
     equation_numbers = number.(equation_steps)
     flow_numbers = [step == 0 ? 0 : number(step) for step in flow_steps]
     levels = tape_levels(tape, n_unknowns)
+    line(step) = step == 0 ? 0 : number(step)
+    mode_table = EquationModes(mode_names, mode_transitions, line.(guard_steps), line.(velocity_steps), get(leaves, "mode", 0), switched)
     linear = all(step -> step == 0 || levels[step] <= 2, [equation_numbers; flow_numbers])
     start_entries = named_entries(starts, "starts")
     start_table = Dict(first.(start_entries) .=> start_values(start_entries, "start"))
@@ -212,12 +233,11 @@ function EquationComponent(; ports, equations, parameters=Dict(), states=Dict(),
     unknowns = [start_values(variable_entries, "variable"); zeros(length(state_entries) + length(signal_ports))]
     return EquationComponent(port_list, unknowns, start_values(state_entries, "state"), length(inputs), tape,
         equation_numbers, flow_numbers, number.(output_steps), signal_ports, zeros(Int, n_unknowns), linear, port_starts,
-        separate_fluids)
+        separate_fluids, mode_table)
 end
 
 # `왼쪽 == 오른쪽`을 왼쪽 − 오른쪽으로 바꾼다.
-function equation_step!(builder, text)
-    node = read_expression(string(text))
+function equation_step!(builder, node, text)
     if !isa(node, Expr) || node.head !== :call || node.args[1] !== :(==) || length(node.args) != 3
         throw(ArgumentError("equation $(repr(text)) must look like \"left == right\""))
     end
@@ -229,6 +249,7 @@ port_node_suffixes(component::EquationComponent) = Tuple(port.suffix for port in
 component_states(component::EquationComponent) = length(component.initial_state_values)
 component_internals(component::EquationComponent) = length(component.initial_unknowns)
 component_inputs(component::EquationComponent) = component.n_inputs
+has_delays(component::EquationComponent) = !isempty(component.tape.delays.operands)
 component_outputs(component::EquationComponent) = length(component.output_steps)
 initial_states(component::EquationComponent) = component.initial_state_values
 initial_internals(component::EquationComponent) = component.initial_unknowns
@@ -237,7 +258,7 @@ initial_across(component::EquationComponent) = component.port_starts
 port_parameter_group(component::EquationComponent, port) = component.separate_fluids ? component.ports[port].group : 1
 
 # 잎에 지금 점의 값을 넣고, 편미분 열이 가리키는 전체 미지수 번호를 적는다.
-function load_point!(component::EquationComponent, view, point)
+function load_point!(component::EquationComponent, view, point, mode)
     values = component.tape.values
     columns = component.columns
     n_ports = length(component.ports)
@@ -257,6 +278,9 @@ function load_point!(component::EquationComponent, view, point)
     offset += length(component.initial_state_values)
     for k in 1:component.n_inputs
         values[offset + k] = input(point, view, k)
+    end
+    if component.modes.mode_leaf != 0
+        values[component.modes.mode_leaf] = mode
     end
     return nothing
 end
@@ -279,13 +303,20 @@ function add_step_row!(residual, jacobian, component, row, step)
 end
 
 function evaluate!(residual, jacobian, component::EquationComponent, view, point, mode)
-    load_point!(component, view, point)
+    load_point!(component, view, point, mode)
     run_tape!(component.tape; with_gradients=true)
     for (port, step) in enumerate(component.flow_steps)
         add_step_row!(residual, jacobian, component, port_node(view, port), step)
     end
     for (k, step) in enumerate(component.equation_steps)
-        add_step_row!(residual, jacobian, component, view.internals[k], step)
+        row = view.internals[k]
+        if mode < 0 && k == component.modes.switched_equation
+            # 충격량을 구하는 모드: 포트 1로 들어가는 흐름 = 0 또는 1.
+            add_step_row!(residual, jacobian, component, row, component.flow_steps[1])
+            residual[row] -= mode == EQUATION_PROBE_MODE ? 1.0 : 0.0
+            continue
+        end
+        add_step_row!(residual, jacobian, component, row, step)
     end
     # 신호를 내보내는 포트의 절점 식: 이 부품이 채우는 흐름량 = 0.
     first_drive = length(component.initial_unknowns) - length(component.signal_ports)
@@ -298,7 +329,7 @@ end
 
 # 시각에 대한 편미분은 편미분 목록의 마지막 자리에 있다.
 function time_derivative!(residual_rate, component::EquationComponent, view, point, mode)
-    load_point!(component, view, point)
+    load_point!(component, view, point, mode)
     run_tape!(component.tape; with_gradients=true)
     time_row = length(component.columns) + 1
     slope(step) = step != 0 && component.tape.moving[step] ? component.tape.gradients[time_row, step] : 0.0
@@ -306,7 +337,8 @@ function time_derivative!(residual_rate, component::EquationComponent, view, poi
         add_flow!(residual_rate, view, port, slope(step))
     end
     for (k, step) in enumerate(component.equation_steps)
-        add_equation!(residual_rate, view, k, slope(step))
+        hidden = mode < 0 && k == component.modes.switched_equation
+        add_equation!(residual_rate, view, k, slope(hidden ? component.flow_steps[1] : step))
     end
     return nothing
 end
@@ -320,10 +352,58 @@ function state_derivatives!(dx, component::EquationComponent, view, point, mode)
 end
 
 function component_outputs!(y, component::EquationComponent, view, point, mode)
-    load_point!(component, view, point)
+    load_point!(component, view, point, mode)
     run_tape!(component.tape; with_gradients=false)
     for (k, step) in enumerate(component.output_steps)
         y[view.outputs[k]] = component.tape.values[step]
     end
     return nothing
+end
+
+function record_component_history!(component::EquationComponent, view, point, mode, new_segment)
+    if has_delays(component)
+        load_point!(component, view, point, mode)
+        run_tape!(component.tape; with_gradients=false)
+        record_delays!(component.tape, new_segment)
+    end
+    return nothing
+end
+
+forget_component_history!(component::EquationComponent) = (empty!(component.tape.delays.history.segments); nothing)
+
+component_guards(component::EquationComponent) = length(component.modes.transitions)
+guard_directions(component::EquationComponent) = ntuple(_ -> 1, component_guards(component))
+initial_mode(component::EquationComponent) = isempty(component.modes.names) ? 0 : 1
+reset_free_mode(::EquationComponent) = EQUATION_FREE_MODE
+reset_probe_mode(::EquationComponent) = EQUATION_PROBE_MODE
+yields_to_impulse(component::EquationComponent) = !isempty(component.modes.transitions)
+resets_while_settling(component::EquationComponent) = component.modes.switched_equation != 0
+
+function guards!(g, component::EquationComponent, view, point, mode)
+    modes = component.modes
+    if isempty(modes.transitions)
+        return nothing
+    end
+    load_point!(component, view, point, mode)
+    run_tape!(component.tape; with_gradients=false)
+    for (k, transition) in enumerate(modes.transitions)
+        g[view.guards[k]] = transition.from == mode ? component.tape.values[modes.guard_steps[k]] : -1.0
+    end
+    return nothing
+end
+
+function next_mode(component::EquationComponent, mode, guard)
+    transition = component.modes.transitions[guard]
+    return transition.from == mode ? transition.to : mode
+end
+
+function velocity_reset(component::EquationComponent, mode, guard, view, point)
+    modes = component.modes
+    step = modes.velocity_steps[guard]
+    if step == 0 || modes.transitions[guard].from != mode
+        return nothing
+    end
+    load_point!(component, view, point, mode)
+    run_tape!(component.tape; with_gradients=false)
+    return modes.transitions[guard].to, component.tape.values[step], nothing
 end

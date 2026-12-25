@@ -30,7 +30,7 @@ struct ElbowG <: Component
     area_m2::Float64
     loss_coefficient::Float64
     laminar_pressure_ratio::Float64
-    gas::GasProperties{PerfectGas}
+    gas::GasProperties
 end
 
 function ElbowG(; elbow_type=:smooth, diameter_m=0.01, angle_deg=90, laminar_pressure_ratio=0.999)

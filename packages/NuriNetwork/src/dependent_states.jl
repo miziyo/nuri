@@ -135,6 +135,36 @@ function structurally_nonsingular(jacobian)
     return all(>(0), column_match)
 end
 
+# 영공간 벡터에서 가장 큰 성분의 이 배보다 작은 성분은 제약에 속하지 않는 식일 수 있다.
+const FOREIGN_COMPONENT_RATIO = 1e-4
+
+"""
+    drop_foreign_components(scaled, basis)
+
+제약과 관계없는 식의 작은 성분을 0으로 바꾼 바탕을 돌려준다. 영공간이 아닌데도 특이값이 1e-11쯤인 방향이 있으면
+(유량이 0인 2상 유체 관) QR의 반올림 때문에 그 방향이 영공간 벡터에 1e-6쯤 섞인다. 그러면 관계없는 입력이 제약을
+움직이는 것으로 보인다. 지운 뒤에도 `null_vectors_cancel`을 통과할 때만 바꾼다. 진짜 제약에 필요한 작은 성분을
+지우면 어떤 열이 상쇄되지 않아 통과하지 못한다.
+"""
+function drop_foreign_components(scaled, basis)
+    cleaned = copy(basis)
+    for vector in axes(basis, 2)
+        largest = 0.0
+        for row in axes(basis, 1)
+            largest = max(largest, abs(basis[row, vector]))
+        end
+        for row in axes(basis, 1)
+            if abs(basis[row, vector]) < FOREIGN_COMPONENT_RATIO * largest
+                cleaned[row, vector] = 0.0
+            end
+        end
+    end
+    if null_vectors_cancel(scaled, cleaned)
+        return cleaned
+    end
+    return basis
+end
+
 """
     left_null_space(jacobian)
 
@@ -148,6 +178,7 @@ J의 왼쪽 영공간 바탕 W (Wᵀ J = 0)를 구한다. 척도를 맞춘 Ĵ = 
    구조적으로 정칙인 진짜 제약 (땅과 떨어진 병렬 커패시터)은 수치적으로 특이하므로 이 척도에서도 남는다.
 3. 그래도 통과하지 못하면 (구조적 특이와 작은 항이 함께 있을 때) 허용 오차를 1e-12, 1e-14로 낮춰 다시 구한다.
    진짜 제약은 반올림 크기 (≈1e-16)의 피벗을 가지므로 남는다. 모두 실패하면 마지막 (1e-14) 바탕을 쓴다.
+4. 바탕에 섞인 작은 성분을 지운다 (`drop_foreign_components`).
 """
 function left_null_space(jacobian)
     scaled, row_divisors = maximum_scaled(jacobian)
@@ -164,6 +195,7 @@ function left_null_space(jacobian)
         end
         left_null = NuriCore.null_space(transpose(scaled); relative_tolerance=tolerance)
     end
+    left_null = drop_foreign_components(scaled, left_null)
     # Ĵ = R J C의 영공간 바탕 W₀를 원래 식의 바탕 W = R W₀로 되돌린다.
     for column in axes(left_null, 2), row in axes(left_null, 1)
         left_null[row, column] /= row_divisors[row]
@@ -188,13 +220,14 @@ end
 
 function derivative_partial!(matrix, sample, offset, block, modes, point)
     for column in axes(matrix, 2)
-        point.z[column] = 1.0
+        original = point.z[column]
+        point.z[column] = original + 1.0
         fill!(sample, 0.0)
         visit_groups!(state_derivatives!, (sample,), block.groups, point, modes)
         for row in axes(matrix, 1)
             matrix[row, column] = sample[row] - offset[row]
         end
-        point.z[column] = 0.0
+        point.z[column] = original
     end
     return nothing
 end
@@ -312,7 +345,7 @@ J의 왼쪽 영공간 W (Wᵀ J = 0)를 찾아 숨은 제약을 시간 미분한
 W의 독립 열에 해당하는 J의 행 k개를 지우고 미분한 제약 k개를 넣는다.
 
 비선형 회로망에서도 W 안의 제약 Wᵀ b가 상태에 대해 일차이면 준비할 수 있다. 일차성은 Wᵀ B_x를
-두 섭동 크기 (1과 1e-3)로 구해 비교한다. 다르면 `ArgumentError`다.
+두 섭동 크기 (1과 1e-3)로 구해 비교한다. 다르면 제약을 매번 다시 미분하는 풀이 (`VaryingConstraintReduction`)로 넘긴다.
 
 겹친 제약: 병렬로 잠긴 클러치 둘은 같은 제약 ω_a − ω_b = 0을 두 번 준다. W의 어떤 조합 α는
 상태 계수가 0이라 (Cᵀ α = 0, C = Wᵀ B_x) Wᵀ F ≡ 0이고, 미분해도 새 식이 생기지 않는다. 이 조합이 m개이면
@@ -363,6 +396,11 @@ end
     offset_residual = zeros(N)
     sample = similar(offset_residual)
     assemble_network!(offset_residual, scratch_jacobian, block, zero_point, work.modes)
+    if !block.linear && !all(isfinite, offset_residual)
+        # 2상 유체처럼 압력 0에서 값이 없는 식이 있으면 지금의 대수 미지수에서 편미분을 구한다.
+        copyto!(zero_z, work.z)
+        assemble_network!(offset_residual, scratch_jacobian, block, zero_point, work.modes)
+    end
     # 선형 식의 편미분은 대수 미지수 0에서 단위 차분으로 구한다.
     state_matrix = zeros(N, length(x))
     residual_partial!(state_matrix, sample, scratch_jacobian, offset_residual, block, work.modes, zero_point, x)
@@ -380,8 +418,11 @@ end
     keep_rows = setdiff(1:N, pivots[1:constraint_count])
     all_constraint_states = constraint_state_coefficients(left_null, state_matrix)
     if !block.linear
-        check_constraint_linearity(all_constraint_states, left_null, sample, scratch_jacobian,
+        is_linear_constraint = is_constraint_linear(all_constraint_states, left_null, sample, scratch_jacobian,
             offset_residual, block, work.modes, zero_point, x)
+        if !is_linear_constraint || !is_combination_steady(work, block, point, left_null)
+            return prepare_varying_constraints(work, block, point, left_null, state_matrix)
+        end
     end
 
     # 겹친 제약: 상태 계수가 0인 조합 α (Cᵀ α = 0)를 찾는다. 없으면 (m = 0) W 전체를 그대로 쓴다.
@@ -449,6 +490,28 @@ function solve_dependent_states!(work, block, point, reduction)
     return nothing
 end
 
+# 행과 열의 크기를 맞춘 Â = R A C에서 오른쪽 영공간 V₀를 구하고 V = C V₀로 되돌린다. 멈춤 장치의 감쇠 1e6과 차축의 힘 1이
+# 함께 있으면 맞추지 않은 A의 작은 특이값 (2e-13배)을 영공간으로 잘못 센다.
+function scaled_right_null_space(matrix)
+    scaled, row_divisors = maximum_scaled(matrix)
+    basis = NuriCore.null_space(scaled)
+    for column in axes(matrix, 2)
+        divisor = maximum(row -> abs(matrix[row, column] / row_divisors[row]), axes(matrix, 1); init=0.0)
+        if divisor != 0.0
+            for vector in axes(basis, 2)
+                basis[column, vector] /= divisor
+            end
+        end
+    end
+    for vector in axes(basis, 2)
+        size = sqrt(sum(abs2, view(basis, :, vector)))
+        for column in axes(basis, 1)
+            basis[column, vector] /= size
+        end
+    end
+    return basis
+end
+
 # 겹친 제약 m개가 있으면 줄인 행렬 [J_keep; W_sᵀ B_x D] ((N − m) × N)의 오른쪽 영공간 V (N × m)를 구해
 # 행 Vᵀ z = 0을 더한 새 줄이기를 돌려준다.
 # 병렬로 잠긴 클러치 둘이면 V는 두 토크를 반대로 바꾸는 방향이고, Vᵀ z = 0은 토크를 똑같이 나눈다 (Simscape와 같다).
@@ -468,7 +531,7 @@ function add_overlap_rows(reduction, work, block, point, overlap_count)
         end
         partial[length(keep_rows) + constraint, column] = value
     end
-    right_null = NuriCore.null_space(partial)
+    right_null = scaled_right_null_space(partial)
     if size(right_null, 2) != overlap_count
         singular_network(block, work.modes, point.t)
     end
@@ -492,8 +555,8 @@ function add_overlap_rows(reduction, work, block, point, overlap_count)
 end
 
 # 비선형 회로망: 숨은 제약 Wᵀ b(x)가 x에 대해 일차인지 확인한다.
-# Wᵀ B_x를 섭동 크기 1과 1e-3으로 구해 (둘 다 섭동 크기로 나눈 값) 최대 차이가 1e-6 max|Wᵀ B_x|를 넘으면 오류다.
-function check_constraint_linearity(constraint_states, left_null, sample, scratch_jacobian, offset_residual,
+# Wᵀ B_x를 섭동 크기 1과 1e-3으로 구해 (둘 다 섭동 크기로 나눈 값) 최대 차이가 1e-6 max|Wᵀ B_x|를 넘으면 `false`다.
+function is_constraint_linear(constraint_states, left_null, sample, scratch_jacobian, offset_residual,
         block, modes, zero_point, x)
     small_matrix = zeros(length(offset_residual), length(x))
     residual_partial!(small_matrix, sample, scratch_jacobian, offset_residual, block, modes, zero_point, x;
@@ -502,12 +565,19 @@ function check_constraint_linearity(constraint_states, left_null, sample, scratc
     largest = maximum(abs, constraint_states; init=0.0)
     for index in eachindex(constraint_states)
         if abs(constraint_states[index] - small_constraint_states[index]) > 1e-6 * largest
-            labels = network_mode_labels(block, modes)
-            throw(ArgumentError("dependent states whose constraint is nonlinear in the states are not supported " *
-                "(t = $(zero_point.t)): $labels"))
+            return false
         end
     end
-    return nothing
+    return true
+end
+
+# 상태를 조금 (1 + |x|의 1e-3배) 옮겨도 W가 J의 왼쪽 영공간인지 본다. 캠의 계수 Y′(θ)처럼 J가 상태에 따라 바뀌면
+# W도 바뀐다. 대수 미지수 0에서 보는 `is_constraint_linear`는 이것을 놓친다 (Y′(θ) ω는 ω = 0에서 늘 0이다).
+function is_combination_steady(work, block, point, left_null)
+    shifted_x = [value + 1e-3 * (1.0 + abs(value)) for value in point.x]
+    jacobian = similar(work.jacobian)
+    assemble_network!(similar(work.residual), jacobian, block, NetworkPoint(point.z, shifted_x, point.u, point.t), work.modes)
+    return !all(isfinite, jacobian) || is_structural_null(left_null, jacobian)
 end
 
 """
@@ -588,18 +658,28 @@ S의 J 값이 같으면 P^S와 L^S가 같고 L_j ≥ L^S_j다. 따라서
 남은 1e-12 n의 여유가 부동소수점 반올림을 덮는다.
 """
 function check_structural_null_with_skip!(cache, left_null, jacobian, block, modes, t)
+    if !structural_null_holds!(cache, left_null, jacobian)
+        throw_structural_null(block, modes, t)
+    end
+    return nothing
+end
+
+# 위 검사를 하고 결과를 `cache`에 적는다.
+function structural_null_holds!(cache, left_null, jacobian)
     if !structural_check_needed(cache, jacobian)
-        return nothing
+        return true
     end
     cache.skip_allowed[] = false
-    check_structural_null(left_null, jacobian, block, modes, t)
+    if !is_structural_null(left_null, jacobian)
+        return false
+    end
     for column in axes(jacobian, 2)
         for (support_index, row) in enumerate(cache.support_rows)
             cache.checked_support_jacobian[support_index, column] = jacobian[row, column]
         end
     end
     cache.skip_allowed[] = structural_margin_holds(left_null, cache.support_rows, jacobian)
-    return nothing
+    return true
 end
 
 """
@@ -613,6 +693,18 @@ W는 모드를 준비할 때 구한 왼쪽 영공간이고 J는 현재 z의 Jaco
 제약이 대수 미지수에 기대는 것이라 미분한 제약이 틀리므로 `ArgumentError`를 던진다.
 """
 function check_structural_null(left_null, jacobian, block, modes, t)
+    if !is_structural_null(left_null, jacobian)
+        throw_structural_null(block, modes, t)
+    end
+    return nothing
+end
+
+@noinline function throw_structural_null(block, modes, t)
+    throw(ArgumentError("dependent states whose constraint depends on algebraic unknowns are not supported " *
+        "(t = $t): $(network_mode_labels(block, modes))"))
+end
+
+function is_structural_null(left_null, jacobian)
     for constraint in axes(left_null, 2)
         weight = maximum(abs, view(left_null, :, constraint); init=0.0)
         for column in axes(jacobian, 2)
@@ -628,13 +720,11 @@ function check_structural_null(left_null, jacobian, block, modes, t)
                 end
             end
             if abs(product) > 1e-9 * weight * largest
-                labels = network_mode_labels(block, modes)
-                throw(ArgumentError("dependent states whose constraint depends on algebraic unknowns are not supported " *
-                    "(t = $t): $labels"))
+                return false
             end
         end
     end
-    return nothing
+    return true
 end
 
 """
@@ -647,6 +737,7 @@ end
 을 Newton 반복으로 푼다 (최대 200번). 마지막 식은 겹친 제약이 있을 때만 있다.
 Jacobian은 [J_keep(z); W_sᵀ B_x D; Vᵀ]이고 (D = ∂ẋ/∂z, 준비할 때의 값) 반복마다 다시 분해한다.
 첫 반복의 J(z)에 대해 Wᵀ J(z) = 0을 확인하며 지지 행이 같으면 여유 있는 검사 결과를 재사용한다.
+어긋나면 W를 매번 다시 구하는 풀이 (`VaryingConstraintReduction`)로 바꾼다.
 걸음 비율이 1이고 max|Δz| ≤ 1e-12 max(1, max|z|)이면 수렴이다. 200번 안에 수렴하지 않으면
 `ConvergenceError`를 던진다.
 """
@@ -667,8 +758,12 @@ function solve_nonlinear_dependent_states!(work, block, point, reduction)
     for iteration in 1:200
         assemble_network!(work.residual, work.jacobian, block, point, work.modes)
         if iteration == 1
-            check_structural_null_with_skip!(reduction.structural_cache, reduction.full_left_null, work.jacobian,
-                block, work.modes, point.t)
+            if !structural_null_holds!(reduction.structural_cache, reduction.full_left_null, work.jacobian)
+                # W가 상태에 따라 바뀐다. 이 모드에서는 제약을 매번 다시 구해 푼다.
+                left_null = left_null_space(work.jacobian)
+                work.reduction = prepare_varying_constraints(work, block, point, left_null, reduction.state_matrix)
+                return solve_nonlinear_dependent_states!(work, block, point, work.reduction)
+            end
         end
         # 현재 z에서 상태 미분 ẋ(z)를 구한다.
         fill!(state_rate, 0.0)
@@ -701,6 +796,8 @@ function solve_nonlinear_dependent_states!(work, block, point, reduction)
         reduced_coefficients!(work.factorization.coefficients, work.jacobian, reduction)
         factorize_network_coefficients!(work, block, point.t)
         NuriCore.lu_solve!(step, work.factorization, residual)
+        # 독립 상태의 풀이와 같이 부품이 정한 한도로 보정량 항목을 먼저 줄인다.
+        group_limit_step!(block.groups, point, step)
         scale = group_step_scale(block.groups, point, step) *
             cycle_step_scale!(work.previous_step, step, iteration)
         work.z .-= scale .* step

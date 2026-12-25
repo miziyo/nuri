@@ -25,7 +25,7 @@ mutable struct NetworkWorkspace
     factorized::Bool
     factorized_modes::Vector{Int}
     factorization_count::Int
-    reduction::Union{Nothing, DependentStateReduction}
+    reduction::Union{Nothing, DependentStateReduction, VaryingConstraintReduction}
     reduction_x::Vector{Float64}
     # Newton 시작값의 사본. 수렴하지 못하면 z를 이 값으로 되돌린다.
     z_start::Vector{Float64}

@@ -22,7 +22,7 @@ struct PipeBendG <: Component
     initial_temperature_K::Float64
     nominal_pressure_Pa::Float64
     nominal_temperature_K::Float64
-    gas::GasProperties{PerfectGas}
+    gas::GasProperties
 end
 
 function PipeBendG(; diameter_m=0.1, bend_radius_m=0.04, angle_deg=90, roughness_m=15e-6, dynamic_compressibility=true,

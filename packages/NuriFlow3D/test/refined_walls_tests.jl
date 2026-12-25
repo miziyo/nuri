@@ -128,6 +128,47 @@
         @test_throws ArgumentError step!(simulation)
     end
 
+    @testset "온도" begin
+        prandtl, specific_heat = 7.0, 4200.0
+        conductivity = nu * simulation.density * specific_heat / prandtl
+        solve(condition) = solve_internal_heat(simulation, [HeatBoundary("wall", [1], condition)]; conductivity=conductivity,
+                                               specific_heat=specific_heat, port_temperatures=[300.0, nothing])
+        # 벽과 들어오는 유체의 온도가 같으면 모든 칸이 그 온도다.
+        same = solve(FixedWallTemperature(300.0))
+        solved = [values[cells] for (values, cells) in zip(same.temperature.levels, simulation.poisson.cells)]
+        @test reduce(vcat, solved) ≈ fill(300.0, sum(length, solved)) rtol = 1e-9
+
+        hot = solve(FixedWallTemperature(310.0))
+        @test abs(hot.balance_W) < 1e-3 * hot.wall_heat_W[1]
+        @test size(hot.temperature) == size(simulation.pressure)
+        # 벽 옆이 가장 가는 칸인 구간에서 누셀 수는 Gnielinski의 식과 맞는다 (균일 격자의 시험과 같은 한계).
+        refined_part = [sample for sample in hot.wall if 0.015 < sample.center[1] < 0.025]
+        heat = sum(sample.flux_W_m2 * sample.area_m2 for sample in refined_part)
+        area = sum(sample.area_m2 for sample in refined_part)
+        before = sum(sample.flux_W_m2 * sample.area_m2 for sample in hot.wall if sample.center[1] <= 0.015)
+        bulk = 300 + (before + heat / 2) / (simulation.density * specific_heat * speed * pi * diameter^2 / 4)
+        nusselt = heat / area * diameter / conductivity / (310 - bulk)
+        share = NuriFlow3D.smooth_pipe_friction(speed * diameter / nu) / 8
+        @test nusselt ≈ share * (speed * diameter / nu - 1000) * prandtl / (1 + 12.7 * sqrt(share) * (cbrt(prandtl)^2 - 1)) rtol = 0.05
+        # 같은 열을 열유속으로 주면 벽 온도가 비슷하고, 바깥 대류가 아주 세면 벽 온도를 준 것과 같다.
+        flux = solve(WallHeatFlux(hot.wall_heat_W[1] / (pi * diameter * 0.04)))
+        @test flux.wall_temperatures_K[1][1] ≈ 310 atol = 0.3
+        @test solve(WallConvection(1e9, 310.0)).wall_heat_W[1] ≈ hot.wall_heat_W[1] rtol = 1e-3
+
+        # 관의 가운데에서 벽으로 갈수록 뜨겁다. 점마다 그 자리를 푸는 단계의 온도를 읽는다.
+        line = [temperature_at(hot, (0.02, 0.0, height)) for height in (0.0, 0.0035, 0.0042, 0.0047)]
+        @test line[1] ≈ 300 atol = 0.01
+        @test issorted(line)
+        @test line[end] - 300 > 0.2
+        # 유량의 균형 오차와 2차 정확도의 대류 때문에 들어오는 온도보다 조금 낮은 칸이 있다 (벽과의 차이 10 K의 0.2 % 안).
+        lowest, highest = extrema(filter(!isnan, reduce(vcat, vec.(hot.temperature.levels))))
+        @test lowest > 300 - 0.02
+        @test highest < 310
+        path = write_flow_vtk(joinpath(mktempdir(), "hot.vtk"), hot)
+        @test any(startswith("SCALARS temperature"), eachline(path))
+        @test_throws ArgumentError NuriFlow3D.heat_cell_volumes(simulation)
+    end
+
     @testset "단계 사이의 운동량" begin
         # 나눈 구간의 두 단면 사이에서 압력과 운동량이 줄어든 만큼이 벽 마찰이다. 단계마다 옆면의 마찰을 따로 세면 20 % 넘게 틀린다.
         function thrust(x_m)
@@ -162,6 +203,17 @@
         @test length(flow_levels(result.simulation)) == 2
         decisions = Dict(decision.name => decision.value for decision in result.decisions)
         @test decisions["wall_refinement.cells"] == sum(length, result.simulation.poisson.cells)
+        # 온도를 함께 푼다. 부력이 있어도 된다.
+        ports = deepcopy(case()["port"])
+        ports[1]["temperature"] = 300.0
+        fluid(changes...) = table("viscosity" => nu, "density" => 1000.0, "conductivity" => 0.6, "specific_heat" => 4200.0, changes...)
+        hot_wall = Any[table("name" => "wall", "faces" => [1], "kind" => "temperature", "temperature" => 310.0)]
+        hot = run_case(case("port" => ports, "fluid" => fluid(), "heat" => hot_wall))
+        report = Dict(hot.report)
+        @test report["wall_heat_W"] > 0
+        @test 300 < report["out_temperature_K"] < 310
+        buoyant = run_case(case("port" => ports, "fluid" => fluid("expansion" => 2e-4), "heat" => hot_wall))
+        @test Dict(buoyant.report)["wall_heat_W"] > 0
         @test_throws ArgumentError run_case(case("grid" => table("type" => "octree")))
         @test_throws ArgumentError run_case(case("time" => table("mode" => "transient", "end_time" => 0.01)))
         @test_throws ArgumentError run_case(case("turbulence" => table("model" => "k_omega_sst")))

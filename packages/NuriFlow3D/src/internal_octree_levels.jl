@@ -60,6 +60,13 @@ function internal_octree(region::FluidRegion, finest_m::Real; cells_across::Real
         end
         push!(split[key.level + 1], (key.i, key.j, key.k))
     end
+    return finish_octree(region, split, origin, root, dims, port_levels, buffer_cells)
+end
+
+# 단계마다 나눌 칸 (`split[k]`는 단계 k − 1의 칸)으로 옥트리를 만든다. 포트 둘레의 칸은 모두 같은 크기로 맞추고, 크기가 다른 칸 사이에
+# 같은 크기 칸을 `buffer_cells`겹 둔다. `port_levels`는 포트마다 가장 낮은 단계다.
+function finish_octree(region::FluidRegion, split, origin, root::Real, dims, port_levels, buffer_cells::Integer)
+    depth = length(split)
     for _ in 0:depth
         for (number, port) in enumerate(region.ports)
             h = root / 2^port_levels[number]

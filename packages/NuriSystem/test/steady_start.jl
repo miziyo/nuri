@@ -22,6 +22,14 @@
     end
     @test simulate(first_order_system(0.0), method; t_end=2.0, n_steps=20).outputs["state"][1, 1] == 0
 
+    # 처음부터 정확히 정상 상태 (모든 미분이 0)여도 끝까지 찾는다.
+    resting = BlockSystem()
+    add_block!(resting, "state", Integrator(0.0))
+    add_block!(resting, "feedback", Gain(-2.0))
+    connect!(resting, ("state", 1), ("feedback", 1))
+    connect!(resting, ("feedback", 1), ("state", 1))
+    @test iszero(simulate(resting, method; t_end=1.0, n_steps=2, steady_start=true).outputs["state"])
+
     # 일정한 입력을 받는 적분기에는 정상 상태가 없다.
     drifting = BlockSystem()
     add_block!(drifting, "input", Constant(1.0))
