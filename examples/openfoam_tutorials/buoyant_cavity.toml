@@ -1,0 +1,43 @@
+# OpenFOAM 튜토리얼 heatTransfer/buoyantSimpleFoam/buoyantCavity: 옆벽 하나를 데운 높고 얇은 틈의 난류 자연 대류 (Betts와 Bokhari 2000, Ra 8.6e5).
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/buoyant_cavity.toml
+[case]
+name = "buoyant_cavity"
+solver = "flow3d"
+
+[fluid]
+# 공기, 298 K와 1기압
+viscosity = 1.547e-5     # m²/s. OpenFOAM의 1.831e-5 Pa s를 밀도로 나눈 값
+density = 1.1839         # kg/m³
+conductivity = 0.026086  # W/(m K). Pr 0.705
+specific_heat = 1004.4   # J/(kg K)
+expansion = 3.3563e-3    # 1/K. 평균 온도 297.95 K의 역수
+
+[geometry]
+step = "examples/openfoam_tutorials/shapes/buoyant_cavity.step"
+
+[temperature]
+initial = 297.95
+reference = 297.95
+gravity = [0.0, -9.81, 0.0]
+
+[symmetry]
+faces = ["flow.start", "flow.end"]
+
+[[heat]]
+name = "hot"
+faces = ["flow.side.right"]
+kind = "temperature"
+temperature = 307.75
+
+[[heat]]
+name = "cold"
+faces = ["flow.side.left"]
+kind = "temperature"
+temperature = 288.15
+
+[grid]
+cell_size = 1.9e-3
+
+# 자동으로 정한 시간 (37초)에는 정상 판정에 조금 못 미친다.
+[time]
+end_time = 100.0

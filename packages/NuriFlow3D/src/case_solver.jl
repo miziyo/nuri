@@ -198,7 +198,7 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
         return run_flow3d_free_surface(params; base_directory=base_directory, log=log, monitor=monitor)
     end
     if is_internal_flow_case(params)
-        reject_box_materials(params, "internal flow")
+        reject_box_materials(params, "internal flow"; allowed=("porous",))
         if initial_field !== nothing
             throw(ArgumentError("initial_field is not available for internal flow"))
         end

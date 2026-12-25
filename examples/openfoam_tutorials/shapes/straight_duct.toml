@@ -1,0 +1,16 @@
+# OpenFOAM 튜토리얼 porousSimpleFoam/straightDuctImplicit의 유체 공간: 길이 350 mm의 50 mm 네모 관. x 0~100 mm가 다공질이다.
+# 만들기: julia --project=. bin/nuri.jl model build examples/openfoam_tutorials/shapes/straight_duct.toml
+[model]
+name = "straight_duct"
+
+[[feature]]
+id = "flow"
+type = "extrude"
+plane = "xy"
+distance = "50 mm"
+lines = [
+    { id = "bottom", to = ["200 mm", 0] },
+    { id = "outlet", to = ["200 mm", "50 mm"] },
+    { id = "top", to = ["-150 mm", "50 mm"] },
+    { id = "inlet", to = ["-150 mm", 0] },
+]

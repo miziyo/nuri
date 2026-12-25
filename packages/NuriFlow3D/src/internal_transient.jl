@@ -1,14 +1,16 @@
 # 시간에 따라 변하는 내부 유동: 속도나 압력이 변하는 포트, 처음 상태, 시간 기록, 남기는 시각의 흐름, 주기마다의 통계.
 
 """
-    FlowFrame(time_s, u, pressure)
+    FlowFrame(time_s, u, pressure, turbulence_energy)
 
 한 시각의 흐름. `u`와 `pressure`는 풀이의 같은 이름의 배열을 복사한 것이다. 압력은 차이가 압력 자체보다 훨씬 작을 수 있어 Float64로 둔다.
+`turbulence_energy`는 난류 에너지 k (m²/s²)다. 벽 마찰을 읽을 때 쓴다. 층류에서는 비어 있다.
 """
 struct FlowFrame
     time_s::Float64
     u::Array{Float32}
     pressure::Array{Float64}
+    turbulence_energy::Array{Float32}
 end
 
 """
@@ -65,10 +67,13 @@ function record!(recorder::InternalFlowRecorder, simulation::AbstractInternalFlo
     push!(recorder.values, last.(quantities))
     next_frame = length(recorder.frames) + 1
     if next_frame <= length(recorder.frame_times) && is_reached(simulation.time, recorder.frame_times[next_frame])
-        push!(recorder.frames, FlowFrame(simulation.time, Float32.(simulation.u), copy(simulation.pressure)))
+        push!(recorder.frames, FlowFrame(simulation.time, Float32.(simulation.u), copy(simulation.pressure), turbulence_energy(simulation)))
     end
     return recorder
 end
+
+turbulence_energy(simulation::AbstractInternalFlow) = Float32[]
+turbulence_energy(simulation::InternalFlowSimulation) = simulation.turbulence === nothing ? Float32[] : Float32.(simulation.turbulence.k)
 
 is_reached(time, wanted) = time >= wanted * (1 - 1e-12)
 
@@ -77,8 +82,10 @@ is_reached(time, wanted) = time >= wanted * (1 - 1e-12)
 
 `end_time` (s)까지 전진하며 시작할 때와 단계마다 `recorder`에 적는다. 시간 간격은 안정 한계와 `largest_step` (s) 가운데 작은 값이다.
 `end_time`과 `recorder.frame_times`의 시각에는, 그 앞의 단계 몇 개를 같은 크기로 나눠 단계의 끝을 맞춘다.
+난류의 확산은 단계마다 되풀이해 시간까지 맞게 푼다 (`ImplicitSweeps`).
 """
 function run_internal_transient!(simulation::AbstractInternalFlow; end_time::Real, recorder=nothing, largest_step::Real=Inf, monitor=nothing)
+    follow_time!(simulation)
     first_step = simulation.steps
     stops = recorder === nothing ? Float64[] : filter(time -> !is_reached(simulation.time, time) && !is_reached(time, end_time), recorder.frame_times)
     if recorder !== nothing
@@ -171,6 +178,9 @@ end
 function show_frame!(simulation::AbstractInternalFlow, frame::FlowFrame)
     simulation.u .= frame.u
     simulation.pressure .= frame.pressure
+    if !isempty(frame.turbulence_energy)
+        simulation.turbulence.k .= frame.turbulence_energy
+    end
     return simulation
 end
 
@@ -184,9 +194,13 @@ function each_frame(read, simulation::AbstractInternalFlow, recorder)
         return [read(simulation)]
     end
     u, pressure = copy(simulation.u), copy(simulation.pressure)
+    energy = isempty(recorder.frames[1].turbulence_energy) ? nothing : copy(simulation.turbulence.k)
     found = [read(show_frame!(simulation, frame)) for frame in recorder.frames]
     simulation.u .= u
     simulation.pressure .= pressure
+    if energy !== nothing
+        simulation.turbulence.k .= energy
+    end
     return found
 end
 
@@ -222,6 +236,9 @@ judged_from(schedule) = schedule.period > 0 ? max(schedule.end_time - schedule.p
 """
 function solve_transient!(simulation::AbstractInternalFlow, forces, schedule; monitor=nothing, times=nothing, step_ratio::Real=1)
     is_settled = !schedule.starts_steady || start_steady!(simulation; end_time=schedule.settling_limit, monitor=monitor)
+    if !schedule.starts_steady
+        fill_incoming_turbulence!(simulation)
+    end
     if times === nothing
         frame_bytes = 4 * length(simulation.u) + 8 * length(simulation.pressure)
         times = frame_times([opening.port.time_factor for opening in simulation.openings], judged_from(schedule), schedule.end_time, frame_bytes)

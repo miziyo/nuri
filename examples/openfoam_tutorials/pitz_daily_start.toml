@@ -1,0 +1,40 @@
+# OpenFOAM 튜토리얼 incompressible/pimpleFoam/RAS/pitzDaily: 멈춘 공기가 뒤로 꺾인 턱을 지나 흐르기 시작한다 (2D 난류).
+# 시작할 때 생긴 소용돌이들이 떠내려가고, 0.2초쯤에는 정상 흐름이 된다.
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/pitz_daily_start.toml
+[case]
+name = "pitz_daily_start"
+solver = "flow3d"
+
+[fluid]
+viscosity = 1e-5        # m²/s
+
+[geometry]
+step = "examples/openfoam_tutorials/shapes/pitz_daily.step"
+
+[[port]]
+name = "inlet"
+faces = ["flow.side.inlet"]
+type = "inflow"
+velocity = 10.0
+profile = "uniform"
+
+[[port]]
+name = "outlet"
+faces = ["flow.side.outlet"]
+type = "pressure"
+
+# 앞면과 뒷면이 대칭면이면 2D 흐름이다.
+[symmetry]
+faces = ["flow.start", "flow.end"]
+
+[turbulence]
+intensity = 0.05        # 튜토리얼의 k = 0.375 m²/s²
+mixing_length = 0.00254 # 튜토리얼의 ε = 14.855 m²/s³
+
+[grid]
+cell_size = 0.00127  # 계단 높이에 칸 20개. 두께에는 칸 하나
+
+[time]
+mode = "transient"
+initial = "rest"
+end_time = 0.3

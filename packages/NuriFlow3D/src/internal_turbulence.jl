@@ -51,7 +51,7 @@ function start_turbulence!(simulation, intensity, mixing_length, is_standard::Bo
                             free_cells, wall_cells, side_areas(grid, cuts), fill(simulation.nu, (array_size(grid)..., 3, 3)), fill(simulation.nu, (array_size(grid)..., 3)),
                             [], copy(simulation.u), (cuts.aperture .> 0) .| (cuts.distance .> 0), area_jumps(grid, simulation.region, cuts),
                             flux_shares(cuts.aperture), zeros(array_size(grid)..., 3, 3),
-                            pockets, pocket_velocity, is_standard)
+                            pockets, pocket_velocity, is_standard, nothing)
     for opening in simulation.openings
         push!(model.inlets, brings_turbulence(opening.port) ? inlet_turbulence(simulation, opening, model) : open_turbulence(simulation, opening))
     end
@@ -69,11 +69,34 @@ end
 # 들어오는 난류의 점성이 유체의 점성보다 작으면 (고른 바람 속의 평판 등) 그 (k, ε), 아니면 nothing. 이때 관의 난류에서 시작하면
 # 벽에서 먼 곳에 큰 난류 점성이 오래 남아 흐름이 정상에 늦게 닿는다. 벽 옆의 난류는 벽 마찰이 곧 만든다.
 function calm_inlet(simulation, model::TurbulenceModel)
-    inlets = [(k=k * inlet_speed(simulation, opening)^2, epsilon=epsilon * inlet_speed(simulation, opening)^3)
-              for (opening, entries) in zip(simulation.openings, model.inlets) if brings_turbulence(opening.port)
-              for (_, _, k, epsilon) in entries]
+    inlets = incoming_turbulence(simulation, model)
     is_calm = !isempty(inlets) && all(inlet -> inlet.epsilon > 0 && LOG_LAYER_CMU * inlet.k^2 / inlet.epsilon < simulation.nu, inlets)
     return is_calm ? inlets[argmax([inlet.k for inlet in inlets])] : nothing
+end
+
+# 유입 면마다 지금 들어오는 (k, ε). 흐르지 않는 포트는 뺀다.
+incoming_turbulence(simulation, model::TurbulenceModel) =
+    [(k=k * inlet_speed(simulation, opening)^2, epsilon=epsilon * inlet_speed(simulation, opening)^3)
+     for (opening, entries) in zip(simulation.openings, model.inlets) if brings_turbulence(opening.port) && inlet_speed(simulation, opening) > 0
+     for (_, _, k, epsilon) in entries]
+
+"""
+    fill_incoming_turbulence!(simulation) -> simulation
+
+유체 전체의 k와 ε을 들어오는 값의 평균으로 채운다. 멈춘 유체가 흐르기 시작하는 모습을 풀 때의 처음 값이다. 들어오는 값이 없으면 그대로 둔다.
+"""
+fill_incoming_turbulence!(simulation) = simulation
+function fill_incoming_turbulence!(simulation::InternalFlowSimulation)
+    model = simulation.turbulence
+    inlets = model === nothing ? [] : incoming_turbulence(simulation, model)
+    if isempty(inlets)
+        return simulation
+    end
+    is_fluid = model.wall_distance .> 0
+    model.k[is_fluid] .= sum(inlet -> inlet.k, inlets) / length(inlets)
+    model.epsilon[is_fluid] .= sum(inlet -> inlet.epsilon, inlets) / length(inlets)
+    update_viscosity!(simulation, model)
+    return simulation
 end
 
 # 속도 면 (cell, d)의 운동량 칸과 e 방향 아래 이웃 칸 사이의 열린 넓이 비율. 두 칸이 같은 값을 쓰므로 주고받는 힘이 같다.
@@ -460,11 +483,16 @@ end
 
 # 벽 위의 점 `center`에서 가장 가까운 유체 칸의 난류 에너지
 function wall_energy(simulation, center)
+    cell = wall_energy_cell(simulation, center)
+    return cell === nothing ? 0.0 : simulation.turbulence.k[cell]
+end
+
+function wall_energy_cell(simulation, center)
     grid, model = simulation.grid, simulation.turbulence
     middle = CartesianIndex(ntuple(a -> floor(Int, (center[a] - grid.origin[a]) / grid.h) + 2, 3))
     near = intersect(interior_cells(grid), middle - oneunit(middle):middle + oneunit(middle))
     cells = [cell for cell in near if model.wall_distance[cell] > 0]
-    return isempty(cells) ? 0.0 : model.k[argmin(cell -> norm3(sub3(cell_center(grid, cell), center)), cells)]
+    return isempty(cells) ? nothing : argmin(cell -> norm3(sub3(cell_center(grid, cell), center)), cells)
 end
 
 # 벽에서 1칸 안의 k. 대류와 확산은 다른 칸과 같고 (벽으로는 확산하지 않는다), 만들어지는 양과 사라지는 양은 벽 법칙으로 정한다:
@@ -643,6 +671,9 @@ function advance_turbulence!(simulation, model::TurbulenceModel, dt::Real)
         end
     end
     advance_wall_energy!(simulation, model, carrier, dt, k_floor)
+    if model.sweeps !== nothing
+        sweep_turbulence!(simulation, model, dt)
+    end
     for (cell, _, _) in model.wall_cells
         if model.wall_distance[cell] < WALL_LAYER_CELLS * h
             model.k[cell] = model.k_next[cell]

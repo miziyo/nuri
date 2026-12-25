@@ -1,0 +1,139 @@
+# 부력이 있는 내부 유동 시험: 자연 대류의 해석 자료, 벽의 자연 대류 식, 면의 일부에만 주는 벽 조건, 케이스 파일.
+@testset "부력이 있는 내부 유동" begin
+    root = normpath(joinpath(@__DIR__, "..", "..", ".."))
+    table(pairs...) = Dict{String, Any}(pairs...)
+    diffusivity(simulation) = simulation.heat.conductivity / simulation.heat.heat_capacity
+
+    @testset "삼각형 자르기" begin
+        triangle = ((0.0, 0.0, 0.0), (2.0, 0.0, 0.0), (0.0, 2.0, 0.0))
+        area_vector(t) = NuriFlow3D.scale3(NuriFlow3D.cross3(NuriFlow3D.sub3(t[2], t[1]), NuriFlow3D.sub3(t[3], t[1])), 0.5)
+        for turn in 0:2, (axis, level) in ((1, 0.7), (1, 1.4), (2, 0.5))
+            turned = Tuple(triangle[mod1(k + turn, 3)] for k in 1:3)
+            parts = NuriFlow3D.cut_triangle(turned, axis, level)
+            @test length(parts) == 3
+            @test all(sum(area_vector(part)[d] for part in parts) ≈ (0.0, 0.0, 2.0)[d] for d in 1:3)
+            @test all(part -> all(>=(level - 1e-12), getindex.(part, axis)) || all(<=(level + 1e-12), getindex.(part, axis)), parts)
+        end
+        # 꼭짓점을 지나는 평면은 둘로 나누고, 닿기만 하는 평면은 나누지 않는다.
+        kite = ((0.0, 0.0, 0.0), (1.0, -1.0, 0.0), (1.0, 1.0, 0.0))
+        @test length(NuriFlow3D.cut_triangle(kite, 2, 0.0)) == 2
+        @test NuriFlow3D.cut_triangle(triangle, 1, 2.0) == [triangle]
+    end
+
+    # 한 변 100 mm의 정사각형 통, Pr 0.71, Ra = g β ΔT L³/(ν α)
+    cavity(rayleigh; changes...) = begin
+        nu, length_m, expansion, gravity = 1e-5, 0.1, 1e-3, 10.0
+        alpha = nu / 0.71
+        difference = rayleigh * nu * alpha / (gravity * expansion * length_m^3)
+        wall(name, face, level) = table("name" => name, "faces" => ["flow.side.$(face)"], "kind" => "temperature", "temperature" => 300 + level)
+        merge(table("fluid" => table("viscosity" => nu, "density" => 1.0, "conductivity" => alpha, "specific_heat" => 1.0, "expansion" => expansion),
+                    "geometry" => table("step" => "examples/openfoam_tutorials/shapes/cavity.step"),
+                    "symmetry" => table("faces" => ["flow.start", "flow.end"]),
+                    "temperature" => table("gravity" => [0.0, -gravity, 0.0]),
+                    "heat" => Any[wall("hot", "left", difference / 2), wall("cold", "right", -difference / 2)],
+                    "grid" => table("cell_size" => length_m / 40), "turbulence" => table("model" => "none"),
+                    "time" => table("end_time" => 3000.0)), table((String(key) => value for (key, value) in changes)...))
+    end
+
+    @testset "옆벽을 데운 정사각형 통 (de Vahl Davis 1983)" begin
+        result = run_flow3d(cavity(1e4); base_directory=root)
+        report = Dict(result.report)
+        heat = result.simulation.heat
+        conduction = heat.conductivity * 2 * maximum(boundary -> abs(boundary.condition.temperature_K), heat.boundaries) * 0.0025
+        @test result.run_status.steady
+        @test report["hot_heat_W"] / conduction ≈ 2.243 rtol = 0.03
+        @test report["cold_heat_W"] ≈ -report["hot_heat_W"] rtol = 0.01
+        # 가운데 가로선에서 위로 가는 속도의 최댓값 (α/L 단위): 19.617
+        @test maximum(abs, result.simulation.u[:, :, :, 2]) * 0.1 / diffusivity(result.simulation) ≈ 19.617 rtol = 0.05
+    end
+
+    @testset "벽의 자연 대류 식" begin
+        # OpenFOAM 튜토리얼 hotRoom의 방
+        wall(name, face, level) = table("name" => name, "faces" => ["room.side.$(face)"], "kind" => "temperature", "temperature" => level)
+        params = table("fluid" => table("viscosity" => 1e-5, "density" => 1.0, "conductivity" => 1e-5 / 0.7, "specific_heat" => 1.0, "expansion" => 3e-3),
+                       "geometry" => table("step" => "examples/openfoam_tutorials/shapes/hot_room.step"), "temperature" => table("gravity" => [0.0, -9.81, 0.0]),
+                       "heat" => Any[merge(wall("heater", "bottom", 600.0), table("within" => [[4.5, -0.1, 4.5], [5.5, 0.1, 5.5]])),
+                                     wall("floor", "bottom", 300.0), wall("ceiling", "top", 300.0)],
+                       "grid" => table("cell_size" => 1.0))
+        plan = NuriFlow3D.plan_internal_flow(params; base_directory=root)
+        make(boundaries) = begin
+            simulation = InternalFlowSimulation(plan.region, 1.0; turbulence=true, nu=plan.nu, density=plan.density,
+                                                reference_velocity=plan.reference_velocity, reference_length=plan.length_scale)
+            NuriFlow3D.add_buoyant_heat!(simulation, boundaries; conductivity=plan.heat.conductivity, specific_heat=plan.heat.specific_heat, expansion=3e-3,
+                                         reference_temperature=300.0, initial_temperature=300.0, gravity=(0.0, -9.81, 0.0))
+        end
+        simulation = make(plan.heat.boundaries)
+        patches = simulation.heat.mesh.patches
+        area(number) = sum(patch.area_m2 for patch in patches if patch.boundary == number)
+        # 상자가 칸이나 삼각형의 경계와 맞지 않아도 넓이가 정확하다.
+        @test [area(1), area(2), area(3)] ≈ [1.0, 99.0, 100.0]
+        solution = NuriFlow3D.buoyant_solution(simulation)
+        # 위를 보는 뜨거운 바닥: Nu = 0.15 Ra^(1/3)
+        per_length = cbrt(9.81 * 3e-3 * 300 / (1e-5 * diffusivity(simulation)))
+        @test solution.wall_heat_W[1] ≈ 0.15 * per_length * plan.heat.conductivity * 300 rtol = 1e-6
+        # 같은 열유속을 정하면 같은 벽 온도가 나온다.
+        face = plan.heat.boundaries[1].faces
+        heated = make([HeatBoundary("heater", face, WallHeatFlux(solution.wall_heat_W[1]), plan.heat.boundaries[1].within)])
+        @test all(≈(600.0; atol=0.5), NuriFlow3D.buoyant_solution(heated).wall_temperatures_K[1])
+        # 아래를 보는 뜨거운 벽에서는 뜨거운 유체가 머물러 자연 대류가 없다. 세운 벽은 Churchill과 Chu의 식이다.
+        film(normal, excess) = begin
+            patch = NuriFlow3D.HeatWallPatch(1, 1, patches[1].cell, patches[1].center, normal, 1.0, 1.0, Pair{Int, Float64}[], 1.0)
+            NuriFlow3D.natural_film(simulation, simulation.heat, patch, simulation.heat.samples[1], FixedWallTemperature(excess), 1.0)
+        end
+        @test film((0.0, 1.0, 0.0), 300.0) == 1.0
+        @test film((0.0, 1.0, 0.0), -300.0) ≈ 1 / (0.15 * per_length)
+        @test film((1.0, 0.0, 0.0), 300.0) ≈ 1 / (0.105 * per_length) rtol = 0.01
+        @test film((1.0, 0.0, 0.0), 0.0) == 1.0
+    end
+
+    @testset "케이스 파일" begin
+        attempt(params) = NuriFlow3D.plan_internal_flow(params; base_directory=root)
+        fluid = delete!(copy(cavity(1e4)["fluid"]), "expansion")
+        @test_throws "needs [fluid] expansion" attempt(cavity(1e4; fluid=fluid))
+        @test_throws "octree" attempt(cavity(1e4; grid=table("type" => "octree", "cell_size" => 5e-3)))
+        outside = cavity(1e4)["heat"]
+        outside[1]["within"] = [[0.0, 0.0]]
+        @test_throws "two corners" attempt(cavity(1e4; heat=outside))
+        outside[1]["within"] = [[1.0, 1.0, 1.0], [2.0, 2.0, 2.0]]
+        @test_throws "no surface inside the given box" run_flow3d(cavity(1e4; heat=outside); base_directory=root)
+        plan = attempt(cavity(1e4))
+        @test plan.heat.buoyancy.initial ≈ 300.0
+        @test plan.heat.buoyancy.gravity == (0.0, -10.0, 0.0)
+    end
+
+    # 길이 350 mm의 50 mm 네모 관. x 방향으로 1 m/s로 들어온다.
+    duct(; changes...) = merge(table("fluid" => table("viscosity" => 1e-5, "density" => 1.0),
+        "geometry" => table("step" => "examples/openfoam_tutorials/shapes/straight_duct.step"),
+        "port" => Any[table("name" => "in", "faces" => ["flow.side.inlet"], "type" => "inflow", "velocity" => 1.0, "profile" => "uniform"),
+                      table("name" => "out", "faces" => ["flow.side.outlet"], "type" => "outflow")],
+        "grid" => table("cell_size" => 0.01), "turbulence" => table("model" => "none")), table((String(key) => value for (key, value) in changes)...))
+    with_inflow(params, pairs...) = (merge!(params["port"][1], table(pairs...)); params)
+
+    @testset "돌면서 들어오는 유체" begin
+        # 벽이 흐름을 늦추지 않게 한다 (위쪽 벽은 유체와 같은 속도로 움직인다).
+        smooth = duct(time=table("end_time" => 0.05), symmetry=table("faces" => ["flow.side.bottom", "flow.start", "flow.end"]),
+                      wall=Any[table("faces" => ["flow.side.top"], "velocity" => [1.0, 0.0, 0.0])])
+        result = run_flow3d(with_inflow(smooth, "swirl" => 2.0); base_directory=root)
+        speed(y, z) = velocity_at(result.simulation, (-0.15, 0.025 + y, 0.025 + z))
+        # 들어오는 쪽 (+x)이 회전축이다: 속도 = 2 rad/s x̂ × 자리
+        @test speed(0.01, 0.0)[3] ≈ 0.02 rtol = 0.1
+        @test speed(-0.01, 0.0)[3] ≈ -0.02 rtol = 0.1
+        @test speed(0.0, 0.01)[2] ≈ -0.02 rtol = 0.1
+        @test_throws "swirl" run_flow3d(duct(port=Any[duct()["port"][1], merge(duct()["port"][2], table("swirl" => 2.0))]); base_directory=root)
+    end
+
+    @testset "들어오는 난류의 에너지와 넓은 방으로 나가는 포트" begin
+        attempt(params) = NuriFlow3D.plan_internal_flow(params; base_directory=root)
+        plan = attempt(duct(turbulence=table("model" => "realizable_k_epsilon", "energy" => 0.015, "mixing_length" => 0.005)))
+        # k = 3/2 (세기 × 속도)²
+        @test plan.turbulence.intensity ≈ 0.1
+        @test !plan.ports[2].is_total_pressure
+        warm = duct(fluid=table("viscosity" => 1e-5, "density" => 1.0, "conductivity" => 0.01, "specific_heat" => 1000.0, "expansion" => 3e-3),
+                    temperature=table("gravity" => [0.0, -9.81, 0.0], "initial" => 300.0),
+                    heat=Any[table("name" => "floor", "faces" => ["flow.side.bottom"], "kind" => "heat_flux", "flux" => 10.0)])
+        with_inflow(warm, "temperature" => 300.0)
+        @test attempt(warm).ports[2].is_total_pressure
+        warm["port"][2]["pressure"] = 0.0
+        @test !attempt(warm).ports[2].is_total_pressure
+    end
+end

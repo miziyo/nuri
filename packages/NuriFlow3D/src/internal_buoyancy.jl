@@ -1,0 +1,268 @@
+# 부력이 있는 내부 유동: 흐름과 온도를 같은 시간 단계로 함께 전진한다.
+#   ∂T/∂t + ∇·(u T) = ∇·((α + ν_t/Pr_t) ∇T)
+#   ∂u/∂t + … = −∇p − β (T − T_ref) g   (Boussinesq: 밀도는 부력에서만 온도에 따라 변한다)
+# 칸, 벽 조각, 열의 균형은 정상 온도 풀이 (`internal_heat.jl`)와 같은 목록과 식을 쓴다. p는 멈춘 유체의 압력을 뺀 값이다.
+
+# 기체와 벽의 복사 (`GasRadiation`)
+abstract type WallRadiation end
+
+"""
+    BuoyantHeat
+
+흐름과 함께 전진하는 온도.
+
+- `mesh`: 온도를 푸는 칸과 면과 벽 조각. 단계마다 면의 유량, 난류의 섞임, 벽 조각의 열저항을 지금 흐름의 값으로 바꾼다.
+- `cells`: 온도 번호마다의 칸. `volumes`: 칸마다 유체의 부피 (m³). 온전하지 않은 칸의 부피는 합친 칸에 더했다.
+- `temperature`: 온도에서 `reference_temperature`를 뺀 값 (K). `boundaries`와 `port_temperatures`도 그만큼 옮겼다.
+- `warmth`: 같은 값을 격자의 칸 배열에 넣은 것. 부력이 읽는다.
+- `face_places`, `port_places`: `mesh`의 면이 격자에서 어느 면인지 (칸, 축, 유량에 곱하는 부호).
+- `samples`: 난류에서 벽 조각마다 온도를 읽는 칸과 무게, 벽에서 잰 거리, 난류 에너지를 읽는 칸.
+- `radiation`: 기체의 복사 (`GasRadiation`). 없으면 `nothing`이다.
+"""
+mutable struct BuoyantHeat <: MarchingHeat
+    mesh::HeatMesh
+    boundaries::Vector{HeatBoundary}
+    conductivity::Float64
+    heat_capacity::Float64
+    port_temperatures::Vector{Float64}
+    expansion::Float64
+    reference_temperature::Float64
+    gravity::NTuple{3, Float64}
+    span::Float64
+    cells::Vector{CartesianIndex{3}}
+    volumes::Vector{Float64}
+    temperature::Vector{Float64}
+    warmth::Array{Float64, 3}
+    face_places::Vector{Tuple{CartesianIndex{3}, Int}}
+    port_places::Vector{Tuple{CartesianIndex{3}, Int, Int}}
+    samples::Vector{WallTemperatureSample}
+    gradients::Vector{NTuple{3, Float64}}
+    residual::Vector{Float64}
+    damping::Vector{Float64}
+    largest_rate::Float64
+    radiation::Union{Nothing, WallRadiation}
+end
+
+"""
+    add_buoyant_heat!(simulation, boundaries; conductivity, specific_heat, expansion, reference_temperature, initial_temperature,
+                      port_temperatures=Float64[], gravity=(0, 0, -9.81)) -> simulation
+
+멈춘 유체의 온도를 `initial_temperature` (K)로 두고, 그 뒤의 단계마다 온도와 부력을 함께 푼다. `expansion`은 부피 팽창률 β (1/K)이고,
+`reference_temperature`에서 부력이 0이다. 온도가 `nothing`인 포트로 되돌아 들어오는 유체는
+처음 온도다. 옆 칸의 온도로 두면 포트에서 데워진 유체가 스스로를 다시 데워 발산한다.
+"""
+function add_buoyant_heat!(simulation::InternalFlowSimulation, boundaries::Vector{HeatBoundary}; conductivity::Real, specific_heat::Real, expansion::Real,
+                           reference_temperature::Real, initial_temperature::Real, port_temperatures=Float64[], gravity=(0.0, 0.0, -STANDARD_GRAVITY))
+    if conductivity <= 0 || specific_heat <= 0
+        throw(ArgumentError("conductivity and specific heat must be positive, got $(conductivity) and $(specific_heat)"))
+    end
+    check_heat_boundaries(simulation.region, boundaries)
+    if length(port_temperatures) != length(simulation.openings)
+        throw(ArgumentError("port_temperatures needs one value for each port"))
+    end
+    grid = simulation.grid
+    capacity = simulation.density * specific_heat
+    mesh = HeatMesh(simulation, boundaries, conductivity / capacity)
+    numbers = heat_cells(simulation)[1]
+    cells = [cell for cell in interior_cells(grid) if numbers[cell] > 0]
+    volumes = zeros(length(cells))
+    for (cell, volume) in enumerate(open_volumes(simulation))
+        volumes[mesh.owners[cell]] += volume
+    end
+    face_places = [(cell, d) for d in 1:3 for cell in simulation.cuts.faces[d] if numbers[cell] > 0 && numbers[cell - unit_offset(d)] > 0]
+    port_places = [(face, d, -side) for opening in simulation.openings for (_, face, d, side) in opening_faces(opening)]
+    samples = simulation.turbulence === nothing ? WallTemperatureSample[] : wall_samples(simulation, numbers, mesh.patches)
+    moved = [HeatBoundary(boundary.name, boundary.faces, move_temperature(boundary.condition, -reference_temperature), boundary.within) for boundary in boundaries]
+    start = Float64(initial_temperature - reference_temperature)
+    ports = Float64[value === nothing ? start : value - reference_temperature for value in port_temperatures]
+    fluxes = [abs(boundary.condition.flux_W_m2) for boundary in boundaries if boundary.condition isa WallHeatFlux]
+    pull = norm3(Tuple(Float64.(gravity))) * abs(expansion) * capacity / (simulation.nu * conductivity)
+    heated = flux_excess(maximum(fluxes; init=0.0), conductivity, pull, simulation.nu * capacity / conductivity)
+    levels = [start; ports; [level for boundary in moved for level in condition_temperatures(boundary.condition)]]
+    count = length(cells)
+    heat = BuoyantHeat(mesh, moved, Float64(conductivity), capacity, ports, Float64(expansion), Float64(reference_temperature), Tuple(Float64.(gravity)),
+                       max(maximum(levels) - minimum(levels), heated, 1e-6), cells, volumes, fill(start, count), scalar_field(grid), face_places, port_places, samples,
+                       fill((0.0, 0.0, 0.0), count), zeros(count), zeros(count), 0.0, nothing)
+    simulation.heat = heat
+    spread_warmth!(heat)
+    return simulation
+end
+
+condition_temperatures(condition::FixedWallTemperature) = [condition.temperature_K]
+condition_temperatures(condition::WallTemperatureField) = condition.temperatures_K
+condition_temperatures(condition::WallConvection) = [condition.ambient_K]
+condition_temperatures(condition::WallHeatFlux) = Float64[]
+
+# 열유속만 정한 벽이 자연 대류로 데워지는 정도 (K): q = C k (R ΔT)^(1/3) ΔT. `rayleigh_per_volume`은 온도 차이 1 K의 Ra/L³이다.
+# 온도의 변화를 견주는 크기로만 쓴다.
+function flux_excess(flux::Real, conductivity::Real, rayleigh_per_volume::Real, prandtl::Real)
+    if flux == 0 || rayleigh_per_volume == 0
+        return 0.0
+    end
+    return (flux / (upright_nusselt(prandtl) * conductivity * cbrt(rayleigh_per_volume)))^(3 / 4)
+end
+
+# 온도를 격자의 칸 배열에 옮긴다. 중심이 벽 속인 칸에는 옆의 온전한 칸의 값을 쓴다. 벽 너머로 이은 값은 부력을 튀게 한다.
+function spread_warmth!(heat::BuoyantHeat)
+    owners = heat.mesh.owners
+    Threads.@threads for number in eachindex(heat.cells)
+        @inbounds heat.warmth[heat.cells[number]] = heat.temperature[owners[number]]
+    end
+    return heat
+end
+
+# 정상 해를 찾을 때 섞는 상태와, 온도가 변하는 빠르기 (온도 차이에 대한 비율, 1/s)
+heat_state(heat::BuoyantHeat) = heat.temperature ./ heat.span
+
+function set_heat_state!(heat::BuoyantHeat, state)
+    heat.temperature .= heat.span .* state
+    return spread_warmth!(heat)
+end
+
+heat_change_rate(simulation) = 0.0
+heat_change_rate(simulation::InternalFlowSimulation) = simulation.heat === nothing ? 0.0 : simulation.heat.largest_rate / simulation.heat.span
+
+# 온도 차이가 없을 때 (멈춘 유체의 첫 단계)에도 시간 단계가 끝없이 커지지 않게 기준 속도의 이 비율은 지킨다.
+const SMALLEST_SPEED_SHARE = 0.05
+
+function slowest_speed(simulation, heat::BuoyantHeat)
+    lowest, highest = extrema(heat.temperature)
+    pull = norm3(heat.gravity) * abs(heat.expansion) * (highest - lowest)
+    return max(sqrt(pull * simulation.grid.h), SMALLEST_SPEED_SHARE * simulation.reference_velocity)
+end
+
+# 면에서 부력의 가속도: −β (T − T_ref) g
+struct Buoyancy
+    warmth::Array{Float64, 3}
+    pull::NTuple{3, Float64}
+end
+
+buoyancy(::Nothing) = nothing
+buoyancy(heat::BuoyantHeat) = Buoyancy(heat.warmth, scale3(heat.gravity, -heat.expansion))
+
+@inline lift(::Nothing, cell, d) = 0.0
+@inline lift(force::Buoyancy, cell, d) = @inbounds force.pull[d] * (force.warmth[cell] + force.warmth[cell - unit_offset(d)]) / 2
+
+# 면의 유량과 난류의 섞임, 벽 조각의 열저항을 지금 흐름의 값으로 바꾼다.
+function refresh_heat_mesh!(simulation::InternalFlowSimulation, heat::BuoyantHeat)
+    mesh, area = heat.mesh, simulation.grid.h^2
+    flux = face_flux!(simulation.face_flux, simulation, simulation.u)
+    turbulence = simulation.turbulence
+    Threads.@threads for number in eachindex(mesh.faces)
+        @inbounds begin
+            face, (cell, d) = mesh.faces[number], heat.face_places[number]
+            mesh.faces[number] = HeatFace(face.lower, face.upper, d, face.position, face.area_m2, flux[cell, d] * area, heat_mixing(turbulence, cell, d))
+        end
+    end
+    for (number, (cell, d, side)) in enumerate(heat.port_places)
+        face = mesh.port_faces[number]
+        mesh.port_faces[number] = HeatPortFace(face.port, face.cell, face.position, side * flux[cell, d] * area)
+    end
+    diffusivity = heat.conductivity / heat.heat_capacity
+    Threads.@threads for number in eachindex(heat.samples)
+        patch, sample = mesh.patches[number], heat.samples[number]
+        condition = heat.boundaries[patch.boundary].condition
+        film = natural_film(simulation, heat, patch, sample, condition, thermal_film(simulation, sample, diffusivity))
+        mesh.patches[number] = turbulent_wall_patch(patch, sample, film, condition)
+    end
+    return mesh
+end
+
+# 뜨거운 유체가 떠나는 쪽을 보는 벽 (위를 보는 뜨거운 바닥, 아래를 보는 찬 천장)의 Nu/Ra^(1/3) (Lloyd와 Moran 1974, Ra 1e7 이상)
+const RISING_NUSSELT = 0.15
+
+# 세운 벽의 Nu/Ra^(1/3): Churchill과 Chu (1975)의 식에서 Ra가 큰 끝. Pr 0.7에서 0.105이다.
+upright_nusselt(prandtl) = 0.387^2 / (1 + (0.492 / prandtl)^(9 / 16))^(16 / 27)
+
+# 벽 온도와 흐름의 온도 차이 (K). 열유속이나 바깥 온도를 정한 벽에서는 막의 두께에 따라 달라진다.
+wall_excess(condition::GivenWallTemperature, patch, level, film, conductivity) = given_temperature(condition, patch) - level
+wall_excess(condition::WallHeatFlux, patch, level, film, conductivity) = condition.flux_W_m2 * film / conductivity
+wall_excess(condition::WallConvection, patch, level, film, conductivity) = (condition.ambient_K - level) / (1 + conductivity / (max(condition.h_W_m2K, floatmin()) * film))
+
+"""
+    natural_film(simulation, heat, patch, sample, condition, forced_film) -> Float64
+
+자연 대류를 함께 본 막의 두께 (m). 부력의 얇은 층이 칸 하나보다 훨씬 얇으면 벽 옆 칸의 난류 에너지가 거의 0이어서, 흐름의 벽 법칙만으로는 열이
+수십 배 적게 나온다. 큰 벽의 난류 자연 대류는 벽의 길이와 무관하게 h = C k (g β ΔT/(ν α))^(1/3)이므로 이 식을 칸마다 쓸 수 있다.
+벽 법칙의 막 `forced_film`과 이 식의 막 가운데 얇은 쪽을 쓴다. 칸이 층보다 가늘면 벽 법칙의 막이 더 얇으므로 이 식은 저절로 빠진다.
+"""
+function natural_film(simulation::InternalFlowSimulation, heat::BuoyantHeat, patch::HeatWallPatch, sample::WallTemperatureSample, condition::WallHeat, forced_film::Real)
+    diffusivity = heat.conductivity / heat.heat_capacity
+    level = sum(weight * heat.temperature[number] for (number, weight) in sample.weights)
+    lift_up = scale3(heat.gravity, -heat.expansion / (simulation.nu * diffusivity))   # 온도 차이 1 K의 Ra/L³ (1/m³)
+    away = -dot3(lift_up, patch.normal)
+    along = norm3(add3(lift_up, scale3(patch.normal, away)))
+    upright = upright_nusselt(simulation.nu / diffusivity)
+    film = forced_film
+    for _ in 1:(condition isa GivenWallTemperature ? 1 : FILM_SWEEPS)
+        excess = wall_excess(condition, patch, level, film, heat.conductivity)
+        conductance = max(RISING_NUSSELT * cbrt(max(away * excess, 0.0)), upright * cbrt(along * abs(excess)))
+        film = min(forced_film, 1 / max(conductance, floatmin()))
+    end
+    return film
+end
+
+# 막의 두께는 온도 차이의 세제곱근에만 달려 있어서 한 번 되풀이할 때마다 오차가 3분의 1이 된다.
+const FILM_SWEEPS = 6
+
+"""
+    advance_heat!(simulation, heat::BuoyantHeat, dt) -> heat
+
+지금 흐름으로 온도를 한 단계 전진한다 (Heun 두 단계). 확산은 난류의 섞임이 크면 시간 단계를 제한하므로 칸마다 음해법으로 줄여 더한다.
+시간의 흐름을 그대로 풀 때는 확산을 끝 시각의 값으로 세도록 되풀이한다 (`implicit_sweeps.jl`과 같은 방법).
+"""
+function advance_heat!(simulation::InternalFlowSimulation, heat::BuoyantHeat, dt::Real)
+    mesh = refresh_heat_mesh!(simulation, heat)
+    problem = HeatProblem(mesh, heat.boundaries, heat.conductivity, heat.heat_capacity, heat.port_temperatures)
+    update_radiation!(heat, heat.radiation)
+    add_radiation_damping!(measure_heat_damping!(heat, problem), heat, heat.radiation)
+    start = copy(heat.temperature)
+    middle = march_heat(heat, problem, start, start, dt)
+    last_one = march_heat(heat, problem, middle, middle, dt)
+    @. heat.temperature = (start + last_one) / 2
+    fill_gradients!(heat.gradients, mesh, heat.temperature)
+    heat.largest_rate = maximum(cell -> abs(heat.temperature[cell] - start[cell]), eachindex(start)) / dt
+    spread_warmth!(heat)
+    return heat
+end
+
+# (칸의 열용량 + dt × 확산의 대각 성분) × 변화 = −dt × (칸에서 나가는 열 − 받는 복사)
+function march_heat(heat::BuoyantHeat, problem::HeatProblem, start, now, dt::Real)
+    residual = heat_residual!(heat.residual, problem, copy(now), heat.gradients)
+    return [start[cell] - dt * (residual[cell] - radiation_source(heat.radiation, cell)) / (heat.heat_capacity * heat.volumes[cell] + dt * heat.damping[cell] + floatmin()) for cell in eachindex(start)]
+end
+
+# 확산과 벽으로 가는 열이 칸의 온도에 비례하는 정도 (W/K)
+function measure_heat_damping!(heat::BuoyantHeat, problem::HeatProblem)
+    mesh, damping = problem.mesh, heat.damping
+    damping .= 0.0
+    for face in mesh.faces
+        conductance = face_conductivity(problem, face) * face.area_m2 / abs(mesh.centers[face.upper][face.axis] - mesh.centers[face.lower][face.axis])
+        lower, upper = mesh.owners[face.lower], mesh.owners[face.upper]
+        if lower != upper
+            damping[lower] += conductance
+            damping[upper] += conductance
+        end
+    end
+    for patch in mesh.patches
+        if problem.boundaries[patch.boundary].condition isa GivenWallTemperature
+            damping[mesh.owners[patch.cell]] += problem.conductivity * patch.area_m2 / patch.film_m
+        end
+    end
+    return damping
+end
+
+"""
+    buoyant_solution(simulation) -> HeatSolution
+
+함께 전진한 온도의 지금 값. 벽마다의 열과 온도, 포트의 온도를 정상 온도 풀이와 같은 모양으로 준다.
+"""
+function buoyant_solution(simulation::InternalFlowSimulation)
+    heat = simulation.heat
+    refresh_heat_mesh!(simulation, heat)
+    boundaries = [HeatBoundary(boundary.name, boundary.faces, move_temperature(boundary.condition, heat.reference_temperature), boundary.within) for boundary in heat.boundaries]
+    problem = HeatProblem(heat.mesh, boundaries, heat.conductivity, heat.heat_capacity, heat.port_temperatures .+ heat.reference_temperature)
+    solution = heat_solution(simulation, problem, heat.temperature .+ heat.reference_temperature, 0)
+    update_radiation!(heat, heat.radiation)
+    return with_radiation(solution, heat, heat.radiation)
+end

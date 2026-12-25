@@ -23,18 +23,36 @@ heat_mixing(::Nothing, cell, d) = 0.0
 heat_mixing(model::TurbulenceModel, cell, d) = (model.eddy_viscosity[cell] + model.eddy_viscosity[cell - unit_offset(d)]) / (2 * TURBULENT_PRANDTL)
 
 """
-    turbulent_patch(simulation, solved, numbers, center, normal, diffusivity) -> (무게, 막의 두께)
+    WallTemperatureSample
 
-난류에서 벽 조각이 읽는 값. 벽에서 `WALL_SAMPLE_CELLS`칸 떨어진 점의 온도를 둘레 칸에서 읽는다 (칸 번호 => 무게). 벽 온도와 이 온도의 차이는
-열유속 q에 비례한다: T_벽 − T = q δ/k. 막의 두께 δ = α T⁺/u_τ는 같은 열저항을 갖는 멈춘 유체의 두께다.
+난류에서 벽 조각 하나가 읽는 것: 온도를 읽는 칸 (온도 번호 => 무게), 벽에서 잰 그 점의 거리 (m), 난류 에너지를 읽는 벽 옆 칸.
+"""
+struct WallTemperatureSample
+    weights::Vector{Pair{Int, Float64}}
+    distance_m::Float64
+    wall_cell::Union{Nothing, CartesianIndex{3}}
+end
+
+"""
+    thermal_film(simulation, sample, diffusivity) -> Float64
+
+난류에서 벽 조각의 열저항과 같은 저항을 갖는 멈춘 유체의 두께 δ (m). 벽에서 `WALL_SAMPLE_CELLS`칸 떨어진 점의 온도를 둘레 칸에서 읽는다 (칸 번호 => 무게). 벽 온도와 이 온도의 차이는
+열유속 q에 비례한다: T_벽 − T = q δ/k, δ = α T⁺/u_τ.
 그래서 벽 조건의 식은 층류와 같고 거리 자리에 δ가 들어간다.
 
 속도의 크기로는 흐름의 벽 법칙과 같은 u* = 0.09^¼ √k를 쓴다 (`wall_scales`, 벽에 가장 가까운 칸의 k). 흐름이 벽에 부딪히거나 떨어지는 자리에서는
 벽 응력이 0이지만 난류가 열을 섞는다. 벽 법칙의 u_τ와 둘 가운데 큰 것을 쓰면 칸마다 흔들리는 값의 큰 쪽만 골라서, 비스듬한 관의 열전달이 3 %쯤 커진다.
 """
-function turbulent_patch(simulation::InternalFlowSimulation, solved, numbers, center, normal, diffusivity::Real)
+function thermal_film(simulation::InternalFlowSimulation, sample::WallTemperatureSample, diffusivity::Real)
+    nu = simulation.nu
+    energy = sample.wall_cell === nothing ? 0.0 : simulation.turbulence.k[sample.wall_cell]
+    speed = max(LOG_LAYER_CMU^0.25 * sqrt(energy), 1e-6 * simulation.reference_velocity)
+    return diffusivity * thermal_wall_law(sample.distance_m * speed / nu, nu / diffusivity) / speed
+end
+
+function wall_temperature_sample(simulation::InternalFlowSimulation, solved, numbers, center, normal)
     grid = simulation.grid
-    h, nu = grid.h, simulation.nu
+    h = grid.h
     inward = scale3(normal, -1.0)
     sample = add3(center, scale3(inward, WALL_SAMPLE_CELLS * h))
     cells = sample_cells(simulation, solved, numbers, sample)
@@ -45,9 +63,17 @@ function turbulent_patch(simulation::InternalFlowSimulation, solved, numbers, ce
     end
     # 모서리에서는 옆벽이 더 가까울 수 있으므로, 가장 가까운 벽이 아니라 이 조각에서 수직으로 잰다.
     distance = max(sum(weight * dot3(sub3(cell_center(grid, cell), center), inward) for (cell, weight) in cells), SMALLEST_CELL_GAP * h)
-    speed = max(LOG_LAYER_CMU^0.25 * sqrt(wall_energy(simulation, center)), 1e-6 * simulation.reference_velocity)
-    film = diffusivity * thermal_wall_law(distance * speed / nu, nu / diffusivity) / speed
-    return [numbers[cell] => weight for (cell, weight) in cells], film
+    return WallTemperatureSample([numbers[cell] => weight for (cell, weight) in cells], distance, wall_energy_cell(simulation, center))
+end
+
+# 벽 조각의 목록에 맞춘 `WallTemperatureSample`의 목록
+function wall_samples(simulation::InternalFlowSimulation, numbers, patches)
+    solved = solved_faces(simulation)
+    samples = Vector{WallTemperatureSample}(undef, length(patches))
+    Threads.@threads for number in eachindex(patches)
+        samples[number] = wall_temperature_sample(simulation, solved, numbers, patches[number].center, patches[number].normal)
+    end
+    return samples
 end
 
 # 점 둘레의 8칸과 무게. 중심이 벽 속에 있는 칸은 빼고 무게를 다시 나눈다.

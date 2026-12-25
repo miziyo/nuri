@@ -4,7 +4,7 @@
 #   ∂u/∂t + ∇·(u u) = −∇p + ν ∇²u,   ∇·u = 0   (p는 밀도로 나눈 압력, m²/s²)
 
 """
-    FlowPort(name, catalog, faces; velocity=nothing, pressure=nothing, is_total_pressure=false, profile=:uniform)
+    FlowPort(name, catalog, faces; velocity=nothing, pressure=nothing, is_total_pressure=false, profile=:uniform, swirl_rad_s=0)
 
 유체가 드나드는 면. 한 평면 위에 있어야 한다.
 
@@ -12,6 +12,7 @@
   `:developed` (긴 관을 지나 완전히 발달한 속도).
 - `pressure`: 면의 압력 p/ρ (m²/s²). 유량은 풀이가 정한다. 둘 가운데 하나만 준다.
 - `is_total_pressure`: `pressure`가 전압력 p + U²/2인지. 큰 통에서 유체가 들어오는 자리다. 유체가 나가면 정압이다.
+- `swirl_rad_s`: 들어오는 유체가 면의 중심을 축으로 도는 각속도 (rad/s). 들어오는 쪽을 오른손 엄지로 가리킬 때 손가락이 감기는 쪽이 양수다.
 - `time_factor`: 시간 t (s)의 함수. 속도나 압력에 곱한다 (`SineSignal`, `TableSignal`). 기본은 늘 1이다.
 - `axis`, `side`: 면이 좌표축에 수직이면 바깥 법선의 축 번호와 방향 (+1 또는 −1). 비스듬하면 축 번호가 0이다 (`shorten_inner_port`도 본다).
 - `frame`: 면의 접선 두 개와 바깥 법선. `center`: 면의 넓이 중심.
@@ -34,15 +35,19 @@ struct FlowPort
     center::NTuple{3, Float64}
     frame::NTuple{3, NTuple{3, Float64}}
     is_total_pressure::Bool
+    swirl_rad_s::Float64
 end
 
 function FlowPort(name::AbstractString, catalog::FaceCatalog, selection; velocity=nothing, pressure=nothing, profile::Symbol=:uniform,
-                  time_factor=ConstantSignal(), symmetry_faces=Int[], is_total_pressure::Bool=false)
+                  time_factor=ConstantSignal(), symmetry_faces=Int[], is_total_pressure::Bool=false, swirl_rad_s::Real=0.0)
     if (velocity === nothing) == (pressure === nothing)
         throw(ArgumentError("port $(repr(name)) needs either a velocity or a pressure"))
     end
     if is_total_pressure && pressure === nothing
         throw(ArgumentError("port $(repr(name)): only a pressure port can have a total pressure"))
+    end
+    if swirl_rad_s != 0 && (velocity === nothing || !is_steady_signal(time_factor))
+        throw(ArgumentError("port $(repr(name)): swirl needs an inflow that does not change with time"))
     end
     if profile ∉ (:uniform, :developed)
         throw(ArgumentError("port $(repr(name)): profile must be uniform or developed, got $(repr(profile))"))
@@ -75,7 +80,8 @@ function FlowPort(name::AbstractString, catalog::FaceCatalog, selection; velocit
         upper = reduce((a, b) -> max.(a, b), places)
     end
     return FlowPort(name, numbers, velocity === nothing ? nothing : Float64(velocity), pressure === nothing ? nothing : Float64(pressure),
-                    profile, time_factor, axis, side, plane_m, lower, upper, area, face_perimeter(catalog, numbers, symmetry_faces), center, frame, is_total_pressure)
+                    profile, time_factor, axis, side, plane_m, lower, upper, area, face_perimeter(catalog, numbers, symmetry_faces), center, frame, is_total_pressure,
+                    Float64(swirl_rad_s))
 end
 
 # 법선 n에 수직인 두 방향과 n
@@ -99,7 +105,7 @@ function shorten_inner_port(port::FlowPort, box, nudge_m::Real)
     places = [ntuple(d -> dot3(corner, port.frame[d]), 3) for corner in corners]
     return FlowPort(port.name, port.faces, port.velocity, port.pressure, port.profile, port.time_factor, 0, 1, 0.0,
                     reduce((a, b) -> min.(a, b), places), reduce((a, b) -> max.(a, b), places), port.area_m2, port.perimeter_m,
-                    port.center, port.frame, port.is_total_pressure)
+                    port.center, port.frame, port.is_total_pressure, port.swirl_rad_s)
 end
 
 """
@@ -237,6 +243,8 @@ function FluidRegion(catalog::FaceCatalog, ports::Vector{FlowPort}, walls::Vecto
     for port in ports
         if port.is_total_pressure && is_slanted(port)
             throw(ArgumentError("port $(repr(port.name)): a total pressure needs a port face that is perpendicular to x, y or z and lies at the end of the shape"))
+        elseif port.swirl_rad_s != 0 && is_slanted(port)
+            throw(ArgumentError("port $(repr(port.name)): swirl needs a port face that is perpendicular to x, y or z and lies at the end of the shape"))
         end
     end
     symmetry = unique(SymmetryPlane(catalog, face, box) for face in symmetry_faces)
@@ -658,11 +666,18 @@ end
 # 내부 유동 풀이: 균일 격자 (`InternalFlowSimulation`)와 옥트리 (`InternalOctreeSimulation`)
 abstract type AbstractInternalFlow end
 
+# 다공질 구역의 저항 (`InternalPorosity`)
+abstract type PorousResistance end
+
+# 흐름과 함께 전진하는 온도 (`BuoyantHeat`)
+abstract type MarchingHeat end
+
 """
     InternalFlowSimulation
 
 내부 유동의 상태. `u`는 면 속도 (m/s), `pressure`는 p/ρ (m²/s²), `aperture`는 면의 열린 넓이 비율이다.
 `body.fluid_fraction`은 같은 비율이다 (결과 파일 쓰기가 읽는다). `turbulence`는 난류 모형이고, 층류이면 `nothing`이다.
+`heat`는 부력으로 흐름을 바꾸는 온도이고, 부력이 없으면 `nothing`이다. `porosity`는 다공질 구역의 저항이다.
 """
 mutable struct InternalFlowSimulation{S <: ConvectionScheme} <: AbstractInternalFlow
     grid::StaggeredGrid
@@ -690,6 +705,8 @@ mutable struct InternalFlowSimulation{S <: ConvectionScheme} <: AbstractInternal
     poisson_tolerance::Float64
     last_poisson_iterations::Int
     turbulence::Union{Nothing, TurbulenceModel}
+    heat::Union{Nothing, MarchingHeat}
+    porosity::Union{Nothing, PorousResistance}
     rotating_frame::Union{Nothing, RotatingFrame}
 end
 
@@ -810,7 +827,7 @@ function InternalFlowSimulation(region::FluidRegion, h::Real; nu::Real, density:
                                anchors=sort!(collect(anchors); by=first))
     simulation = InternalFlowSimulation(grid, region, cuts, flux_shifts(grid, cuts), openings, (fluid_fraction=cuts.aperture,), Float64(nu), Float64(density),
         scheme, u, copy(u), copy(u), scalar_field(grid), scalar_field(grid), scalar_field(grid), vector_field(grid), poisson, 0.0, 0,
-        Float64(cfl), Float64(reference_velocity), Float64(reference_length), 1e-6 * reference_velocity, 0, nothing, nothing)
+        Float64(cfl), Float64(reference_velocity), Float64(reference_length), 1e-6 * reference_velocity, 0, nothing, nothing, nothing, nothing)
     if rotating_zone !== nothing
         simulation.rotating_frame = RotatingFrame(simulation, rotating_zone)
     end
@@ -962,10 +979,11 @@ end
 function fill_ghosts!(grid::StaggeredGrid, opening::PortOpening, u)
     axis = opening.port.axis
     side = opening.port.side < 0 ? :lower : :upper
-    # 바깥에서 곧게 들어오는 포트에서는 접선 속도가 0이다.
+    # 바깥에서 곧게 들어오는 포트에서는 접선 속도가 0이고, 돌면서 들어오면 면의 접선 속도가 ω × (면의 중심에서 잰 자리)다.
     sign = is_inflow(opening.port) || opening.port.is_total_pressure ? -1.0 : 1.0
     ghost_index = ghost_cell_index(grid, axis, side)
     inner_index = adjacent_cell_index(grid, axis, side)
+    spin = scale3(opening.port.frame[3], -opening.port.swirl_rad_s)
     for face in opening.faces
         if side == :lower
             u[replace_index(face, axis, 1), axis] = u[face, axis]
@@ -976,7 +994,8 @@ function fill_ghosts!(grid::StaggeredGrid, opening::PortOpening, u)
             end
             # 칸의 두 접선 면을 모두 채운다.
             for shift in (CartesianIndex(0, 0, 0), unit_offset(d))
-                u[replace_index(face, axis, ghost_index) + shift, d] = sign * u[replace_index(face, axis, inner_index) + shift, d]
+                place = sub3(face_center(grid, face + shift, d), opening.port.center)
+                u[replace_index(face, axis, ghost_index) + shift, d] = 2 * cross3(spin, place)[d] + sign * u[replace_index(face, axis, inner_index) + shift, d]
             end
         end
     end
@@ -993,14 +1012,17 @@ C는 CFL과 `TURBULENT_CFL` 가운데 작은 값이다.
 function stable_time_step(simulation::InternalFlowSimulation)
     h = simulation.grid.h
     if simulation.turbulence !== nothing
-        return min(simulation.cfl, TURBULENT_CFL) * h / max(fastest_speed_sum(simulation), simulation.reference_velocity)
+        return min(simulation.cfl, TURBULENT_CFL) * h / max(fastest_speed_sum(simulation), slowest_speed(simulation))
     end
     speed_sum = 0.0
     for d in 1:3
-        speed_sum += max(maximum(abs, view(simulation.u, :, :, :, d)), simulation.reference_velocity / sqrt(3.0))
+        speed_sum += max(maximum(abs, view(simulation.u, :, :, :, d)), slowest_speed(simulation) / sqrt(3.0))
     end
     return simulation.cfl / (speed_sum / h + 6 * simulation.nu / h^2)
 end
+
+# 시간 단계를 정할 때 유체의 속도로 보는 가장 작은 값 (m/s). 부력이 있으면 지금의 온도 차이가 칸 하나를 지나는 동안 만드는 속도다.
+slowest_speed(simulation::InternalFlowSimulation) = simulation.heat === nothing ? simulation.reference_velocity : slowest_speed(simulation, simulation.heat)
 
 # 난류의 시간 단계 한계. 0.9에서는 계단 뒤 흐름이 정상에 닿지 않고 흔들린다. 점성이 음해법이라 흔들림을 줄여 주지 못한다.
 const TURBULENT_CFL = 0.5
@@ -1055,9 +1077,9 @@ C와 S는 벽 마찰 계수와 벽 속도 항이다. 지금 압력을 미리 넣
 압력 포트의 면은 바로 안쪽 면과 같은 힘을 받고, 압력 기울기만 자기 것 (포트 압력까지 반 칸)을 쓴다.
 """
 advance_stage!(simulation::InternalFlowSimulation, result, dt::Real) =
-    advance_stage!(simulation, result, dt, something(simulation.turbulence, simulation.nu))
+    advance_stage!(simulation, result, dt, something(simulation.turbulence, simulation.nu), buoyancy(simulation.heat))
 
-function advance_stage!(simulation::InternalFlowSimulation, result, dt::Real, viscosity)
+function advance_stage!(simulation::InternalFlowSimulation, result, dt::Real, viscosity, force_field)
     grid = simulation.grid
     h = grid.h
     u = simulation.u
@@ -1076,11 +1098,13 @@ function advance_stage!(simulation::InternalFlowSimulation, result, dt::Real, vi
                 nu = wall_viscosity(viscosity, cell, d)
                 damping = dt * side_damping(viscosity, cell, d, cuts.diffusion_scale[d][position], h)
                 force = open_acceleration(simulation.scheme, u, cell, d, h, viscosity, upper, cuts.open_neighbors[d][position], cuts.diffusion_scale[d][position]) -
-                        (pressure[cell] - pressure[cell - offset]) / h + nu * cuts.friction_source[d][position] / h^2 + rotation_force(frame, u, cell, d)
+                        (pressure[cell] - pressure[cell - offset]) / h + nu * cuts.friction_source[d][position] / h^2 + lift(force_field, cell, d) + rotation_force(frame, u, cell, d)
                 result[cell, d] = ((1 + damping) * u[cell, d] + dt * force) / (1 + damping + dt * nu * cuts.friction[d][position] / h^2)
             end
         end
     end
+    sweep_velocity!(simulation, result, dt, viscosity)
+    apply_porous_drag!(simulation, simulation.porosity, result, dt, viscosity)
     for opening in simulation.openings
         if is_inflow(opening.port)
             set_inflow!(result, opening, simulation.time + dt)
@@ -1236,6 +1260,9 @@ function finish_step!(simulation::InternalFlowSimulation, dt::Real)
     if simulation.turbulence !== nothing
         advance_turbulence!(simulation, simulation.turbulence, dt)
     end
+    if simulation.heat !== nothing
+        advance_heat!(simulation, simulation.heat, dt)
+    end
     return nothing
 end
 
@@ -1246,7 +1273,7 @@ steady_cfl(simulation::AbstractInternalFlow) = max(simulation.cfl, STEADY_CFL)
     run_until_steady!(simulation::AbstractInternalFlow; end_time, steady_tolerance=1e-4, check_every=10, cfl, accelerate=true, confirm=true, monitor=nothing)
 
 정상 상태 또는 `end_time`까지 전진한다. `check_every` 단계 사이의 속도 변화율을 max(U²/L, ν U/L²)로 나눈 값이
-`steady_tolerance`보다 작으면 정상이다. 결과: (steady, time, steps, residual).
+`steady_tolerance`보다 작으면 정상이다. 부력이 있으면 온도의 변화율 (온도 차이에 대한 비율)도 같은 식으로 본다. 결과: (steady, time, steps, residual).
 
 `accelerate`이면 `check_every` 단계마다 앞의 상태들을 섞어 정상 해로 건너뛴다 (`mix_states!`). 그러면 중간 상태는 실제 시간의
 흐름이 아니다. `confirm`이면, 정상이 된 뒤에 섞지 않고 min(L/U, L²/(100 ν)) 동안 더 전진한다. 그동안 변화율이 다시 커지면
@@ -1269,6 +1296,7 @@ function march_to_steady!(simulation::AbstractInternalFlow, end_time::Float64, s
     if !all(opening -> is_steady_signal(opening.port.time_factor), simulation.openings)
         throw(ArgumentError("a port changes with time, so the flow has no steady state; use run_internal_transient!"))
     end
+    forget_time!(simulation)
     U, L = simulation.reference_velocity, simulation.reference_length
     rate_scale = max(U^2 / L, simulation.nu * U / L^2)
     confirmation_time = min(L / U, L^2 / (100 * simulation.nu))
@@ -1289,6 +1317,7 @@ function march_to_steady!(simulation::AbstractInternalFlow, end_time::Float64, s
         end
         residual = maximum(index -> abs(simulation.u[index] - snapshot[index]), eachindex(snapshot)) /
                    (simulation.time - snapshot_time) / rate_scale
+        residual = max(residual, heat_change_rate(simulation) / (rate_scale / U))
         if monitor !== nothing
             monitor(simulation, residual)
         end
@@ -1303,7 +1332,7 @@ function march_to_steady!(simulation::AbstractInternalFlow, end_time::Float64, s
                 return (steady=true, time=simulation.time, steps=simulation.steps, residual=residual)
             end
             confirmed_at = simulation.time + confirmation_time
-        elseif mixer !== nothing && confirmed_at == Inf && residual < mixing_start(simulation)
+        elseif mixer !== nothing && confirmed_at == Inf && residual < mixing_start(simulation) && keeps_mixing!(mixer, simulation, residual)
             mix_states!(simulation, mixer, residual)
         end
     end
