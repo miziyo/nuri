@@ -1,7 +1,7 @@
 # 내부 유동의 결과를 화면과 검사에 쓰기: 유체 안의 압력과 속도 읽기, 고른 간격의 3D 표본, 칸을 키워 다시 푼 답과의 차이.
 
 # 칸에 풀이한 압력이 있는지. 벽 속의 칸에는 없다.
-has_cell_pressure(simulation::InternalFlowSimulation, level, cell) = simulation.poisson.levels[1].inverse_diagonal[cell] != 0
+has_cell_pressure(simulation::InternalFlowSimulation, level, cell) = has_pressure(simulation.poisson, cell)
 has_cell_pressure(simulation::InternalOctreeSimulation, level, cell) = has_pressure(simulation.grid, level, cell)
 
 # 점 둘레의 여덟 칸을 잇는 3선형 보간. `value_at(level, cell)`을 읽는다. 균일 격자의 level은 늘 0이다.
@@ -19,6 +19,8 @@ function corner_sum(value_at, simulation::InternalFlowSimulation, point)
     return total
 end
 
+level_at(simulation::AbstractInternalFlow, point) = simulation
+
 const SMALLEST_FLUID_SHARE = 1e-3
 
 """
@@ -28,6 +30,7 @@ const SMALLEST_FLUID_SHARE = 1e-3
 둘레에 유체가 있는 칸이 없으면 `nothing`이다.
 """
 function fluid_pressure(simulation::AbstractInternalFlow, point)
+    simulation = level_at(simulation, point)
     share = corner_sum((level, cell) -> has_cell_pressure(simulation, level, cell) ? 1.0 : 0.0, simulation, point)
     if share < SMALLEST_FLUID_SHARE
         return nothing
@@ -290,6 +293,7 @@ function turbulence_settings(simulation::InternalFlowSimulation)
     model, frame = simulation.turbulence, simulation.rotating_frame
     return (turbulence=true, turbulence_intensity=model.intensity, turbulence_length=model.mixing_length, standard_turbulence=model.is_standard,
             shear_stress_turbulence=model.frequency !== nothing,
+            refinement=is_refined(simulation) ? simulation.refined.refinement : nothing,
             rotating_zone=frame === nothing ? nothing : frame.zone)
 end
 

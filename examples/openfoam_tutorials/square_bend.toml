@@ -29,3 +29,16 @@ faces = ["inlet.start", "bend.side.low", "outlet.start"]
 [turbulence]
 intensity = 0.05
 mixing_length = 0.005
+
+[grid]
+type = "uniform"
+cell_size = 3.125e-3    # 단면에 칸 16개
+
+# 흐름은 안쪽 벽에서 떨어진다. 떨어지기 전의 느린 층이 칸 하나보다 얇으므로 그 벽의 옆만 0.39 mm까지 나눈다.
+# 나누지 않으면 흐름이 벽을 따라 돌아가서 압력 강하가 OpenFOAM보다 35 % 작다 (보고서 260).
+[wall_refinement]
+levels = 3
+faces = ["bend.side.inner"]
+
+[time]
+steady_tolerance = 1e-3
