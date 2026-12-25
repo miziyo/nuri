@@ -25,7 +25,10 @@ report_point_keys() = [
                                     vector3("second", "m", "둘째 점"; required=true)], "두 점의 압력 차 (첫 점 − 둘째 점)"),
 ]
 
-scheme_key() = choice("scheme", ["auto", "quick", "central"], "대류 항의 식. 자동: 칸 Péclet 수로 고른다"; default="auto")
+const SCHEME_TEXT = "대류 항의 식. 자동: 칸 Péclet 수로 고른다"
+scheme_key() = choice("scheme", ["auto", "quick", "central"], SCHEME_TEXT; default="auto")
+internal_scheme_key() = choice("scheme", ["auto", "quick", "central", "bounded_quick"],
+                               "$(SCHEME_TEXT). bounded_quick: 칸보다 얇은 느린 층의 옆에서 속도가 지나치게 커지지 않게 한다 (균일 격자)"; default="auto")
 cfl_key() = number("cfl", "", "한 단계에 유체가 지나는 칸의 수"; auto=true, positive=true)
 end_time_key() = number("end_time", "s", "끝 시각"; auto=true, positive=true)
 history_key(text) = key("history", :string, text)
@@ -146,7 +149,7 @@ function internal_flow_keys()
         table("time", [
             choice("mode", ["auto", "steady", "transient"], "자동: time_profile이 있으면 transient"; default="auto"),
             choice("initial", ["auto", "steady", "rest"], "시각 0의 상태 (transient에서만). steady: 시각 0의 값으로 오래 흐르던 흐름, rest: 멈춘 유체. 자동: 시각 0에 흐르면 steady"; default="auto"),
-            cfl_key(), end_time_key(), number("steady_tolerance", "", "정상으로 보는 변화의 크기"; auto=true, positive=true), scheme_key(),
+            cfl_key(), end_time_key(), number("steady_tolerance", "", "정상으로 보는 변화의 크기"; auto=true, positive=true), internal_scheme_key(),
         ], "시간"),
         table("turbulence", [
             choice("model", ["auto", "realizable_k_epsilon", "k_epsilon", "none"], "난류 모형. 자동: 정상 흐름, 균일 격자이고 레이놀즈 수가 2300보다 크면 켠다. 도는 영역이 있으면 표준 k-ε (k_epsilon), 없으면 realizable_k_epsilon"; default="auto"),

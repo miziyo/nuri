@@ -17,7 +17,7 @@ export cell_center, face_center, domain_upper
 export BoundaryCondition, VelocityBC, SlipBC, OutflowBC, PeriodicBC, DomainBoundaries, closed_box_boundaries
 export apply_velocity_bc!, boundary_net_outflow
 export BodyCoefficients, empty_body, measure_body, apply_bdim!, smoothing_kernel_zero, smoothing_kernel_first
-export ConvectionScheme, QuickScheme, CentralScheme, momentum_rhs!
+export ConvectionScheme, QuickScheme, CentralScheme, BoundedQuickScheme, momentum_rhs!
 export MultigridPoisson, solve_poisson!, apply_operator!
 export BoxHeat, SideHeat, HeatPatch, side_heat_flow, buoyant_speed
 export ZoneMaterial, ZoneSide, ZoneFlow, zone_mean_temperature, zone_heat_flow, run_flow3d_zones

@@ -4,7 +4,7 @@
 """
     ConvectionScheme
 
-대류 면값 보간 방법. `QuickScheme` (기본) 또는 `CentralScheme`.
+대류 면값 보간 방법. `QuickScheme` (기본), `CentralScheme`, `BoundedQuickScheme`.
 """
 abstract type ConvectionScheme end
 
@@ -24,6 +24,14 @@ struct QuickScheme <: ConvectionScheme end
 """
 struct CentralScheme <: ConvectionScheme end
 
+"""
+    BoundedQuickScheme()
+
+QUICK의 면값을 가까운 칸 값의 사이로 묶는다 (UMIST: Lien과 Leschziner 1994). 매끈한 곳에서는 QUICK과 같다.
+칸보다 얇은 느린 층의 옆에서 QUICK은 속도가 바깥보다 빨라지는 자리를 만들고, 그 자리가 흐름을 따라 멀리까지 남는다.
+"""
+struct BoundedQuickScheme <: ConvectionScheme end
+
 # 칸 `cell`의 e 방향 아래 면에서 성분 d의 면값 (QUICK).
 function face_value(::QuickScheme, u, cell, d, e, advecting, upper_index)
     offset = unit_offset(e)
@@ -35,6 +43,30 @@ function face_value(::QuickScheme, u, cell, d, e, advecting, upper_index)
         return (6 * u[cell - offset, d] + 3 * u[cell, d] - u[cell - 2 * offset, d]) / 8
     end
     return (6 * u[cell, d] + 3 * u[cell - offset, d] - u[cell + offset, d]) / 8
+end
+
+function face_value(::BoundedQuickScheme, u, cell, d, e, advecting, upper_index)
+    offset = unit_offset(e)
+    index = cell[e]
+    if index <= 2 || index >= upper_index
+        return 0.5 * (u[cell - offset, d] + u[cell, d])
+    end
+    if advecting > 0
+        return bounded_quick(u[cell - 2 * offset, d], u[cell - offset, d], u[cell, d])
+    end
+    return bounded_quick(u[cell + offset, d], u[cell, d], u[cell - offset, d])
+end
+
+# 바람 위쪽으로 두 칸, 바람 위쪽, 바람 아래쪽의 값으로 정한 면값
+@inline function bounded_quick(far, upstream, downstream)
+    step = downstream - upstream
+    before = upstream - far
+    if step * before <= 0
+        return upstream
+    end
+    size, ratio = abs(step), abs(before)
+    change = min(2 * ratio, 0.25 * size + 0.75 * ratio, 0.75 * size + 0.25 * ratio, 2 * size)
+    return upstream + 0.5 * copysign(change, step)
 end
 
 face_value(::CentralScheme, u, cell, d, e, advecting, upper_index) = 0.5 * (u[cell - unit_offset(e), d] + u[cell, d])

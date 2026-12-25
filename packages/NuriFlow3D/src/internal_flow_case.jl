@@ -65,7 +65,7 @@ const ROTATING_ZONE_KEYS = Set(["center", "angular_velocity", "radius", "length"
   벽 사이의 폭에 칸이 `cells_across`개 (기본 16) 놓이게 칸 크기를 자리마다 정한다. `buffer_cells` (기본 4)는 크기가 다른
   칸 사이에 두는 겹 수다. `flow_refinement` ("auto", true, false)는 정상 해에서 속도가 급히 휘는 자리의 칸을 더 나눠
   다시 푼다 (넓은 곳을 지나는 제트). 정상 흐름에서 자동으로 켜진다. "auto"는 균일 격자의 칸이 너무 많을 때만 "octree"를 고른다.
-- `[time]`: `mode` ("auto", "steady", "transient"), `cfl`, `scheme`, `end_time` (s), `steady_tolerance`.
+- `[time]`: `mode` ("auto", "steady", "transient"), `cfl`, `scheme` ("auto", "quick", "central", "bounded_quick"), `end_time` (s), `steady_tolerance`.
   "auto"는 `time_profile`이 있으면 "transient", 없으면 "steady"다.
   "steady"의 중간 상태는 실제 시간의 흐름이 아니다. 앞의 상태들을 섞어 정상 해로 건너뛴다 (`run_until_steady!`).
 - `[turbulence]` (선택): `model` ("auto", "realizable_k_epsilon", "k_epsilon" (표준 k-ε), "none"), `intensity` (고른 속도로 들어오는 포트의 난류 세기),
@@ -253,9 +253,12 @@ function plan_internal_flow(params::AbstractDict; base_directory::AbstractString
         choice = peclet > 2 ? "quick" : "central"
         (choice, "칸 Péclet 수 U h/ν = $(round(peclet; sigdigits=3)): 2보다 크면 진동을 막는 QUICK, 아니면 중심 보간")
     end
-    schemes = Dict("quick" => QuickScheme(), "central" => CentralScheme())
+    schemes = Dict("quick" => QuickScheme(), "central" => CentralScheme(), "bounded_quick" => BoundedQuickScheme())
     if !haskey(schemes, scheme_name)
-        throw(ArgumentError("unknown scheme $(repr(scheme_name)); available: quick, central, auto"))
+        throw(ArgumentError("unknown scheme $(repr(scheme_name)); available: quick, central, bounded_quick, auto"))
+    end
+    if scheme_name == "bounded_quick" && octree !== nothing
+        throw(ArgumentError("time.scheme = \"bounded_quick\" works only on a uniform grid; set grid.type = \"uniform\" or use \"quick\""))
     end
     if transient && heat !== nothing
         throw(ArgumentError("the temperature can be solved only for steady flow"))
