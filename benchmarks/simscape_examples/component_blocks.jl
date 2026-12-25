@@ -29,6 +29,7 @@ const PORT_LAYOUTS = Dict(
     "translational_mechanical_converter_il" => "A C R", "translational_mechanical_converter_tl" => "A C H R",
     "translational_mechanical_converter_g" => "A C H R", "translational_mechanical_converter_2p" => "A C H R",
     "translational_mechanical_converter_ma" => "A C H S < R > >F", "thermal_resistor" => "+ H −", "dc_motor" => "+ R − C",
+    "gate_driver" => "< G S",
     "external_force_source_pb" => "< R", "external_torque_source_ab" => "< R",
     "external_angular_velocity_source_ab" => "< R", "external_translational_velocity_source_pb" => "< R",
     "pipe_g" => "A H B", "pipe_tl" => "A H B", "pipe_2p" => "A H B", "pipe_ma" => "A H S B > >F",

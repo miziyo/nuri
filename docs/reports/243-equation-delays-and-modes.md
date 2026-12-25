@@ -18,7 +18,8 @@
   저항, 체적실, 원천, 센서, 기계 변환기가 쓴다. Fluids 라이브러리의 기체 블록은 아직 완전 기체만 받고, 표를 주면 오류를 낸다.
 - **전동기 정격값** (`packages/NuriNetwork/src/lib_electrical/brushed_motors.jl`): DC Motor의 정격 부하 방식에서 감쇠 대신 무부하 전류를
   받는다. 저항, 역기전력 상수, 감쇠를 세 식에서 바로 구한다.
-- **예제 옮기기** (`benchmarks/simscape_examples/`): 자체 부품의 모드 표와 지연을 옮긴다. Probe 블록, Battery (무한 용량), DC Motor를 옮긴다.
+- **예제 옮기기** (`benchmarks/simscape_examples/`): 자체 부품의 모드 표와 지연을 옮긴다. Probe 블록, Battery (무한 용량), DC Motor, Gate Driver,
+  이상 MOSFET (전기 게이트, 온도와 전류의 켜짐 전압 표)을 옮긴다.
   PID 제어기의 Ideal 형식은 비례 이득을 합 뒤에 곱한다. 전에는 앞에서 곱해 되감기 신호와 적분기의 처음 값이 틀렸다.
 
 케이스 파일에는 새 키 `modes`, `transitions`, 기체 물성의 `gas_spec`과 표 (`T_TLU` 등), 식 안의 `delay`, `mode`만 늘었다. 전에 쓰던 케이스 파일은 그대로 읽는다.
@@ -35,8 +36,9 @@
 | `CircuitBreakerWithProbeBlock` | 1.5e-7 | 41 s |
 | `SimpleMotorArmatureWindingFault` | 1.3e-7 | 34 s |
 | `BraytonCycleGasTurbineWithCustomComponents` | 1.9e-7 | 163 s |
+| `ParameterizedMOSFET` | 3.2e-13 | 35 s |
 
-추가 제품 없이 열리는 128개 가운데 114개가 맞고, 12개는 풀리지만 다르고, 2개는 아직 풀지 못한다.
+추가 제품 없이 열리는 128개 가운데 115개가 맞고, 12개는 풀리지만 다르고, 1개는 아직 풀지 못한다.
 
 ## 명세와 다른 점
 
@@ -46,8 +48,9 @@
 
 - `SimpleMotorArmatureWindingFault`는 고장 전의 정상 전동기다. 자료의 모델에 고장이 켜져 있지 않다. 고장 자체는 견주지 않았다.
 - 지연 시간은 0보다 커야 정확하다. 걸음 안의 값이 필요하면 지금 값과 이어서 구한다.
-- 남은 예제: `ParameterizedMOSFET`은 온도와 전류의 손실 표가 있는 소자, `OxygenConcentrator`는
-  상태 기계 (Stateflow)가 필요하다.
+- `ParameterizedMOSFET`은 마디의 전압과 온도만 견주었다. MOSFET의 스위칭 에너지는 옮기지 않았다. 그래서 열 포트가 온도원에 바로 이어진
+  회로만 받는다. 이 MOSFET은 Nuri의 새 블록이 아니라 예제 도구가 만드는 식 부품이다.
+- 남은 예제: `OxygenConcentrator`는 상태 기계 (Stateflow)가 필요하다.
 
 ## 질문
 

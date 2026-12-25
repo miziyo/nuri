@@ -23,9 +23,9 @@
 
 | 상태 | 수 |
 |---|---|
-| 맞음 | 114 |
+| 맞음 | 115 |
 | 풀리지만 다름 | 12 |
-| 아직 풀지 못함 | 2 |
+| 아직 풀지 못함 | 1 |
 
 ## 맞음
 
@@ -114,6 +114,7 @@
 | Operating Point RLC Transient Response (`OperatingPointRLCTransientResponse`) | 5.3e-07 | 10/37 |  |
 | Optimal Pipeline Geometry for Heated Oil Transportation (`OptimalPipelineGeometryForHeatedOilTransportation`) | 3.4e-06 | 26/82 |  |
 | Model Oscillation Sensor Using Permanent Magnet Block (`OscillationSensor`) | 1.1e-05 | 23/89 |  |
+| Create and Install MOSFET Part Collection (`ParameterizedMOSFET`) | 3.2e-13 | 6/67 |  |
 | Partition a Model By Using a Network Coupler Block (`PartitionAModelUsingANetworkCouplerBlock`) | 4.6e-08 | 10/37 |  |
 | PEM Electrolysis System (`PEMElectrolysisSystem`) | 1.0e-04 | 41/137 | 7 |
 | Pendulum in Cartesian and Polar Coordinates (`PendulumInCartesianAndPolarCoordinates`) | 3.3e-06 | 12/17 |  |
@@ -168,7 +169,6 @@
 | 필요한 것 | 예제 | 수 |
 |---|---|---|
 | 상태 기계 (Stateflow)를 옮기지 않음 | `OxygenConcentrator` | 1 |
-| 온도와 전류의 손실 표가 있는 이상 MOSFET | `ParameterizedMOSFET` | 1 |
 
 - 푸는 데 1분이 넘는 예제 (첫 번역 시간이 들어 있음): `PEMFuelCellSystem` (29분), `FluidVaporizationInPipe` (279 s), `TwoPhaseFluidRefrigeration` (226 s),
   `GammaStirlingEngine` (168 s), `HydraulicFluidWarmingDueToLosses` (295 s),
