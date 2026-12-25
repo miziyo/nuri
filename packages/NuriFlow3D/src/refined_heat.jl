@@ -58,13 +58,17 @@ function heat_faces(simulation::InternalFlowSimulation, numbers::LevelNumbers)
 end
 
 # 벽 조각은 그 자리를 푸는 단계의 칸만 읽는다. 그 단계에 유체 칸이 없으면 앞 단계를 본다.
+function patch_level(levels, numbers::LevelNumbers, point)
+    own = level_number(levels, point)
+    return something(findlast(number -> patch_cell(levels[number], numbers.levels[number], point) > 0, 1:own), own)
+end
+
 function heat_patch(simulation::InternalFlowSimulation, solved, numbers::LevelNumbers, place::Tuple{Int, Int}, condition::WallHeat, piece, diffusivity::Real)
     moment, area_vector, area = piece
     center = scale3(moment, 1 / area)
     point = sub3(center, scale3(area_vector, simulation.region.nudge_m / norm3(area_vector)))
     levels = flow_levels(simulation)
-    own = level_number(levels, point)
-    number = something(findlast(number -> patch_cell(levels[number], numbers.levels[number], point) > 0, 1:own), own)
+    number = patch_level(levels, numbers, point)
     return heat_patch(levels[number], solved, numbers.levels[number], place, condition, piece, diffusivity)
 end
 

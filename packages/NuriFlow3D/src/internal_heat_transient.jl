@@ -65,9 +65,9 @@ function share_inside_ports(region::FluidRegion, center, h::Real)
     return inside_port_plane(region, center, h) == center ? 1.0 : 0.0
 end
 
-function open_volumes(simulation::InternalFlowSimulation)
+open_volumes(simulation::InternalFlowSimulation) = open_volumes(simulation, heat_cells(simulation)[1])
+function open_volumes(simulation::InternalFlowSimulation, numbers)
     grid = simulation.grid
-    numbers = heat_cells(simulation)[1]
     return [open_volume(simulation.cuts, cell) * grid.h^3 for cell in interior_cells(grid) if numbers[cell] > 0]
 end
 

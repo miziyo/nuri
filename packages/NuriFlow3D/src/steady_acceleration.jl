@@ -52,6 +52,10 @@ function patch_state(simulation::InternalFlowSimulation, speed::Real)
     return reduce(vcat, parts)
 end
 
+patch_state_count(simulation::AbstractInternalFlow) = 0
+patch_state_count(simulation::InternalFlowSimulation) =
+    patch_pressure_count(simulation) + sum(level -> sum(length, level.cuts.faces), flow_levels(simulation)[2:end]; init=0)
+
 set_patch_state!(simulation::AbstractInternalFlow, state, speed::Real) = simulation
 function set_patch_state!(simulation::InternalFlowSimulation, state, speed::Real)
     if simulation.refined === nothing
@@ -79,7 +83,7 @@ heat_state(simulation::InternalFlowSimulation) = simulation.heat === nothing ? F
 set_heat_state!(simulation::AbstractInternalFlow, state) = simulation
 function set_heat_state!(simulation::InternalFlowSimulation, state)
     if simulation.heat !== nothing
-        set_heat_state!(simulation.heat, state)
+        set_heat_state!(simulation, simulation.heat, view(state, eachindex(simulation.heat.temperature)))
     end
     return simulation
 end
@@ -100,7 +104,7 @@ function set_flow_state!(simulation::AbstractInternalFlow, state, speed::Real)
     end
     rest = view(state, (velocities + pressures + length(simulation.openings) + 1):length(state))
     set_heat_state!(simulation, rest)
-    set_patch_state!(simulation, rest, speed)
+    set_patch_state!(simulation, view(rest, (length(rest) - patch_state_count(simulation) + 1):length(rest)), speed)
     return simulation
 end
 

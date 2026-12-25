@@ -35,7 +35,7 @@ function heat_changes!(sweep::HeatSweep, heat::BuoyantHeat, problem::HeatProblem
     fill!(couplings, 0.0)
     fill!(diagonal, 0.0)
     add_radiation_damping!(diagonal, heat, heat.radiation)
-    @. diagonal += heat.heat_capacity * heat.volumes / dt
+    @. diagonal += heat.heat_capacity * heat.volumes / (dt * heat.time_shares)
     for (face, (lower_slot, upper_slot)) in zip(mesh.faces, sweep.slots)
         if lower_slot > 0
             conductance = face_conductance(problem, face)
