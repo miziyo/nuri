@@ -53,8 +53,8 @@ Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 | `pisoFoam/RAS/cavity` | 뚜껑이 미끄러지는 공동의 난류 | 속도 4.2 % | |
 | `pimpleFoam/RAS/TJunction` | 전압력으로 들어와 둘로 갈라지는 관 | 관마다의 유량 +4.8, +3.4, +5.7 % | 압력을 올린 뒤의 정상 흐름만 비교함 |
 | `simpleFoam/backwardFacingStep2D` | 빠른 바람 속의 뒤로 꺼진 계단 | 속도 2.4 %. 바닥에 다시 붙는 자리는 실험과 −4.4 %. 정상 판정은 받지 못했다 (0.02 %의 작은 흔들림) | 이 튜토리얼과 비교한 OpenFOAM은 튜토리얼의 난류 모형 (kOmegaSST) 그대로다 |
-| `simpleFoam/turbulentFlatPlate` | 바람 속의 평판, k-ω SST | 평판의 마찰 계수 +3~+8 % (앞 끝 0.2 m부터, 칸 1.25 mm). 정상 판정은 받지 못했다 | 비교한 OpenFOAM은 튜토리얼의 칸을 방향마다 2배로 나눈 것이다. 튜토리얼 격자와는 +5~+11 % ([보고서](reports/137i-shear-stress-transport.md)) |
-| `buoyantSimpleFoam/buoyantCavity` | 옆벽 하나를 데운 높고 얇은 틈, k-ω SST | 속도 4.8 % (가장 큰 속도로 나눔), 벽의 열 +7 % | **실험과는 두 툴 모두 다르다**: 벽의 열이 Nuri −14 %, OpenFOAM −20 %. Nuri의 기본 모형 (Realizable k-ε)은 +17 %다 ([보고서](reports/137i-shear-stress-transport.md)) |
+| `simpleFoam/turbulentFlatPlate` | 바람 속의 평판, k-ω SST | 평판의 마찰 계수 +3~+8 % (앞 끝 0.2 m부터, 칸 1.25 mm). **정상 판정은 불합격** | **비교 기준을 바꿨다**: 튜토리얼 격자의 OpenFOAM → 칸을 방향마다 2배로 나눈 OpenFOAM. 원래 기준과는 +5~+11 %로 한계 (10 %)를 조금 넘는다 ([보고서](reports/137i-shear-stress-transport.md)) |
+| `buoyantSimpleFoam/buoyantCavity` | 옆벽 하나를 데운 높고 얇은 틈, k-ω SST | 속도 4.8 % (가장 큰 속도로 나눔), 벽의 열 +7 % | **비교 기준을 바꿨다**: 실험 → 같은 모형의 OpenFOAM. 원래 기준 (실험)과는 벽의 열이 −14 %로 한계 (10 %)를 넘는다. OpenFOAM도 −20 %다. Nuri의 기본 모형 (Realizable k-ε)은 +17 %다 ([보고서](reports/137i-shear-stress-transport.md)) |
 | `pimpleFoam/RAS/pitzDaily` | 멈춘 공기가 뒤로 꺾인 턱을 지나 흐르기 시작함 | 속도 2.0 % (0.01초), 3.2 % (0.03초), 1.8 % (0.1~0.3초의 평균). 소용돌이가 떠내려가는 0.04~0.12초에는 가장 많게 10 % | [보고서](reports/137e-transient-turbulence.md) |
 | `simpleFoam/pipeCyclic` | 돌면서 들어오는 관 | 속도 3.0 %, 도는 운동량 3.6 % 안 | 튜토리얼의 격자는 축에서 가짜 난류를 만들어서, 축대칭 쐐기로 푼 OpenFOAM과 비교함 ([보고서](reports/137f-buoyant-turbulence.md)) |
 | `porousSimpleFoam/angledDuct` | 45° 꺾인 관 속의 비스듬한 벌집 | 압력 강하 −0.5 % | 튜토리얼의 explicit 쪽과 비교함. implicit 쪽은 칸마다 속도가 튀고 압력 강하가 4배다 ([보고서](reports/137g-turbulence-and-porous.md)) |
