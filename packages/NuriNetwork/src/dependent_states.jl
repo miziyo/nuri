@@ -135,6 +135,36 @@ function structurally_nonsingular(jacobian)
     return all(>(0), column_match)
 end
 
+# 영공간 벡터에서 가장 큰 성분의 이 배보다 작은 성분은 제약에 속하지 않는 식일 수 있다.
+const FOREIGN_COMPONENT_RATIO = 1e-4
+
+"""
+    drop_foreign_components(scaled, basis)
+
+제약과 관계없는 식의 작은 성분을 0으로 바꾼 바탕을 돌려준다. 영공간이 아닌데도 특이값이 1e-11쯤인 방향이 있으면
+(유량이 0인 2상 유체 관) QR의 반올림 때문에 그 방향이 영공간 벡터에 1e-6쯤 섞인다. 그러면 관계없는 입력이 제약을
+움직이는 것으로 보인다. 지운 뒤에도 `null_vectors_cancel`을 통과할 때만 바꾼다. 진짜 제약에 필요한 작은 성분을
+지우면 어떤 열이 상쇄되지 않아 통과하지 못한다.
+"""
+function drop_foreign_components(scaled, basis)
+    cleaned = copy(basis)
+    for vector in axes(basis, 2)
+        largest = 0.0
+        for row in axes(basis, 1)
+            largest = max(largest, abs(basis[row, vector]))
+        end
+        for row in axes(basis, 1)
+            if abs(basis[row, vector]) < FOREIGN_COMPONENT_RATIO * largest
+                cleaned[row, vector] = 0.0
+            end
+        end
+    end
+    if null_vectors_cancel(scaled, cleaned)
+        return cleaned
+    end
+    return basis
+end
+
 """
     left_null_space(jacobian)
 
@@ -148,6 +178,7 @@ J의 왼쪽 영공간 바탕 W (Wᵀ J = 0)를 구한다. 척도를 맞춘 Ĵ = 
    구조적으로 정칙인 진짜 제약 (땅과 떨어진 병렬 커패시터)은 수치적으로 특이하므로 이 척도에서도 남는다.
 3. 그래도 통과하지 못하면 (구조적 특이와 작은 항이 함께 있을 때) 허용 오차를 1e-12, 1e-14로 낮춰 다시 구한다.
    진짜 제약은 반올림 크기 (≈1e-16)의 피벗을 가지므로 남는다. 모두 실패하면 마지막 (1e-14) 바탕을 쓴다.
+4. 바탕에 섞인 작은 성분을 지운다 (`drop_foreign_components`).
 """
 function left_null_space(jacobian)
     scaled, row_divisors = maximum_scaled(jacobian)
@@ -164,6 +195,7 @@ function left_null_space(jacobian)
         end
         left_null = NuriCore.null_space(transpose(scaled); relative_tolerance=tolerance)
     end
+    left_null = drop_foreign_components(scaled, left_null)
     # Ĵ = R J C의 영공간 바탕 W₀를 원래 식의 바탕 W = R W₀로 되돌린다.
     for column in axes(left_null, 2), row in axes(left_null, 1)
         left_null[row, column] /= row_divisors[row]
@@ -188,13 +220,14 @@ end
 
 function derivative_partial!(matrix, sample, offset, block, modes, point)
     for column in axes(matrix, 2)
-        point.z[column] = 1.0
+        original = point.z[column]
+        point.z[column] = original + 1.0
         fill!(sample, 0.0)
         visit_groups!(state_derivatives!, (sample,), block.groups, point, modes)
         for row in axes(matrix, 1)
             matrix[row, column] = sample[row] - offset[row]
         end
-        point.z[column] = 0.0
+        point.z[column] = original
     end
     return nothing
 end
@@ -363,6 +396,11 @@ end
     offset_residual = zeros(N)
     sample = similar(offset_residual)
     assemble_network!(offset_residual, scratch_jacobian, block, zero_point, work.modes)
+    if !block.linear && !all(isfinite, offset_residual)
+        # 2상 유체처럼 압력 0에서 값이 없는 식이 있으면 지금의 대수 미지수에서 편미분을 구한다.
+        copyto!(zero_z, work.z)
+        assemble_network!(offset_residual, scratch_jacobian, block, zero_point, work.modes)
+    end
     # 선형 식의 편미분은 대수 미지수 0에서 단위 차분으로 구한다.
     state_matrix = zeros(N, length(x))
     residual_partial!(state_matrix, sample, scratch_jacobian, offset_residual, block, work.modes, zero_point, x)
@@ -701,6 +739,8 @@ function solve_nonlinear_dependent_states!(work, block, point, reduction)
         reduced_coefficients!(work.factorization.coefficients, work.jacobian, reduction)
         factorize_network_coefficients!(work, block, point.t)
         NuriCore.lu_solve!(step, work.factorization, residual)
+        # 독립 상태의 풀이와 같이 부품이 정한 한도로 보정량 항목을 먼저 줄인다.
+        group_limit_step!(block.groups, point, step)
         scale = group_step_scale(block.groups, point, step) *
             cycle_step_scale!(work.previous_step, step, iteration)
         work.z .-= scale .* step

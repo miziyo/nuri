@@ -252,6 +252,50 @@ function attach_domain_properties!(groups, placed)
     return nothing
 end
 
+# 물성 블록이 없는 2상 유체 회로망에 Simscape의 분야 파일에 적힌 기본 물 표를 단다.
+# Nuri의 기본 물 표는 공개 표준식으로 만든 다른 표라서 포화 온도가 0.03 K, 끓는 속도가 0.3 % 다르다.
+function add_default_two_phase_fluid!(builder, placed, roots_of, network_of)
+    fluids = Dict{String, Bool}() # 회로망 => 물성 블록이 있는지
+    nodes = Dict{String, String}()
+    for component in placed, (port, root) in zip(component.shape.ports, roots_of(component))
+        if port.domain == "two_phase" && root != "ground"
+            network = network_of([root])
+            fluids[network] = get(fluids, network, false) || contains(component.params["type"], "_properties_")
+            get!(nodes, network, root)
+        end
+    end
+    networks = sort!([network for (network, has_fluid) in fluids if !has_fluid])
+    if isempty(networks)
+        return nothing
+    end
+    defaults = domain_defaults(builder.library, "foundation.two_phase_fluid.two_phase_fluid")
+    if isempty(defaults)
+        push!(builder.warnings, "Simscape의 2상 유체 분야 파일이 없어 Nuri의 기본 물 표를 씁니다")
+        return nothing
+    end
+    value(name) = read_value(force_value(defaults[name]), SscEnvironment(defaults, nothing, nothing))
+    rows(table) = [table[i, :] for i in axes(table, 1)]
+    params = Dict{String, Any}("type" => "two_phase_fluid_properties_2p", "p_TLU" => vec(value("p_TLU")))
+    for name in ("u_min", "u_max", "p_crit", "p_atm", "q_rev")
+        params[name] = value(name)
+    end
+    for phase in ("liq", "vap")
+        params["unorm_$phase"] = vec(value("unorm_$(phase)_TLU"))
+        params["u_sat_$phase"] = vec(value("u_sat_$(phase)_TLU"))
+    end
+    for name in ("v", "s", "T", "nu", "k", "Pr")
+        # 분야 파일의 표는 액체와 증기의 행을 이어 붙인 것이다.
+        table = value("$(name)_TLU")
+        liquid_rows = length(params["unorm_liq"])
+        params["$(name)_liq"] = rows(table[1:liquid_rows, :])
+        params["$(name)_vap"] = rows(table[liquid_rows+1:end, :])
+    end
+    for network in networks
+        push!(builder.components[network], merge(params, Dict("name" => "default two-phase fluid", "nodes" => [nodes[network]])))
+    end
+    return nothing
+end
+
 # 부품을 이어진 덩어리로 나누어 회로망을 만들고 출력 자리를 정한다.
 function build_networks!(builder, groups, placed, columns)
     islands = NodeGroups(Dict{String, String}())
@@ -287,6 +331,7 @@ function build_networks!(builder, groups, placed, columns)
         end
         input_counts[network] = first_input + length(component.shape.inputs) - count(!isempty, get(component.params, "input_nodes", String[]))
     end
+    add_default_two_phase_fluid!(builder, placed, component -> group_root.(Ref(groups), component.nodes), network_of)
     probe_custom_parts!(builder, placed, columns)
     for ((root, _), (type, params, entries)) in sort!(collect(probe_nodes(groups, placed, columns)); by=first)
         network = network_of([root])

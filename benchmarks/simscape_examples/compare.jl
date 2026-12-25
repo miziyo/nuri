@@ -99,12 +99,15 @@ end
 
 # 변수의 크기가 기본 절대 허용 오차 1e-8보다 작은 예제. 전기화학 전지의 물질량은 1e-10 mol까지 줄어든다.
 const SMALL_QUANTITY_TOLERANCES = Dict("BatteryCellWithCustomElectrochemicalDomain" => 1e-11,
-    "AircraftEnvironmentalControlSystem" => 1e-9)
+    "AircraftEnvironmentalControlSystem" => 1e-9, "BoilingWaterin2PDomain" => 1e-4)
 
 # 기본 상대 허용 오차 1e-8로는 유량이 0에 가까운 조임을 지날 때 걸음이 1 ns 밑으로 줄어 끝나지 않는 예제.
 # 1e-7과 1e-6의 답이 서로 1e-6 안에서 같다.
 # 항공기 공조는 거꾸로 줄여야 한다. 1e-8에서는 물의 양이 2.3e-4 다르고 1e-9에서는 5.2e-5 다르다.
-const RELATIVE_TOLERANCES = Dict("EngineCoolingSystem" => 1e-7, "AircraftEnvironmentalControlSystem" => 1e-9)
+# 끓는 물은 뚜껑이 물의 압축성 때문에 약 2 kHz로 떤다. 1e-5에서는 이 떨림을 50초 내내 따라가 사건이 10만 번을 넘는다.
+# 정답도 1e-3으로 풀어 떨림을 따라가지 않은 값이다.
+const RELATIVE_TOLERANCES = Dict("EngineCoolingSystem" => 1e-7, "AircraftEnvironmentalControlSystem" => 1e-9,
+    "BoilingWaterin2PDomain" => 1e-4)
 
 # 신호를 처음부터 회로와 함께 푸는 예제. 회로에서 나온 신호가 같은 회로로 돌아온다.
 # HydraulicFluidWarmingDueToLosses: 시작 순간의 식에 답이 둘 있다 (감압 밸브 앞의 압력 0.2 MPa와 1.06 MPa).
