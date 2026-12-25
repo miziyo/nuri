@@ -50,6 +50,7 @@
 | `angledDuct` | 약 315 s | 39 s (170단계) | 약 10 s |
 | `mixerVessel2D` (도는 영역) | 42분 | 4~8분 | 약 5분 (28,080칸) |
 | `TJunction` | 재지 않음 | 186 s (920단계) | |
+| `airFoil2D` | 98분 (스레드 4개) | 47분 (스레드 1개) | |
 
 `TJunction`을 빼면 답은 거의 바뀌지 않았다 (차이 0.4%p 안).
 
@@ -60,7 +61,9 @@
 | `pipeCyclic` | 평균 속도 차이 (다섯 단면의 평균) | 3.0% | 3.0% | 5% |
 | `angledDuct` / 곧은 관 (다공질) | 압력 차 | −0.5% / +1.3% | −0.9% / +1.3% | 10% |
 | `mixerVessel2D` | 토크 / 평균 회전 속도 | −4.6% / 1.9% | −4.7% / 1.9% | 10% / 5% |
+| `airFoil2D` | 양력, 벽의 압력 | +4.4%, 0.051 | +4.5%, 0.051 | 5%, 0.1 |
 | `TJunction` | 유량 (유입, 유출 둘) | +4.8%, +3.4%, +5.7% (정상에 닿지 못함) | +7.9%, +8.7%, +7.4% (정상) | 10% |
+| 관-통-관 (Re 10만, 칸 16개) | 압력 강하 | −9.5% (정상 판정 불합격) | −8.2% (정상 판정 불합격) | 10% |
 | 곧은 관 (Re 2만, 10만, 100만), 비스듬한 관 | 마찰 | 합격 | +5.2%, +3.7%, +2.9%, −0.8% | 6~8% |
 
 `TJunction`의 전의 값은 0.3초에 끝난 흔들리는 흐름의 값이다. 새 답에서 전의 풀이로 이어 풀어도 유량은 그대로이고 (7.4531 m/s) 정상 판정을 받는다.
@@ -72,7 +75,8 @@
 - NuriCoupling3D, NuriOperations, NuriScreen 전체 시험과 정리 규칙 시험 통과 (합치기 전의 코드).
 - 긴 벤치마크: `long_flow3d_turbulence.jl` (곧은 관, 가는 칸, 비스듬한 관), `long_flow3d_turbulent_heat.jl`, `long_openfoam_porous.jl`,
   `long_openfoam_buoyant.jl pipe`, `long_openfoam_aerodynamic.jl mixer`, `long_openfoam_turbulent.jl` (`pitz step cavity junction plate`) 통과.
-- `long_flow3d_turbulence.jl tank` (관-통-관)와 `long_openfoam_aerodynamic.jl airfoil` (날개)은 도는 중이다.
+- `long_openfoam_aerodynamic.jl airfoil` (날개) 통과.
+- `long_flow3d_turbulence.jl tank` (관-통-관)는 압력 강하는 통과하고 정상 판정은 통과하지 못했다. 전에도 같았다 (보고서 137c).
 
 ## 명세와 다른 점
 
