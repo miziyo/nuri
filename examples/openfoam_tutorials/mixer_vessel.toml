@@ -11,7 +11,7 @@ viscosity = 1e-5        # m²/s
 
 [domain]
 lower = [-0.104, -0.104, 0.0]
-upper = [0.104, 0.104, 0.00325]
+upper = [0.104, 0.104, 0.001625]
 
 [boundary]
 z_min = "slip"

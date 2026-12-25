@@ -88,7 +88,7 @@ function run_flow3d_free_surface(params::AbstractDict; base_directory::AbstractS
         automatic_free_surface_cell_size(shape, extent, depth; floating_shape=floating === nothing ? nothing : floating.shape,
                                          waves=boundary_waves(boundaries))
     end
-    grid, _ = fit_grid(lower, upper, Float64(h_target), log)
+    grid, _ = fit_grid(lower, upper, Float64(h_target), log, boundary_table)
 
     time_table = get(params, "time", Dict{String, Any}())
     cfl = NuriCore.decide_setting!(log, time_table, "cfl"; name="time.cfl") do

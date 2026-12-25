@@ -127,6 +127,7 @@ k-ε의 칸마다의 값. `is_standard`이면 표준 k-ε, 아니면 Realizable 
 - `friction_velocity`: 벽 근처 칸에서 벽 법칙의 속도 크기 u* (m/s, `wall_scales`). 다른 칸은 0이다. `wall_stress`: 그 칸의 벽 응력을 밀도로 나눈 값 (m²/s²).
 - `wall_distance`: 칸 중심에서 벽까지의 거리 (m). 유체가 없는 칸은 음수다.
 - `free_cells`: k와 ε의 식을 푸는 칸. `wall_cells`: 마찰 속도를 구하는 칸과 그 자리의 벽 법선 (유체 쪽).
+- `near_cells`: 유체가 있거나 유체에 닿은 칸 (`cells_near_fluid`). 옆면의 유량과 점성을 여기서만 구한다.
 - `side_area[칸, d, e]`: 속도 면 (칸, d)의 운동량 칸과 e 방향 아래 이웃 칸 사이가 열린 넓이 비율.
 - `side_viscosity[칸, d, e]`: 속도 면 (칸, d)와 e 방향 아래 이웃 면 사이의 점성 (ν + ν_t)에 두 면의 칸 사이가 열린 넓이 비율을 곱한 값.
 - `wall_viscosity[칸, d]`: 속도 면과 벽 사이의 점성. 벽 응력이 u_τ²이 되게 정한다.
@@ -149,6 +150,7 @@ mutable struct TurbulenceModel
     wall_stress::Array{Float64, 3}
     wall_distance::Array{Float64, 3}
     free_cells::Vector{CartesianIndex{3}}
+    near_cells::Vector{CartesianIndex{3}}
     wall_cells::Vector{Tuple{CartesianIndex{3}, NTuple{3, Float64}, NTuple{3, Float64}}}
     side_area::Array{Float32, 5}
     side_viscosity::Array{Float64, 5}

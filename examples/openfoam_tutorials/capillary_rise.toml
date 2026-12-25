@@ -7,7 +7,7 @@ solver = "flow3d"
 
 [domain]
 lower = [0.0, 0.0, 0.0]
-upper = [2.0e-4, 1.0e-3, 2.0e-2]
+upper = [1.0e-4, 1.0e-3, 2.0e-2]
 
 [free_surface]
 level = 8.0e-3
@@ -36,4 +36,4 @@ cell_size = 1.0e-4
 
 [[report.gauges]]
 name = "middle"
-point = [1.0e-4, 5.0e-4, 0.0]
+point = [0.5e-4, 5.0e-4, 0.0]

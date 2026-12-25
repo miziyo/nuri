@@ -130,31 +130,40 @@ end
 μ₀ (`open_fraction`)는 면의 유체 비율이다. 몸 속에서 0이므로 몸은 단열이다.
 """
 function heat_rate!(rate, heat::BoxHeat, u, open_fraction, grid::StaggeredGrid, scheme::ConvectionScheme)
-    h = grid.h
-    alpha = heat.diffusivity
-    upper = (grid.dims[1] + 2, grid.dims[2] + 2, grid.dims[3] + 2)
-    # `face_value`가 성분 번호를 받으므로 온도를 성분이 하나인 장으로 본다 (같은 메모리).
-    field = reshape(heat.temperature, size(heat.temperature)..., 1)
-    threaded_slabs(interior_cells(grid)) do cell
-        @inbounds begin
-            total = 0.0
-            for e in 1:3
-                above = cell + unit_offset(e)
-                total += heat_flux(scheme, field, u, open_fraction, cell, e, h, alpha, upper[e])
-                total -= heat_flux(scheme, field, u, open_fraction, above, e, h, alpha, upper[e])
-            end
-            rate[cell] = total / h
+    h, dims = grid.h, grid.dims
+    field = heat.temperature
+    steps = index_steps(field)
+    fill!(rate, 0.0)
+    threaded_rows(interior_cells(grid)) do iy, iz
+        first_cell = LinearIndices(field)[2, iy, iz]
+        for e in 1:3
+            face_shift = (e - 1) * length(field)
+            add_row = (columns, near_lower, near_upper) ->
+                add_heat_differences!(rate, scheme, field, u, open_fraction, first_cell + first(columns) - 1, face_shift, length(columns), steps[e],
+                                      near_lower, near_upper, h, heat.diffusivity)
+            for_each_row_part(add_row, dims, e, iy, iz)
+        end
+        @inbounds @simd ivdep for cell in first_cell:(first_cell + dims[1] - 1)
+            rate[cell] /= h
         end
     end
     return rate
 end
 
-# 칸 `cell`의 e 방향 아래 면을 지나는 열 플럭스를 ρ c로 나눈 값 (K m/s).
-@inline function heat_flux(scheme, field, u, open_fraction, cell, e, h, alpha, upper_index)
-    below = cell - unit_offset(e)
-    advecting = u[cell, e]
-    value = face_value(scheme, field, cell, 1, e, advecting, upper_index)
-    return advecting * value - alpha * open_fraction[cell, e] * (field[cell, 1] - field[below, 1]) / h
+# 줄 하나에서 e 방향 열 플럭스의 차이 F(I) − F(I + e_e)를 더한다. `face_shift`는 온도의 자리에서 속도 성분 e의 자리까지의 거리다.
+function add_heat_differences!(rate, scheme, field, u, open_fraction, first_cell, face_shift, count, step, near_lower::Bool, near_upper::Bool, h, alpha)
+    @inbounds @simd ivdep for cell in first_cell:(first_cell + count - 1)
+        rate[cell] += heat_flux(scheme, field, u, open_fraction, cell, cell + face_shift, step, near_lower, h, alpha)
+        rate[cell] -= heat_flux(scheme, field, u, open_fraction, cell + step, cell + step + face_shift, step, near_upper, h, alpha)
+    end
+    return rate
+end
+
+# 칸 `cell`의 e 방향 아래 면 (`face`는 그 면의 속도 자리)을 지나는 열 플럭스를 ρ c로 나눈 값 (K m/s).
+Base.@propagate_inbounds function heat_flux(scheme, field, u, open_fraction, cell, face, step, is_near_boundary::Bool, h, alpha)
+    advecting = u[face]
+    value = row_face_value(scheme, field, cell, step, advecting, is_near_boundary)
+    return advecting * value - alpha * open_fraction[face] * (field[cell] - field[cell - step]) / h
 end
 
 """

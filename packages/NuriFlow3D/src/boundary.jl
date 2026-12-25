@@ -124,6 +124,20 @@ function periodic_axes(boundaries::DomainBoundaries)
 end
 
 """
+    check_single_layers(grid, boundaries)
+
+칸이 하나뿐인 방향은 두 끝이 모두 미끄럼 벽 (대칭면)이어야 한다. 그러면 그 방향으로 흐름이 변하지 않는 2D 문제다.
+"""
+function check_single_layers(grid::StaggeredGrid, boundaries::DomainBoundaries)
+    for axis in 1:3
+        if grid.dims[axis] == 1 && !(boundaries.lower[axis] isa SlipBC && boundaries.upper[axis] isa SlipBC)
+            throw(ArgumentError("a grid with one cell along axis $(axis) needs slip boundaries on both sides of that axis"))
+        end
+    end
+    return nothing
+end
+
+"""
     wrap_layers!(field, grid, axis) -> field
 
 되풀이되는 축의 양 끝 층 (번호 1과 N+2)에 반대쪽 안쪽 층 (N+1과 2)을 옮긴다. 면 값이면 N+2는 면 2와 같은 면이다.

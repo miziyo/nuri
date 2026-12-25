@@ -157,6 +157,7 @@
 | 197j | 껍질 요소, 한쪽으로만 버티는 층, 껍질끼리의 접촉, 필요한 철근 (2026-12-25) | NuriThin3D, NuriOperations | `docs/reports/197j-shells.md`. 구조 기본 예제 64개를 모두 풂. 큰 변형, 진동, 좌굴은 없음 |
 | 198 | 흔들리는 조립품에서 최대 응력 근처의 요소를 나누기 (2026-12-24) | NuriSolid3D, NuriOperations | `docs/reports/198-assembly-stress-refinement.md`. 붙인 판의 응력이 CalculiX와 0.1~1.1% (앞에서는 4.4~4.7%) |
 | 250 | 구조, 소성, 정상 열전도를 빠르게 (2026-12-25) | NuriGrid3D, NuriHeat3D, NuriSolid3D | `docs/reports/250-faster-solids-and-heat.md`. 소성 약 3배, 정상 열전도 약 3배, 고유 진동 약 1.7배. 답은 같음 |
+| 252 | 유동의 칸 계산을 빠르게, 2D 문제를 칸 1겹으로, 여러 구역의 고체 전도를 암시적으로 (2026-12-25) | NuriFlow3D | `docs/reports/252-faster-flow-and-solid-conduction.md`. 균일 격자 유동이 약 2~4배, 2D는 여기서 다시 약 2배 빠름. 답은 같음 |
 | 170 | 1D 블록 연결 화면: 블록을 끌어 놓고, 선으로 잇고, 풀고, 그래프를 본다 (2026-12-23) | NuriDiagram (새 패키지), NuriScreen | 화면에서만 만든 RC 회로가 V(1 − e^(−t/RC))와 5.4 µV (5 V의 1.1e-6) 안. 예제 1D 케이스 73개를 모두 읽음 |
 
 - defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
@@ -241,6 +242,8 @@
 - 지금: 34개 맞음 (도는 영역의 혼합기, 둑을 넘는 물, 점탄성 유체의 관로, 물·공기·고체의 히터, 혼합기, 공동 3종, Bénard 대류, 댐 붕괴 2종, 규칙파 2종, 흔들리는 수조, 모세관, 뜬 몸, 플랜지, 변하는 점성, 다공질 네모, 충격파 4종, 난류 10종, 층류 elbow), 4개 맞지 않음 (`squareBend`, `airFoil2D`, `circuitBoardCooling`, `hotRadiationRoom`), 3개는 OpenFOAM을 기준으로 쓸 수 없음 (`hotRoom` 3개). 기능이 없어 풀지 못하는 것은 없다. 보고서 `reports/195-openfoam-tutorials.md`, `195b-viscosity-and-porous.md`, `195c-waves-flange-shocks.md`, `195d-sloshing-and-capillary.md`, `195e-turning-and-fixed-bodies.md`, `195f-water-air-solid-heat.md`, `195g-viscoelastic-fluid.md`, `195h-weir-inflow.md`, `195i-airfoil-and-mixer.md`.
 - 난류가 필요한 튜토리얼은 작업 196 (난류 스레드)이 한다. 그쪽은 `internal_*.jl`과 `turbulence_model.jl`을 고친다.
 - 새 기능: 상자 유동의 온도와 부력 (`box_heat.jl`, `box_heat_case.jl`). 균일 격자와 층류만 된다. 몸은 단열이다. 예: `examples/openfoam_tutorials/benard_cells.toml`.
+- 2D 문제는 두께 방향으로 칸 1겹을 쓴다 (보고서 252). 그 축의 두 면이 모두 대칭이어야 하고, 아니면 `check_single_layers`가 오류를 낸다.
+- 칸을 훑는 반복문은 `threaded_rows`처럼 줄 단위로 쓴다. 세 번호의 `CartesianIndices`로 훑으면 약 3배 느리다.
 - 변형 속도에 따라 변하는 점성 (`[viscosity_model]`, `box_viscosity.jl`)과 다공질 구역 (`[[porous]]`, `box_porosity.jl`)도 균일 격자에서 푼다. 예: `examples/openfoam_tutorials/offset_cylinder.toml`, `porous_blockage.toml`.
 - 압축성 유동 (`[gas]`, `compressible.jl`): 점성이 없는 이상 기체. 균일 격자, 잘린 칸. 예: `examples/openfoam_tutorials/forward_step.toml`. 점성, 난류, 옥트리는 없다.
 - 떠 있는 몸의 축 (`[floating] pivot`). 예: `examples/openfoam_tutorials/floating_object.toml`.

@@ -150,9 +150,9 @@ current_viscosity!(simulation, ::Nothing) = simulation.nu
 current_viscosity!(simulation, viscosity::BoxViscosity) = update_viscosity!(viscosity, simulation.u, simulation.grid)
 
 # 성분 d 검사 체적의 e 방향 아래 면의 점성 플럭스 (m²/s²). 점성이 일정하면 ∇·(∇uᵀ) = 0이므로 그 항을 뺀다.
-@inline viscous_flux(nu::Float64, u, cell, d, e, h) = nu * (u[cell, d] - u[cell - unit_offset(e), d]) / h
+Base.@propagate_inbounds viscous_flux(nu::Float64, u, cell, d, e, h) = nu * (u[cell, d] - u[cell - unit_offset(e), d]) / h
 
-@inline function viscous_flux(viscosity::BoxViscosity, u, cell, d, e, h)
+Base.@propagate_inbounds function viscous_flux(viscosity::BoxViscosity, u, cell, d, e, h)
     nu = d == e ? viscosity.cell[cell - unit_offset(d)] : viscosity.edge[cell, 6 - d - e]
     return nu * strain_rate(u, cell, d, e) / h
 end

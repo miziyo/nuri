@@ -9,7 +9,7 @@ viscosity = 0.01        # m²/s
 
 [domain]
 lower = [0.0, 0.0, 0.0]
-upper = [0.1, 0.1, 0.005]
+upper = [0.1, 0.1, 0.0025]
 
 [boundary]
 y_max = {type = "wall", velocity = [1.0, 0.0, 0.0]}

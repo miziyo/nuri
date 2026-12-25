@@ -90,6 +90,7 @@ function FlowSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries; nu::R
     if fixed_shape !== nothing && motion === nothing
         throw(ArgumentError("a fixed shape needs a moving body; without a motion, join it to the shape"))
     end
+    check_single_layers(grid, boundaries)
     wrapped = periodic_axes(boundaries)
     if !isempty(wrapped) && heat !== nothing
         throw(ArgumentError("the temperature is not available with periodic boundaries"))
