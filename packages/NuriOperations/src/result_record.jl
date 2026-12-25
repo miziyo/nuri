@@ -117,6 +117,7 @@ function result_quantities(result::NuriSolid3D.StaticResult)
     if result.buckling !== nothing
         append!(found, buckling_quantities(result.buckling))
     end
+    append!(found, point_quantities(result.points, solution.history !== nothing))
     append!(found, section_quantities(result.sections))
     mesh = solution.problem.mesh
     push!(found, quantity("element_count", length(mesh.active_elements), ""), quantity("node_count", mesh.node_count, ""))
@@ -317,7 +318,24 @@ function result_quantities(result::NuriSolid3D.ContactCaseResult)
         push!(found, quantity("$(name)_bolt_force", result.history.bolt_forces_n[end][bolt], "N"),
               quantity("$(name)_bolt_shortening", result.history.shortenings_m[bolt], "m"))
     end
+    append!(found, point_quantities(result.points, any(part_solution -> part_solution.history !== nothing, solution.solutions)))
     append!(found, section_quantities(result.sections))
+    return found
+end
+
+# 정한 점 (`[[point]]`)마다의 변위와 응력. 이름에 `_point_`를 넣어서 부품이나 전체의 값과 겹치지 않게 한다.
+function point_quantities(points, is_plastic)
+    found = JsonRecord[]
+    for point in points
+        name, stress_pa = "$(point.name)_point", point.stress_pa
+        push!(found, quantity("$(name)_displacement", point.displacement_m, "m"; location=point.position_m),
+              quantity("$(name)_von_mises", point.von_mises_pa, "Pa"; location=point.position_m),
+              quantity("$(name)_stress", [stress_pa[row, column] for (row, column) in ((1, 1), (2, 2), (3, 3), (2, 3), (1, 3), (1, 2))], "Pa";
+                       location=point.position_m, note="응력의 성분 xx, yy, zz, yz, xz, xy"))
+        if is_plastic
+            push!(found, quantity("$(name)_plastic_strain", point.plastic_strain, ""; location=point.position_m, note=PLASTIC_STRAIN_NOTE))
+        end
+    end
     return found
 end
 
