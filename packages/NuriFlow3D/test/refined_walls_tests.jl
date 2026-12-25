@@ -203,7 +203,7 @@
         @test length(flow_levels(result.simulation)) == 2
         decisions = Dict(decision.name => decision.value for decision in result.decisions)
         @test decisions["wall_refinement.cells"] == sum(length, result.simulation.poisson.cells)
-        # 온도를 함께 푼다. 부력이 있으면 아직 풀 수 없다.
+        # 온도를 함께 푼다. 부력이 있어도 된다.
         ports = deepcopy(case()["port"])
         ports[1]["temperature"] = 300.0
         fluid(changes...) = table("viscosity" => nu, "density" => 1000.0, "conductivity" => 0.6, "specific_heat" => 4200.0, changes...)
@@ -212,7 +212,8 @@
         report = Dict(hot.report)
         @test report["wall_heat_W"] > 0
         @test 300 < report["out_temperature_K"] < 310
-        @test_throws ArgumentError run_case(case("port" => ports, "fluid" => fluid("expansion" => 2e-4), "heat" => hot_wall))
+        buoyant = run_case(case("port" => ports, "fluid" => fluid("expansion" => 2e-4), "heat" => hot_wall))
+        @test Dict(buoyant.report)["wall_heat_W"] > 0
         @test_throws ArgumentError run_case(case("grid" => table("type" => "octree")))
         @test_throws ArgumentError run_case(case("time" => table("mode" => "transient", "end_time" => 0.01)))
         @test_throws ArgumentError run_case(case("turbulence" => table("model" => "k_omega_sst")))

@@ -77,7 +77,7 @@ const ROTATING_ZONE_KEYS = Set(["center", "angular_velocity", "radius", "length"
   다시 푼다 (넓은 곳을 지나는 제트). 정상 흐름에서 자동으로 켜진다. "auto"는 균일 격자의 칸이 너무 많을 때만 "octree"를 고른다.
 - `[wall_refinement]` (선택): 벽 옆의 칸만 더 가늘게 나눈다. `levels` (절반으로 나누는 횟수, 기본 2), `faces` (나눌 벽의 번호나 이름, 기본 모든 벽),
   `layer_cells` (단계마다 벽에서 앞 단계 칸의 몇 배까지 나눌지, 기본 4), `[[wall_refinement.boxes]]` (벽과 관계없이 함께 나눌 상자, `lower`와 `upper`).
-  균일 격자에서 k-ε 난류의 정상 흐름에만 쓴다. 부력이 없는 유체의 온도도 함께 풀 수 있다. 얇은 경계층이 벽에서 떨어지는 굽은 관 등에 필요하다.
+  균일 격자에서 k-ε 난류의 정상 흐름에만 쓴다. 유체의 온도와 부력, 기체의 복사도 함께 풀 수 있다. 고체와는 함께 쓸 수 없다. 얇은 경계층이 벽에서 떨어지는 굽은 관 등에 필요하다.
 - `[time]`: `mode` ("auto", "steady", "transient"), `cfl`, `scheme` ("auto", "quick", "central", "bounded_quick"), `end_time` (s), `steady_tolerance`.
   "auto"는 `time_profile`이 있으면 "transient", 없으면 "steady"다.
   "steady"의 중간 상태는 실제 시간의 흐름이 아니다. 앞의 상태들을 섞어 정상 해로 건너뛴다 (`run_until_steady!`).
@@ -123,8 +123,8 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
     if refinement !== nothing && (octree !== nothing || transient || !isempty(porous_zones) || initial_field !== nothing || adjustable_inflow)
         throw(ArgumentError("[wall_refinement] works only for a steady turbulent flow on a uniform grid, without porous zones, an initial field or a 1D circuit"))
     end
-    if refinement !== nothing && heat !== nothing && (heat.buoyancy !== nothing || solve_heat !== solve_fluid_heat)
-        throw(ArgumentError("[wall_refinement] can solve the temperature of the fluid alone; it does not work with buoyancy ([fluid] expansion) or a solid"))
+    if refinement !== nothing && heat !== nothing && solve_heat !== solve_fluid_heat
+        throw(ArgumentError("[wall_refinement] can solve the temperature of the fluid alone; it does not work with a solid"))
     end
     if octree === nothing
         simulation = InternalFlowSimulation(region, Float64(cell_size); turbulence=turbulence.model, turbulence_intensity=turbulence.intensity,

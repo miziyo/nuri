@@ -32,9 +32,8 @@ end
 function marched_fields(simulation)
     model = simulation.turbulence
     frequency = model.frequency === nothing ? Array{Float64}[] : Array{Float64}[model.frequency.omega]
-    warmth = simulation.heat === nothing ? Array{Float64}[] : Array{Float64}[simulation.heat.temperature, simulation.heat.warmth]
     return Array{Float64}[simulation.u, simulation.pressure, model.k, model.epsilon, model.eddy_viscosity, model.friction_velocity, model.wall_stress,
-                          frequency..., warmth..., [opening.boundary_pressure for opening in simulation.openings]]
+                          frequency..., marched_heat(simulation.heat)..., [opening.boundary_pressure for opening in simulation.openings]]
 end
 
 # 음해 전진이 발산하기 시작했는가. 압력으로 갑자기 밀어 흐르기 시작하는 관에서는 처음 몇 단계에 유출 면이 흔들릴 수 있다.
