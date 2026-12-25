@@ -42,8 +42,7 @@
 | 날개 둘레의 난류 (OpenFOAM 튜토리얼 airFoil2D) | OpenFOAM의 약 1.7배 (47분 대 가장 가는 칸으로 약 28분, 모두 스레드 1개). OpenFOAM은 튜토리얼의 칸으로 약 1분이다. 작업 257 앞에는 98분 (스레드 4개)이었다. 다른 계산과 함께 돌린 값이다 | 벽에 맞춘 격자가 없어 칸이 많이 든다 | 많이 줄임. 고칠 것 | 195i, 195j, 257 |
 | 1D PID 제어 예제 | Simscape의 2.7~4.1배 (같은 PC, 작업 054) | 밀집 풀이 회로망은 입력이 있으면 출력이 입력에 바로 의존한다고 본다. 그래서 필요 없는 반복을 한다. 희소 풀이로 바꾸면 9.4 ms가 1.25 ms가 된다 | 고칠 것. 2026-12-24에도 코드가 같다 | `problems/054` 0.16 |
 | 1D 전동기 열 예제 | Simscape의 1.1~2.3배 (작업 054) | 반복 표 신호의 꺾인 점마다 적분을 다시 시작한다. 손실을 상수로 두면 22 ms가 1.5 ms가 된다 | 고칠 것. 그 뒤 다시 재지 않음 | `problems/054` 0.17 |
-| Simscape 예제, 끝나지 않는 것 (GammaStirlingEngine) | 걸음이 약 1e-7 s로 작아 끝나지 않는다. Simscape의 시간은 재지 않았다 | | 원인 모름 | simscape-examples.md, 237 |
-| Simscape 예제, 1분 넘게 걸리는 것 (첫 번역 시간을 넣음) | PEMFuelCellSystem 2,625 s (44분), HydraulicFluidWarmingDueToLosses 295 s, AircraftEnvironmentalControlSystem 292 s, PEMElectrolysisSystem 264 s, MedicalVentilatorWithLungModel 264 s, PneumaticActuatorWithHumidity 약 140 s, EngineCoolingSystem 120 s, VehicleHVACSystem 107 s, PneumaticActuationCircuit 88 s, ConfiguringAngleDependentBrakeIrregularity 86 s, BuildingVentilation 78 s. Simscape의 시간은 재지 않았다 | | 원인 모름 | simscape-examples.md, 237 |
+| Simscape 예제, 1분 넘게 걸리는 것 (첫 번역 시간을 넣음) | PEMFuelCellSystem 24분, HydraulicFluidWarmingDueToLosses 295 s, AircraftEnvironmentalControlSystem 292 s, FluidVaporizationInPipe 279 s, PEMElectrolysisSystem 264 s, MedicalVentilatorWithLungModel 264 s, TwoPhaseFluidRefrigeration 226 s, GammaStirlingEngine 168 s, BraytonCycleGasTurbineWithCustomComponents 163 s, PneumaticActuatorWithHumidity 약 140 s, EngineCoolingSystem 120 s, VehicleHVACSystem 107 s, PneumaticActuationCircuit 88 s, ConfiguringAngleDependentBrakeIrregularity 86 s, BuildingVentilation 78 s. Simscape의 시간은 재지 않았다 | | 원인 모름 | simscape-examples.md, 237, 243 |
 | 1D, 표본 블록 (정한 간격마다 값을 읽는 블록)이 있는 회로 | 표본 간격 1 ms로 10초를 푸는 유압 예제가 약 30 s. Simscape의 시간은 재지 않았다 | 표본마다 적분을 다시 시작한다 | 고칠 것 | 235 |
 | 다이오드 회로 `c21_shockley` | Simscape 시간의 1.10배 (같은 정확도에서 가장 나쁜 점) | 기록 단계의 보간 | 받아들임 | `tasks/050b` |
 
@@ -65,6 +64,7 @@
 | 가는 스프링의 STEP 읽기 (선 지름 2 mm, 세 바퀴, 지름 22 mm) | 약 37 s, 삼각형 62만 개. 전에는 몇 분이었다 | 나선 곡면을 필요보다 잘게 나눈다. 허용 오차를 0.05 mm로 키우면 법선을 구하지 못한다 | 고칠 것 | 197 |
 | 작은 둥글기가 있는 큰 부품을 CAD로 만들기 | 만든 STEP을 두 번 읽을 수 있어서 느려진다. 시간은 재지 않았다 | 전에는 100 mm 판의 1~2 mm 둥글기가 오류로 막혔다 | 받아들임 | 223 |
 | 2상 열교환기 회로를 허용 오차 1e-5 이하로 풀기 | 0.01 kg/s 행 하나 (3000 s)에 수십 분. 허용 오차 1e-7에서는 걸음이 1e-8 s까지 준다. 전보다 느려진 것은 아니다 | 1e-3으로 풀면 37행에 약 2분이고, 1e-5 결과와 7e-4 안이다 | 고칠 것 | docs/reports/508e-condenser-evaporator.md |
+| 1D, 새 회로를 처음 풀 때의 번역 시간 (작업 243, PR 467) | 1.6~2.1배로 늘었다 (기체 예제 gas_basic 42 → 88 s). 풀이 시간은 그대로다. 시험 중인 고침에서는 기계 예제 ab_rotational이 전과 같고 (약 10 s), gas_basic은 약 50 s다 | 기체 물성표 등 새 기능의 코드가 늘었다 | 고치는 중 | 243, 담당 스레드의 보고 |
 
 ### 다. 3D에서 덜 정확한 것
 
@@ -196,13 +196,13 @@
 | 기어 변속기 C7 | 3.2e-5 | Simscape의 기본 안정화 강성. 강성을 키운 기록과는 4e-9 | 받아들임 | 219b |
 | Simple Gear BL8, 신호 지연 D3 | 9.7e-3, 3.5e-3 | Simscape 쪽의 오차. 독립 기준해와는 2e-9, 1.5e-8 | 받아들임 | 1절 |
 | Cam and Follower (AB-PB) | 토크의 부호가 반대 | Simscape의 일률이 맞지 않음 | 받아들임 (사용자 결정) | 1절 |
-| Simscape 예제, 조금 다른 것 (EngineCoolingSystem, WaterHammerEffect, MedicalVentilatorWithLungModel) | 1.3e-4, 2.1e-4, 6.4e-4 (한계 1e-4). 인공호흡기는 압축기가 켜지는 짧은 순간의 온도만 약 0.002 K 다르다 | 엔진 냉각은 정답 쪽의 허용 오차 1e-3 탓으로 보이지만 확인하지 않았다. 나머지 둘은 모름 | 원인 모름 | simscape-examples.md, 236 |
-| Simscape 예제, 연료 전지 (PEMFuelCellSystem) | 5.9e-3. 압축기 제어 신호의 2점만 다르다 | 모름 | 원인 모름 | 237 |
+| Simscape 예제, 조금 다른 것 (EngineCoolingSystem, PEMFuelCellSystem, WaterHammerEffect, GammaStirlingEngine, MedicalVentilatorWithLungModel) | 1.3e-4, 1.3e-4, 2.1e-4, 6.1e-4, 6.4e-4 (한계 1e-4). 인공호흡기는 압축기가 켜지는 짧은 순간의 온도만 약 0.002 K 다르다 | 스털링 엔진은 정답 쪽의 허용 오차 1e-7 탓으로 보인다 (Nuri를 1e-9와 1e-10으로 풀어도 차이가 같음). 연료 전지의 정답은 1e-6으로 풀었다. 엔진 냉각과 인공호흡기는 모름 | 원인 모름 | simscape-examples.md, 243 |
 | Simscape 예제, 흩어진 점의 압축기 지도 (CompressorMapWithScatteredLookup) | 3.6e-2. 401점 가운데 40점만 다르다 | 표의 점이 직사각형을 이루면 나누는 대각선이 둘이다. Simscape가 칸마다 고르는 규칙을 찾지 못했다 | 고칠 것 | 237 |
-| Simscape 예제, 시작 상태 (BandLimitedOpAmp, ConfiguringHardStopsPreloadedSpring, InterpretingAngleDiscsOnCompliantShaft) | 0.36, 1.0, 1.1 | 교류의 주기 정상 상태나 정한 힘과 토크에서 시작하지 못한다 | 고칠 것 | simscape-examples.md, 228 |
-| Simscape 예제, 미분 회로 (OpAmpCircuitDifferentiator) | 7.0 | 커패시터의 직렬 저항이 1e-6 Ω이라 상태의 작은 오차가 출력에서 커진다 | 고칠 것 | simscape-examples.md, 228 |
+| Simscape 예제, 시작 상태 (BandLimitedOpAmp) | 0.36 | Simscape는 교류의 주기 정상 상태에서 시작하고, Nuri는 0에서 시작한다. 시작 순간의 힘이나 토크 목표도 풀지 못한다. 그래서 예제 4개 (Camshaft, InterfacingRotationalAndTranslationalCarOnSlope, ConfiguringHardStopsPreloadedSpring, InterpretingAngleDiscsOnCompliantShaft)는 시작 속도와 길이에 정답의 첫 값을 넣고 풀었다 | 고칠 것 | simscape-examples.md, 243 |
+| Simscape 예제, 감쇠 없는 진동과 떨림 (ConfiguringHardStopsPreloadedSpring, BoilingWaterin2PDomain) | 2.8e-3, 0.86. 끓는 물은 압력과 속도만 다르고 온도, 에너지, 위치는 1.7e-5 안이다 | 앞의 것은 정답의 위상이 정확한 식에서 더 많이 밀린다 (7초에 2.9e-3 rad, Nuri 1.3e-3 rad). 뒤의 것은 뚜껑이 약 2 kHz로 떠는데 401점이 담지 못한다 | 받아들임 | simscape-examples.md, 243 |
+| 미분 회로 (Simscape 예제 OpAmpCircuitDifferentiator) | **기본 허용 오차 1e-8에서 출력이 7배 틀리고, 오류를 내지 않는다.** 1e-10에서 9%, 1e-13에서 7.2e-5다. Simscape는 1e-9로도 맞는다. 예제의 "맞음"은 1e-13으로 푼 값이다 | 커패시터의 직렬 저항이 1e-6 Ω이라 상태의 작은 오차가 출력에서 커진다 | 고칠 것 | simscape-examples.md, 243 |
 | Simscape 예제, 철벽에 붙는 자석 (PermanentMagnetOnWall) | 0.92. 불안정한 평형에서 벗어나는 순간이 약 0.06초 다름. 자라는 비율은 같다 | 아주 작은 처음 차이가 순간을 정한다고 본다 | 받아들임 | simscape-examples.md, 228 |
-| Simscape 예제, 아직 풀지 못한 15개 | 비교하지 못함. 이 가운데 1개는 위의 끝나지 않는 예제다 | 종속 상태, 실제 기체의 물성표, 시작 순간의 2상 회로 등. 까닭마다의 이름은 `simscape-examples.md`에 있다 | 고칠 것 | simscape-examples.md, 237 |
+| Simscape 예제, 아직 풀지 못한 1개 (OxygenConcentrator) | 비교하지 못함 | 상태 기계 (Stateflow)를 옮기지 않는다 | 고칠 것 | simscape-examples.md, 243 |
 
 ## 1. 1D 블록
 
@@ -220,7 +220,7 @@
 
 끝난 1095개 가운데 **1067개를 Simscape와 직접 비교했고, 그 가운데 69개는 아직 다르다.** System-Level Heat Exchanger (TL-G)는 Simscape 기록이 없다. 나머지 28개에는 기준식이나 이미 맞춘 블록이 있다.
 
-**모델 전체의 비교 (작업 223, 228, 235, 236, 237):** Simscape의 기본 예제 128개 가운데 103개가 맞고 (열마다 변화 폭의 1e-4 안), 10개는 풀리지만 다르고, 15개는 아직 풀지 못한다 ([표](simscape-examples.md)). 전압, 속도, 압력, 온도와 그래프의 신호를 견주었다. 부품 안의 전류와 힘은 아직 견주지 않았다.
+**모델 전체의 비교 (작업 223, 228, 235, 236, 237, 243):** Simscape의 기본 예제 128개 가운데 117개가 맞고 (열마다 변화 폭의 1e-4 안), 10개는 풀리지만 다르고, 1개는 아직 풀지 못한다 ([표](simscape-examples.md)). 전압, 속도, 압력, 온도와 그래프의 신호를 견주었다. 부품 안의 전류와 힘은 아직 견주지 않았다.
 
 읽을 때 주의:
 
