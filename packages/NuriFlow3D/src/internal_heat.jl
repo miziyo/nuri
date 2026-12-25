@@ -185,9 +185,8 @@ end
 # (번호 표, 칸 중심, 칸 크기, 중심이 유체 안인지). 번호 표는 격자의 칸을 온도의 번호로 바꾼다: 균일 격자는 배열, 옥트리는 목록
 function heat_cells(simulation::InternalFlowSimulation)
     grid = simulation.grid
-    active = simulation.poisson.levels[1].inverse_diagonal
     numbers = zeros(Int, array_size(grid))
-    cells = [cell for cell in interior_cells(grid) if active[cell] != 0]
+    cells = [cell for cell in interior_cells(grid) if has_pressure(simulation.poisson, cell)]
     numbers[cells] = 1:length(cells)
     lookup = UniformLookup(simulation, solved_faces(simulation), grid)
     return numbers, [cell_center(grid, cell) for cell in cells], fill(grid.h, length(cells)), [center_distance(lookup, cell) > 0 for cell in cells]
