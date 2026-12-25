@@ -73,7 +73,7 @@ const HIDDEN = ['max_divergence_1_per_s', 'time', 'step_count', 'response_change
 // 다른 자리에 이미 보이는 값 (진동수의 목록과 오차)은 값의 표에서 뺀다.
 const isListed = ({ name, value }) => !name.startsWith('frequency_') && !(name === 'rigid_mode_count' && value === 0) && !HIDDEN.includes(name) && !name.endsWith('_max_penetration');
 function valueText({ name, value: found, unit }) {
-  if (name === 'max_plastic_strain') return `${short(100 * found, 3)} %`;
+  if (name.endsWith('max_plastic_strain')) return `${short(100 * found, 3)} %`;
   const value = Array.isArray(found) ? Math.hypot(...found) : found; // 힘은 크기만 보인다.
   if (unit === 's' && typeof value === 'number') return timeText(value);
   if (unit === 'K' && typeof value === 'number') return temperatureText(value);

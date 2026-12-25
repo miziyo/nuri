@@ -84,7 +84,8 @@ async function main() {
       await results.getByText('기준을 만족합니다').waitFor();
       await page.locator('.legend').getByText('영구 변형률').waitFor({ timeout: 60000 });
       const text = `${Number((100 * amounts.inner_max_plastic_strain).toPrecision(3))} %`;
-      assert.ok(await results.getByText(text, { exact: true }).count() >= 1, `${text}: ${await results.innerText()}`);
+      // 조립품 전체의 값과 안쪽 고리의 값
+      assert.ok(await results.getByText(text, { exact: true }).count() === 2, `${text}: ${await results.innerText()}`);
       await picture('contact-yielding-results');
       await results.getByRole('button', { name: '접촉 압력', exact: true }).click();
       await page.locator('.legend').getByText('접촉 압력').waitFor();
