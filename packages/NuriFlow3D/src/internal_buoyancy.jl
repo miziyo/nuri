@@ -12,11 +12,13 @@ abstract type WallRadiation end
 흐름과 함께 전진하는 온도.
 
 - `mesh`: 온도를 푸는 칸과 면과 벽 조각. 단계마다 면의 유량, 난류의 섞임, 벽 조각의 열저항을 지금 흐름의 값으로 바꾼다.
-- `cells`: 온도 번호마다의 칸. `volumes`: 칸마다 유체의 부피 (m³). 온전하지 않은 칸의 부피는 합친 칸에 더했다.
+- `level_cells`: 온도 번호의 순서로 놓은 칸. 벽 옆을 나눈 격자이면 단계마다의 목록이 차례로 있고, 나누지 않은 격자이면 목록이 하나다.
+- `volumes`: 칸마다 유체의 부피 (m³). 온전하지 않은 칸의 부피는 합친 칸에 더했다.
+- `time_shares`: 칸이 한 걸음에 가는 시간의 비율. 벽 옆을 나눈 가는 단계만 1보다 작다 (`time_share`).
 - `temperature`: 온도에서 `reference_temperature`를 뺀 값 (K). `boundaries`와 `port_temperatures`도 그만큼 옮겼다.
-- `warmth`: 같은 값을 격자의 칸 배열에 넣은 것. 부력이 읽는다.
-- `face_places`, `port_places`: `mesh`의 면이 격자에서 어느 면인지 (칸, 축, 유량에 곱하는 부호).
-- `samples`: 난류에서 벽 조각마다 온도를 읽는 칸과 무게, 벽에서 잰 거리, 난류 에너지를 읽는 칸.
+- `warmth`: 같은 값을 격자의 칸 배열에 넣은 것. 부력이 읽는다. 가는 단계의 배열은 그 단계의 `PatchWarmth`에 있다.
+- `face_places`, `port_places`: `mesh`의 면이 격자에서 어느 면인지 (단계, 칸, 축) 또는 (칸, 축, 유량에 곱하는 부호).
+- `sample_levels`: 벽 조각마다 읽는 단계. `samples`: 난류에서 벽 조각마다 온도를 읽는 칸과 무게, 벽에서 잰 거리, 난류 에너지를 읽는 칸.
 - `radiation`: 기체의 복사 (`GasRadiation`). 없으면 `nothing`이다.
 """
 mutable struct BuoyantHeat <: MarchingHeat
@@ -29,12 +31,14 @@ mutable struct BuoyantHeat <: MarchingHeat
     reference_temperature::Float64
     gravity::NTuple{3, Float64}
     span::Float64
-    cells::Vector{CartesianIndex{3}}
+    level_cells::Vector{Vector{CartesianIndex{3}}}
     volumes::Vector{Float64}
+    time_shares::Vector{Float64}
     temperature::Vector{Float64}
     warmth::Array{Float64, 3}
-    face_places::Vector{Tuple{CartesianIndex{3}, Int}}
+    face_places::Vector{Tuple{Int, CartesianIndex{3}, Int}}
     port_places::Vector{Tuple{CartesianIndex{3}, Int, Int}}
+    sample_levels::Vector{Int}
     samples::Vector{WallTemperatureSample}
     wall_heights::Vector{Float64}
     gradients::Vector{NTuple{3, Float64}}
@@ -61,19 +65,16 @@ function add_buoyant_heat!(simulation::InternalFlowSimulation, boundaries::Vecto
     if length(port_temperatures) != length(simulation.openings)
         throw(ArgumentError("port_temperatures needs one value for each port"))
     end
-    if is_refined(simulation)
-        throw(ArgumentError("a grid with wall refinement cannot carry buoyant heat yet"))
-    end
     grid = simulation.grid
     capacity = simulation.density * specific_heat
     mesh = HeatMesh(simulation, boundaries, conductivity / capacity)
     numbers = heat_cells(simulation)[1]
-    cells = [cell for cell in interior_cells(grid) if numbers[cell] > 0]
-    volumes = zeros(length(cells))
-    for (cell, volume) in enumerate(open_volumes(simulation))
+    level_cells = heated_cells(simulation, numbers)
+    volumes = zeros(length(mesh.centers))
+    for (cell, volume) in enumerate(open_volumes(simulation, numbers))
         volumes[mesh.owners[cell]] += volume
     end
-    face_places = [(cell, d) for d in 1:3 for cell in simulation.cuts.faces[d] if numbers[cell] > 0 && numbers[cell - unit_offset(d)] > 0]
+    time_shares = [is_refined(level) ? level.refined.time_share : 1.0 for (level, cells) in zip(flow_levels(simulation), level_cells) for _ in cells]
     port_places = [(face, d, -side) for opening in simulation.openings for (_, face, d, side) in opening_faces(opening)]
     samples = simulation.turbulence === nothing ? WallTemperatureSample[] : wall_samples(simulation, numbers, mesh.patches)
     moved = [HeatBoundary(boundary.name, boundary.faces, move_temperature(boundary.condition, -reference_temperature), boundary.within) for boundary in boundaries]
@@ -83,12 +84,14 @@ function add_buoyant_heat!(simulation::InternalFlowSimulation, boundaries::Vecto
     pull = norm3(Tuple(Float64.(gravity))) * abs(expansion) * capacity / (simulation.nu * conductivity)
     heated = flux_excess(maximum(fluxes; init=0.0), conductivity, pull, simulation.nu * capacity / conductivity)
     levels = [start; ports; [level for boundary in moved for level in condition_temperatures(boundary.condition)]]
-    count = length(cells)
+    count = length(mesh.centers)
     heat = BuoyantHeat(mesh, moved, Float64(conductivity), capacity, ports, Float64(expansion), Float64(reference_temperature), Tuple(Float64.(gravity)),
-                       max(maximum(levels) - minimum(levels), heated, 1e-6), cells, volumes, fill(start, count), scalar_field(grid), face_places, port_places, samples,
+                       max(maximum(levels) - minimum(levels), heated, 1e-6), level_cells, volumes, time_shares, fill(start, count), scalar_field(grid),
+                       heated_faces(simulation, numbers), port_places, sample_levels(simulation, numbers, mesh.patches), samples,
                        isempty(samples) ? Float64[] : wall_heights(simulation, boundaries, Tuple(Float64.(gravity))), fill((0.0, 0.0, 0.0), count), zeros(count), zeros(count), 0.0, nothing)
     simulation.heat = heat
-    spread_warmth!(heat)
+    add_patch_warmth!(simulation, heat)
+    spread_warmth!(simulation, heat)
     return simulation
 end
 
@@ -107,20 +110,29 @@ function flux_excess(flux::Real, conductivity::Real, rayleigh_per_volume::Real, 
 end
 
 # 온도를 격자의 칸 배열에 옮긴다. 중심이 벽 속인 칸에는 옆의 온전한 칸의 값을 쓴다. 벽 너머로 이은 값은 부력을 튀게 한다.
-function spread_warmth!(heat::BuoyantHeat)
-    owners = heat.mesh.owners
-    Threads.@threads for number in eachindex(heat.cells)
-        @inbounds heat.warmth[heat.cells[number]] = heat.temperature[owners[number]]
+function spread_warmth!(simulation::InternalFlowSimulation, heat::BuoyantHeat)
+    owners, before = heat.mesh.owners, 0
+    for (level, cells) in zip(flow_levels(simulation), heat.level_cells)
+        warmth, first_number = level.heat.warmth, before
+        Threads.@threads for position in eachindex(cells)
+            @inbounds warmth[cells[position]] = heat.temperature[owners[first_number + position]]
+        end
+        before += length(cells)
     end
+    exchange_warmth!(simulation)
     return heat
 end
+
+# 한 단계가 다음 단계로 넘기는 온도의 배열 (`marched_fields`)
+marched_heat(::Nothing) = Array{Float64}[]
+marched_heat(heat::BuoyantHeat) = Array{Float64}[heat.temperature, heat.warmth]
 
 # 정상 해를 찾을 때 섞는 상태와, 온도가 변하는 빠르기 (온도 차이에 대한 비율, 1/s)
 heat_state(heat::BuoyantHeat) = heat.temperature ./ heat.span
 
-function set_heat_state!(heat::BuoyantHeat, state)
+function set_heat_state!(simulation::InternalFlowSimulation, heat::BuoyantHeat, state)
     heat.temperature .= heat.span .* state
-    return spread_warmth!(heat)
+    return spread_warmth!(simulation, heat)
 end
 
 heat_change_rate(simulation) = 0.0
@@ -149,24 +161,24 @@ buoyancy(heat::BuoyantHeat) = Buoyancy(heat.warmth, scale3(heat.gravity, -heat.e
 
 # 면의 유량과 난류의 섞임, 벽 조각의 열저항을 지금 흐름의 값으로 바꾼다.
 function refresh_heat_mesh!(simulation::InternalFlowSimulation, heat::BuoyantHeat)
-    mesh, area = heat.mesh, simulation.grid.h^2
-    flux = face_flux!(simulation.face_flux, simulation, simulation.u)
-    turbulence = simulation.turbulence
+    mesh, levels = heat.mesh, flow_levels(simulation)
+    fluxes = heat_fluxes!(simulation)
     Threads.@threads for number in eachindex(mesh.faces)
         @inbounds begin
-            face, (cell, d) = mesh.faces[number], heat.face_places[number]
-            mesh.faces[number] = HeatFace(face.lower, face.upper, d, face.position, face.area_m2, flux[cell, d] * area, heat_mixing(turbulence, cell, d))
+            face, (place, cell, d) = mesh.faces[number], heat.face_places[number]
+            level = levels[place]
+            mesh.faces[number] = HeatFace(face.lower, face.upper, d, face.position, face.area_m2, fluxes[place][cell, d] * level.grid.h^2, heat_mixing(level.turbulence, cell, d))
         end
     end
     for (number, (cell, d, side)) in enumerate(heat.port_places)
         face = mesh.port_faces[number]
-        mesh.port_faces[number] = HeatPortFace(face.port, face.cell, face.position, side * flux[cell, d] * area)
+        mesh.port_faces[number] = HeatPortFace(face.port, face.cell, face.position, side * fluxes[1][cell, d] * simulation.grid.h^2)
     end
     diffusivity = heat.conductivity / heat.heat_capacity
     Threads.@threads for number in eachindex(heat.samples)
         patch, sample = mesh.patches[number], heat.samples[number]
         condition = heat.boundaries[patch.boundary].condition
-        film = natural_film(simulation, heat, patch, sample, condition, thermal_film(simulation, sample, diffusivity), heat.wall_heights[number])
+        film = natural_film(simulation, heat, patch, sample, condition, thermal_film(levels[heat.sample_levels[number]], sample, diffusivity), heat.wall_heights[number])
         mesh.patches[number] = turbulent_wall_patch(patch, sample, film, condition)
     end
     return mesh
@@ -284,8 +296,8 @@ function advance_heat!(simulation::InternalFlowSimulation, heat::BuoyantHeat, dt
         heat.temperature .+= heat_changes!(march.heat, heat, problem, dt)
     end
     fill_gradients!(heat.gradients, mesh, heat.temperature)
-    heat.largest_rate = maximum(cell -> abs(heat.temperature[cell] - start[cell]), eachindex(start)) / dt
-    spread_warmth!(heat)
+    heat.largest_rate = maximum(cell -> abs(heat.temperature[cell] - start[cell]) / heat.time_shares[cell], eachindex(start)) / dt
+    spread_warmth!(simulation, heat)
     return heat
 end
 

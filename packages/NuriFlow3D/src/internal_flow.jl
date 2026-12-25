@@ -8,8 +8,8 @@
 
 유체가 드나드는 면. 한 평면 위에 있어야 한다.
 
-- `velocity`: 평균 유입 속도 (m/s, 안으로 들어오는 쪽이 양수). `profile`은 `:uniform` (고른 속도) 또는
-  `:developed` (긴 관을 지나 완전히 발달한 속도).
+- `velocity`: 평균 유입 속도 (m/s, 안으로 들어오는 쪽이 양수). `profile`은 `:uniform` (고른 속도),
+  `:developed` (긴 관을 지나 완전히 발달한 속도) 또는 점 x (m)에서 속도의 모양을 주는 함수다. 함수의 값은 비율만 쓴다.
 - `pressure`: 면의 압력 p/ρ (m²/s²). 유량은 풀이가 정한다. 둘 가운데 하나만 준다.
 - `is_total_pressure`: `pressure`가 전압력 p + U²/2인지. 큰 통에서 유체가 들어오는 자리다. 유체가 나가면 정압이다.
 - `swirl_rad_s`: 들어오는 유체가 면의 중심을 축으로 도는 각속도 (rad/s). 들어오는 쪽을 오른손 엄지로 가리킬 때 손가락이 감기는 쪽이 양수다.
@@ -23,7 +23,7 @@ struct FlowPort
     faces::Vector{Int}
     velocity::Union{Nothing, Float64}
     pressure::Union{Nothing, Float64}
-    profile::Symbol
+    profile::Any
     time_factor::Any
     axis::Int
     side::Int
@@ -38,7 +38,7 @@ struct FlowPort
     swirl_rad_s::Float64
 end
 
-function FlowPort(name::AbstractString, catalog::FaceCatalog, selection; velocity=nothing, pressure=nothing, profile::Symbol=:uniform,
+function FlowPort(name::AbstractString, catalog::FaceCatalog, selection; velocity=nothing, pressure=nothing, profile=:uniform,
                   time_factor=ConstantSignal(), symmetry_faces=Int[], is_total_pressure::Bool=false, swirl_rad_s::Real=0.0)
     if (velocity === nothing) == (pressure === nothing)
         throw(ArgumentError("port $(repr(name)) needs either a velocity or a pressure"))
@@ -49,7 +49,7 @@ function FlowPort(name::AbstractString, catalog::FaceCatalog, selection; velocit
     if swirl_rad_s != 0 && (velocity === nothing || !is_steady_signal(time_factor))
         throw(ArgumentError("port $(repr(name)): swirl needs an inflow that does not change with time"))
     end
-    if profile ∉ (:uniform, :developed)
+    if profile isa Symbol && profile ∉ (:uniform, :developed)
         throw(ArgumentError("port $(repr(name)): profile must be uniform or developed, got $(repr(profile))"))
     end
     numbers = NuriGeometry.face_numbers(catalog, selection)
@@ -207,12 +207,13 @@ end
 포트 면이 영역 끝이 아니어도 된다. 비스듬한 포트와, 형상의 상자 끝에 있지 않은 포트는 몇 칸만 잇는다. `slanted_reach_m`은 포트마다 그 길이의 상한이다
 (옥트리에서 칸 크기가 달라도 같은 곳까지 잇게 한다).
 `symmetry_faces`는 대칭면 (`SymmetryPlane`)의 면 번호다. 대칭면도 벽이 아니고, 그 바깥으로 형상이 그대로 이어진 것으로 본다.
+`wall_region`은 벽인 면이다. 상자 안의 물체 주위 흐름 (`cut_body_region`)에서 상자에 벽이 없으면 `nothing`이다.
 """
 struct FluidRegion
     shape::Shape
     ports::Vector{FlowPort}
     walls::Vector{SlidingWall}
-    wall_region::FaceRegion
+    wall_region::Union{Nothing, FaceRegion}
     other_shapes::Vector{Shape}
     nudge_m::Float64
     slanted_reach_m::Vector{Float64}
@@ -290,7 +291,7 @@ end
 """
 function wall_distance(region::FluidRegion, x, reach_m::Real)
     point = inside_port_plane(region, x, reach_m)
-    distance = NuriGeometry.surface_distance(region.wall_region.selected, point)
+    distance = region.wall_region === nothing ? Inf : NuriGeometry.surface_distance(region.wall_region.selected, point)
     for shape in region.other_shapes
         distance = min(distance, abs(signed_distance(shape, point)))
     end
@@ -782,7 +783,7 @@ end
 """
     InternalFlowSimulation(region, h; nu, density=1.0, scheme=QuickScheme(), cfl=0.5, reference_velocity, reference_length,
                            turbulence=false, turbulence_intensity=nothing, turbulence_length=nothing, standard_turbulence=false,
-                           shear_stress_turbulence=false, rotating_zone=nothing, refinement=nothing)
+                           shear_stress_turbulence=false, rotating_zone=nothing, refinement=nothing, grid=internal_flow_grid(region, h))
 
 칸 크기 `h` (m)로 격자를 만들고 정지 상태에서 시작한다. `turbulence`이면 Realizable k-ε 난류 모형을 켠다 (`TurbulenceModel`). `standard_turbulence`이면 그 대신 표준 k-ε을, `shear_stress_turbulence`이면 k-ω SST를 쓴다.
 `rotating_zone` (`RotatingZone`)은 난류에서만 쓸 수 있다. 그 안의 벽은 `region.walls`에 있어야 한다 (`zone_wall`).
@@ -793,7 +794,7 @@ function InternalFlowSimulation(region::FluidRegion, h::Real; nu::Real, density:
                                 turbulence::Bool=false, turbulence_intensity=nothing, turbulence_length=nothing,
                                 standard_turbulence::Bool=false, shear_stress_turbulence::Bool=false,
                                 rotating_zone::Union{Nothing, RotatingZone}=nothing,
-                                refinement::Union{Nothing, WallRefinement}=nothing)
+                                refinement::Union{Nothing, WallRefinement}=nothing, grid::Union{Nothing, StaggeredGrid}=nothing)
     if refinement !== nothing && (!turbulence || shear_stress_turbulence || rotating_zone !== nothing)
         throw(ArgumentError("wall refinement needs a k-epsilon turbulence model and no rotating zone"))
     end
@@ -807,7 +808,9 @@ function InternalFlowSimulation(region::FluidRegion, h::Real; nu::Real, density:
         end
     end
     0 < cfl <= 1 || throw(ArgumentError("cfl must be in (0, 1], got $(cfl)"))
-    grid = internal_flow_grid(region, Float64(h))
+    if grid === nothing
+        grid = internal_flow_grid(region, Float64(h))
+    end
     check_port_paths(grid, region)
     plans = refinement === nothing ? PatchPlan[] : plan_patches(region, grid, refinement)
     cuts = isempty(plans) ? cut_walls(grid, region; turbulent=turbulence) : plans[1].cuts
@@ -928,6 +931,8 @@ function port_opening(grid::StaggeredGrid, region::FluidRegion, cuts::WallCuts, 
     if is_inflow(port)
         weights = if port.profile == :uniform
             ones(length(faces))
+        elseif !isa(port.profile, Symbol)
+            [port.profile(face_center(grid, face, axis)) for face in faces]
         elseif wall_profile === nothing
             developed_profile(cuts, axis, inner_faces, faces) do face, other, side
                 neighbor = face + side * unit_offset(other)
@@ -1458,8 +1463,9 @@ opening_pressure(simulation::InternalFlowSimulation, opening::PortOpening) =
 # 축에 수직인 단면의 평균 압력 p/ρ. `faces`는 단면의 접선 칸 번호를 정한다.
 function section_pressure(simulation::InternalFlowSimulation, axis::Integer, coordinate::Real, faces)
     grid = simulation.grid
-    place = clamp((coordinate - grid.origin[axis]) / grid.h + 1.5, 2.0, grid.dims[axis] + 1.0)
-    layer = min(floor(Int, place), grid.dims[axis])
+    # 격자의 끝에 있는 단면은 안쪽 두 칸의 압력을 반 칸 바깥으로 잇는다.
+    place = clamp((coordinate - grid.origin[axis]) / grid.h + 1.5, 1.5, grid.dims[axis] + 1.5)
+    layer = clamp(floor(Int, place), 2, grid.dims[axis])
     share = place - layer
     total = 0.0
     area = 0.0

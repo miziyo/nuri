@@ -88,6 +88,7 @@ function external_flow_keys()
         table("grid", [
             choice("type", ["uniform", "octree"], "uniform: 같은 칸, octree: 몸 근처만 가는 칸"; default="uniform"),
             number("cell_size", "m", "칸의 크기 (octree에서는 가장 가는 칸)"; auto=true, default="auto", positive=true),
+            choice("body_surface", ["auto", "cut", "smooth"], "cut: 몸의 표면으로 칸을 자른다 (2차 정확), smooth: 표면을 두 칸 폭으로 번지게 한다 (1차 정확). 자동: 쓸 수 있으면 cut"; default="auto"),
             number("cells_across_body", "", "octree: 몸의 가장 얇은 변에 둘 칸의 수. cell_size가 자동일 때 쓴다"; auto=true, default="auto", positive=true),
             number("max_hours", "h", "octree: 자동으로 칸을 고를 때 풀이 시간의 한도"; auto=true, default="auto", positive=true),
             key("levels", :integer, "octree: 가장 큰 칸 = cell_size × 2^levels"; auto=true, default="auto"),
@@ -105,7 +106,7 @@ function external_flow_keys()
             number("reference_area", "m²", "힘 계수의 넓이"; positive=true), number("reference_velocity", "m/s", "힘 계수의 속도"; positive=true),
             number("reference_length", "m", "Strouhal 수의 길이"; positive=true),
             choice("force_method", ["control_volume", "surface"], "힘을 재는 방법"; default="control_volume"),
-            key("force_box_margin", :integer, "힘을 재는 상자와 몸 사이의 칸 수"; default=4),
+            key("force_box_margin", :integer, "힘을 재는 상자와 몸 사이의 칸 수 (옥트리에서 몸의 표면으로 칸을 자르면 2)"; default=4),
             report_point_keys()...,
         ], "보고할 값"),
         table("output", [vtk_key(), history_key("단계마다 힘을 적을 CSV의 경로. 몸이 없으면 probes의 속도를 적는다")], "결과 파일"),
@@ -139,7 +140,7 @@ function internal_flow_keys()
             key("levels", :integer, "칸을 절반으로 나누는 횟수"; default=2, positive=true), faces_key("나눌 벽의 면. 적지 않으면 모든 벽"),
             number("layer_cells", "", "단계마다 벽에서 앞 단계 칸의 몇 배까지 나눌지"; default=4, positive=true),
             tables("boxes", [vector3("lower", "m", "작은 쪽 꼭짓점"; required=true), vector3("upper", "m", "큰 쪽 꼭짓점"; required=true)], "벽과 관계없이 함께 나눌 상자"),
-        ], "벽 옆의 칸만 더 가늘게 나눈다. 매끈하게 굽은 벽에서 흐름이 떨어지는 자리처럼 느린 층이 칸보다 얇을 때 쓴다. 균일 격자, k-ε 난류의 정상 흐름에서만 쓴다. 온도는 부력과 고체가 없을 때 함께 풀 수 있다"),
+        ], "벽 옆의 칸만 더 가늘게 나눈다. 매끈하게 굽은 벽에서 흐름이 떨어지는 자리처럼 느린 층이 칸보다 얇을 때 쓴다. 균일 격자, k-ε 난류의 정상 흐름에서만 쓴다. 온도, 부력, 복사도 함께 풀 수 있다. 고체와는 함께 쓸 수 없다"),
         table("temperature", [
             number("initial", "K", "처음 온도. 자동: 들어오는 유체의 온도, 없으면 벽 온도의 가운데"; auto=true, default="auto"),
             number("reference", "K", "부력이 0인 온도. 자동: 처음 온도"; auto=true, default="auto"),

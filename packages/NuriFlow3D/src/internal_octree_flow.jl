@@ -167,6 +167,9 @@ function octree_opening(grid::InternalOctreeGrid, region::FluidRegion, port::Flo
                     diffusion_scale=list(grid.diffusion_scale[inner_faces]))
             weights = developed_profile((face, other, side) -> false, cuts, axis, eachindex(faces), [grid.faces[f][2] for f in faces])
         end
+        if !isa(port.profile, Symbol)
+            weights = [port.profile(face_center(level_grid(grid, level), grid.faces[f][2], axis)) for f in faces]
+        end
         scale = port.velocity * port.area_m2 / sum(weights .* grid.aperture[faces] .* h^2)
         velocities = -port.side * scale .* weights
     end
@@ -291,8 +294,8 @@ end
 # 포트 면의 평균 압력을 읽는 칸의 무게 (`section_pressure`와 같은 식)
 function section_weights(grid::InternalOctreeGrid, port::FlowPort, level::Integer, faces)
     levels = level_grid(grid, level)
-    place = clamp((port.plane_m - levels.origin[port.axis]) / levels.h + 1.5, 2.0, levels.dims[port.axis] + 1.0)
-    layer = min(floor(Int, place), levels.dims[port.axis])
+    place = clamp((port.plane_m - levels.origin[port.axis]) / levels.h + 1.5, 1.5, levels.dims[port.axis] + 1.5)
+    layer = clamp(floor(Int, place), 2, levels.dims[port.axis])
     terms = Pair{Int, Float64}[]
     area = sum(grid.aperture[faces])
     for f in faces, (index, share) in ((layer, 1 - (place - layer)), (layer + 1, place - layer))
@@ -325,9 +328,9 @@ function octree_flux_shifts(grid::InternalOctreeGrid)
     return shifts
 end
 
-# 풀지 않는 자리의 값을 채운다. `values`의 앞 `solved`개가 풀이 값이다.
+# 풀지 않는 자리의 값을 채운다. `values`의 앞 `solved`개가 풀이 값이다. 풀이를 만든 뒤에 생긴 식 (`stored_velocity`)은 넣을 자리가 없다.
 function fill_interpolated!(values, solved::Integer, ghosts::Vector{InterpolatedValue})
-    Threads.@threads for number in eachindex(ghosts)
+    Threads.@threads for number in 1:min(length(ghosts), length(values) - solved)
         ghost = ghosts[number]
         total = ghost.constant
         for (source, weight) in ghost.sources
@@ -504,17 +507,30 @@ end
 
 # 점 둘레 여덟 자리의 값을 3선형으로 잇는다. 풀지 않는 자리는 보간 식으로 읽는다. d = 0이면 칸 중심 값이다.
 function octree_trilinear(value_at, grid::InternalOctreeGrid, point, d::Integer)
+    total = Ref(0.0)
+    each_octree_corner(grid, point, d) do level, cell, weight
+        total[] += weight * value_at(level, cell)
+    end
+    return total[]
+end
+
+# 점 둘레의 여덟 자리마다 `visit(level, cell, weight)`. weight는 3선형 보간의 무게다.
+function each_octree_corner(visit, grid::InternalOctreeGrid, point, d::Integer)
     level = local_level(grid, point)
     index = fractional_index(level_grid(grid, level), point, d)
     base = floor.(Int, Tuple(index))
-    total = 0.0
     for corner in CartesianIndices((0:1, 0:1, 0:1))
         weight = prod(corner[a] == 1 ? index[a] - base[a] : 1 - (index[a] - base[a]) for a in 1:3)
         if weight > 0
-            total += weight * value_at(level, CartesianIndex(base) + corner)
+            visit(level, CartesianIndex(base) + corner, weight)
         end
     end
-    return total
+end
+
+# `simulation.u`에서 면 속도가 있는 자리. 없으면 0이다. 풀이를 만든 뒤에 새로 생긴 보간 식 (영역 밖을 읽을 때)은 번호가 있어도 값이 `u`에 없다.
+function stored_velocity(simulation::InternalOctreeSimulation, level::Integer, cell, d::Integer)
+    number = get(simulation.grid.velocity_numbers, (level, cell, d), 0)
+    return number > length(simulation.u) ? 0 : number
 end
 
 # 번호가 있으면 그 값, 없으면 새 보간 식의 값
@@ -530,7 +546,7 @@ function velocity_at(simulation::InternalOctreeSimulation, point)
     grid = simulation.grid
     return ntuple(3) do d
         octree_trilinear(grid, point, d) do level, cell
-            evaluate(simulation.u, get(grid.velocity_numbers, (level, cell, d), 0), () -> describe_velocity(grid, level, cell, d))
+            evaluate(simulation.u, stored_velocity(simulation, level, cell, d), () -> describe_velocity(grid, level, cell, d))
         end
     end
 end
@@ -563,7 +579,7 @@ struct LevelLookup{S <: InternalOctreeSimulation}
     grid::StaggeredGrid
 end
 
-velocity_index(lookup::LevelLookup, cell, d::Integer) = get(lookup.simulation.grid.velocity_numbers, (lookup.level, cell, d), 0)
+velocity_index(lookup::LevelLookup, cell, d::Integer) = stored_velocity(lookup.simulation, lookup.level, cell, d)
 pressure_index(lookup::LevelLookup, cell) = get(lookup.simulation.grid.pressure_numbers, (lookup.level, cell), 0)
 
 function has_velocity(lookup::LevelLookup, cell, d::Integer)

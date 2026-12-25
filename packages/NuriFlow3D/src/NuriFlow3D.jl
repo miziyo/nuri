@@ -46,6 +46,7 @@ export ConstantSignal, SineSignal, TableSignal, AdjustableFactor, WallForceSampl
 export GasRadiation, add_radiation!
 export HeatStorage, FlowPattern, flow_pattern, with_flow, heat_cell_volumes
 export InternalHeatSolver, WallTemperatureField, wall_patches
+export BodyInBox, cut_body_region, cut_body_octree, BodyForceBox, BodyForceRecorder, body_force, flows_around_body
 export FixedWallTemperature, WallHeatFlux, WallConvection, HeatBoundary, HeatSolution, solve_internal_heat, temperature_at, thermal_layer_cells
 
 include("grid.jl")
@@ -105,6 +106,7 @@ include("internal_heat.jl")
 include("refined_heat.jl")
 include("internal_heat_transient.jl")
 include("internal_buoyancy.jl")
+include("refined_buoyancy.jl")
 include("internal_radiation.jl")
 include("implicit_heat.jl")
 include("internal_porosity.jl")
@@ -114,6 +116,7 @@ include("box_material_case.jl")
 include("case_solver.jl")
 include("octree_resolution.jl")
 include("octree_case.jl")
+include("cut_body.jl")
 include("free_surface_case.jl")
 include("compressible_case.jl")
 include("zone_heat_case.jl")

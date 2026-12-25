@@ -53,7 +53,7 @@ function add_radiation!(simulation::InternalFlowSimulation; absorption::Real, em
         throw(ArgumentError("gas radiation needs a heat condition on every wall; wall faces $(bare) have none"))
     end
     mesh, grid = heat.mesh, simulation.grid
-    reach(cell, center, normal) = max(dot3(sub3(center, mesh.centers[cell]), normal), SMALLEST_CELL_GAP * grid.h)
+    reach(cell, center, normal) = max(dot3(sub3(center, mesh.centers[cell]), normal), SMALLEST_CELL_GAP * mesh.sizes[cell])
     resistance(distance, strength) = 2 * (2 - strength) / strength + 3 * absorption * distance
     faces = RadiatingFace[]
     for (number, patch) in enumerate(mesh.patches)
@@ -81,7 +81,7 @@ function add_radiation!(simulation::InternalFlowSimulation; absorption::Real, em
     for face in faces
         diagonal[face.cell] += face.area_m2 / face.resistance
     end
-    count = length(heat.cells)
+    count = length(heat.temperature)
     start = fill(4 * STEFAN_BOLTZMANN * (heat.temperature[1] + heat.reference_temperature)^4, count)
     heat.radiation = GasRadiation(absorption, emissivity, reradiates, faces, volumes, start, diagonal, zeros(count), zeros(length(faces)), zeros(length(faces)))
     update_radiation!(heat, heat.radiation)

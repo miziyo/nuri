@@ -199,6 +199,9 @@ function march_levels!(simulation::InternalFlowSimulation, dt::Real)
         advance_scalars!(level, level.turbulence, dt * level.refined.time_share)
     end
     update_viscosity!(simulation, simulation.turbulence)
+    if simulation.heat !== nothing
+        advance_heat!(simulation, simulation.heat, dt)
+    end
     simulation.time += dt
     simulation.steps += 1
     return simulation
