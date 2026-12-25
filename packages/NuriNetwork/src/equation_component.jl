@@ -30,6 +30,11 @@ const EQUATION_PORT_KINDS = Dict(
     "thermal_liquid" => ((ThermalLiquid, "p", "mdot", ""), (ThermalLiquidEnergy, "T", "Phi", THERMAL_LIQUID_ENERGY_SUFFIX)),
     "gas" => ((Gas, "p", "mdot", ""), (GasEnergy, "T", "Phi", THERMAL_LIQUID_ENERGY_SUFFIX)),
     "two_phase" => ((TwoPhase, "p", "mdot", ""), (TwoPhaseEnergy, "u", "Phi", TWO_PHASE_ENERGY_SUFFIX)),
+    # Simscape 습공기 분야의 변수 다섯을 모두 쓴다. 미량 기체와 물방울이 있는 습공기 부품에만 이을 수 있다.
+    "moist_air_mixture" => ((MixtureAir, "p", "mdot", ""), (MixtureAirEnergy, "T", "Phi", THERMAL_LIQUID_ENERGY_SUFFIX),
+        (MixtureAirWater, "x_w", "mdot_w", MOIST_AIR_WATER_SUFFIX),
+        (MixtureAirTraceGas, "x_g", "mdot_g", MOIST_AIR_TRACE_GAS_SUFFIX),
+        (MixtureAirDroplets, "r_d", "mdot_d", MOIST_AIR_DROPLET_SUFFIX)),
     "signal_in" => ((PhysicalSignal, "", "", ""),),
     "signal_out" => ((PhysicalSignal, "", "", ""),),
 )
@@ -45,18 +50,19 @@ struct EquationPort
     flow_name::String
     suffix::String
     drives_signal::Bool
+    group::Int      # 적은 차례의 포트 번호. 유체 포트의 여러 줄은 번호가 같다.
 end
 
 function equation_ports(texts)
     ports = EquationPort[]
-    for text in texts
+    for (group, text) in enumerate(texts)
         parts = text isa AbstractString ? strip.(split(text, ":")) : String[]
         if length(parts) != 2 || any(isempty, parts)
             throw(ArgumentError("port $(repr(text)) must look like \"p: electrical\""))
         end
         name, kind = parts
         if startswith(kind, "custom ")
-            push!(ports, EquationPort(CustomDomain{Symbol(strip(kind[8:end]))}, "$name.e", "$name.q", "", false))
+            push!(ports, EquationPort(CustomDomain{Symbol(strip(kind[8:end]))}, "$name.e", "$name.q", "", false, group))
             continue
         elseif !haskey(EQUATION_PORT_KINDS, kind)
             kinds = join(sort!(collect(keys(EQUATION_PORT_KINDS))), ", ")
@@ -65,14 +71,15 @@ function equation_ports(texts)
         for (domain, across, flow, suffix) in EQUATION_PORT_KINDS[kind]
             is_signal = domain === PhysicalSignal
             push!(ports, EquationPort(domain, is_signal ? name : "$name.$across", is_signal ? "" : "$name.$flow", suffix,
-                kind == "signal_out"))
+                kind == "signal_out", group))
         end
     end
     return ports
 end
 
 """
-    EquationComponent(; ports, equations, parameters, states, variables, definitions, flows, inputs, outputs)
+    EquationComponent(; ports, equations, parameters, states, variables, definitions, flows, inputs, outputs,
+        separate_fluids)
 
 식을 글로 적은 부품이다. 식 F(e, w, ẋ; x, u, t) = 0을 회로망의 다른 식과 함께 푼다.
 
@@ -85,6 +92,8 @@ end
 - `flows`: 흐름량 이름 (`p.i`) => 포트에서 부품으로 들어가는 흐름량의 식. 적지 않은 포트의 흐름량은 0이다.
 - `starts`: 포트 위치량 이름 (`p.v`, 신호 포트는 이름) => 풀이를 시작할 값. 적지 않으면 분야의 공칭값이다.
 - `inputs`: 신호 입력의 이름. `outputs`: 이름 => 신호 출력의 식 (이름 차례로 번호를 붙인다).
+- `separate_fluids`: `true`이면 포트마다 다른 유체를 이을 수 있다 (예: 연료 전지의 수소 쪽과 공기 쪽).
+  `false`이면 같은 분야의 포트는 물성을 함께 쓴다.
 - `equations`: `왼쪽 == 오른쪽` 꼴의 식. 수는 (변수) + (상태) + (`signal_out` 포트)의 수와 같아야 한다.
 
 식에는 `+ - * / ^`, 비교, `&& || !`, `조건 ? a : b`, 시각 `t`, `pi`와 `TAPE_FUNCTIONS`의 함수,
@@ -104,6 +113,7 @@ struct EquationComponent <: Component
     columns::Vector{Int}
     linear::Bool
     port_starts::Vector{Union{Nothing, Float64}}
+    separate_fluids::Bool
 end
 
 # 이름 => 값의 묶음을 이름 차례로 늘어놓는다.
@@ -137,7 +147,7 @@ parameter_value(value::AbstractArray) = Float64.(value)
 parameter_value(value) = throw(ArgumentError("parameters must be numbers or arrays, got $(repr(value))"))
 
 function EquationComponent(; ports, equations, parameters=Dict(), states=Dict(), variables=Dict(), definitions=Dict(),
-        flows=Dict(), inputs=String[], outputs=Dict(), starts=Dict())
+        flows=Dict(), inputs=String[], outputs=Dict(), starts=Dict(), separate_fluids=false)
     port_list = equation_ports(ports)
     state_entries = named_entries(states, "states")
     variable_entries = named_entries(variables, "variables")
@@ -196,7 +206,8 @@ function EquationComponent(; ports, equations, parameters=Dict(), states=Dict(),
     end
     unknowns = [start_values(variable_entries, "variable"); zeros(length(state_entries) + length(signal_ports))]
     return EquationComponent(port_list, unknowns, start_values(state_entries, "state"), length(inputs), tape,
-        equation_numbers, flow_numbers, number.(output_steps), signal_ports, zeros(Int, n_unknowns), linear, port_starts)
+        equation_numbers, flow_numbers, number.(output_steps), signal_ports, zeros(Int, n_unknowns), linear, port_starts,
+        separate_fluids)
 end
 
 # `왼쪽 == 오른쪽`을 왼쪽 − 오른쪽으로 바꾼다.
@@ -218,6 +229,7 @@ initial_states(component::EquationComponent) = component.initial_state_values
 initial_internals(component::EquationComponent) = component.initial_unknowns
 is_linear(component::EquationComponent) = component.linear
 initial_across(component::EquationComponent) = component.port_starts
+port_parameter_group(component::EquationComponent, port) = component.separate_fluids ? component.ports[port].group : 1
 
 # 잎에 지금 점의 값을 넣고, 편미분 열이 가리키는 전체 미지수 번호를 적는다.
 function load_point!(component::EquationComponent, view, point)

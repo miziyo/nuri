@@ -221,34 +221,38 @@ limit_newton_step!(component::FlowResistanceMA, view, p, step) = limit_moist_air
 is_linear(::FlowResistanceMA) = false
 initial_internals(component::FlowResistanceMA) = moist_air_two_port_start(component.air)
 
+"""
+    moist_air_resistance_flow(component, air, p_a, T_a, x_a, p_b, T_b, x_b)
+
+공칭값으로 정한 압력 법칙 (`FlowResistanceMA`)의 역함수 ṁ = g(p_A − p_B) [kg/s]다. 유동 저항과 수분 분리기가 함께 쓴다.
+"""
+@inline function moist_air_resistance_flow(component, air, p_a, T_a, x_a, p_b, T_b, x_b)
+    pressure_drop = p_a - p_b
+    nominal_flow_squared = component.nominal_mass_flow_kg_s^2
+    if component.nominal_density_kg_m3 <= 0
+        coefficient = component.nominal_pressure_drop_Pa / nominal_flow_squared
+        return inverse_quadratic_value(pressure_drop, coefficient, component.laminar_mass_flow_kg_s)
+    end
+    # 절점의 비체적 v = R T/p.
+    volume_a = moist_air_gas_constant(air, x_a) * T_a / p_a
+    volume_b = moist_air_gas_constant(air, x_b) * T_b / p_b
+    average_volume = (volume_a + volume_b) / 2
+    inflow_volume = pressure_drop >= 0 ? volume_a : volume_b
+    # Δp = K₁ v_in ṁ √(ṁ² + (ṁ_lam v̄/v_in)²).
+    coefficient = component.nominal_pressure_drop_Pa * component.nominal_density_kg_m3 / nominal_flow_squared *
+        inflow_volume
+    scale = component.laminar_mass_flow_kg_s * average_volume / inflow_volume
+    return inverse_quadratic_value(pressure_drop, coefficient, scale)
+end
+
 @inline function evaluate!(residual, jacobian, component::FlowResistanceMA, view, point, mode)
     air = component.air
     add_moist_air_two_port_flows!(residual, jacobian, view, point)
     columns = gas_local_columns(view, Val(6), Val(5))
     variables = seed_duals(gas_local_values(point, view, Val(6), Val(5)))
-    pressure_a = variables[1]
-    pressure_b = variables[4]
-    mass_flow = variables[7]
-    pressure_drop = pressure_a - pressure_b
-    nominal_flow_squared = component.nominal_mass_flow_kg_s^2
-
     # 식 1: 유량 법칙의 역함수 꼴 ṁ − g(p_A − p_B) = 0.
-    if component.nominal_density_kg_m3 > 0
-        # 절점의 비체적 v = R T/p.
-        volume_a = moist_air_gas_constant(air, variables[3]) * variables[2] / pressure_a
-        volume_b = moist_air_gas_constant(air, variables[6]) * variables[5] / pressure_b
-        average_volume = (volume_a + volume_b) / 2
-        inflow_volume = pressure_drop >= 0 ? volume_a : volume_b
-        # Δp = K₁ v_in ṁ √(ṁ² + (ṁ_lam v̄/v_in)²).
-        coefficient = component.nominal_pressure_drop_Pa * component.nominal_density_kg_m3 / nominal_flow_squared *
-            inflow_volume
-        scale = component.laminar_mass_flow_kg_s * average_volume / inflow_volume
-        flow_equation = mass_flow - inverse_quadratic_value(pressure_drop, coefficient, scale)
-    else
-        coefficient = component.nominal_pressure_drop_Pa / nominal_flow_squared
-        flow_equation = mass_flow - inverse_quadratic_value(pressure_drop, coefficient,
-            component.laminar_mass_flow_kg_s)
-    end
+    flow_equation = variables[7] - moist_air_resistance_flow(component, air, variables[1], variables[2], variables[3],
+        variables[4], variables[5], variables[6])
     # 식 2~5: 두 포트의 대류 (ht_I, x_w,I 공유).
     energy_a, vapor_a, energy_b, vapor_b = moist_air_two_port_convection(air, component.area_m2, variables)
     stamp_dual_rows!(residual, jacobian, view.internals, columns,
@@ -336,10 +340,14 @@ Newton 갱신 z ← z − s Δz의 걸음 비율 s다. 다음이 되도록 s를 
 면적이 압력으로 바뀌는 밸브에서 닫힌 면적으로 선형화한 첫 걸음이 유량을 반대 부호로 크게 보내면
 조임 압력 식이 발산하기 때문이다 (작업 175). 걸음 방향과 해는 바뀌지 않는다.
 """
-@inline function newton_step_scale(component::LocalRestrictionMA, view, p, step)
+@inline newton_step_scale(component::LocalRestrictionMA, view, p, step) =
+    restriction_step_scale(component, component.air, view, p, step, internal(p, view, 5), 6, 7)
+
+# 걸음 비율의 계산. x는 부품 안의 조성, pressure_index와 temperature_index는 p_R과 T_R의 내부 미지수 번호다.
+@inline function restriction_step_scale(component, air, view, p, step, x, pressure_index, temperature_index)
     scale = 1.0
-    pressure = internal(p, view, 6)
-    pressure_step = step[view.internals[6]]
+    pressure = internal(p, view, pressure_index)
+    pressure_step = step[view.internals[pressure_index]]
     if pressure > 0 && pressure_step > 0.8 * pressure
         scale = min(scale, 0.8 * pressure / pressure_step)
     end
@@ -348,11 +356,10 @@ Newton 갱신 z ← z − s Δz의 걸음 비율 s다. 다음이 되도록 s를 
     if flow_step == 0
         return scale
     end
-    air = component.air
     largest_m2 = component.variable_area ? component.maximum_area_m2 : component.restriction_area_m2
-    gas_constant = moist_air_gas_constant(air, internal(p, view, 5))
+    gas_constant = moist_air_gas_constant(air, x)
     reference_flow = component.discharge_coefficient * largest_m2 * max(abs(pressure), air.minimum_pressure_Pa) *
-        sqrt(1.4 / (gas_constant * max(internal(p, view, 7), 1.0)))
+        sqrt(1.4 / (gas_constant * max(internal(p, view, temperature_index), 1.0)))
     flow_limit = max(2 * reference_flow, 2 * abs(flow))
     next_flow = flow - flow_step
     if abs(next_flow) > flow_limit
@@ -374,22 +381,14 @@ function restriction_area(component::LocalRestrictionMA, view, point)
     return component.restriction_area_m2
 end
 
-@inline function evaluate!(residual, jacobian, component::LocalRestrictionMA, view, point, mode)
-    air = component.air
-    add_moist_air_two_port_flows!(residual, jacobian, view, point)
-    columns = gas_local_columns(view, Val(6), Val(9))
-    variables = seed_duals(gas_local_values(point, view, Val(6), Val(9)))
-    pressure_a = variables[1]
-    pressure_b = variables[4]
-    mass_flow = variables[7]
-    inner_total_enthalpy = variables[10]
-    humidity = variables[11]
-    restriction_pressure = variables[12]
-    restriction_temperature = variables[13]
-    temperature_a = variables[14]
-    temperature_b = variables[15]
+"""
+    moist_air_restriction_equations(component, air, restriction_m2, p_a, p_b, mass_flow, ht_I, x, p_R, T_R, T_a, T_b)
 
-    restriction_m2 = restriction_area(component, view, point)
+국부 조임의 유량, 조임 압력, 전엔탈피 식 다섯 (조임, 포트 A, 포트 B)의 잔차다 (식은 `LocalRestrictionMA`).
+x는 부품 안의 조성 (비습도 x_w,I 또는 혼합 조성)이다.
+"""
+@inline function moist_air_restriction_equations(component, air, restriction_m2, pressure_a, pressure_b, mass_flow,
+        inner_total_enthalpy, humidity, restriction_pressure, restriction_temperature, temperature_a, temperature_b)
     port_area_m2 = component.area_m2
     discharge = component.discharge_coefficient
     area_ratio = restriction_m2 / port_area_m2
@@ -472,9 +471,20 @@ end
     restriction_enthalpy_equation = (inner_total_enthalpy - enthalpy_r) / scale
     port_enthalpy_a = (inner_total_enthalpy - enthalpy_a) / scale
     port_enthalpy_b = (inner_total_enthalpy - enthalpy_b) / scale
+    return flow_equation, restriction_equation, restriction_enthalpy_equation, port_enthalpy_a, port_enthalpy_b
+end
 
+@inline function evaluate!(residual, jacobian, component::LocalRestrictionMA, view, point, mode)
+    air = component.air
+    add_moist_air_two_port_flows!(residual, jacobian, view, point)
+    columns = gas_local_columns(view, Val(6), Val(9))
+    variables = seed_duals(gas_local_values(point, view, Val(6), Val(9)))
+    flow_equation, restriction_equation, restriction_enthalpy_equation, port_enthalpy_a, port_enthalpy_b =
+        moist_air_restriction_equations(component, air, restriction_area(component, view, point), variables[1],
+            variables[4], variables[7], variables[10], variables[11], variables[12], variables[13], variables[14],
+            variables[15])
     # 식 2~5: 두 포트의 대류.
-    energy_a, vapor_a, energy_b, vapor_b = moist_air_two_port_convection(air, port_area_m2, variables)
+    energy_a, vapor_a, energy_b, vapor_b = moist_air_two_port_convection(air, component.area_m2, variables)
     stamp_dual_rows!(residual, jacobian, view.internals, columns,
         (flow_equation, energy_a, vapor_a, energy_b, vapor_b, restriction_equation, restriction_enthalpy_equation,
             port_enthalpy_a, port_enthalpy_b))

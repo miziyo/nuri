@@ -21,7 +21,7 @@ export ConvectionScheme, QuickScheme, CentralScheme, BoundedQuickScheme, momentu
 export MultigridPoisson, solve_poisson!, apply_operator!
 export BoxHeat, SideHeat, HeatPatch, side_heat_flow, buoyant_speed
 export ZoneMaterial, ZoneSide, ZoneFlow, zone_mean_temperature, zone_heat_flow, run_flow3d_zones
-export ViscosityModel, CrossViscosity, CarreauViscosity, PowerLawViscosity, HerschelBulkleyViscosity, PorousZone, porous_force, PolymerModel
+export ViscosityModel, CrossViscosity, CarreauViscosity, PowerLawViscosity, HerschelBulkleyViscosity, PorousZone, TiltedPorousZone, add_porosity!, porous_force, PolymerModel
 export FlowSimulation, stable_time_step, step!, max_divergence, run_until_steady!
 export velocity_at, pressure_at, control_volume_force, surface_force, surface_moment, body_torque, surface_pressure, write_flow_vtk
 export RigidMotion, MovingShape, body_displacement, body_translation_velocity, body_acceleration, body_point_velocity
@@ -43,6 +43,7 @@ export FluidVolume, fluid_volume, fluid_pressure, fluid_speed, fastest_point, fa
 export IdealGas, GasInflow, GasOutflow, CompressibleSimulation, stable_gas_time_step, gas_state_at, gas_totals, gas_body_force, run_flow3d_compressible
 export PortState, port_states, adjustable_port, set_port!
 export ConstantSignal, SineSignal, TableSignal, AdjustableFactor, WallForceSampler, wall_force, InternalFlowRecorder, run_internal_transient!, port_histories, pressure_drops, start_from!, enclosed_force
+export GasRadiation, add_radiation!
 export HeatStorage, FlowPattern, flow_pattern, with_flow, heat_cell_volumes
 export InternalHeatSolver, WallTemperatureField, wall_patches
 export FixedWallTemperature, WallHeatFlux, WallConvection, HeatBoundary, HeatSolution, solve_internal_heat, temperature_at, thermal_layer_cells
@@ -82,6 +83,7 @@ include("steady_acceleration.jl")
 include("internal_slanted_port.jl")
 include("internal_wall_force.jl")
 include("internal_turbulence.jl")
+include("implicit_sweeps.jl")
 include("internal_octree_grid.jl")
 include("internal_octree_levels.jl")
 include("internal_octree_flow.jl")
@@ -93,6 +95,9 @@ include("krylov.jl")
 include("turbulent_heat.jl")
 include("internal_heat.jl")
 include("internal_heat_transient.jl")
+include("internal_buoyancy.jl")
+include("internal_radiation.jl")
+include("internal_porosity.jl")
 include("port_state.jl")
 include("box_heat_case.jl")
 include("box_material_case.jl")

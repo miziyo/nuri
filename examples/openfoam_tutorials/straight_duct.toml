@@ -1,0 +1,37 @@
+# OpenFOAM 튜토리얼 porousSimpleFoam/straightDuctImplicit: 곧은 네모 관 속의 다공질 (벌집처럼 관을 따라서만 흐른다).
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/straight_duct.toml
+[case]
+name = "straight_duct"
+solver = "flow3d"
+
+[fluid]
+viscosity = 1.5e-5
+density = 1.0
+
+[geometry]
+step = "examples/openfoam_tutorials/shapes/straight_duct.step"
+
+[[port]]
+name = "in"
+faces = ["flow.side.inlet"]
+type = "inflow"
+flow_rate = 0.1         # m³/s
+profile = "uniform"
+
+[[port]]
+name = "out"
+faces = ["flow.side.outlet"]
+type = "pressure"
+
+[[porous]]
+name = "honeycomb"
+lower = [0.0, -0.01, -0.01]
+upper = [0.1, 0.06, 0.06]
+darcy = [5e7, 5e10, 5e10]   # 1/m². 튜토리얼은 -1000 (첫째 값의 1000배)으로 적는다
+
+[turbulence]
+intensity = 0.05
+mixing_length = 0.005
+
+[grid]
+cell_size = 0.0025

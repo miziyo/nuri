@@ -92,6 +92,19 @@ end
 pipe_turbulence_intensity(reynolds::Real) = 0.16 * reynolds^(-1 / 8)
 
 """
+    ImplicitSweeps(size)
+
+시간에 따라 변하는 난류에서 확산을 되풀이해 풀 때 쓰는 배열 (`sweep_velocity!`). `explicit`: 단계의 처음 값으로 센 힘 (대류와 압력).
+`guess`: 앞 되풀이의 값.
+"""
+struct ImplicitSweeps
+    explicit::Array{Float64, 4}
+    guess::Array{Float64, 4}
+end
+
+ImplicitSweeps(size::NTuple{3, Int}) = ImplicitSweeps(zeros(size..., 3), zeros(size..., 3))
+
+"""
     TurbulenceModel
 
 k-ε의 칸마다의 값. `is_standard`이면 표준 k-ε, 아니면 Realizable k-ε이다. `intensity`는 고른 속도로 들어오는 포트의 난류 세기 (√(⅔ k)/U)이고, 없으면 0.16 Re^(−1/8)이다.
@@ -108,6 +121,7 @@ k-ε의 칸마다의 값. `is_standard`이면 표준 k-ε, 아니면 Realizable 
 - `side_flux[칸, d, e]`: 속도 면 (칸, d)의 운동량 칸이 e 방향 아래 옆면으로 받는 유량. 대류가 읽는다. `lower_share[칸, d, e]`는 그 유량을 나누는 비율이다 (`flux_shares`).
 - `is_area_jump`: 속도 면과 d 방향 앞 면 사이에서 열린 넓이가 갑자기 바뀌는가 (`area_jumps`).
 - `pockets`: 막힌 속도 면 가운데 옆으로 유체가 지나갈 수 있는 것. `pocket_velocity`: 그곳을 지나는 유체의 속도 (`mix_pockets!`), 다른 면은 NaN이다.
+- `sweeps`: 시간에 따라 변하는 흐름에서 확산을 되풀이해 푸는 배열. 정상 해만 구하면 없다.
 """
 mutable struct TurbulenceModel
     intensity::Union{Nothing, Float64}
@@ -134,6 +148,7 @@ mutable struct TurbulenceModel
     pockets::Vector{CartesianIndex{4}}
     pocket_velocity::Array{Float64, 4}
     is_standard::Bool
+    sweeps::Union{Nothing, ImplicitSweeps}
 end
 
 # 층류에서는 어디서나 같은 점성 (수)이고, 난류에서는 `TurbulenceModel`이다.

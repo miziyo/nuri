@@ -1,0 +1,63 @@
+# OpenFOAM 튜토리얼 heatTransfer/buoyantSimpleFoam/hotRadiationRoom: 복사를 빨아들이는 공기로 찬 방 (10 × 6 × 2 m)에 놓인 500 K의 상자.
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/hot_radiation_room.toml
+[case]
+name = "hot_radiation_room"
+solver = "flow3d"
+
+# 300 K, 1e5 Pa의 공기 (분자량 28.9). 튜토리얼의 μ = 1.8e-5 Pa s, Pr = 0.7
+[fluid]
+viscosity = 1.5534e-5     # m²/s
+density = 1.1587          # kg/m³
+conductivity = 0.025714   # W/(m K)
+specific_heat = 1000.0    # J/(kg K)
+expansion = 3.3333e-3     # 1/K. 기체는 1/T
+
+[geometry]
+step = "examples/openfoam_tutorials/shapes/hot_radiation_room.step"
+
+[temperature]
+initial = 300.0
+reference = 300.0
+gravity = [0.0, 0.0, -9.81]
+
+# 튜토리얼의 흡수 계수 0.5 1/m, 검은 벽. 튜토리얼의 옆벽 (zeroGradient)은 받은 복사를 되돌려 주지 않는다.
+[radiation]
+absorption = 0.5
+emissivity = 1.0
+reradiates = false
+
+[[heat]]
+name = "box"
+faces = ["box.side.bottom", "box.side.right", "box.side.top", "box.side.left", "box.end"]
+kind = "temperature"
+temperature = 500.0
+
+[[heat]]
+name = "floor"
+faces = ["room.start"]
+kind = "temperature"
+temperature = 300.0
+
+[[heat]]
+name = "ceiling"
+faces = ["room.end"]
+kind = "temperature"
+temperature = 300.0
+
+[grid]
+cell_size = 0.25
+
+# 상자 위의 뜨거운 공기 기둥이 계속 흔들려서 정상 판정은 받지 못한다. 1,200초쯤이면 방의 열이 균형에 닿는다.
+[time]
+end_time = 1500.0
+
+[turbulence]
+model = "realizable_k_epsilon"
+
+[[report.probes]]
+name = "above_box"
+point = [1.0, 1.0, 1.75]
+
+[[report.probes]]
+name = "middle"
+point = [5.0, 3.0, 1.0]

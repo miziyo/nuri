@@ -28,7 +28,7 @@ function heat_settings(params::AbstractDict, catalog::FaceCatalog, ports, log::N
         throw(ArgumentError("fluid conductivity and specific_heat must be positive, got $(conductivity) and $(specific_heat)"))
     end
     temperatures = Union{Nothing, Float64}[]
-    for (entry, port) in zip(params["port"], ports)
+    for (entry, port) in zip(get(params, "port", Any[]), ports)
         value = get(entry, "temperature", nothing)
         if value === nothing && is_inflow(port)
             throw(ArgumentError("port $(repr(port.name)) needs the temperature of the entering fluid (K)"))
@@ -39,8 +39,104 @@ function heat_settings(params::AbstractDict, catalog::FaceCatalog, ports, log::N
     if !allunique(boundary.name for boundary in boundaries)
         throw(ArgumentError("[[heat]] names must be different, got $([boundary.name for boundary in boundaries])"))
     end
+    radiation = radiation_from_table(params, log)
+    if radiation !== nothing
+        add_insulated_walls!(boundaries, catalog, ports, params, log)
+    end
+    buoyancy = buoyancy_from_table(params, temperatures, boundaries, log)
     prandtl = Float64(fluid["viscosity"]) * Float64(fluid["density"]) * specific_heat / conductivity
-    return (conductivity=conductivity, specific_heat=specific_heat, temperatures=temperatures, boundaries=boundaries, prandtl=prandtl)
+    return (conductivity=conductivity, specific_heat=specific_heat, temperatures=temperatures, boundaries=boundaries, prandtl=prandtl, buoyancy=buoyancy, radiation=radiation)
+end
+
+const RADIATION_KEYS = ["absorption", "emissivity", "reradiates"]
+
+"""
+    radiation_from_table(params, log) -> NamedTuple 또는 nothing
+
+`[radiation]` 표 (`absorption` 1/m, `emissivity`, `reradiates`)를 읽는다. 표가 없으면 `nothing`이다.
+"""
+function radiation_from_table(params::AbstractDict, log::NuriCore.DecisionLog)
+    if !haskey(params, "radiation")
+        return nothing
+    end
+    table = params["radiation"]
+    check_known_keys(table, RADIATION_KEYS, "[radiation]")
+    if !haskey(table, "absorption")
+        throw(ArgumentError("[radiation] needs the absorption of the gas (1/m)"))
+    elseif get(params["fluid"], "expansion", 0.0) == 0
+        throw(ArgumentError("[radiation] needs [fluid] expansion (1/K): the radiation is solved together with the flow and the temperature"))
+    end
+    emissivity = NuriCore.decide_setting!(log, table, "emissivity"; name="radiation.emissivity") do
+        (1.0, "빛을 모두 빨아들이는 검은 벽")
+    end
+    return (absorption=Float64(table["absorption"]), emissivity=Float64(emissivity), reradiates=Bool(get(table, "reradiates", true)))
+end
+
+# 복사를 풀 때는 모든 벽이 열을 주고받는다. 표에 없는 벽을 단열 벽 `insulated`로 더한다.
+function add_insulated_walls!(boundaries::Vector{HeatBoundary}, catalog::FaceCatalog, ports, params::AbstractDict, log::NuriCore.DecisionLog)
+    mirrored = symmetry_from_table(catalog, get(params, "symmetry", nothing), NuriCore.DecisionLog())
+    walls = setdiff(FluidRegion(catalog, ports, SlidingWall[], mirrored).wall_region.numbers, (boundary.faces for boundary in boundaries if boundary.within === nothing)...)
+    if !isempty(walls)
+        push!(boundaries, HeatBoundary("insulated", walls, WallHeatFlux(0.0), nothing))
+        push!(log, NuriCore.SettingDecision("radiation.insulated_walls", length(walls), :auto, "[[heat]]에 없는 벽 $(faces_text(catalog, walls))은 단열이다. 받은 복사를 되돌려 준다"))
+    end
+    return boundaries
+end
+
+const BUOYANCY_KEYS = ["initial", "reference", "gravity"]
+
+"""
+    buoyancy_from_table(params, port_temperatures, boundaries, log) -> NamedTuple 또는 nothing
+
+`[fluid]`의 `expansion` (부피 팽창률 β, 1/K)과 `[temperature]` 표 (`initial`, `reference`, `gravity`)를 읽는다. β가 없거나 0이면 `nothing`이다.
+처음 온도의 기본값은 들어오는 유체의 온도이고, 포트가 없으면 정한 벽 온도의 최솟값과 최댓값의 가운데다 (상자 유동과 같다).
+"""
+function buoyancy_from_table(params::AbstractDict, port_temperatures, boundaries, log::NuriCore.DecisionLog)
+    expansion = Float64(get(params["fluid"], "expansion", 0.0))
+    settings = get(params, "temperature", Dict{String, Any}())
+    check_known_keys(settings, BUOYANCY_KEYS, "[temperature]")
+    if expansion == 0
+        if !isempty(settings)
+            throw(ArgumentError("[temperature] of internal flow needs [fluid] expansion (1/K); without it the temperature does not change the flow"))
+        end
+        return nothing
+    end
+    entering = [value for value in port_temperatures if value !== nothing]
+    fixed = [level for boundary in boundaries for level in condition_temperatures(boundary.condition)]
+    initial = NuriCore.decide_setting!(log, settings, "initial"; name="temperature.initial") do
+        if !isempty(entering)
+            return (entering[1], "들어오는 유체의 온도")
+        elseif !isempty(fixed)
+            return ((minimum(fixed) + maximum(fixed)) / 2, "정한 벽 온도의 최솟값과 최댓값의 가운데")
+        end
+        throw(ArgumentError("temperature.initial is needed when no wall and no port has a temperature"))
+    end
+    reference = NuriCore.decide_setting!(log, settings, "reference"; name="temperature.reference") do
+        (Float64(initial), "처음 온도. 이 온도의 유체는 떠오르지도 가라앉지도 않는다")
+    end
+    gravity = NuriCore.decide_setting!(log, settings, "gravity"; name="temperature.gravity") do
+        ([0.0, 0.0, -STANDARD_GRAVITY], "z축이 위쪽인 지구 중력")
+    end
+    levels = Float64[initial; entering; fixed]
+    span = maximum(levels) - minimum(levels)
+    push!(log, NuriCore.SettingDecision("temperature.boussinesq", round(abs(expansion) * span; sigdigits=3), :auto,
+        abs(expansion) * span > 0.1 ? "주의: β ΔT가 0.1보다 크다. 밀도가 부력에서만 변한다는 가정이 맞지 않을 수 있다" :
+                                      "β ΔT. 0.1보다 작으므로 밀도가 부력에서만 변한다고 본다"))
+    return (expansion=expansion, initial=Float64(initial), reference=Float64(reference), gravity=Tuple(Float64.(gravity)), span=span)
+end
+
+"""
+    buoyant_velocity(heat, density, height) -> Float64
+
+부력이 만드는 속도의 크기 (m/s): √(g β ΔT H). 벽에서 열유속만 주면 ΔT를 모르므로 (g β Q H/(ρ c A))^⅓을 함께 본다.
+"""
+function buoyant_velocity(heat, density::Real, height::Real)
+    if heat === nothing || heat.buoyancy === nothing
+        return 0.0
+    end
+    strength = norm3(heat.buoyancy.gravity) * abs(heat.buoyancy.expansion)
+    flux = maximum((abs(boundary.condition.flux_W_m2) for boundary in heat.boundaries if boundary.condition isa WallHeatFlux); init=0.0)
+    return max(sqrt(strength * heat.buoyancy.span * height), cbrt(strength * flux * height / (density * heat.specific_heat)))
 end
 
 function heat_boundary_from_table(catalog::FaceCatalog, entry::AbstractDict, index::Integer, log::NuriCore.DecisionLog)
@@ -51,7 +147,7 @@ function heat_boundary_from_table(catalog::FaceCatalog, entry::AbstractDict, ind
         throw(ArgumentError("$(label): unknown kind $(repr(kind)); available: temperature, heat_flux, convection"))
     end
     values = HEAT_KEYS[kind]
-    check_entry_keys(entry, Set(["name", "faces", "kind", values...]), label)
+    check_entry_keys(entry, Set(["name", "faces", "kind", "within", values...]), label)
     for key in values
         if !haskey(entry, key)
             throw(ArgumentError("$(label): kind = $(repr(kind)) needs $(join(values, " and "))"))
@@ -61,7 +157,16 @@ function heat_boundary_from_table(catalog::FaceCatalog, entry::AbstractDict, ind
     push!(log, NuriCore.SettingDecision("heat.$(name).faces", entry["faces"], :user, faces_text(catalog, numbers)))
     arguments = [Float64(entry[key]) for key in values]
     condition = kind == "temperature" ? FixedWallTemperature(arguments...) : kind == "heat_flux" ? WallHeatFlux(arguments...) : WallConvection(arguments...)
-    return HeatBoundary(name, numbers, condition)
+    within = nothing
+    if haskey(entry, "within")
+        corners = entry["within"]
+        if length(corners) != 2 || any(corner -> length(corner) != 3, corners)
+            throw(ArgumentError("$(label): within needs two corners [[x, y, z], [x, y, z]] in m"))
+        end
+        first_corner, second_corner = map(corner -> Tuple(Float64.(corner)), corners)
+        within = (min.(first_corner, second_corner), max.(first_corner, second_corner))
+    end
+    return HeatBoundary(name, numbers, condition, within)
 end
 
 """
@@ -91,9 +196,13 @@ function solve_heat_case(solve, simulation::AbstractInternalFlow, settings, log:
     return solution
 end
 
-solve_fluid_heat(simulation::AbstractInternalFlow, settings) =
-    solve_internal_heat(simulation, settings.boundaries; conductivity=settings.conductivity, specific_heat=settings.specific_heat,
-                        port_temperatures=settings.temperatures)
+function solve_fluid_heat(simulation::AbstractInternalFlow, settings)
+    if settings.buoyancy !== nothing
+        return buoyant_solution(simulation)
+    end
+    return solve_internal_heat(simulation, settings.boundaries; conductivity=settings.conductivity, specific_heat=settings.specific_heat,
+                               port_temperatures=settings.temperatures)
+end
 
 function heat_report(solution::HeatSolution, table::AbstractDict)
     report = Pair{String, Float64}[]
@@ -104,6 +213,9 @@ function heat_report(solution::HeatSolution, table::AbstractDict)
         mean, lowest, highest = solution.wall_temperatures_K[index]
         push!(report, "$(boundary.name)_heat_W" => solution.wall_heat_W[index], "$(boundary.name)_temperature_mean_K" => mean,
               "$(boundary.name)_temperature_min_K" => lowest, "$(boundary.name)_temperature_max_K" => highest)
+    end
+    for (boundary, radiated) in zip(solution.boundaries, solution.wall_radiation_W)
+        push!(report, "$(boundary.name)_radiation_W" => radiated)
     end
     push!(report, "heat_balance_W" => solution.balance_W)
     for probe in get(table, "probes", Any[])

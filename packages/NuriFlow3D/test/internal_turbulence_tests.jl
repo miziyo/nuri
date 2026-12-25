@@ -94,6 +94,16 @@ const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "st
         @test NuriFlow3D.side_convection(model, simulation.scheme, u, cell, 1, 2, h, 1000, 0x3f, (1.0, 1.0, 1.0)) == 0
     end
 
+    @testset "들어오는 난류가 약할 때의 처음 값" begin
+        # 들어오는 난류의 점성이 유체의 점성보다 작으면 그 값에서, 아니면 관 유동의 평균에서 시작한다.
+        uniform = FluidRegion(pipe, [FlowPort("in", pipe, [3]; velocity=speed), FlowPort("out", pipe, [2]; pressure=0.0)])
+        first_energy(; changes...) = maximum(InternalFlowSimulation(uniform, diameter / 8; nu=nu, reference_velocity=speed, reference_length=diameter,
+                                                                    turbulence=true, changes...).turbulence.k)
+        @test first_energy(; turbulence_intensity=1e-4, turbulence_length=0.1 * nu / speed) ≈ 1.5 * (1e-4 * speed)^2
+        @test first_energy(; turbulence_intensity=0.05, turbulence_length=0.1 * diameter) > 1e-3 * speed^2
+        @test first_energy() > 1e-3 * speed^2
+    end
+
     simulation = InternalFlowSimulation(region, diameter / 10; nu=nu, reference_velocity=speed, reference_length=diameter, turbulence=true)
 
     @testset "묶은 QUICK" begin
@@ -187,8 +197,9 @@ const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "st
         for depth in (0.4, 1.0, 3.0)
             # 옆벽 (z 방향)에서 `depth`칸, 가상의 벽 조각에서 1.5칸 떨어진 점을 읽는다.
             center = (0.02, -1.5 * h, -diameter / 2 + depth * h)
-            weights, film = NuriFlow3D.turbulent_patch(simulation, solved, numbers, center, (0.0, -1.0, 0.0), nu / 7)
-            cells = [(findfirst(==(number), numbers), weight) for (number, weight) in weights]
+            sample = NuriFlow3D.wall_temperature_sample(simulation, solved, numbers, center, (0.0, -1.0, 0.0))
+            film = NuriFlow3D.thermal_film(simulation, sample, nu / 7)
+            cells = [(findfirst(==(number), numbers), weight) for (number, weight) in sample.weights]
             distance = sum(weight * (NuriFlow3D.cell_center(grid, cell)[2] - center[2]) for (cell, weight) in cells)
             @test distance ≈ 1.5 * h rtol = 1e-6
             # 속도의 크기는 흐름의 벽 법칙이 같은 자리에서 쓰는 값과 같다.
@@ -259,6 +270,40 @@ const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "st
         end
     end
 
+    @testset "시간에 따라 변하는 난류" begin
+        table(pairs...) = Dict{String, Any}(pairs...)
+        shape = joinpath(@__DIR__, "..", "..", "..", "examples", "openfoam_tutorials", "shapes", "cavity.step")
+        # 멈춘 유체가 뚜껑에 끌려 흐르기 시작한다. 0.05초 뒤의 속도를 시간 단계를 바꿔 푼다.
+        started(cfl; steps...) = run_flow3d(table("fluid" => table("viscosity" => 1e-5), "geometry" => table("step" => shape),
+            "wall" => [table("faces" => ["flow.side.top"], "velocity" => [1.0, 0.0, 0.0])],
+            "symmetry" => table("faces" => ["flow.start", "flow.end"]), "grid" => table("cell_size" => 0.0025),
+            "turbulence" => table("model" => "realizable_k_epsilon"),
+            "time" => table("mode" => "transient", "initial" => "rest", "end_time" => 0.05, "cfl" => cfl)))
+        long, short = started(0.5), started(0.05)
+        @test long.simulation.turbulence.sweeps !== nothing
+        speed = maximum(abs, short.simulation.u)
+        @test maximum(abs, long.simulation.u - short.simulation.u) < 0.02 * speed
+        @test maximum(abs, long.simulation.turbulence.k - short.simulation.turbulence.k) < 0.05 * maximum(short.simulation.turbulence.k)
+        # 남긴 흐름을 읽은 뒤에는 난류 에너지도 마지막 값으로 돌아온다.
+        last_energy = copy(long.simulation.turbulence.k)
+        means = NuriFlow3D.each_frame(shown -> sum(shown.turbulence.k), long.simulation, long.history)
+        @test !allequal(means)
+        @test long.simulation.turbulence.k == last_energy
+        # 되풀이로 푼 값은 음해법의 식을 만족한다: 확산만 있는 k의 식
+        simulation, model = long.simulation, long.simulation.turbulence
+        cells = model.free_cells
+        before, after = copy(model.k), copy(model.k)
+        sinks = zeros(size(before))
+        damping(cell) = NuriFlow3D.transport_damping(model, cell, simulation.grid.h, simulation.nu, 1.0)
+        dt = 1 / maximum(damping, cells)
+        diffusion(field, cell) = NuriFlow3D.scalar_diffusion(field, model, cell, simulation.grid.h, simulation.nu, 1.0)
+        for cell in cells
+            after[cell] = before[cell] + dt * diffusion(before, cell) / (1 + dt * damping(cell))
+        end
+        NuriFlow3D.sweep_scalar!(before, after, simulation, model, dt, 1.0, sinks, cells)
+        @test maximum(cell -> abs(after[cell] - before[cell] - dt * diffusion(after, cell)), cells) < 0.01 * maximum(before)
+    end
+
     @testset "케이스 파일" begin
         table(pairs...) = Dict{String, Any}(pairs...)
         case(reynolds_number) = table(
@@ -295,7 +340,7 @@ const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "st
                         params -> params["turbulence"] = table("name" => "x"),
                         params -> begin
                             params["turbulence"] = table("model" => "realizable_k_epsilon")
-                            params["time"]["mode"] = "transient"
+                            params["grid"]["type"] = "octree"
                         end)
             params = case(1e5)
             change!(params)
@@ -323,7 +368,7 @@ const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "st
         end
         # 켤 수 없는 흐름에서는 까닭을 적고 끈다.
         log = NuriFlow3D.NuriCore.DecisionLog()
-        obstacle = NuriFlow3D.turbulence_obstacle(; circuit=true, transient=false, octree=false)
+        obstacle = NuriFlow3D.turbulence_obstacle(; circuit=true, octree=false)
         @test !NuriFlow3D.turbulence_from_table(table(), 1e5, obstacle, log).model
         @test occursin("1D 회로", log.decisions[end].reason)
 
@@ -341,8 +386,10 @@ const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "st
         plan(; options...) = NuriFlow3D.plan_internal_flow(heated; options...)
         @test plan().cell_size ≈ diameter / NuriFlow3D.AUTO_CELLS_ACROSS_PORT rtol = 1e-3
         # 층류로 풀 때는 얇은 층에 맞춘 가는 칸을 쓴다.
-        @test !plan(; adjustable_inflow=true).turbulence.model
-        @test plan(; adjustable_inflow=true).cell_size < diameter / 40
+        @test !plan(; adjustable_inflow=true, inflow_history=true).turbulence.model
+        @test plan(; adjustable_inflow=true, inflow_history=true).cell_size < diameter / 40
+        # 1D 회로가 정한 유량이 시간에 따라 변하지 않으면 난류 모형을 쓴다.
+        @test plan(; adjustable_inflow=true).turbulence.model
     end
 
     @testset "거친 칸의 답에서 시작하기" begin

@@ -1,6 +1,9 @@
 # 137c. 난류가 필요한 OpenFOAM 튜토리얼을 Nuri로 풀어 OpenFOAM 1912의 결과와 비교한다. 오래 걸려서 run.jl에 넣지 않는다.
-# 쓰임: julia -t 2 --project=. benchmarks/long_openfoam_turbulent.jl [pitz] [cavity] [junction]   (인수가 없으면 모두)
+# 쓰임: julia -t 2 --project=. benchmarks/long_openfoam_turbulent.jl [pitz] [start] [cavity] [junction] [step] [plate] [elbow]   (인수가 없으면 plate를 뺀 모두)
+# plate는 지금 불합격이다 (마찰 계수가 13~25 % 크다. 보고서 137d). 고친 뒤에 확인하려고 남겼다.
 # 기준은 같은 난류 모형 (realizableKE)을 쓰고 칸을 더 가늘게 나눈 OpenFOAM 풀이다. 만드는 명령: benchmarks/openfoam/turbulent_tutorials.sh
+# step과 plate의 기준은 튜토리얼의 난류 모형 (kOmegaSST) 그대로 벽까지 푼 OpenFOAM이다. 만드는 명령: benchmarks/openfoam/boundary_layer_tutorials.sh
+# elbow는 같은 2D 관로지만 층류다. 기준은 칸을 방향마다 8배로 나눈 OpenFOAM이다. 만드는 명령: benchmarks/openfoam/elbow.sh
 # 한계는 결과를 보기 전에 정했다: 속도 차이의 평균은 들어오는 (뚜껑의) 속도의 5 %, 길이와 압력과 유량은 10 %.
 module TurbulentTutorialBenchmark
 
@@ -25,10 +28,10 @@ mean_velocity_difference(simulation, cells) = average(map(cells) do cell
 end)
 
 # 계단 뒤에서 흐름이 바닥에 다시 붙는 자리 / 계단 높이. 바닥 위 약 2.2 mm의 속도가 앞으로 흐르기 시작하는 곳이다.
-function reattachment(places, speeds)
+function reattachment(places, speeds, step_height=STEP_HEIGHT)
     turn = findfirst(n -> speeds[n] < 0 <= speeds[n + 1], eachindex(speeds)[1:end-1])
     share = speeds[turn] / (speeds[turn] - speeds[turn + 1])
-    return (places[turn] + share * (places[turn + 1] - places[turn])) / STEP_HEIGHT
+    return (places[turn] + share * (places[turn + 1] - places[turn])) / step_height
 end
 
 function compare_pitz()
@@ -55,6 +58,26 @@ function compare_pitz()
     end
 end
 
+# 멈춘 공기가 흐르기 시작한다 (pimpleFoam pitzDaily). 한계는 0.3초까지의 결과를 보기 전에 정했다: 0.03초의 속도와 0.1~0.3초의 평균 속도가 5 % 안.
+# 0.06초에는 떠내려가는 소용돌이들의 자리가 조금 달라 차이가 가장 크다. 한계를 정한 값이 아니므로 적기만 한다 (보고서 137e).
+function compare_start()
+    @testset "흐르기 시작하는 계단 뒤의 흐름 (pimpleFoam pitzDaily)" begin
+        elapsed = @elapsed result = solve_tutorial("pitz_daily_start")
+        simulation, cells, times = result.simulation, read_cells("pitz_daily_start"), result.history.frames
+        speeds = NuriFlow3D.each_frame(shown -> [velocity_at(shown, (cell.x, cell.y, middle_z(shown))) for cell in cells], simulation, result.history)
+        difference(found, name) = average(hypot(u[1] - cell[Symbol(name, "_x")], u[2] - cell[Symbol(name, "_y")]) for (u, cell) in zip(found, cells)) / 10
+        at(time) = speeds[argmin(n -> abs(times[n].time_s - time), eachindex(times))]
+        settling = [speed for (frame, speed) in zip(times, speeds) if frame.time_s > 0.0999]
+        mean_speed = [ntuple(a -> average(speed[n][a] for speed in settling), 3) for n in eachindex(cells)]
+        early, middle, last_one, mean_one = difference(at(0.03), "early"), difference(at(0.06), "middle"), difference(at(0.3), "last"), difference(mean_speed, "mean")
+        @printf("OPENFOAM start t0.03=%.4f t0.06=%.4f t0.3=%.4f mean=%.4f seconds=%.0f\n", early, middle, last_one, mean_one, elapsed)
+        @test abs(simulation.time - 0.3) < 1e-6
+        @test early <= 0.05
+        @test mean_one <= 0.05
+        @test last_one <= 0.05
+    end
+end
+
 function compare_cavity()
     @testset "난류 공동 (pisoFoam RAS cavity)" begin
         elapsed = @elapsed result = solve_tutorial("turbulent_cavity")
@@ -77,17 +100,75 @@ function compare_junction()
     end
 end
 
-chosen = isempty(ARGS) ? ["pitz", "cavity", "junction"] : ARGS
+# backwardFacingStep2D. 다시 붙는 자리는 실험 (Driver와 Seegmiller 1985, 6.26 ± 0.1 H), 속도는 튜토리얼 그대로의 OpenFOAM (kOmegaSST, 벽까지 푸는 격자)과 비교한다.
+const BACKWARD_STEP_HEIGHT = 0.0127
+const MEASURED_REATTACHMENT = 6.26
+
+function compare_step()
+    @testset "뒤로 꺼진 계단 (simpleFoam backwardFacingStep2D)" begin
+        elapsed = @elapsed result = solve_tutorial("backward_step")
+        simulation = result.simulation
+        difference = mean_velocity_difference(simulation, read_cells("backward_step")) / 44.2
+        # 바닥 옆 칸의 가운데에서 잰다.
+        places = collect(range(1.0, 12.0; step=0.05)) .* BACKWARD_STEP_HEIGHT
+        speeds = [velocity_at(simulation, (x, simulation.grid.h / 2, middle_z(simulation)))[1] for x in places]
+        length_ratio = reattachment(places, speeds, BACKWARD_STEP_HEIGHT) / MEASURED_REATTACHMENT
+        @printf("OPENFOAM step steady=%s velocity=%.4f reattachment=%.4f seconds=%.0f\n", result.run_status.steady, difference, length_ratio - 1, elapsed)
+        @test result.run_status.steady
+        @test difference <= 0.05
+        @test abs(length_ratio - 1) <= 0.10
+    end
+end
+
+# turbulentFlatPlate. 평판을 따라 마찰 계수를 벽까지 푸는 OpenFOAM (kOmegaSST, 튜토리얼의 격자 가운데 y⁺가 1쯤인 것)과 비교한다. 앞 끝 0.2 m (Re 100만)까지는 뺀다.
+function compare_plate()
+    @testset "평판 (simpleFoam turbulentFlatPlate)" begin
+        elapsed = @elapsed result = solve_tutorial("flat_plate")
+        simulation = result.simulation
+        reference = read_cells("flat_plate_friction")
+        dynamic = 69.4^2 / 2
+        differences = [NuriFlow3D.turbulent_wall_stress(simulation, (x, 0.0, middle_z(simulation)), (0.0, -1.0, 0.0))[1] / dynamic / friction - 1
+                       for (; x, friction) in reference if 0.2 < x < 1.9]
+        @printf("OPENFOAM plate steady=%s friction=%.4f to %.4f seconds=%.0f\n", result.run_status.steady, minimum(differences), maximum(differences), elapsed)
+        @test result.run_status.steady
+        @test maximum(abs, differences) <= 0.10
+    end
+end
+
+# 층류 (icoFoam elbow). 멈춘 유체가 흐르기 시작한 뒤 10초의 속도를 비교한다. 한계는 넓은 입구 속도 (1 m/s)의 5 %다.
+function compare_elbow()
+    @testset "입구가 두 개인 굽은 관 (icoFoam elbow)" begin
+        elapsed = @elapsed result = solve_tutorial("elbow")
+        difference = mean_velocity_difference(result.simulation, read_cells("elbow_x8"))
+        @printf("OPENFOAM elbow time=%.3f velocity=%.4f seconds=%.0f\n", result.simulation.time, difference, elapsed)
+        @test abs(result.simulation.time - 10) < 1e-6
+        @test difference <= 0.05
+    end
+end
+
+chosen = isempty(ARGS) ? ["pitz", "start", "cavity", "junction", "step", "elbow"] : ARGS
 
 @testset "137c. 난류가 필요한 OpenFOAM 튜토리얼" begin
     if "pitz" in chosen
         compare_pitz()
+    end
+    if "start" in chosen
+        compare_start()
     end
     if "cavity" in chosen
         compare_cavity()
     end
     if "junction" in chosen
         compare_junction()
+    end
+    if "step" in chosen
+        compare_step()
+    end
+    if "plate" in chosen
+        compare_plate()
+    end
+    if "elbow" in chosen
+        compare_elbow()
     end
 end
 

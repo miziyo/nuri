@@ -78,10 +78,60 @@ end
 end
 
 """
+    moist_air_source_balance(component, air, p_a, p_b, mass_flow, energy_flow_a, energy_flow_b, ht_I, x_I, temperatures)
+        -> (에너지 균형 식, 나가는 온도와 등엔트로피 식의 묶음)
+
+원천의 에너지 균형과, 있으면 나가는 온도·등엔트로피 식의 잔차다 (식은 `moist_air_source_equations`).
+temperatures는 (T_out,A, T_out,B, T_in,A, T_in,B) 가운데 있는 것이고 x_I는 비습도 또는 혼합 조성이다.
+"""
+@inline function moist_air_source_balance(component, air, pressure_a, pressure_b, mass_flow, energy_flow_a,
+        energy_flow_b, inner_total_enthalpy, inner_humidity, temperatures)
+    area_a = component.area_a_m2
+    area_b = component.area_b_m2
+    if !component.outlet_temperatures
+        return energy_flow_a + energy_flow_b, ()
+    end
+
+    # 나가는 온도의 전엔탈피 식.
+    scale = moist_air_enthalpy_scale(air)
+    outlet_temperature_a = temperatures[1]
+    outlet_temperature_b = temperatures[2]
+    outlet_equation_a = (moist_air_inner_total_enthalpy(air, pressure_a, outlet_temperature_a, inner_humidity,
+        mass_flow, area_a) - inner_total_enthalpy) / scale
+    outlet_equation_b = (moist_air_inner_total_enthalpy(air, pressure_b, outlet_temperature_b, inner_humidity,
+        mass_flow, area_b) - inner_total_enthalpy) / scale
+    if !component.isentropic
+        return energy_flow_a + energy_flow_b, (outlet_equation_a, outlet_equation_b)
+    end
+
+    # 등엔트로피 식과 일률.
+    inlet_temperature_a = temperatures[3]
+    inlet_temperature_b = temperatures[4]
+    entropy_a = moist_air_isentropic_difference(air, pressure_a, inlet_temperature_a, pressure_b,
+        outlet_temperature_b, inner_humidity)
+    entropy_b = moist_air_isentropic_difference(air, pressure_b, inlet_temperature_b, pressure_a,
+        outlet_temperature_a, inner_humidity)
+    if mass_flow >= 0
+        inlet_total_enthalpy = moist_air_inner_total_enthalpy(air, pressure_a, inlet_temperature_a, inner_humidity,
+            mass_flow, area_a)
+        power = mass_flow * (inner_total_enthalpy - inlet_total_enthalpy)
+    else
+        inlet_total_enthalpy = moist_air_inner_total_enthalpy(air, pressure_b, inlet_temperature_b, inner_humidity,
+            mass_flow, area_b)
+        power = -mass_flow * (inner_total_enthalpy - inlet_total_enthalpy)
+    end
+    return energy_flow_a + energy_flow_b + power, (outlet_equation_a, outlet_equation_b, entropy_a, entropy_b)
+end
+
+# 원천 변수 묶음에서 앞 K개를 뺀 나머지 (내부 온도)다.
+@inline source_temperatures(variables::NTuple{M, Any}, ::Val{K}) where {M, K} =
+    ntuple(k -> variables[K + k], Val(M - K))
+
+"""
     moist_air_source_equations(component, variables, source_equation)
 
 원천의 식을 반환한다. variables는 (p_A, T_A, x_A, p_B, T_B, x_B, 내부 미지수…) 순서의 이중수다.
-- 식 1: source_equation(variables) (압력 차 또는 유량),
+- 식 1: source_equation(p_A, p_B, ṁ, x_w,I, 내부 온도) (압력 차 또는 유량),
 - 식 2: Φ_A + Φ_B + P = 0,
 - 식 3~6: A 대류 (ṁ, Φ_A, ṁ_w)와 B 대류 (−ṁ, Φ_B, −ṁ_w), 면적은 S_A와 S_B,
 - 식 7, 8 (나가는 온도가 있을 때): h(T_out,A) + (R T_out,A/p_A)|…|(ṁ/S_A)²/2 = ht_I, B도 같다 (c_p,a,atm으로 나눔),
@@ -109,44 +159,11 @@ ht_in,A = h(T_in,A) + (R T_in,A/p_A)|…|(ṁ/S_A)²/2다. `:none`이면 P = 0�
         energy_flow_b, -vapor_flow, inner_total_enthalpy, inner_humidity)
     common = (energy_a, vapor_a, energy_b, vapor_b)
 
-    if !component.isentropic
-        balance_equation = energy_flow_a + energy_flow_b
-        if !component.outlet_temperatures
-            return (source_equation(variables), balance_equation, common...)
-        end
-    end
-
-    # 나가는 온도의 전엔탈피 식.
-    scale = moist_air_enthalpy_scale(air)
-    outlet_temperature_a = variables[13]
-    outlet_temperature_b = variables[14]
-    outlet_equation_a = (moist_air_inner_total_enthalpy(air, pressure_a, outlet_temperature_a, inner_humidity,
-        mass_flow, area_a) - inner_total_enthalpy) / scale
-    outlet_equation_b = (moist_air_inner_total_enthalpy(air, pressure_b, outlet_temperature_b, inner_humidity,
-        mass_flow, area_b) - inner_total_enthalpy) / scale
-    if !component.isentropic
-        return (source_equation(variables), balance_equation, common..., outlet_equation_a, outlet_equation_b)
-    end
-
-    # 등엔트로피 식과 일률.
-    inlet_temperature_a = variables[15]
-    inlet_temperature_b = variables[16]
-    entropy_a = moist_air_isentropic_difference(air, pressure_a, inlet_temperature_a, pressure_b,
-        outlet_temperature_b, inner_humidity)
-    entropy_b = moist_air_isentropic_difference(air, pressure_b, inlet_temperature_b, pressure_a,
-        outlet_temperature_a, inner_humidity)
-    if mass_flow >= 0
-        inlet_total_enthalpy = moist_air_inner_total_enthalpy(air, pressure_a, inlet_temperature_a, inner_humidity,
-            mass_flow, area_a)
-        power = mass_flow * (inner_total_enthalpy - inlet_total_enthalpy)
-    else
-        inlet_total_enthalpy = moist_air_inner_total_enthalpy(air, pressure_b, inlet_temperature_b, inner_humidity,
-            mass_flow, area_b)
-        power = -mass_flow * (inner_total_enthalpy - inlet_total_enthalpy)
-    end
-    balance_equation = energy_flow_a + energy_flow_b + power
-    return (source_equation(variables), balance_equation, common..., outlet_equation_a, outlet_equation_b,
-        entropy_a, entropy_b)
+    temperatures = source_temperatures(variables, Val(12))
+    balance_equation, temperature_equations = moist_air_source_balance(component, air, pressure_a, pressure_b,
+        mass_flow, energy_flow_a, energy_flow_b, inner_total_enthalpy, inner_humidity, temperatures)
+    return (source_equation(pressure_a, pressure_b, mass_flow, inner_humidity, temperatures), balance_equation,
+        common..., temperature_equations...)
 end
 
 # 원천의 공통 조립: 내부 미지수 개수 I에 맞추어 이중수를 만든다.
@@ -214,15 +231,20 @@ initial_internals(component::PressureSourceMA) = moist_air_source_start(componen
 limit_newton_step!(component::PressureSourceMA, view, p, step) =
     limit_moist_air_source_step!(step, component.air, view, component_internals(component))
 
+"""
+    moist_air_source_law(component, air, view, point)
+
+원천의 식 1을 만드는 함수 f(p_A, p_B, ṁ, x_I, 내부 온도)다. x_I는 비습도 또는 혼합 조성이다.
+"""
+@inline function moist_air_source_law(component::PressureSourceMA, air, view, point)
+    differential_Pa = component.controlled ? input(point, view, 1) : component.pressure_differential_Pa
+    # p_B − p_A − Δp = 0.
+    return (pressure_a, pressure_b, mass_flow, x, temperatures) -> pressure_b - pressure_a - differential_Pa
+end
+
 @inline function evaluate!(residual, jacobian, component::PressureSourceMA, view, point, mode)
-    if component.controlled
-        differential_Pa = input(point, view, 1)
-    else
-        differential_Pa = component.pressure_differential_Pa
-    end
-    # 식 1: p_B − p_A − Δp = 0.
-    source_equation(variables) = variables[4] - variables[1] - differential_Pa
-    evaluate_moist_air_source!(residual, jacobian, component, view, point, source_equation)
+    evaluate_moist_air_source!(residual, jacobian, component, view, point,
+        moist_air_source_law(component, component.air, view, point))
     return nothing
 end
 
@@ -302,31 +324,29 @@ initial_internals(component::FlowRateSourceMA) = moist_air_source_start(componen
 limit_newton_step!(component::FlowRateSourceMA, view, p, step) =
     limit_moist_air_source_step!(step, component.air, view, component_internals(component))
 
-@inline function evaluate!(residual, jacobian, component::FlowRateSourceMA, view, point, mode)
-    air = component.air
-    if component.controlled
-        flow_value = input(point, view, 1)
-    else
-        flow_value = component.flow_value
-    end
-    # 식 1: ṁ − 지정 유량 = 0 (부피 유량은 ṁ − V ρ = 0).
-    function source_equation(variables)
-        mass_flow = variables[7]
+@inline function moist_air_source_law(component::FlowRateSourceMA, air, view, point)
+    flow_value = component.controlled ? input(point, view, 1) : component.flow_value
+    # ṁ − 지정 유량 = 0 (부피 유량은 ṁ − V ρ = 0).
+    return function (pressure_a, pressure_b, mass_flow, x, temperatures)
         if !component.volumetric
             return mass_flow - flow_value
         end
         if !component.actual_conditions
             return mass_flow - flow_value * component.standard_density_kg_m3
         end
-        gas_constant = moist_air_gas_constant(air, variables[12])
+        gas_constant = moist_air_gas_constant(air, x)
         if flow_value >= 0
-            outlet_density = variables[4] / (gas_constant * variables[14])
+            outlet_density = pressure_b / (gas_constant * temperatures[2])
         else
-            outlet_density = variables[1] / (gas_constant * variables[13])
+            outlet_density = pressure_a / (gas_constant * temperatures[1])
         end
         return mass_flow - flow_value * outlet_density
     end
-    evaluate_moist_air_source!(residual, jacobian, component, view, point, source_equation)
+end
+
+@inline function evaluate!(residual, jacobian, component::FlowRateSourceMA, view, point, mode)
+    evaluate_moist_air_source!(residual, jacobian, component, view, point,
+        moist_air_source_law(component, component.air, view, point))
     return nothing
 end
 
@@ -466,24 +486,10 @@ end
     vapor_b = variables[12]
     inner_total_enthalpy = variables[13]
     inner_humidity = variables[14]
-    pressure_drop = pressure_a - pressure_b
-    nominal_flow_squared = component.nominal_mass_flow_kg_s^2
 
     # 식 1: 압력 법칙의 역함수 꼴 ṁ_A − g(p_A − p_B) = 0.
-    if component.nominal_density_kg_m3 > 0
-        volume_a = moist_air_gas_constant(air, variables[3]) * variables[2] / pressure_a
-        volume_b = moist_air_gas_constant(air, variables[6]) * variables[5] / pressure_b
-        average_volume = (volume_a + volume_b) / 2
-        inflow_volume = pressure_drop >= 0 ? volume_a : volume_b
-        coefficient = component.nominal_pressure_drop_Pa * component.nominal_density_kg_m3 / nominal_flow_squared *
-            inflow_volume
-        scale = component.laminar_mass_flow_kg_s * average_volume / inflow_volume
-        flow_equation = flow_a - inverse_quadratic_value(pressure_drop, coefficient, scale)
-    else
-        coefficient = component.nominal_pressure_drop_Pa / nominal_flow_squared
-        flow_equation = flow_a - inverse_quadratic_value(pressure_drop, coefficient,
-            component.laminar_mass_flow_kg_s)
-    end
+    flow_equation = flow_a - moist_air_resistance_flow(component, air, pressure_a, variables[2], variables[3],
+        pressure_b, variables[5], variables[6])
 
     # 식 2~4: 질량, 수증기, 에너지 균형.
     removed_vapor, removed_energy = moisture_separator_removal(component, variables)

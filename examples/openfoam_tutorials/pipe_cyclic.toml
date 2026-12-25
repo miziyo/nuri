@@ -1,0 +1,33 @@
+# OpenFOAM 튜토리얼 simpleFoam/pipeCyclic: 돌면서 들어오는 흐름의 곧은 관 (지름 1 m, 길이 10 m, 레이놀즈 수 1e6).
+# 튜토리얼은 90° 조각에 회전 대칭을 주지만, 여기서는 전체 관을 푼다.
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/pipe_cyclic.toml
+[case]
+name = "pipe_cyclic"
+solver = "flow3d"
+
+[fluid]
+viscosity = 1e-6
+density = 1.0
+
+[geometry]
+step = "examples/openfoam_tutorials/shapes/pipe_cyclic.step"
+
+[[port]]
+name = "in"
+faces = ["flow.start"]
+type = "inflow"
+velocity = 1.0
+profile = "uniform"
+swirl = -2.0          # rad/s. 벽 옆에서 도는 속도가 1 m/s
+
+[[port]]
+name = "out"
+faces = ["flow.end"]
+type = "outflow"
+
+[grid]
+cell_size = 0.05
+
+[turbulence]
+intensity = 0.05
+mixing_length = 0.5

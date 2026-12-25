@@ -45,18 +45,48 @@ function WallForceSampler(simulation::AbstractInternalFlow, faces=nothing; cente
     return WallForceSampler{value_index_type(simulation)}(patches, (Float64(center[1]), Float64(center[2]), Float64(center[3])))
 end
 
-# 벽 면의 삼각형을 칸보다 작게 나누고, 같은 칸에 있고 방향이 비슷한 조각을 하나로 모은다: (넓이 × 중심, 넓이 벡터, 넓이)의 목록
-function wall_pieces(simulation::AbstractInternalFlow, numbers)
+# 벽 면의 삼각형을 칸보다 작게 나누고, 같은 칸에 있고 방향이 비슷한 조각을 하나로 모은다: (넓이 × 중심, 넓이 벡터, 넓이)의 목록.
+# `cuts`의 (축, 좌표) 평면에서 삼각형을 먼저 자르고, 중심이 `keep`에 맞는 것만 모은다.
+function wall_pieces(simulation::AbstractInternalFlow, numbers; cuts=(), keep=Returns(true))
     catalog = simulation.region.wall_region.catalog
     chosen = Set(numbers)
     h = smallest_cell_size(simulation)
     groups = Dict{NTuple{8, Int}, Tuple{NTuple{3, Float64}, NTuple{3, Float64}, Float64}}()
     for (triangle, face) in zip(catalog.triangles, catalog.triangle_face)
         if face in chosen
-            gather_triangle!(point -> local_cell_size(simulation, point), groups, map(vertex -> catalog.vertices[vertex], triangle), face, h)
+            parts = [Tuple(map(vertex -> Tuple(Float64.(catalog.vertices[vertex])), triangle))]
+            for (axis, level) in cuts
+                parts = [part for whole in parts for part in cut_triangle(whole, axis, level)]
+            end
+            for part in parts
+                if keep(triangle_center(part))
+                    gather_triangle!(point -> local_cell_size(simulation, point), groups, part, face, h)
+                end
+            end
         end
     end
     return [groups[key] for key in sort!(collect(keys(groups)))]
+end
+
+triangle_center(triangle) = scale3(add3(add3(triangle[1], triangle[2]), triangle[3]), 1 / 3)
+
+# 삼각형을 평면 (축의 좌표 = level)에서 자른 삼각형의 목록. 도는 방향을 지킨다.
+function cut_triangle(triangle, axis::Integer, level::Real)
+    heights = map(point -> point[axis] - level, triangle)
+    if all(>=(0), heights) || all(<=(0), heights)
+        return [triangle]
+    end
+    # 혼자 다른 쪽에 있거나 평면 위에 있는 꼭짓점을 첫째로 돌린다.
+    first_one = something(findfirst(==(0), heights), findfirst(k -> count(j -> sign(heights[j]) == sign(heights[k]), 1:3) == 1, 1:3))
+    a, b, c = (triangle[mod1(first_one + k, 3)] for k in 0:2)
+    p, q, r = (heights[mod1(first_one + k, 3)] for k in 0:2)
+    if p == 0
+        middle = add3(b, scale3(sub3(c, b), q / (q - r)))
+        return [(a, b, middle), (a, middle, c)]
+    end
+    toward_b = add3(a, scale3(sub3(b, a), p / (p - q)))
+    toward_c = add3(a, scale3(sub3(c, a), p / (p - r)))
+    return [(a, toward_b, toward_c), (toward_b, b, c), (toward_b, c, toward_c)]
 end
 
 # 격자 종류마다 다른 것: 가장 작은 칸, 어떤 자리의 칸, 풀이 면의 집합, 값의 번호와 읽기
@@ -83,7 +113,7 @@ function gather_triangle!(size_at, groups, triangle, face::Integer, h::Real)
     if area == 0
         return groups
     end
-    center = scale3(add3(add3(triangle[1], triangle[2]), triangle[3]), 1 / 3)
+    center = triangle_center(triangle)
     local_h = size_at(center)
     key = (Int(face), round(Int, log2(local_h / h)), ntuple(d -> floor(Int, center[d] / local_h), 3)..., ntuple(d -> round(Int, 2 * vector[d] / area), 3)...)
     moment, total, total_area = get(groups, key, ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0), 0.0))
@@ -195,8 +225,11 @@ function fit_weights(distance_at, place, grid::StaggeredGrid, center, frame, h::
     # 두께에 칸이 하나뿐인 방향 (2D 흐름)으로는 값이 변하지 않으므로 칸의 가운데에서 맞춘다.
     center = ntuple(a -> grid.dims[a] == 1 ? grid.origin[a] + h / 2 : center[a], 3)
     focus = sub3(center, scale3(frame[3], (is_slope ? 1.0 : 1.5) * h))
-    # 칸이 넷보다 적은 방향에서는 있는 칸만 쓴다.
-    middle = ntuple(a -> grid.dims[a] < 4 ? 3 : clamp(round(Int, (focus[a] - grid.origin[a]) / h + 1.5), 4, grid.dims[a] - 1), 3)
+    # 대칭면 사이에 칸이 몇 개뿐인 축에서는 있는 칸만 읽는다.
+    middle = ntuple(3) do a
+        lowest, highest = grid.dims[a] >= 5 ? (4, grid.dims[a] - 1) : (2, grid.dims[a] + 1)
+        clamp(round(Int, (focus[a] - grid.origin[a]) / h + 1.5), lowest, highest)
+    end
     inside = interior_cells(grid)
     cells = CartesianIndex{3}[]
     rows = NTuple{8, Float64}[]

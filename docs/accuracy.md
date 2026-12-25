@@ -31,6 +31,11 @@
 | 껍질, 주름진 막 (wrinkled_sheet) | 약 30 s (요소 484개). CalculiX는 더 가는 격자로 몇 분이라 바로 견줄 수 없다 | 뉴턴 방법을 117번 되풀이한다. 주름의 방향이 크게 돈다 | 고칠 것 | 197j |
 | 작은 2D 자연 대류 (OpenFOAM 튜토리얼 BenardCells) | OpenFOAM의 약 4.5배 (300초까지 약 198 s 대 1000초까지 약 44 s, 비슷한 칸 수). 풀이한 시간을 맞추면 차이가 더 크다. 다른 계산과 함께 돌린 값이다 | 확산을 명시적으로 풀어 시간 단계가 작다. 칸마다의 계산도 느리다 | 고칠 것 | 195 |
 | 난류의 2D 관로 (OpenFOAM 튜토리얼 pitzDaily) | OpenFOAM의 약 5배 넘게 (200~300 s 대 10~60 s). 다른 계산과 함께 돌린 값이다 | 시간을 따라가며 정상 해를 찾는다. OpenFOAM의 SIMPLE은 시간 단계의 제한이 없다 | 고칠 것 | 137c |
+| 난류의 얇은 층이 있는 2D 관로 (backwardFacingStep2D) | 약 3,700 s (스레드 2개, 다른 계산과 함께 돌 때) (OpenFOAM 튜토리얼 약 70 s). 칸 수가 다르다 | 위와 같다 | 고칠 것 | 137d |
+| 돌면서 들어오는 관의 난류 (pipeCyclic) | 약 830 s (스레드 2개, 다른 계산과 함께 돌 때) (축대칭 OpenFOAM 약 60 s). Nuri는 전체 관을, OpenFOAM은 얇은 쐐기를 푼다 | 회전 대칭 경계와 축대칭이 없다 | 고칠 것 | 137f |
+| 회로 기판의 난류 자연 대류 (circuitBoardCooling) | 82초까지 약 2,000 s (스레드 2개, 다른 계산과 함께 돌 때). OpenFOAM 약 12 s | 시간을 따라가며 정상 해를 찾는다 | 고칠 것 | 137f |
+| 다공질이 든 관의 난류 (angledDuct) | 약 315 s (스레드 2개, 다른 계산과 함께 돌 때) (OpenFOAM explicit 약 10 s) | 위와 같다 | 고칠 것 | 137g |
+| 복사가 있는 방의 난류 자연 대류 (hotRadiationRoom) | 약 990 s (칸 25 cm, 칸 7,600개, 스레드 1개, 다른 계산과 함께 돌 때). OpenFOAM은 3,000번 되풀이에 약 20분 (칸 104,000개) | 시간을 따라가며 정상 해를 찾는다 | 고칠 것 | 137h |
 | 다공질 네모 뒤의 소용돌이 (OpenFOAM 튜토리얼 porousBlockage) | OpenFOAM의 약 19배 (150초까지 약 190 s 대 300초까지 약 20 s, 같은 칸. 풀이한 시간을 맞춘 비). 다른 계산과 함께 돌린 값이다 | 확산을 명시적으로 풀어 시간 단계가 짧고, 단계마다 압력 풀이를 두 번 한다. 2D 문제도 두께 방향으로 칸 두 개를 푼다 | 고칠 것 | 195b |
 | 점성이 변하는 유체와 원기둥 (offsetCylinder) | 1초까지 약 150 s (칸 5,120개), OpenFOAM은 2초까지 약 4 s (칸 1,800개). 칸 수와 끝 시각이 달라 배수는 적지 않는다 | 위와 같다 | 고칠 것 | 195b |
 | 둑을 넘는 물 (weirOverflow) | 40초까지 477 s (칸 0.75 m, 스레드 2개). OpenFOAM은 튜토리얼의 칸 (둑 위에서 1 m)으로 60초까지 95 s, 칸을 반으로 줄이면 약 16분 (스레드 1개). 다른 계산과 함께 돌린 값이다 | | 고칠 것 | 195h |
@@ -41,7 +46,9 @@
 | 열이 빨리 퍼지는 고체 (구리)와 유체를 가는 칸으로 함께 풀기 | 느려진다. 시간은 재지 않았다. 튜토리얼 multiRegionHeater는 느리지 않다 (97 s, 스레드 2개 대 OpenFOAM의 프로세서 시간 211 s) | 고체의 전도도 명시적으로 풀어서 시간 간격이 칸 크기의 제곱에 비례해 준다 | 고칠 것 | 195f |
 | 1D PID 제어 예제 | Simscape의 2.7~4.1배 (같은 PC, 작업 054) | 밀집 풀이 회로망은 입력이 있으면 출력이 입력에 바로 의존한다고 본다. 그래서 필요 없는 반복을 한다. 희소 풀이로 바꾸면 9.4 ms가 1.25 ms가 된다 | 고칠 것. 2026-12-24에도 코드가 같다 | `problems/054` 0.16 |
 | 1D 전동기 열 예제 | Simscape의 1.1~2.3배 (작업 054) | 반복 표 신호의 꺾인 점마다 적분을 다시 시작한다. 손실을 상수로 두면 22 ms가 1.5 ms가 된다 | 고칠 것. 그 뒤 다시 재지 않음 | `problems/054` 0.17 |
-| Simscape 예제 2개 (GammaStirlingEngine, PneumaticActuatorWithHumidity) | 200초 안에 끝나지 않아 멈췄다. Simscape의 시간은 재지 않았다 | | 원인 모름 | simscape-examples.md, 228 |
+| Simscape 예제, 끝나지 않는 것 4개 (GammaStirlingEngine, TwoPhaseFluidRefrigeration, VehicleHVACSystem, AircraftEnvironmentalControlSystem) | GammaStirlingEngine은 280초, TwoPhaseFluidRefrigeration은 200초, 나머지 둘은 약 30분 안에 끝나지 않아 멈췄다. Simscape의 시간은 재지 않았다 | | 원인 모름 | simscape-examples.md, 236 |
+| Simscape 예제, 1분 넘게 걸리는 것 | MedicalVentilatorWithLungModel 242 s (대부분 첫 번역 시간), PneumaticActuatorWithHumidity 약 130~154 s, EngineCoolingSystem 88 s, PneumaticActuationCircuit 88 s, BuildingVentilation 78 s. Simscape의 시간은 재지 않았다 | | 원인 모름 | 235, 236 |
+| 1D, 표본 블록 (정한 간격마다 값을 읽는 블록)이 있는 회로 | 표본 간격 1 ms로 10초를 푸는 유압 예제가 약 30 s. Simscape의 시간은 재지 않았다 | 표본마다 적분을 다시 시작한다 | 고칠 것 | 235 |
 | 다이오드 회로 `c21_shockley` | Simscape 시간의 1.10배 (같은 정확도에서 가장 나쁜 점) | 기록 단계의 보간 | 받아들임 | `tasks/050b` |
 
 큰 1D 모델과 충돌 해석의 속도는 다른 툴과 비교하지 않았다.
@@ -80,6 +87,11 @@
 | 외부 유동, 앞끝이 칸보다 가는 몸의 힘을 벽에서 잴 때 | 날개의 저항이 약 2배, 양력이 약 5% 작다 (칸 32개) | 앞끝의 큰 압력을 읽지 못한다 | 상자로 재면 된다 (`box_lower`, `box_upper`). 도는 영역과는 함께 쓸 수 없다 | 195i |
 | 도는 날개의 토크를 벽에서 잴 때 (mixerVessel2D) | 날개 0.0065, 통 0.0060 N·m (칸 1 mm). 같아야 하고, 각운동량으로 잰 0.0054보다 크다 | 칸 크기. 2 mm에서는 0.0074, 0.0059다 | 고칠 것 | 195i |
 | 난류, 뒤로 꺾인 턱 (pitzDaily) | 압력 회복이 OpenFOAM보다 +9.3%, 다시 붙는 자리 −5% (한계 10%). 속도 차이는 2.1% | | 합격 (한계에 가까움) | 137c |
+| 난류, 바람 속의 평판 (OpenFOAM 튜토리얼 turbulentFlatPlate, Re 100만~1000만) | 마찰 계수가 튜토리얼보다 6~21% 큼 (한계 10%). 정상 판정도 받지 못함. 계산에 약 2.7시간 걸림 | 얇은 경계층에 칸이 4~10개뿐이다. 칸을 절반으로 줄이면 뒤쪽의 차이가 절반쯤 된다. 앞쪽은 줄지 않고, 까닭은 모른다. 다음 후보: 벽에 맞춘 얇은 칸 | **불합격**, 열린 문제로 둠 | 137d |
+| 난류 자연 대류, 높고 얇은 틈 (OpenFOAM 튜토리얼 buoyantCavity) | 벽의 열이 실험보다 17% 큼 (칸 1.9 mm, 한계 10%). 칸 3.8 mm에서는 −4%지만 우연이다. 속도의 최댓값 +6~+8%, 온도 2% 안 | 확인하지 못함. 짐작: 벽의 점성층 안에서 k-ε 모형이 난류를 크게 봄. 다음 후보: 두 층 모형 | **불합격**, 열린 문제로 둠 | 137f |
+| 난류, 멈춘 공기가 턱을 지나 흐르기 시작함 (pimpleFoam pitzDaily) | 0.04~0.12초에 속도 차이가 가장 많게 10% (그 앞과 뒤는 3% 안) | 소용돌이의 자리가 조금 다르다. 칸을 절반으로 줄이면 차이가 절반이 됨 | 한계를 정하지 않은 값 | 137e |
+| 난류 자연 대류, 회로 기판 (OpenFOAM 튜토리얼 circuitBoardCooling) | 두꺼운 기판의 온도 상승이 OpenFOAM보다 28% 작음 (45.9 대 63.9 K, 한계 10%). 정상 판정도 받지 못함. 얇은 기판은 +2% | 확인하지 못함. 짐작: OpenFOAM의 벽 법칙에는 자연 대류가 없음. 세운 판의 식은 약 32 K | **불합격**, 열린 문제로 둠 | 137f |
+| 난류 자연 대류와 기체의 복사 (OpenFOAM 튜토리얼 hotRadiationRoom) | 바닥 +19%, 천장 +33%, 옆벽 −42%의 복사열 (한계 10%). 상자의 복사열은 −2%, 공기의 평균 온도는 +3.3 K | OpenFOAM의 벽 법칙에는 자연 대류가 없다 (Nuri에서 그 식을 끄면 −11~+7%). 판의 식과 견주면 상자의 대류 열은 Nuri +25%, OpenFOAM −73%다. Nuri의 +25%는 공기의 값을 온도 하나로 두기 때문이다 | **불합격**, 열린 문제로 둠 | 137h |
 | 난류, 곧은 관 | Prandtl 마찰 식과 +2.9~+5.3% (Re 2만~100만). Re 5000은 +13% | Re 1만 아래에서 오차가 커진다 | 합격 (Re 2만 위) | 137 |
 | 난류의 열전달, 데워지기 시작하는 자리 (Re 10만) | 10 D 관의 출구 온도 상승이 OpenFOAM보다 +1.9% (공기), +8.3% (물). 벽까지 푼 2차원 참고 계산보다는 −8.4%, −5.7% | 벽 법칙은 벽 옆의 온도가 이미 발달했다고 본다. 첫 1~2 D의 열전달이 작게 나온다 | 합격 (한계 10%), 물은 한계에 가까움 | 137b |
 | 시간에 따라 변하는 관 흐름 | OpenFOAM과 2.2~2.6% | 칸을 줄여도 줄지 않는다 | 원인 모름 | 192 |
@@ -185,11 +197,11 @@
 | 기어 변속기 C7 | 3.2e-5 | Simscape의 기본 안정화 강성. 강성을 키운 기록과는 4e-9 | 받아들임 | 219b |
 | Simple Gear BL8, 신호 지연 D3 | 9.7e-3, 3.5e-3 | Simscape 쪽의 오차. 독립 기준해와는 2e-9, 1.5e-8 | 받아들임 | 1절 |
 | Cam and Follower (AB-PB) | 토크의 부호가 반대 | Simscape의 일률이 맞지 않음 | 받아들임 (사용자 결정) | 1절 |
-| Simscape 예제, 떠다니는 물방울 (SimpleDehumidifier, PipeFlowWithEntrainedWaterDroplets) | 1.2, 8.6e-2 | 습공기에 떠다니는 물방울이 없다 | 고칠 것 | simscape-examples.md, 228 |
+| Simscape 예제, 조금 다른 것 (EngineCoolingSystem, WaterHammerEffect, MedicalVentilatorWithLungModel) | 1.3e-4, 2.6e-4, 6.4e-4 (한계 1e-4). 인공호흡기는 압축기가 켜지는 짧은 순간의 온도만 약 0.002 K 다르다 | 엔진 냉각은 정답 쪽의 허용 오차 1e-3 탓으로 보이지만 확인하지 않았다. 나머지 둘은 모름 | 원인 모름 | simscape-examples.md, 236 |
 | Simscape 예제, 시작 상태 (BandLimitedOpAmp, ConfiguringHardStopsPreloadedSpring, InterpretingAngleDiscsOnCompliantShaft) | 0.36, 1.0, 1.1 | 교류의 주기 정상 상태나 정한 힘과 토크에서 시작하지 못한다 | 고칠 것 | simscape-examples.md, 228 |
 | Simscape 예제, 미분 회로 (OpAmpCircuitDifferentiator) | 7.0 | 커패시터의 직렬 저항이 1e-6 Ω이라 상태의 작은 오차가 출력에서 커진다 | 고칠 것 | simscape-examples.md, 228 |
 | Simscape 예제, 철벽에 붙는 자석 (PermanentMagnetOnWall) | 0.92. 불안정한 평형에서 벗어나는 순간이 약 0.06초 다름. 자라는 비율은 같다 | 아주 작은 처음 차이가 순간을 정한다고 본다 | 받아들임 | simscape-examples.md, 228 |
-| Simscape 예제, 아직 풀지 못한 36개 | 비교하지 못함. 이 가운데 2개는 위의 느린 예제다 | 실제 기체의 물성표, 습공기의 미량 기체, 시작 순간의 풀이 등. 까닭마다의 이름은 `simscape-examples.md`에 있다 | 고칠 것 | simscape-examples.md, 228 |
+| Simscape 예제, 아직 풀지 못한 23개 | 비교하지 못함. 이 가운데 4개는 위의 끝나지 않는 예제다 | 실제 기체의 물성표, 대수 고리의 수렴, 종속 상태 등. 까닭마다의 이름은 `simscape-examples.md`에 있다 | 고칠 것 | simscape-examples.md, 236 |
 
 ## 1. 1D 블록
 
@@ -207,7 +219,7 @@
 
 끝난 1095개 가운데 **1067개를 Simscape와 직접 비교했고, 그 가운데 69개는 아직 다르다.** System-Level Heat Exchanger (TL-G)는 Simscape 기록이 없다. 나머지 28개에는 기준식이나 이미 맞춘 블록이 있다.
 
-**모델 전체의 비교 (작업 223, 228):** Simscape의 기본 예제 128개 가운데 85개가 맞고 (열마다 변화 폭의 1e-4 안), 7개는 풀리지만 다르고, 36개는 아직 풀지 못한다 ([표](simscape-examples.md)). 전압, 속도, 압력, 온도와 그래프의 신호를 견주었다. 부품 안의 전류와 힘은 아직 견주지 않았다.
+**모델 전체의 비교 (작업 223, 228, 235, 236):** Simscape의 기본 예제 128개 가운데 97개가 맞고 (열마다 변화 폭의 1e-4 안), 8개는 풀리지만 다르고, 23개는 아직 풀지 못한다 ([표](simscape-examples.md)). 전압, 속도, 압력, 온도와 그래프의 신호를 견주었다. 부품 안의 전류와 힘은 아직 견주지 않았다.
 
 읽을 때 주의:
 
@@ -287,6 +299,7 @@
 | 내부 유동, 난류가 필요한 OpenFOAM 튜토리얼 | OpenFOAM 1912 (realizableKE) | `pitzDaily` 속도 2.1%, 다시 붙는 자리 −5.0%, 압력 회복 +9.3%. 난류 `cavity` 속도 4.3%. `TJunction` 유량 +4.8, +3.4, +5.7%. `squareBend` 압력 강하 −35% | `squareBend`만 **불합격** |
 | 날개 (airFoil2D)와 도는 영역의 혼합기 (mixerVessel2D) | OpenFOAM 1912 (같은 난류 모형) | 날개: 양력 −1.7%, 벽 압력 차이 0.129 (한계 0.1). 혼합기: 토크 −4.6%, 평균 회전 속도 1.9% | 날개는 **불합격**, 혼합기는 합격 |
 | 내부 유동, 난류의 열전달 | Gnielinski 식, OpenFOAM buoyantSimpleFoam (1912) | 곧은 관의 누셀 수 −0.3~+6.1% (Re 2만~100만, Pr 0.7과 7), 비스듬한 관 +9.9%, +4.5% (덜 발달한 6~9 D에서 잼). 데워지기 시작하는 관은 OpenFOAM과 +1.9%, +8.3% (한계 10%). 두꺼운 벽과 함께 푼 관은 OpenFOAM chtMultiRegionSimpleFoam과 출구 온도 −4.2~+2.5%, 벽 온도는 전체 온도 차이의 2.4% 안 | 합격 |
+| 내부 유동, 난류의 시간 변화, 자연 대류, 도는 유입, 다공질, 기체의 복사 | OpenFOAM 1912, 실험, 공학 식 | `pitzDaily` (시간 변화) 1.8~3.2%, `pipeCyclic` 3.0%, `angledDuct` −0.5%, `straightDuctImplicit` +1.3%, `hotRoom` −3.5% (식), `hotRadiationRoom` 복사만 1.6%, `buoyantCavity` 열 +17%, `circuitBoardCooling` 두꺼운 기판 −28% | `buoyantCavity`, `circuitBoardCooling`, `hotRadiationRoom` 전체는 **불합격** |
 | 내부 열, 고체와 유체 함께 | 우리가 만든 2D 축대칭 기준해. 기준해는 OpenFOAM chtMultiRegionSimpleFoam과 0.21% 안 | 칸 16개 1.5% 안 | 합격 |
 | 물, 공기, 고체가 맞닿은 상자의 열 (multiRegionHeater) | OpenFOAM chtMultiRegionFoam (1912, 같은 칸 5 mm) | 다섯 구역의 평균 온도 0.15 K 안 (한계 1 K) | 합격. 한계는 결과를 본 뒤에 정했다 |
 | 1D 회로와 3D 부품 | 이론, 우리 기준해 | 유량 +0.19% (칸 16개) | 합격, 다른 툴 없음 |

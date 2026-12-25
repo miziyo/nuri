@@ -98,14 +98,67 @@ function block_overrides(builder, block)
         value = physical_value(builder.netlist, block, text)
         if !isnothing(value.value) && value.target != :off
             overrides[key] = value.value
+            offset = contains(text, "[degC]") ? 273.15 : contains(text, "[degF]") ? 459.67 * 5 / 9 : 0.0
+            if offset != 0
+                overrides["#difference $key"] = value.value .- offset
+            end
         end
     end
     return overrides
 end
 
+# 물성 블록마다 그 유체가 지나는 마디를 찾는다: 마디 => 물성 블록의 경로.
+# 같은 분야의 블록을 따라간다. 다른 분야의 블록도 닿는 마디 (열, 신호)로는 건너가지 않는다. 자체 부품도 건너지 않는다.
+function fluid_nodes(netlist, sources)
+    folder(block) = (name = match(r"^fl_lib/(Gas|Thermal Liquid|Two-Phase Fluid|Moist Air)/", block.library)) === nothing ? "" : name[1]
+    touching = Dict{String, Vector{String}}()
+    for path in netlist.order, (_, node) in netlist.blocks[path].ports
+        push!(get!(touching, node, String[]), path)
+    end
+    found = Dict{String, String}()
+    for source in sources
+        fluid = folder(netlist.blocks[source])
+        waiting = String[last(port) for port in netlist.blocks[source].ports]
+        while !isempty(waiting)
+            node = pop!(waiting)
+            neighbors = [netlist.blocks[path] for path in touching[node] if startswith(netlist.blocks[path].library, "fl_lib/")]
+            if haskey(found, node) || any(block -> folder(block) != fluid, neighbors)
+                continue
+            end
+            found[node] = source
+            foreach(block -> append!(waiting, last.(block.ports)), neighbors)
+        end
+    end
+    return found
+end
+
+# 유체가 둘 이상인 모델에서는 부품의 연결 자리마다 어느 물성 블록의 유체인지 적는다. 적은 것이 있으면 `true`다.
+function mark_terminal_fluids!(builder, instance, ports)
+    netlist = builder.netlist
+    sources = unique(last.(collect(keys(builder.library.domain_values))))
+    filter!(!isempty, sources)
+    if length(sources) < 2
+        return false
+    end
+    nodes = fluid_nodes(netlist, sources)
+    marked = false
+    for (label, terminals) in ordered_terminals(instance)
+        source = get(nodes, get(ports, label, ""), nothing)
+        if source !== nothing
+            foreach(terminal -> builder.library.terminal_sources[terminal.id] = source, terminals)
+            marked = true
+        end
+    end
+    return marked
+end
+
 function custom_parts!(builder, groups, block, file)
     instance = build_instance(builder.library, file, block.path, block_overrides(builder, block))
     ports = Dict{String, String}(block.ports)
+    if is_custom_block(block) && mark_terminal_fluids!(builder, instance, ports)
+        # 물성 값은 식을 읽을 때 들어가므로 연결 자리의 유체를 안 뒤에 다시 읽는다.
+        instance = build_instance(builder.library, file, block.path, block_overrides(builder, block))
+    end
     drives = Dict{String, String}()
     for (label, terminals) in ordered_terminals(instance)
         if !haskey(ports, label)
@@ -130,6 +183,9 @@ function custom_parts!(builder, groups, block, file)
     parts = instance_parts(instance)
     return map(parts) do part
         (; path, params, nodes, names) = part
+        if file.separate_fluids && path == block.path
+            params["separate_fluids"] = true
+        end
         outputs = Pair{String, UnitRange{Int}}["#$name" => k:k for (k, name) in enumerate(names)]
         if path == block.path
             for (name, label) in drives

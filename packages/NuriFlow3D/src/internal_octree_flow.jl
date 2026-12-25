@@ -74,6 +74,9 @@ end
 function InternalOctreeSimulation(region::FluidRegion, tree::Octree; nu::Real, density::Real=1.0, scheme::ConvectionScheme=QuickScheme(),
                                   cfl::Real=0.5, reference_velocity::Real, reference_length::Real, previous=nothing)
     0 < cfl <= 1 || throw(ArgumentError("cfl must be in (0, 1], got $(cfl)"))
+    if any(port -> port.swirl_rad_s != 0, region.ports)
+        throw(ArgumentError("swirl of a port cannot be used with the octree grid yet; use grid.type = \"uniform\""))
+    end
     region = limit_slanted_reach(region, tree)
     grid = InternalOctreeGrid(tree, region; previous=previous)
     check_port_paths(grid, region)

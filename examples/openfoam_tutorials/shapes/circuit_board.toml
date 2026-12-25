@@ -1,0 +1,25 @@
+# OpenFOAM 튜토리얼 heatTransfer/buoyantSimpleFoam/circuitBoardCooling의 유체 공간: 길이 1 m, 높이 0.5 m의 2D 통로에 높이 0.2 m의 기판 두 개가 서 있다.
+# 튜토리얼은 기판을 두께가 없는 면으로 둔다. 여기서는 튜토리얼에 적힌 두께 (5 mm와 20 mm)를 그대로 비운다.
+# 만들기: julia --project=. bin/nuri.jl model build examples/openfoam_tutorials/shapes/circuit_board.toml
+[model]
+name = "circuit_board"
+
+[[feature]]
+id = "flow"
+type = "extrude"
+plane = "xy"
+distance = "5 mm"
+lines = [
+    { id = "floor_front", to = ["300 mm", 0] },
+    { id = "thin_front", to = ["300 mm", "200 mm"] },
+    { id = "thin_top", to = ["305 mm", "200 mm"] },
+    { id = "thin_back", to = ["305 mm", 0] },
+    { id = "floor_middle", to = ["590 mm", 0] },
+    { id = "thick_front", to = ["590 mm", "200 mm"] },
+    { id = "thick_top", to = ["610 mm", "200 mm"] },
+    { id = "thick_back", to = ["610 mm", 0] },
+    { id = "floor_back", to = ["1000 mm", 0] },
+    { id = "outlet", to = ["1000 mm", "500 mm"] },
+    { id = "roof", to = [0, "500 mm"] },
+    { id = "inlet", to = [0, 0] },
+]

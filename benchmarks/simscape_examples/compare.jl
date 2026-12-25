@@ -97,13 +97,18 @@ end
 # 변수의 크기가 기본 절대 허용 오차 1e-8보다 작은 예제. 전기화학 전지의 물질량은 1e-10 mol까지 줄어든다.
 const SMALL_QUANTITY_TOLERANCES = Dict("BatteryCellWithCustomElectrochemicalDomain" => 1e-11)
 
+# 기본 상대 허용 오차 1e-8로는 유량이 0에 가까운 조임을 지날 때 걸음이 1 ns 밑으로 줄어 끝나지 않는 예제.
+# 1e-7과 1e-6의 답이 서로 1e-6 안에서 같다.
+const LOOSER_TOLERANCES = Dict("EngineCoolingSystem" => 1e-7)
+
 """
     run_example(folder; relative_tolerance=1e-8, absolute_tolerance=1e-8) -> NamedTuple
 
 예제 폴더 하나를 옮기고 풀어 견준다. `errors`는 상대 차이가 큰 차례의 열이다.
 """
-function run_example(folder; relative_tolerance=1e-8, absolute_tolerance=nothing, case_path=nothing, inline_signals=false)
+function run_example(folder; relative_tolerance=nothing, absolute_tolerance=nothing, case_path=nothing, inline_signals=false)
     netlist = read_netlist(folder)
+    relative_tolerance = something(relative_tolerance, get(LOOSER_TOLERANCES, netlist.model, 1e-8))
     absolute_tolerance = something(absolute_tolerance, get(SMALL_QUANTITY_TOLERANCES, netlist.model, 1e-8))
     reference = read_reference(joinpath(folder, "$(netlist.model).ref.csv"))
     builder = build_case(netlist, reference.names, reference.values[1, :]; inline_signals)

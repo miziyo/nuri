@@ -113,9 +113,9 @@ function write_probe_history(path::AbstractString, names, rows)
     return path
 end
 
-# 변하는 점성, 다공질 구역, 점탄성 유체, 미는 힘, 움직이는 몸과 함께 있는 멈춘 몸은 상자 유동의 균일 격자에서만 푼다.
-function reject_box_materials(params::AbstractDict, where_text)
-    for name in ("viscosity_model", "porous", "fixed_geometry", "polymer", "driving")
+# 변하는 점성, 다공질 구역, 점탄성 유체, 미는 힘, 움직이는 몸과 함께 있는 멈춘 몸은 상자 유동의 균일 격자에서만 푼다. 다공질 구역은 내부 유동에서도 푼다 (`allowed`).
+function reject_box_materials(params::AbstractDict, where_text; allowed=())
+    for name in setdiff(("viscosity_model", "porous", "fixed_geometry", "polymer", "driving"), allowed)
         if haskey(params, name)
             throw(ArgumentError("[$(name)] is not available for $(where_text); it needs a box flow with grid.type = \"uniform\""))
         end

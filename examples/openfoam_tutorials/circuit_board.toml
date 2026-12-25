@@ -1,0 +1,62 @@
+# OpenFOAM 튜토리얼 heatTransfer/buoyantSimpleFoam/circuitBoardCooling: 천천히 부는 바람 (0.1 m/s) 속에서 열을 내는 기판 두 개의 냉각.
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/circuit_board.toml
+[case]
+name = "circuit_board"
+solver = "flow3d"
+
+[fluid]
+# 공기, 300 K와 1기압
+viscosity = 1.556e-5     # m²/s
+density = 1.1768         # kg/m³
+conductivity = 0.026086  # W/(m K)
+specific_heat = 1004.4   # J/(kg K)
+expansion = 3.3333e-3    # 1/K
+
+[geometry]
+step = "examples/openfoam_tutorials/shapes/circuit_board.step"
+
+[temperature]
+initial = 300.0
+reference = 300.0
+gravity = [0.0, -9.81, 0.0]
+
+[symmetry]
+faces = ["flow.start", "flow.end"]
+
+[[port]]
+name = "in"
+faces = ["flow.side.inlet"]
+type = "inflow"
+velocity = 0.1
+profile = "uniform"
+temperature = 300.0
+
+[[port]]
+name = "out"
+faces = ["flow.side.outlet"]
+type = "outflow"
+
+# 얇은 기판: 두 면에서 모두 합해 100 W/m² (튜토리얼의 qs)
+[[heat]]
+name = "thin_board"
+faces = ["flow.side.thin_front", "flow.side.thin_back"]
+kind = "heat_flux"
+flux = 50.0
+
+# 두꺼운 기판: 17,000 W/m³ × 20 mm = 340 W/m²
+[[heat]]
+name = "thick_board"
+faces = ["flow.side.thick_front", "flow.side.thick_back"]
+kind = "heat_flux"
+flux = 170.0
+
+[turbulence]
+model = "realizable_k_epsilon"
+energy = 0.1             # m²/s². 튜토리얼의 값. 바람의 속도 (0.1 m/s)에 견주면 아주 세게 휘저은 공기다
+mixing_length = 0.5196   # 튜토리얼의 ε = 0.01 m²/s³
+
+[grid]
+cell_size = 5e-3
+
+[time]
+end_time = 80.0          # s. 바람이 통로를 약 여덟 번 지나는 시간. 기둥이 조금씩 흔들려 정상 판정 (1e-4)은 받지 못한다
