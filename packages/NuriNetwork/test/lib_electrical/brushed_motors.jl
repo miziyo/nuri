@@ -46,6 +46,14 @@ end
         noload = EEDCMotor(; damping_spec=:no_load_current, no_load_current_A=0.01)
         speed = (1.5 - 3.9 * 0.01) / noload.constant_V_s_rad
         @test noload.damping_N_m_s_rad ≈ noload.constant_V_s_rad * 0.01 / speed
+        # 정격 부하와 무부하 전류: 무부하 전압 식과 정격 토크를 함께 다시 만든다.
+        loaded = EEDCMotor(; parameterization=:rated_load, damping_spec=:no_load_current, no_load_current_A=0.01)
+        k, R, B = loaded.constant_V_s_rad, loaded.armature_resistance_Ohm, loaded.damping_N_m_s_rad
+        no_load_speed = 19100 * pi / 30
+        @test R * 0.01 + k * no_load_speed ≈ 1.5
+        @test B * no_load_speed ≈ k * 0.01
+        @test k / R * (1.5 - k * rated_speed) - B * rated_speed ≈ 0.08 / rated_speed
+        @test_throws ArgumentError EEDCMotor(; parameterization=:rated_load, damping_spec=:no_load_current)
         machine = MachineInertia()
         @test machine.inertia_kg_m2 ≈ 2 * 3.525 * 555e6 / (120pi)^2
         @test machine.damping_N_m_s_rad ≈ 39.0509 rtol = 1e-5

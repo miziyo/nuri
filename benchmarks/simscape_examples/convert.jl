@@ -134,17 +134,19 @@ function place_components(builder, groups, columns)
 end
 
 function place_component(builder, block, absolute_nodes)
-    if !startswith(block.library, r"fl_lib/|ee_lib/|sdl_lib/")
+    if !startswith(block.library, r"fl_lib/|ee_lib/|sdl_lib/|batteryecm_lib/")
         throw(UnsupportedBlock(block.path, "예제 자체 부품 $(block.library)"))
     end
-    if title(block) == "Gas Properties (G)" && !startswith(block.parameters["gas_spec"], r"1 |.*perfect_gas = perfect")
-        throw(UnsupportedBlock(block.path, "이상 기체가 아닌 기체 물성표"))
+    if haskey(ELECTRICAL_BLOCKS, block.library)
+        params = ELECTRICAL_BLOCKS[block.library](builder.netlist, block)
+        type = params["type"]
+    else
+        type = component_name(title(block))
+        if !NuriDiagram.is_network_component(type)
+            throw(UnsupportedBlock(block.path, "Nuri에 없는 블록 $(block.library)"))
+        end
+        params = component_parameters(builder.netlist, block, type, builder.warnings)
     end
-    type = component_name(title(block))
-    if !NuriDiagram.is_network_component(type)
-        throw(UnsupportedBlock(block.path, "Nuri에 없는 블록 $(block.library)"))
-    end
-    params = component_parameters(builder.netlist, block, type, builder.warnings)
     ports = block.ports
     if startswith(type, "pressure_") && contains(type, "_sensor_") && length(ports) >= 2 && last(ports[2]) in absolute_nodes
         # 0을 기준으로 재는 센서는 절대 센서와 같다.
@@ -252,6 +254,50 @@ function attach_domain_properties!(groups, placed)
     return nothing
 end
 
+# 물성 블록이 없는 2상 유체 회로망에 Simscape의 분야 파일에 적힌 기본 물 표를 단다.
+# Nuri의 기본 물 표는 공개 표준식으로 만든 다른 표라서 포화 온도가 0.03 K, 끓는 속도가 0.3 % 다르다.
+function add_default_two_phase_fluid!(builder, placed, roots_of, network_of)
+    fluids = Dict{String, Bool}() # 회로망 => 물성 블록이 있는지
+    nodes = Dict{String, String}()
+    for component in placed, (port, root) in zip(component.shape.ports, roots_of(component))
+        if port.domain == "two_phase" && root != "ground"
+            network = network_of([root])
+            fluids[network] = get(fluids, network, false) || contains(component.params["type"], "_properties_")
+            get!(nodes, network, root)
+        end
+    end
+    networks = sort!([network for (network, has_fluid) in fluids if !has_fluid])
+    if isempty(networks)
+        return nothing
+    end
+    defaults = domain_defaults(builder.library, "foundation.two_phase_fluid.two_phase_fluid")
+    if isempty(defaults)
+        push!(builder.warnings, "Simscape의 2상 유체 분야 파일이 없어 Nuri의 기본 물 표를 씁니다")
+        return nothing
+    end
+    value(name) = read_value(force_value(defaults[name]), SscEnvironment(defaults, nothing, nothing))
+    rows(table) = [table[i, :] for i in axes(table, 1)]
+    params = Dict{String, Any}("type" => "two_phase_fluid_properties_2p", "p_TLU" => vec(value("p_TLU")))
+    for name in ("u_min", "u_max", "p_crit", "p_atm", "q_rev")
+        params[name] = value(name)
+    end
+    for phase in ("liq", "vap")
+        params["unorm_$phase"] = vec(value("unorm_$(phase)_TLU"))
+        params["u_sat_$phase"] = vec(value("u_sat_$(phase)_TLU"))
+    end
+    for name in ("v", "s", "T", "nu", "k", "Pr")
+        # 분야 파일의 표는 액체와 증기의 행을 이어 붙인 것이다.
+        table = value("$(name)_TLU")
+        liquid_rows = length(params["unorm_liq"])
+        params["$(name)_liq"] = rows(table[1:liquid_rows, :])
+        params["$(name)_vap"] = rows(table[liquid_rows+1:end, :])
+    end
+    for network in networks
+        push!(builder.components[network], merge(params, Dict("name" => "default two-phase fluid", "nodes" => [nodes[network]])))
+    end
+    return nothing
+end
+
 # 부품을 이어진 덩어리로 나누어 회로망을 만들고 출력 자리를 정한다.
 function build_networks!(builder, groups, placed, columns)
     islands = NodeGroups(Dict{String, String}())
@@ -285,8 +331,10 @@ function build_networks!(builder, groups, placed, columns)
         for (index, node) in component.inputs
             push!(pending_inputs, (network, first_input + index, node, component.path))
         end
-        input_counts[network] = first_input + length(component.shape.inputs) - count(!isempty, get(component.params, "input_nodes", String[]))
+        input_counts[network] = first_input + (haskey(component.params, "input_values") ? 0 :
+            length(component.shape.inputs) - count(!isempty, get(component.params, "input_nodes", String[])))
     end
+    add_default_two_phase_fluid!(builder, placed, component -> group_root.(Ref(groups), component.nodes), network_of)
     probe_custom_parts!(builder, placed, columns)
     for ((root, _), (type, params, entries)) in sort!(collect(probe_nodes(groups, placed, columns)); by=first)
         network = network_of([root])
@@ -304,6 +352,47 @@ function build_networks!(builder, groups, placed, columns)
         output_counts[network] = first_output + length(NuriDiagram.block_shape(entry; kind="component").outputs)
     end
     return pending_inputs
+end
+
+# 탐침 블록이 읽는 부품과 변수는 넷리스트에 없다. 같은 값을 받는 Scope의 열과 부품 변수의 열이 정답에서 1e-9 안에서 같은
+# 것을 보고 정했다.
+const PROBE_BLOCKS = Dict(
+    "CircuitBreakerWithProbeBlock/Switch Probe" => ("CircuitBreakerWithProbeBlock/Switch", ["i", "v"]),
+    "CircuitBreakerWithProbeBlock/Probe" => ("CircuitBreakerWithProbeBlock/R2", ["v"]))
+
+# 탐침마다 전류계 (부품과 직렬)나 전압계 (병렬)를 놓는다.
+function place_probe_blocks!(builder, placed)
+    for path in builder.netlist.order
+        if !haskey(PROBE_BLOCKS, path)
+            continue
+        end
+        target_path, variables = PROBE_BLOCKS[path]
+        target = only(filter(component -> component.path == target_path, placed))
+        for (k, variable) in enumerate(variables)
+            params = Dict{String, Any}("type" => variable == "i" ? "current_sensor" : "voltage_sensor")
+            nodes = target.nodes[1:2]
+            if variable == "i"
+                nodes = [target.nodes[1], "$path $k"]
+                target.nodes[1] = "$path $k"
+            end
+            shape = NuriDiagram.block_shape(params; kind="component")
+            push!(placed, PlacedComponent("$path $k", params, nodes, Pair{Int, String}[], ["1" => 1:1], shape))
+        end
+    end
+    return nothing
+end
+
+# 일정한 신호 (PS Constant)만 받는 부품의 입력을 값으로 바꾼다. 신호가 움직임을 바로 정하는 회로에서는 신호의 시간 미분이
+# 필요하다. Nuri의 신호는 미분을 주지 않지만, 값이 일정하면 미분이 0이라 풀린다.
+function fix_constant_inputs!(builder, placed)
+    for component in placed
+        sources = [get(builder.netlist.blocks, first(get(builder.drivers, node, ("", ""))), nothing) for (_, node) in component.inputs]
+        if !isempty(sources) && all(block -> block !== nothing && title(block) == "PS Constant", sources)
+            component.params["input_values"] = [Float64(physical_parameter(builder, block, "constant")) for block in sources]
+            empty!(component.inputs)
+        end
+    end
+    return nothing
 end
 
 # ---- 신호 ----
@@ -350,7 +439,11 @@ function signal_outputs(builder, path, port)
         elseif is_output_converter(block)
             unit = unit_text(block)
             affine = get(block.parameters, "AffineConversion", "off") == "on"
-            inputs = node_signal(builder, last(only(block.ports)))
+            node = last(only(block.ports))
+            if unit == "inherit"
+                unit = declared_output_unit(builder, node)
+            end
+            inputs = node_signal(builder, node)
             builder.outputs[key] = [converted_signal!(builder, "$(safe_name(builder, path)) $i", from,
                 1 / unit_factor(unit), affine ? -get(AFFINE_UNITS, unit, 0.0) / unit_factor(unit) : 0.0)
                 for (i, from) in enumerate(inputs)]
@@ -363,6 +456,26 @@ end
 
 # 단위 이름이 작업 공간의 변수와 같으면 넷리스트에 값이 덧붙어 있다. 이름만 쓴다.
 unit_text(block) = String(first(split(get(block.parameters, "Unit", "1"), " = ")))
+
+# 단위를 물려받는 변환기의 단위: 신호를 내보내는 자체 부품이 `.ssc`에 적은 출력의 단위다 (출력이 하나일 때).
+function declared_output_unit(builder, node)
+    path, _ = get(builder.drivers, node, ("", ""))
+    block = get(builder.netlist.blocks, path, nothing)
+    if block === nothing || !is_custom_block(block)
+        return "inherit"
+    end
+    file = find_file(builder.library, block.parameters["#ssc"])
+    if file === nothing
+        return "inherit"
+    end
+    outputs = [item for section in file.sections if section.kind == "outputs" for item in section.items]
+    if length(outputs) == 1 && outputs[1] isa SscDeclaration && outputs[1].value isa SscNode &&
+            outputs[1].value.kind == :braces && length(outputs[1].value.args) == 2
+        unit = evaluate_node(outputs[1].value.args[2], SscEnvironment(Dict{String, Any}(), nothing, nothing))
+        return unit isa AbstractString ? String(unit) : "inherit"
+    end
+    return "inherit"
+end
 
 function converted_signal!(builder, name, from, factor, offset)
     if factor != 1
@@ -408,7 +521,8 @@ function parameter(builder, block, key)
     if isnothing(text)
         throw(UnsupportedBlock(block.path, "매개변수 $(key)가 없음"))
     end
-    value = try_value(text, block_names(builder.netlist, block.path), builder.netlist.folder)
+    value = try_value(text, block_names(builder.netlist, block.path), builder.netlist.folder;
+        builder.netlist.workspace)
     if isnothing(value)
         throw(UnsupportedBlock(block.path, "$key 값을 읽지 못함: $(first(text, 80))"))
     end
@@ -556,12 +670,14 @@ table_option(value) = value isa Real ? ["linear", "nearest"][Int(value)] : Strin
 # ---- 전체 ----
 
 """
-    build_case(netlist, columns, first_values; inline_signals=false) -> CaseBuilder
+    build_case(netlist, columns, first_values; inline_signals=false, fixed_inputs=false, first_motions=false) -> CaseBuilder
 
 넷리스트를 옮긴다. `columns`는 견줄 정답 열 이름, `first_values`는 정답의 첫 줄이다.
 `inline_signals`를 켜면 신호 블록과 센서, 조절 원천을 회로망 안의 식 부품으로 만들어 회로와 함께 푼다.
+`fixed_inputs`를 켜면 일정한 신호를 부품의 값으로 바꾼다 (`fix_constant_inputs!`).
+`first_motions`를 켜면 물체의 시작 속도와 길이에 정답의 첫 값을 쓴다 (`adopt_first_motions!`).
 """
-function build_case(netlist, columns, first_values=Float64[]; inline_signals=false)
+function build_case(netlist, columns, first_values=Float64[]; inline_signals=false, fixed_inputs=false, first_motions=false)
     builder = CaseBuilder(netlist; inline_signals)
     groups = NodeGroups(Dict{String, String}())
     for path in netlist.order
@@ -580,8 +696,20 @@ function build_case(netlist, columns, first_values=Float64[]; inline_signals=fal
     set_initial_lengths!(builder, groups, placed)
     set_initial_speeds!(builder, groups, placed)
     adopt_first_values!(builder, placed, Dict(zip(columns, first_values)))
+    if fixed_inputs
+        fix_constant_inputs!(builder, placed)
+    end
+    if first_motions
+        adopt_first_motions!(builder, placed, Dict(zip(columns, first_values)))
+    end
     attach_domain_properties!(groups, placed)
+    place_probe_blocks!(builder, placed)
     inputs = build_networks!(builder, groups, placed, columns)
+    for path in keys(PROBE_BLOCKS), k in 1:2
+        if haskey(builder.outputs, ("$path $k", "1"))
+            builder.outputs[(path, k)] = builder.outputs[("$path $k", "1")]
+        end
+    end
     for (network, index, node, path) in inputs
         element = match(ELEMENT_NODE, node)
         if !haskey(builder.drivers, node) && (isnothing(element) || !haskey(builder.drivers, element[1]))
@@ -608,6 +736,23 @@ function adopt_first_values!(builder, placed, first_values)
         if target isa Real && actual !== nothing && abs(actual - target) > START_TOLERANCE * abs(actual)
             component.params[key] = actual
             push!(builder.warnings, "$(component.path): Simscape가 처음 목표 $key = $target 대신 $(actual)에서 시작함")
+        end
+    end
+    return nothing
+end
+
+# 식으로 정해지는 시작 움직임: 캠이 미는 질량의 속도, 일정한 토크를 받는 축의 비틀림, 힘이나 토크 목표에 맞춘 속도와 눌린 길이.
+# Simscape는 이 값을 시작 순간의 식으로 푼다. Nuri는 풀지 않으므로 정답의 첫 값을 쓴다.
+const MOTION_STARTS = Dict("mass_with_length_pb" => ("v|m/s" => "v"), "rotational_spring_ab" => ("theta_rel|rad" => "theta_rel"),
+    "inertia_ab" => ("w|rad/s" => "w"), "translational_spacer_pb" => ("length|m" => "length"),
+    "translational_hard_stop_pb" => ("gap_length|m" => "length"))
+
+function adopt_first_motions!(builder, placed, first_values)
+    for component in placed
+        variable, key = get(MOTION_STARTS, component.params["type"], (nothing => nothing))
+        actual = get(first_values, "$(chopprefix(component.path, builder.netlist.model * "/"))|$variable", nothing)
+        if actual !== nothing
+            component.params[key] = actual
         end
     end
     return nothing

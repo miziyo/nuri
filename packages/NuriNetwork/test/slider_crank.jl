@@ -77,6 +77,25 @@ end
         end
     end
 
+    @testset "3b. 관성이 거의 0인 크랭크의 각가속도" begin
+        # 크랭크의 관성이 2.2e-16 kg·m²이어도 축에 묶인 관성과 각가속도가 같아야 한다. 토크를 관성으로 나누면 값이 뛴다.
+        network = PhysicalNetwork()
+        add_component!(network, "crank", SliderCrank(; crank_radius_m=0.02, rod_length_m=0.12, crank_inertia_kg_m2=eps(),
+            slider_stiffness_N_m=1e7, slider_damping_N_s_m=1e3), "c", "s")
+        add_component!(network, "flywheel", Inertia(; inertia_kg_m2=8e-5), "c")
+        add_component!(network, "torque", ControlledTorqueSource(), "c", "ground")
+        add_component!(network, "mass", Mass(; mass_kg=0.3), "s")
+        block = NetworkBlock(network)
+        # 상태: 크랭크 (θ, ω, x_int, x), 관성 ω, 질량 v.
+        x = [1.0, 3.0, -0.01, -0.0100003, 3.0, -0.05]
+        dx = similar(x)
+        NuriSystem.derivatives!(dx, block, x, [0.07], 0.0)
+        ratio = -0.02sin(1.0) - 0.02^2 * sin(1.0) * cos(1.0) / sqrt(0.12^2 - 0.02^2 * sin(1.0)^2)
+        force = -1e3 * (3ratio + 0.05) - 1e7 * (x[3] - x[4])
+        @test dx[5] ≈ (0.07 + ratio * force) / 8e-5 rtol = 1e-10
+        @test dx[2] ≈ dx[5] rtol = 1e-12
+    end
+
     @testset "4. SC2 기준해와 종속 상태" begin
         system, trace = traced_slider_crank("SC2")
         result = simulate(system, slider_crank_test_method(); t_end=2.0, n_steps=100)

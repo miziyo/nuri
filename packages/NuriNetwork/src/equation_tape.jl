@@ -183,6 +183,7 @@ end
 
 여러 식을 함께 계산하는 순서 목록이다. 앞쪽 `n_leaves`줄은 잎 (국소 미지수, 시각, 상태, 입력, 상수 `n_constants`개)이다.
 - `values[k]`: k번째 줄의 값. `gradients[:, k]`: 미지수 M개와 시각 t에 대한 편미분 (M + 1개).
+- `delays`: 지연 함수의 기록.
 - `moving[k]`: k번째 줄이 미지수나 시각에 달려 있으면 true다. 거짓이면 편미분을 계산하지 않는다.
 """
 struct EquationTape
@@ -193,6 +194,7 @@ struct EquationTape
     moving::Vector{Bool}
     n_leaves::Int
     n_constants::Int
+    delays::DelayMemory
 end
 
 # gradients[:, k] = α gradients[:, a]를 더한다.
@@ -226,6 +228,8 @@ function run_tape!(tape::EquationTape; with_gradients::Bool)
             needs_gradient && add_gradient!(tape, k, 1.0, chosen)
         elseif operation === :lookup
             run_lookup!(tape, step, k, needs_gradient)
+        elseif operation === :delay
+            run_delay!(tape, step, k, needs_gradient)
         elseif step.table == -1
             values[k] = apply_condition(operation, values[step.first], step.second == 0 ? 0.0 : values[step.second])
         elseif step.second == 0
@@ -276,12 +280,13 @@ struct TapeBuilder
     constants::Vector{Float64}
     steps::Vector{TapeStep}
     tables::Vector{LookupTable}
+    delays::Vector{Tuple{Int, Float64}}
     known::Dict{Any, Int}
     resolving::Vector{String}
 end
 
 TapeBuilder(leaves, parameters, definitions, state_rates, n_fixed_leaves) = TapeBuilder(leaves, parameters, definitions,
-    state_rates, n_fixed_leaves, Float64[], TapeStep[], LookupTable[], Dict{Any, Int}(), String[])
+    state_rates, n_fixed_leaves, Float64[], TapeStep[], LookupTable[], Tuple{Int, Float64}[], Dict{Any, Int}(), String[])
 
 # 만드는 동안 상수는 음수 번호, 계산 줄은 큰 번호로 적고 끝에 차례를 맞춘다.
 const STEP_OFFSET = 1 << 40
@@ -298,7 +303,7 @@ constant_value(builder, index) = index < 0 ? builder.constants[-index] : nothing
 # 같은 연산은 한 번만 적고, 인수가 모두 상수면 바로 계산한다.
 function add_step!(builder, operation, first_index, second_index=0, third_index=0, table=0)
     arguments = [constant_value(builder, index) for index in (first_index, second_index, third_index) if index != 0]
-    if operation !== :lookup && !any(isnothing, arguments)
+    if operation ∉ (:lookup, :delay) && !any(isnothing, arguments)
         if operation === :select
             return arguments[1] != 0 ? second_index : third_index
         elseif haskey(TAPE_CONDITIONS, operation)
@@ -416,6 +421,8 @@ function call_step!(builder, operation, arguments)
         return builder.state_rates[name]
     elseif operation === :lookup
         return lookup_step!(builder, arguments)
+    elseif operation === :delay
+        return delay_step!(builder, arguments)
     elseif operation in (:+, :*) && length(arguments) > 2
         return foldl((index, part) -> add_step!(builder, operation, index, expression_step!(builder, part)),
             arguments[2:end]; init=expression_step!(builder, arguments[1]))
@@ -461,6 +468,30 @@ function lookup_step!(builder, arguments)
     return add_step!(builder, :lookup, queries..., ntuple(_ -> 0, 3 - axes_count)..., length(builder.tables))
 end
 
+# delay(식, 지연 시간, 최대 지연[, 시작 전의 값]). 최대 지연은 상수다.
+function delay_step!(builder, arguments)
+    if length(arguments) ∉ (3, 4)
+        throw(ArgumentError("delay needs an expression, the delay time, the maximum delay and optionally the value before the start"))
+    end
+    operand, delay, maximum_delay = (expression_step!(builder, argument) for argument in arguments[1:3])
+    before = length(arguments) == 4 ? expression_step!(builder, arguments[4]) : 0
+    maximum_delay_s = constant_value(builder, maximum_delay)
+    if maximum_delay_s === nothing || !isfinite(maximum_delay_s) || maximum_delay_s <= 0
+        throw(ArgumentError("the maximum delay must be a positive constant"))
+    end
+    delay_s = constant_value(builder, delay)
+    if delay_s !== nothing && !(0 <= delay_s <= maximum_delay_s)
+        throw(ArgumentError("the delay time must be from 0 to the maximum delay"))
+    end
+    entry = (operand, maximum_delay_s)
+    number = findfirst(==(entry), builder.delays)
+    if number === nothing
+        push!(builder.delays, entry)
+        number = length(builder.delays)
+    end
+    return add_step!(builder, :delay, operand, delay, before, number)
+end
+
 """
     finish_tape(builder, n_moving) -> (tape, number)
 
@@ -487,9 +518,16 @@ function finish_tape(builder::TapeBuilder, n_moving)
     end
     for (offset, step) in enumerate(steps)
         depends = any(source -> source != 0 && moving[source], (step.first, step.second, step.third))
-        moving[n_leaves + offset] = depends && step.table != -1
+        moving[n_leaves + offset] = (depends && step.table != -1) || step.operation === :delay
     end
-    return EquationTape(steps, builder.tables, values, gradients, collect(moving), n_leaves, length(builder.constants)), number
+    # 미지수 뒤의 마지막 움직이는 잎이 시각이다.
+    delays = DelayMemory(n_moving)
+    for (operand, maximum_delay_s) in builder.delays
+        push!(delays.operands, number(operand))
+        push!(delays.maximum_delays_s, maximum_delay_s)
+    end
+    return EquationTape(steps, builder.tables, values, gradients, collect(moving), n_leaves, length(builder.constants),
+        delays), number
 end
 
 """
@@ -505,7 +543,8 @@ function tape_levels(tape::EquationTape, n_unknowns)
     levels[tape.n_leaves-tape.n_constants+1:tape.n_leaves] .= 0
     for (offset, step) in enumerate(tape.steps)
         arguments = [levels[source] for source in (step.first, step.second, step.third) if source != 0]
-        highest = maximum(arguments)
+        # 지난 값은 상수를 지연해도 시각에 달려 있다고 본다.
+        highest = max(maximum(arguments), step.operation === :delay ? 1 : 0)
         keeps_form = step.operation in (:+, :-) || (step.operation === :* && minimum(arguments) == 0) ||
             (step.operation === :/ && arguments[2] == 0)
         levels[tape.n_leaves + offset] = highest <= 1 ? highest : (highest == 2 && keeps_form ? 2 : 3)

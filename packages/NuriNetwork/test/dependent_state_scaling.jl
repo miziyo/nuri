@@ -80,4 +80,37 @@ end
         outputs = scaling_outputs(network, 1e-9)
         @test outputs[1] ≈ 1e-9 rtol = 1e-12
     end
+
+    @testset "6. 영공간에 섞인 관계없는 식" begin
+        # 앞의 두 행이 진짜 제약이고 뒤의 두 행은 거의 특이한 정칙 블록이다. 반올림으로 섞인 뒤의 행을 지운다.
+        matrix = [1.0 -1.0 0.0 0.0; 1.0 -1.0 0.0 0.0; 0.0 0.0 1.0 1.0; 0.0 0.0 1.0 1.0+1e-11]
+        @test NuriNetwork.drop_foreign_components(matrix, [1.0; -1.0; 1e-6; -1e-6;;]) == [1.0; -1.0; 0.0; 0.0;;]
+        # 제약에 필요한 작은 성분은 지우지 않는다: 1e-6 (행 1 + 행 2) = 행 3.
+        coupled = [1.0 0.0 0.0; 0.0 1.0 0.0; 1e-6 1e-6 0.0]
+        kept = NuriNetwork.drop_foreign_components(coupled, [1e-6; 1e-6; -1.0;;])
+        @test kept == [1e-6; 1e-6; -1.0;;]
+    end
+
+    @testset "7. 유량 0에서 시작하는 2상 회로와 나란한 열용량" begin
+        # 압력 0에서는 2상 유체의 식에 값이 없다. 나란한 열용량 둘의 답은 합친 열용량 하나의 답과 같다.
+        function wall_temperature(capacities)
+            network = PhysicalNetwork()
+            add_component!(network, "pipe", Pipe2P(; length_m=3.0, area_m2=1e-4, hydraulic_diameter_m=0.01,
+                energy_spec=:quality, initial_quality=0.05, initial_pressure_Pa=6e5), "a", "b", "h")
+            add_component!(network, "valve", LocalRestriction2P(; restriction_type=:fixed, restriction_area_m2=1e-6, area_m2=1e-4,
+                pressure_loss_model=:control_volume), "b", "a")
+            add_component!(network, "wall", ThermalResistance(; resistance_K_W=0.01), "h", "w")
+            for (k, mass_kg) in enumerate(capacities)
+                add_component!(network, "mass$k", ThermalMass(; mass_kg, specific_heat_J_kg_K=400.0, initial_temperature_K=300.0), "w")
+            end
+            add_component!(network, "sensor", TemperatureSensor(), "w", "ground")
+            system = BlockSystem()
+            add_block!(system, "net", NetworkBlock(network))
+            result = simulate(system, BDF(; relative_tolerance=1e-8, absolute_tolerance=1e-8); t_end=20.0, n_steps=10)
+            return result.outputs["net"][1, :]
+        end
+        together = wall_temperature([3.0])
+        @test together[end] - together[1] > 1
+        @test maximum(abs, wall_temperature([1.0, 2.0]) .- together) < 1e-5
+    end
 end

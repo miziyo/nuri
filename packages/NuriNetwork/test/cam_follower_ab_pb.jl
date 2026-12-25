@@ -178,16 +178,27 @@ end
         @test maximum(abs, energy .- energy[1]) <= 9e-10 * energy[1]
     end
 
-    @testset "5. 관성과 종동절 질량의 직접 연결은 거부한다" begin
-        # v = D(θ) ω의 계수가 상태에 따라 바뀌는 종속 상태는 지원하지 않는다 (ROADMAP 개선 목록 ⑦).
+    @testset "5. 관성과 종동절 질량의 직접 연결" begin
+        # v = Y′(θ) ω의 계수가 상태에 따라 바뀐다. 손실이 없으므로 ½ J ω² + ½ m v²가 일정하다.
         cam = CamAndFollowerABPB()
+        inertia_kg_m2, mass_kg, speed_rad_s = 0.02, 5.0, 3.0
         network = PhysicalNetwork()
-        add_component!(network, "inertia", InertiaAB(; initial_velocity_rad_s=3), "r1", "r8")
+        add_component!(network, "inertia", InertiaAB(; inertia_kg_m2, initial_velocity_rad_s=speed_rad_s), "r1", "r8")
         add_component!(network, "cam", cam, "r1", "r9", "ground", "t1")
-        add_component!(network, "mass", MassPB(; initial_velocity_m_s=3 * NuriNetwork.cam_rate(cam, 0.0)), "t1")
+        add_component!(network, "mass", MassPB(; mass_kg, initial_velocity_m_s=speed_rad_s * NuriNetwork.cam_rate(cam, 0.0)), "t1")
+        add_component!(network, "shaft_motion", RotationalMotionSensorAB(; reference=:absolute), "r1")
+        add_component!(network, "follower_motion", TranslationalMotionSensorPB(; reference=:absolute), "t1")
         system = BlockSystem()
         add_block!(system, "net", NetworkBlock(network))
-        @test_throws ArgumentError simulate_cam_follower_ab_pb(system, DormandPrince, 1.0)
+        for method_type in (DormandPrince, BDF)
+            result = simulate_cam_follower_ab_pb(system, method_type, 4.0; rtol=1e-9, atol=1e-10)
+            angular_velocity, angle, velocity, _ = eachrow(result.outputs["net"])
+            energy = @. inertia_kg_m2 * angular_velocity^2 / 2 + mass_kg * velocity^2 / 2
+            @test maximum(angular_velocity) - minimum(angular_velocity) > 0.1
+            # 측정 (2026-12-25): DormandPrince 1.1e-6, BDF 1.7e-8.
+            @test maximum(abs, energy ./ energy[1] .- 1) < 5e-6
+            @test maximum(abs, velocity .- NuriNetwork.cam_rate.(Ref(cam), angle) .* angular_velocity) < 1e-8
+        end
     end
 
     @testset "6. 독립 기준해" begin

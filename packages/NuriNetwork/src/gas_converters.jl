@@ -28,7 +28,7 @@ struct MechanicalConverterG{D} <: Component
     used_environment_pressure_Pa::Float64
     initial_pressure_Pa::Float64
     initial_temperature_K::Float64
-    gas::GasProperties{PerfectGas}
+    gas::GasProperties
 end
 
 """
@@ -134,7 +134,7 @@ end
     pressure_Pa = state(point, view, 1)
     temperature_K = state(point, view, 2)
     density_kg_m3 = gas_density(gas, temperature_K, pressure_Pa)
-    enthalpy_J_kg = gas_enthalpy(gas, temperature_K)
+    enthalpy_J_kg = gas_enthalpy(gas, temperature_K, pressure_Pa)
     internals = view.internals
     flow_column = internals[1]
     energy_column = internals[2]
@@ -188,7 +188,7 @@ end
     volume_m3 = component.dead_volume_m3 + component.gain * displacement
     volume_rate_m3_s = component.gain * velocity
     density_kg_m3 = gas_density(gas, temperature_K, pressure_Pa)
-    enthalpy_J_kg = gas_enthalpy(gas, temperature_K)
+    enthalpy_J_kg = gas_enthalpy(gas, temperature_K, pressure_Pa)
     # 체적 변화로 들고 나는 질량 ρ dV/dt와 엔탈피 ρ h dV/dt를 오른쪽으로 옮긴다.
     mass_inflow_kg_s = point.z[view.internals[1]] - density_kg_m3 * volume_rate_m3_s
     energy_inflow_W = point.z[view.internals[2]] + point.z[view.internals[4]] -

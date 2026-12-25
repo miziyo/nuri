@@ -402,6 +402,14 @@ true인 부품은 양수 감시 함수에서 `velocity_reset`이 요청을 돌�
 resets_while_settling(::Component) = false
 
 """
+    yields_to_impulse(component)
+
+다른 부품의 충격량 되맞춤이 이 부품을 놓게 할 수 있는지 반환한다. true인 부품은 충격의 힘에서 감시 함수가 양수가 되면
+`next_mode`로 모드를 바꾼 뒤 충격량을 다시 구한다 (예: 정지 마찰은 순간의 큰 힘을 전하지 못한다). 기본값은 false다.
+"""
+yields_to_impulse(::Component) = false
+
+"""
     rechecks_after_event(component)
 
 사건으로 모드를 바꾼 직후의 모드 정리에서 이 부품을 다시 검사할지 반환한다. 기본값 false는 방금 바꾼 부품을

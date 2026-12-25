@@ -29,7 +29,7 @@ struct TankGIL{N} <: Component
     gas_inlet_areas_m2::NTuple{2, Float64}
     initial_pressure_Pa::Float64
     initial_temperature_K::Float64
-    gas::GasProperties{PerfectGas}
+    gas::GasProperties
 end
 
 function TankGIL(; total_volume_m3=10, gas_inlet_areas_m2=[0.01, 0.01], initial_pressure_Pa=101325,

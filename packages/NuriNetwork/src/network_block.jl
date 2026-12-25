@@ -101,11 +101,28 @@ function NuriSystem.has_direct_feedthrough(block::NetworkBlock{<:Tuple, SparseNe
 end
 
 function NuriSystem.simulation_internal_state(block::NetworkBlock{<:Tuple, DenseNetworkSolver})
+    foreach(forget_component_history!, block.components)
     return NetworkWorkspace(copy(block.initial_algebraic), block.initial_modes, length(block.initial),
         block.input_count, length(block.directions))
 end
 
-NuriSystem.simulation_internal_state(block::NetworkBlock{<:Tuple, SparseNetworkSolver}) = SparseNetworkWorkspace(block)
+function NuriSystem.simulation_internal_state(block::NetworkBlock{<:Tuple, SparseNetworkSolver})
+    foreach(forget_component_history!, block.components)
+    return SparseNetworkWorkspace(block)
+end
+
+NuriSystem.records_history(block::NetworkBlock) = any(has_delays, block.components)
+
+function NuriSystem.record_history!(work::Union{NetworkWorkspace, SparseNetworkWorkspace}, block::NetworkBlock, x, u, t, new_segment)
+    solve_network!(work, block, x, u, t)
+    point = NetworkPoint(work.z, x, u, t)
+    for (component, view, mode) in zip(block.components, block.views, work.modes)
+        record_component_history!(component, view, point, mode, new_segment)
+    end
+    # 기록이 늘어 지난 값의 보간이 달라졌으므로 앞의 해를 다시 쓰지 않는다.
+    work.cached = false
+    return nothing
+end
 
 """
     state_constraint_rows(block::NetworkBlock, workspace::NetworkWorkspace)
@@ -115,7 +132,7 @@ NuriSystem.simulation_internal_state(block::NetworkBlock{<:Tuple, SparseNetworkS
 """
 function NuriSystem.state_constraint_rows(::NetworkBlock, workspace::NetworkWorkspace)
     reduction = workspace.reduction
-    if reduction === nothing
+    if reduction === nothing || reduction isa VaryingConstraintReduction
         return nothing
     end
     return reduction.constraint_states
