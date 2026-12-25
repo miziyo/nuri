@@ -88,6 +88,7 @@ function solve_large_deformation(problem::SolidProblem; solver::AbstractLinearSo
     load_steps = 0
     total_iterations = 0
     cuts = 0
+    plan, matrix = nothing, nothing
     while load_factor < 1.0 - 1e-12
         target_factor = min(1.0, load_factor + step_size)
         trial = copy(u)
@@ -96,7 +97,7 @@ function solve_large_deformation(problem::SolidProblem; solver::AbstractLinearSo
         converged = false
         iterations = 0
         while iterations < max_iterations
-            reduced, internal_force = assemble_reduced(problem, trial, true, free_map; load_factor=target_factor)
+            matrix, internal_force = assemble_reduced(problem, trial, true, free_map; load_factor=target_factor, old_matrix=matrix)
             residual = internal_force .- target_factor .* problem.external_force
             residual_norm = norm(free_residual(problem, residual))
             if !isfinite(residual_norm)
@@ -107,7 +108,9 @@ function solve_large_deformation(problem::SolidProblem; solver::AbstractLinearSo
                 break
             end
             iterations += 1
-            correction = solve_factored(factorize_reduced(solver, reduced, free_map), -residual)
+            # 강성 행렬의 자리는 반복마다 같다.
+            plan = plan === nothing ? elimination_plan(solver, matrix) : plan
+            correction = solve_factored(factorize_reduced(solver, matrix, free_map, plan), -residual)
             trial .+= correction
         end
         total_iterations += iterations
@@ -346,7 +349,17 @@ function element_stress_peaks(problem::SolidProblem, stress_at, exclusion::Union
     rule_stress(position, point) = haskey(sources, position) ?
         reference_stress(position, mesh.active_elements[position], problem.rules[position].reference_points[point]) :
         stress_at(position, problem.rules[position].shape_gradients[point], problem.rules[position].reference_points[point])
-    corner_peak(position, element) = is_touching(mesh, element) ? 0.0 : maximum(reference -> reference_stress(position, element, reference), corners)
+    # 요소 절점에서의 모양 함수 기울기는 요소 크기로만 정해진다. 단계마다 한 번만 구한다.
+    corner_gradients = [[q2_shape(corner..., mesh.element_size_m / 2^level)[2] for corner in corners] for level in 0:mesh.max_level]
+    function corner_peak(position, element)
+        if is_touching(mesh, element)
+            return 0.0
+        elseif haskey(sources, position)
+            return maximum(reference -> reference_stress(position, element, reference), corners)
+        end
+        gradients = corner_gradients[mesh.elements[element].level + 1]
+        return maximum(corner -> stress_at(position, gradients[corner], corners[corner]), eachindex(corners))
+    end
 
     peaks = Vector{Tuple{Float64, Point3}}(undef, length(mesh.active_elements))
     Threads.@threads :greedy for position in eachindex(peaks)

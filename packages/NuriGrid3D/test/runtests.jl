@@ -250,3 +250,27 @@ end
         @test sum(corner -> NuriGrid3D.surface_measure(NuriGrid3D.element_quadrature(region, corner, 1.0)), cells) ≈ area_m2 rtol = 1e-9
     end
 end
+
+@testset "축에 나란한 면만 지나는 칸의 가우스 점" begin
+    # 방향마다 5차까지의 다항식을 정확히 적분한다. 남는 상자 [0, a] × [0, b] × [0, c]에서 ∫ xⁱ yʲ zᵏ = aⁱ⁺¹ bʲ⁺¹ cᵏ⁺¹ / ((i+1)(j+1)(k+1)).
+    slab = Box((0.0, 0.0, 0.0), (1.2, 4.0, 4.0))
+    corner_part = ShapeDifference(Box((0.0, 0.0, 0.0), (1.2, 1.4, 1.6)), Box((3.0, 0.0, 0.0), (1.0, 1.0, 1.0)))
+    for (shape, sizes) in ((slab, (0.6, 1.0, 1.0)), (corner_part, (0.6, 0.7, 0.8)))
+        region = ImplicitRegion(shape)
+        rule = element_quadrature(region, (0.0, 0.0, 0.0), 1.0; box_gauss=3)
+        @test length(rule.volume_weights) == 27
+        for powers in ((0, 0, 0), (2, 3, 0), (0, 0, 4), (1, 1, 1), (5, 0, 5))
+            @test sum(rule.volume_weights .* [prod(point .^ powers) for point in rule.volume_points]) ≈ prod(sizes .^ (powers .+ 1) ./ (powers .+ 1)) rtol = 1e-12
+        end
+        # 면의 적분점은 칸을 사면체로 나눠 얻은 넓이와 같다.
+        @test surface_measure(rule) ≈ surface_measure(element_quadrature(region, (0.0, 0.0, 0.0), 1.0)) rtol = 1e-9
+    end
+    # 상자가 남지 않는 칸 (모서리를 파낸 칸, 굽은 면)은 나눠서 자른다.
+    notched = ImplicitRegion(ShapeDifference(slab, Box((0.6, 0.0, 0.0), (0.6, 1.0, 5.0))))
+    round = ImplicitRegion(Cylinder((0.0, 0.0, 0.0), (0.0, 0.0, 1.0), 0.8, 5.0))
+    for region in (notched, round)
+        @test NuriGrid3D.box_quadrature(region, (0.0, 0.0, 0.0), 1.0; box_gauss=3) === nothing
+    end
+    @test sum(element_quadrature(notched, (0.0, 0.0, 0.0), 1.0; box_gauss=3).volume_weights) ≈ 0.6 - 0.3 * 0.5 rtol = 1e-9
+    @test_throws ArgumentError element_quadrature(notched, (0.0, 0.0, 0.0), 1.0; box_gauss=1)
+end

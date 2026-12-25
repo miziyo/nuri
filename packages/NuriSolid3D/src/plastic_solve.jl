@@ -60,7 +60,8 @@ const FLAT_DIRECTION = 1e-3
 function mean_stress_terms(problem::SolidProblem, position::Integer, element_displacement::AbstractMatrix, nonlinear::Bool, load_factor::Real)
     rule = problem.rules[position]
     mass, moments, slopes = zeros(4, 4), zeros(4), zeros(4, 3 * Q2_NODE_COUNT)
-    volume_slope = zeros(3 * Q2_NODE_COUNT)
+    slope_matrix = zeros(3, Q2_NODE_COUNT)
+    volume_slope = vec(slope_matrix)
     for point in eachindex(rule.weights_m3)
         if !rule.is_physical[point]
             continue
@@ -69,13 +70,14 @@ function mean_stress_terms(problem::SolidProblem, position::Integer, element_dis
         displacement_grad = displacement_gradient(element_displacement, gradients)
         # ∂θ/∂u_ai = Σ_j ∂N_a/∂X_j (F⁻¹)_ji
         if nonlinear
-            deformation_grad = IDENTITY3 + displacement_grad
-            volume_ratio = det(deformation_grad)
+            volume_ratio, inverse = determinant_and_inverse(add_identity(tensor3(displacement_grad), 1.0))
             volume_strain = volume_ratio > 0 ? log(volume_ratio) : NaN
-            volume_slope .= vec(transpose(gradients * (volume_ratio > 0 ? inv(deformation_grad) : IDENTITY3)))
+            for a in 1:Q2_NODE_COUNT, i in 1:3
+                slope_matrix[i, a] = gradients[a, 1] * inverse[1][i] + gradients[a, 2] * inverse[2][i] + gradients[a, 3] * inverse[3][i]
+            end
         else
             volume_strain = tr(displacement_grad)
-            volume_slope .= vec(transpose(gradients))
+            transpose!(slope_matrix, gradients)
         end
         basis = linear_basis(rule.reference_points[point])
         weight = rule.weights_m3[point]
@@ -86,8 +88,11 @@ function mean_stress_terms(problem::SolidProblem, position::Integer, element_dis
                 mass[m, n] += weight * basis[m] * basis[n]
             end
         end
-        for dof in eachindex(volume_slope), m in 1:4
-            slopes[m, dof] += weight * basis[m] * volume_slope[dof]
+        for dof in eachindex(volume_slope)
+            weighted = weight * volume_slope[dof]
+            @inbounds for m in 1:4
+                slopes[m, dof] += basis[m] * weighted
+            end
         end
     end
     values, vectors = eigen(Symmetric(mass))
@@ -150,6 +155,7 @@ function solve_plastic(problem::SolidProblem; nonlinear::Bool=true, load_factors
     u = zeros(dof_count(problem))
     reached, displacements = Float64[], Vector{Float64}[]
     factor, step, total_iterations = 0.0, Float64(first_step), 0
+    pattern = StiffnessPattern(nothing, nothing)
     for goal in Float64.(load_factors)
         cuts = 0
         # 하중의 방향이 바뀌면 빠르기도 바뀌므로 앞 단계와 견주지 않는다.
@@ -157,7 +163,7 @@ function solve_plastic(problem::SolidProblem; nonlinear::Bool=true, load_factors
         step = Float64(first_step)
         while factor != goal
             target = abs(goal - factor) <= 1.0001 * step ? goal : factor + copysign(step, goal - factor)
-            solved = plastic_step(problem, solver, free_map, u, rate === nothing ? u : u + (target - factor) * rate, states, target, nonlinear, tolerance, max_iterations)
+            solved = plastic_step(problem, solver, free_map, u, rate === nothing ? u : u + (target - factor) * rate, states, target, nonlinear, tolerance, max_iterations, pattern)
             total_iterations += solved.iterations
             if !solved.converged
                 cuts += 1
@@ -193,8 +199,14 @@ const SMALLEST_LOAD_STEP = 1e-3
 
 largest_size(values) = maximum(abs, values; init=0.0)
 
+# 강성 행렬의 자리는 하중 단계와 반복이 바뀌어도 같다. 그래서 행렬의 메모리와 소거 순서를 이어서 쓴다.
+mutable struct StiffnessPattern
+    matrix::Union{Nothing, SparseMatrixCSC{Float64, Int}}
+    plan::Any
+end
+
 # 하중 배율 λ에서의 뉴턴 반복. `guess`에서 시작하고, 이력은 앞 단계의 것에서 시작한다.
-function plastic_step(problem::SolidProblem, solver::AbstractLinearSolver, free_map, u, guess, states, load_factor, nonlinear, tolerance, max_iterations)
+function plastic_step(problem::SolidProblem, solver::AbstractLinearSolver, free_map, u, guess, states, load_factor, nonlinear, tolerance, max_iterations, pattern)
     trial = copy(guess)
     new_states = similar(states)
     first_size = Inf
@@ -205,8 +217,9 @@ function plastic_step(problem::SolidProblem, solver::AbstractLinearSolver, free_
         end
         # 요소를 스레드로 나누므로 작은 행렬 곱은 CPU 1개로 한다.
         reduced, internal_force = with_blas_threads(1) do
-            assemble_reduced(response, problem, trial, nonlinear, free_map; load_factor=load_factor)
+            assemble_reduced(response, problem, trial, nonlinear, free_map; load_factor=load_factor, old_matrix=pattern.matrix)
         end
+        pattern.matrix = reduced
         # 조립한 내력에는 정해진 변위의 힘이 −f_pen으로 통째로 들어 있다. λ배로 바꾼다.
         residual = internal_force .+ (1 - load_factor) .* problem.penalty_force .- load_factor .* problem.external_force
         size = norm(free_residual(problem, residual))
@@ -218,7 +231,8 @@ function plastic_step(problem::SolidProblem, solver::AbstractLinearSolver, free_
         first_size = min(first_size, size)
         collect_garbage(problem)
         factorization = try
-            factorize_reduced(solver, reduced, free_map)
+            pattern.plan = pattern.plan === nothing ? elimination_plan(solver, reduced) : pattern.plan
+            factorize_reduced(solver, reduced, free_map, pattern.plan)
         catch failure
             # 물체가 더 버티지 못하면 접선이 특이해진다. 하중을 주기 전의 접선이 특이하면 고정이 모자란 것이므로 그 오류를 그대로 낸다.
             is_collapse = failure isa ArgumentError && any(!iszero, u)

@@ -111,6 +111,21 @@ function ImplicitRegion(shape::Shape)
     return ImplicitRegion(shape, atoms, formula)
 end
 
+"""
+    region_atom_value(region, atom_id, x) -> Float64
+
+`region`의 원자 값 ψ_id(x). 자주 나오는 평면과 원기둥은 타입을 먼저 가려서, 실행 중에 함수를 찾는 시간을 줄인다.
+"""
+function region_atom_value(region::ImplicitRegion, atom_id::Int, x::Point3)
+    atom = region.atoms[atom_id]
+    if atom isa PlaneAtom
+        return atom_value(atom, x)
+    elseif atom isa CylinderSideAtom
+        return atom_value(atom, x)
+    end
+    return atom_value(atom, x)::Float64
+end
+
 function add_atom!(atoms::Vector{ImplicitAtom}, atom::ImplicitAtom)
     push!(atoms, atom)
     return FormulaAtom(length(atoms))
@@ -237,11 +252,28 @@ end
 """
 formula_holds(formula::FormulaAtom, atom_signs) = atom_signs[formula.id]
 formula_holds(formula::FormulaConstant, atom_signs) = formula.value
-formula_holds(formula::FormulaAnd, atom_signs) = all(part -> formula_holds(part, atom_signs), formula.parts)
-formula_holds(formula::FormulaOr, atom_signs) = any(part -> formula_holds(part, atom_signs), formula.parts)
 formula_holds(formula::FormulaSplit, atom_signs) =
-    formula_holds(atom_signs[formula.id] ? formula.inside_part : formula.outside_part, atom_signs)
-formula_holds(formula::FormulaNot, atom_signs) = !formula_holds(formula.part, atom_signs)
+    formula_holds(atom_signs[formula.id] ? formula.inside_part : formula.outside_part, atom_signs)::Bool
+formula_holds(formula::FormulaNot, atom_signs) = !(formula_holds(formula.part, atom_signs)::Bool)
+
+function formula_holds(formula::FormulaAnd, atom_signs)
+    for part in formula.parts
+        holds::Bool = formula_holds(part, atom_signs)
+        if !holds
+            return false
+        end
+    end
+    return true
+end
+
+function formula_holds(formula::FormulaOr, atom_signs)
+    for part in formula.parts
+        if formula_holds(part, atom_signs)::Bool
+            return true
+        end
+    end
+    return false
+end
 
 """
     BoxedSampledShape(shape)
