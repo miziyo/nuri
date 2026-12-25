@@ -18,6 +18,7 @@ abstract type WallRadiation end
 - `face_places`, `port_places`: `mesh`의 면이 격자에서 어느 면인지 (칸, 축, 유량에 곱하는 부호).
 - `samples`: 난류에서 벽 조각마다 온도를 읽는 칸과 무게, 벽에서 잰 거리, 난류 에너지를 읽는 칸.
 - `wall_heights`: 벽 조각마다 유체가 벽을 따라 오르는 길이 (m). `outer_weights`: 데워진 층 밖의 온도를 읽는 온도 번호 => 무게 (`outer_samples`).
+- `in_open_stream`: 데워진 층 밖으로 열린 흐름이 지나는 세운 벽의 조각 (`is_in_open_stream`).
 - `radiation`: 기체의 복사 (`GasRadiation`). 없으면 `nothing`이다.
 """
 mutable struct BuoyantHeat <: MarchingHeat
@@ -39,6 +40,7 @@ mutable struct BuoyantHeat <: MarchingHeat
     samples::Vector{WallTemperatureSample}
     wall_heights::Vector{Float64}
     outer_weights::Vector{Vector{Pair{Int, Float64}}}
+    in_open_stream::Vector{Bool}
     gradients::Vector{NTuple{3, Float64}}
     residual::Vector{Float64}
     damping::Vector{Float64}
@@ -86,7 +88,8 @@ function add_buoyant_heat!(simulation::InternalFlowSimulation, boundaries::Vecto
     heights = isempty(samples) ? Float64[] : wall_heights(simulation, boundaries, Tuple(Float64.(gravity)))
     heat = BuoyantHeat(mesh, moved, Float64(conductivity), capacity, ports, Float64(expansion), Float64(reference_temperature), Tuple(Float64.(gravity)),
                        max(maximum(levels) - minimum(levels), heated, 1e-6), cells, volumes, fill(start, count), scalar_field(grid), face_places, port_places, samples,
-                       heights, outer_samples(simulation, numbers, mesh.patches, samples, heights), fill((0.0, 0.0, 0.0), count), zeros(count), zeros(count), 0.0, nothing)
+                       heights, outer_samples(simulation, numbers, mesh.patches, samples, heights),
+                       [is_in_open_stream(simulation, mesh.patches[number], heights[number]) for number in eachindex(heights)], fill((0.0, 0.0, 0.0), count), zeros(count), zeros(count), 0.0, nothing)
     simulation.heat = heat
     spread_warmth!(heat)
     return simulation
@@ -166,7 +169,7 @@ function refresh_heat_mesh!(simulation::InternalFlowSimulation, heat::BuoyantHea
     Threads.@threads for number in eachindex(heat.samples)
         patch, sample = mesh.patches[number], heat.samples[number]
         condition = heat.boundaries[patch.boundary].condition
-        film = natural_film(simulation, heat, patch, sample, condition, thermal_film(simulation, sample, diffusivity), heat.wall_heights[number], heat.outer_weights[number])
+        film = natural_film(simulation, heat, patch, sample, condition, thermal_film(simulation, sample, diffusivity), heat.wall_heights[number], heat.outer_weights[number], heat.in_open_stream[number])
         mesh.patches[number] = turbulent_wall_patch(patch, sample, film, condition)
     end
     return mesh
@@ -255,22 +258,34 @@ function outer_samples(simulation::InternalFlowSimulation, numbers, patches, sam
     return found
 end
 
+# 세운 벽의 데워진 층 밖으로 열린 흐름이 지나는가. 층의 두께만큼 떨어진 점에서 맞은편 벽이 더 가까우면 (좁은 공동과 틈) 아니다.
+# 수평한 벽도 아니다. 거기서는 벽이 만든 대류가 층 밖까지 젓고, 자연 대류의 식이 그 섞임을 이미 센다.
+function is_in_open_stream(simulation::InternalFlowSimulation, patch::HeatWallPatch, height_m::Real)
+    if !isfinite(height_m)
+        return false
+    end
+    reach = max(RISING_LAYER_SHARE * height_m, WALL_SAMPLE_CELLS * simulation.grid.h)
+    point = add3(patch.center, scale3(patch.normal, -reach))
+    return wall_distance(simulation.region, point, 2 * reach) >= 0.9 * reach
+end
+
 # 벽 온도와 흐름의 온도 차이 (K). 열유속이나 바깥 온도를 정한 벽에서는 막의 두께에 따라 달라진다.
 wall_excess(condition::GivenWallTemperature, patch, level, film, conductivity) = given_temperature(condition, patch) - level
 wall_excess(condition::WallHeatFlux, patch, level, film, conductivity) = condition.flux_W_m2 * film / conductivity
 wall_excess(condition::WallConvection, patch, level, film, conductivity) = (condition.ambient_K - level) / (1 + conductivity / (max(condition.h_W_m2K, floatmin()) * film))
 
 """
-    natural_film(simulation, heat, patch, sample, condition, forced_film, height_m=Inf, outer=sample.weights) -> Float64
+    natural_film(simulation, heat, patch, sample, condition, forced_film, height_m=Inf, outer=sample.weights, in_open_stream=false) -> Float64
 
 자연 대류를 함께 본 막의 두께 (m). 부력의 얇은 층이 칸 하나보다 훨씬 얇으면 벽 옆 칸의 난류 에너지가 거의 0이어서, 흐름의 벽 법칙만으로는 열이
 수십 배 적게 나온다. 큰 벽의 난류 자연 대류는 벽의 길이와 무관하게 h = C k (g β ΔT/(ν α))^(1/3)이므로 이 식을 칸마다 쓸 수 있다.
 세운 벽에서는 벽의 높이 `height_m`까지 본다 (`upright_conductance`). 작은 판에서는 층류의 얇은 층이 열을 더 잘 빼기 때문이다.
 기체의 성질은 벽과 흐름의 가운데 온도에서 본다 (`film_thinning`).
 식의 온도 차이는 벽과 데워진 층 밖 (`outer`)의 차이다. 막은 벽과 `sample` 사이의 저항이므로, 층 안에서 이미 푼 온도 차이의 몫을 뺀다.
-벽 법칙의 막 `forced_film`과 이 식의 막 가운데 얇은 쪽을 쓴다. 칸이 층보다 가늘면 벽 법칙의 막이 더 얇으므로 이 식은 저절로 빠진다.
+층 밖으로 열린 흐름이 지나는 세운 벽 (`in_open_stream`)에서는 흐름과 자연 대류가 함께 열을 나른다: h³ = h_벽 법칙³ + h_자연³ (Churchill 1977).
+좁은 틈과 수평한 벽에서는 벽 법칙이 읽는 난류가 자연 대류 자신의 것이라서 두 번 세지 않게 벽 법칙의 막 `forced_film`과 이 식의 막 가운데 얇은 쪽을 쓴다. 칸이 층보다 가늘면 벽 법칙의 막이 더 얇으므로 이 식은 저절로 빠진다.
 """
-function natural_film(simulation::InternalFlowSimulation, heat::BuoyantHeat, patch::HeatWallPatch, sample::WallTemperatureSample, condition::WallHeat, forced_film::Real, height_m::Real=Inf, outer=sample.weights)
+function natural_film(simulation::InternalFlowSimulation, heat::BuoyantHeat, patch::HeatWallPatch, sample::WallTemperatureSample, condition::WallHeat, forced_film::Real, height_m::Real=Inf, outer=sample.weights, in_open_stream::Bool=false)
     diffusivity = heat.conductivity / heat.heat_capacity
     level = sum(weight * heat.temperature[number] for (number, weight) in sample.weights)
     ambient = sum(weight * heat.temperature[number] for (number, weight) in outer)
@@ -287,7 +302,8 @@ function natural_film(simulation::InternalFlowSimulation, heat::BuoyantHeat, pat
         thinning = film_thinning(heat.expansion, heat.reference_temperature, ambient + whole / 2)
         conductance = max(RISING_NUSSELT * cbrt(max(away * whole * thinning, 0.0)),
                           upright_conductance(simulation.nu / diffusivity, along * abs(whole) * thinning, height_m))
-        film = min(forced_film, clamp(excess / whole, SMALLEST_LAYER_SHARE, 1.0) / max(conductance, floatmin()))
+        natural = clamp(excess / whole, SMALLEST_LAYER_SHARE, 1.0) / max(conductance, floatmin())
+        film = in_open_stream ? 1 / cbrt(1 / forced_film^3 + 1 / natural^3) : min(forced_film, natural)
     end
     return film
 end

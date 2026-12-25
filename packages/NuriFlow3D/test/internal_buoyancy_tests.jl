@@ -104,6 +104,10 @@
         far_film = NuriFlow3D.natural_film(simulation, simulation.heat, upright, layered, FixedWallTemperature(300.0), 1.0)
         simulation.heat.temperature[warm] = 60.0
         @test NuriFlow3D.natural_film(simulation, simulation.heat, upright, layered, FixedWallTemperature(300.0), 1.0, Inf, [still => 1.0]) ≈ 0.8 * far_film
+        # 열린 흐름에서는 h³ = h_벽 법칙³ + h_자연³이다. 두 막이 같으면 막은 2^(−1/3)배다. 닫힌 틈에서는 얇은 쪽을 쓴다.
+        both(open) = NuriFlow3D.natural_film(simulation, simulation.heat, upright, layered, FixedWallTemperature(300.0), 0.8 * far_film, Inf, [still => 1.0], open)
+        @test both(true) ≈ 0.8 * far_film / cbrt(2)
+        @test both(false) ≈ 0.8 * far_film
         # 층 밖이 벽보다 뜨거우면 이 식을 쓰지 않는다.
         simulation.heat.temperature[still] = 400.0
         @test NuriFlow3D.natural_film(simulation, simulation.heat, upright, layered, FixedWallTemperature(300.0), 1.0, Inf, [still => 1.0]) == 1.0
@@ -116,6 +120,11 @@
         end
         @test depth(10.0) ≈ 1.5
         @test 1.5 < depth(100.0) <= 5.0
+        # 폭 10 m의 방: 1 m의 층 밖은 열린 흐름이고, 층이 8 m이면 맞은편 벽이 더 가깝다. 수평한 벽은 높이가 없다.
+        opened(height) = NuriFlow3D.is_in_open_stream(simulation, simulation.heat.mesh.patches[1], height)
+        @test opened(10.0)
+        @test !opened(80.0)
+        @test !opened(Inf)
         # 이상 기체 (β = 1/T)의 Ra는 가운데 온도의 세제곱에 반비례한다. 300 K의 공기와 500 K의 벽 사이는 400 K다.
         # β가 1/T가 아니면 성질이 온도와 무관하다 (이 시험의 유체와 물).
         @test NuriFlow3D.film_thinning(1 / 300, 300.0, 100.0) ≈ (300 / 400)^3
