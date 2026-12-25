@@ -57,14 +57,28 @@ move_temperature(condition::WallHeatFlux, shift_K::Real) = condition
 move_temperature(condition::WallConvection, shift_K::Real) = WallConvection(condition.h_W_m2K, condition.ambient_K + shift_K)
 
 """
-    HeatBoundary(name, faces, condition)
+    HeatBoundary(name, faces, condition, within=nothing)
 
-벽 면 `faces` (번호 목록)에 주는 열 조건. 표에 없는 벽은 단열이다.
+벽 면 `faces` (번호 목록)에 주는 열 조건. 표에 없는 벽은 단열이다. `within`은 상자의 두 모서리 (m)이고, 주면 면에서 그 상자 안에 있는
+부분에만 조건을 준다. 같은 면을 `within` 없이 한 번 더 적으면 그 상자들 밖의 나머지에 조건을 준다. 벽을 칸보다 작은 조각으로 나눠 조각의 중심으로 고르므로, 상자의 경계가 칸의 경계와 맞지 않으면 넓이가 조금 다르다.
 """
 struct HeatBoundary
     name::String
     faces::Vector{Int}
     condition::WallHeat
+    within::Union{Nothing, NTuple{2, NTuple{3, Float64}}}
+end
+
+HeatBoundary(name, faces, condition) = HeatBoundary(name, faces, condition, nothing)
+
+is_in_box(box, point) = all(box[1] .<= point .<= box[2])
+
+# 점이 이 조건을 받는 자리인지. 상자가 없는 조건은 같은 면에 있는 다른 조건의 상자를 뺀 나머지다.
+function takes_point(boundary::HeatBoundary, boundaries, point)
+    if boundary.within !== nothing
+        return is_in_box(boundary.within, point)
+    end
+    return !any(other -> other.within !== nothing && !isdisjoint(other.faces, boundary.faces) && is_in_box(other.within, point), boundaries)
 end
 
 # 칸 사이의 면. `position`은 열린 부분의 가운데, `flow_m3_s`는 아래 칸에서 위 칸으로 가는 유량, `mixing_m2_s`는 난류가 열을 섞는 확산 계수
@@ -150,7 +164,8 @@ end
   유량이 0인 포트에서는 포트 옆 칸의 평균이다.
 - `wall_heat_W`: `boundaries` 순서로 유체에 들어가는 열. `wall_temperatures_K`: 벽 온도의 (넓이 평균, 최솟값, 최댓값).
 - `wall`: 벽 조각마다 열유속과 온도. `mean_temperature_K`: 포트로 드나드는 유체의 온도를 유량으로 평균한 값.
-- `balance_W`: 포트로 나간 열 − 들어온 열 − 벽에서 받은 열. 0에 가까워야 한다.
+- `balance_W`: 포트로 나간 열 − 들어온 열 − 벽에서 받은 열 − 기체가 받은 복사. 0에 가까워야 한다.
+- `wall_radiation_W`: `boundaries` 순서로 벽이 내보내는 복사 − 받는 복사. 기체의 복사를 풀지 않으면 비어 있다.
 """
 struct HeatSolution{T, S <: AbstractInternalFlow}
     simulation::S
@@ -164,6 +179,7 @@ struct HeatSolution{T, S <: AbstractInternalFlow}
     conductivity::Float64
     balance_W::Float64
     iterations::Int
+    wall_radiation_W::Vector{Float64}
 end
 
 # (번호 표, 칸 중심, 칸 크기, 중심이 유체 안인지). 번호 표는 격자의 칸을 온도의 번호로 바꾼다: 균일 격자는 배열, 옥트리는 목록
@@ -254,15 +270,15 @@ function patch_cell(simulation::InternalOctreeSimulation, numbers, point)
 end
 
 function nearest_solved_cell(number_at, grid::StaggeredGrid, point)
-    index = CartesianIndex(ntuple(a -> clamp(floor(Int, (point[a] - grid.origin[a]) / grid.h) + 2, 3, grid.dims[a]), 3))
+    index = CartesianIndex(ntuple(a -> clamp(floor(Int, (point[a] - grid.origin[a]) / grid.h) + 2, 2, grid.dims[a] + 1), 3))
     if number_at(index) > 0
         return number_at(index)
     end
     best, best_distance = 0, Inf
-    for shift in CartesianIndices((-1:1, -1:1, -1:1))
-        distance = norm3(sub3(cell_center(grid, index + shift), point))
-        if distance < best_distance && number_at(index + shift) > 0
-            best, best_distance = number_at(index + shift), distance
+    for cell in intersect(interior_cells(grid), index - oneunit(index):index + oneunit(index))
+        distance = norm3(sub3(cell_center(grid, cell), point))
+        if distance < best_distance && number_at(cell) > 0
+            best, best_distance = number_at(cell), distance
         end
     end
     return best
@@ -335,8 +351,12 @@ function HeatMesh(simulation::AbstractInternalFlow, boundaries::Vector{HeatBound
     owners = owner_cells(faces, inside)
     patches = HeatWallPatch[]
     solved = solved_faces(simulation)
+    cuts = [(axis, corner[axis]) for boundary in boundaries if boundary.within !== nothing for corner in boundary.within for axis in 1:3]
     for (index, boundary) in enumerate(boundaries)
-        pieces = wall_pieces(simulation, boundary.faces)
+        pieces = wall_pieces(simulation, boundary.faces; cuts, keep=point -> takes_point(boundary, boundaries, point))
+        if isempty(pieces)
+            throw(ArgumentError("wall $(repr(boundary.name)) has no surface inside the given box"))
+        end
         made = Vector{HeatWallPatch}(undef, length(pieces))
         Threads.@threads for position in eachindex(pieces)
             made[position] = heat_patch(simulation, solved, numbers, (index, position), boundary.condition, pieces[position], diffusivity)
@@ -355,17 +375,24 @@ function heat_patch(simulation::AbstractInternalFlow, solved, numbers, place::Tu
         throw(ArgumentError("no fluid cell next to the wall at $(center); use a smaller cell size"))
     end
     if solves_turbulence(simulation)
-        weights, film = turbulent_patch(simulation, solved, numbers, center, frame[3], diffusivity)
-        if condition isa GivenWallTemperature
-            weights = [number => weight / film for (number, weight) in weights]
-        end
-        return HeatWallPatch(place..., cell, center, frame[3], area, film, weights, film)
+        sample = wall_temperature_sample(simulation, solved, numbers, center, frame[3])
+        patch = HeatWallPatch(place..., cell, center, frame[3], area, 0.0, copy(sample.weights), 0.0)
+        return turbulent_wall_patch(patch, sample, thermal_film(simulation, sample, diffusivity), condition)
     end
     quantity = condition isa GivenWallTemperature ? :slope : :wall_value
     fit = best_fit(lookup -> fit_temperature(lookup, center, frame, quantity), patch_lookups(simulation, solved, center))
     weights = [numbers[pressure_index(fit.lookup, place)] => weight for (place, weight) in fit.weights]
     mean_distance = sum(weight * center_distance(fit.lookup, place) for (place, weight) in fit.weights; init=0.0)
     return HeatWallPatch(place..., cell, center, frame[3], area, mean_distance, weights, local_cell_size(simulation, center) / 2)
+end
+
+# 막의 두께가 `film`일 때의 벽 조각. 무게의 목록은 그 자리에서 고친다.
+function turbulent_wall_patch(patch::HeatWallPatch, sample::WallTemperatureSample, film::Real, condition::WallHeat)
+    share = condition isa GivenWallTemperature ? 1 / film : 1.0
+    for (place, (number, weight)) in enumerate(sample.weights)
+        patch.weights[place] = number => weight * share
+    end
+    return HeatWallPatch(patch.boundary, patch.number, patch.cell, patch.center, patch.normal, patch.area_m2, film, patch.weights, film)
 end
 
 # 온도의 (벽에서의 기울기 또는 벽 위의 값) 무게
@@ -578,7 +605,7 @@ function solve_internal_heat(solver::InternalHeatSolver, port_temperatures; cond
     # 들어오는 온도의 평균을 0으로 옮겨 푼다. 큰 절대 온도의 반올림이 작은 온도 차이를 가리지 않는다.
     inflows = [face for face in mesh.port_faces if face.inflow_m3_s > 0 && !isnan(given[face.port])]
     start = sum(face.inflow_m3_s * given[face.port] for face in inflows) / sum(face.inflow_m3_s for face in inflows)
-    moved_boundaries = [HeatBoundary(boundary.name, boundary.faces, move_temperature(boundary.condition, -start)) for boundary in boundaries]
+    moved_boundaries = [HeatBoundary(boundary.name, boundary.faces, move_temperature(boundary.condition, -start), boundary.within) for boundary in boundaries]
     moved = HeatProblem(mesh, moved_boundaries, solver.conductivity, solver.heat_capacity, given .- start)
     count = length(mesh.centers)
     gradients = fill((0.0, 0.0, 0.0), count)
@@ -602,7 +629,7 @@ function replaced_condition(solver::InternalHeatSolver, index::Integer, conditio
     if !same
         throw(ArgumentError("wall $(repr(boundary.name)) was prepared for $(typeof(boundary.condition)); only its values can change"))
     end
-    return HeatBoundary(boundary.name, boundary.faces, condition)
+    return HeatBoundary(boundary.name, boundary.faces, condition, boundary.within)
 end
 
 """
@@ -618,8 +645,9 @@ end
 
 function check_heat_boundaries(region::FluidRegion, boundaries)
     numbers = reduce(vcat, [boundary.faces for boundary in boundaries]; init=Int[])
-    if !allunique(numbers)
-        throw(ArgumentError("a wall face can have only one heat condition"))
+    whole = reduce(vcat, [boundary.faces for boundary in boundaries if boundary.within === nothing]; init=Int[])
+    if !allunique(whole)
+        throw(ArgumentError("a wall face can have only one heat condition; give the others a box with within"))
     end
     for number in numbers
         if number ∉ region.wall_region.numbers
@@ -676,11 +704,14 @@ function heat_solution(simulation::AbstractInternalFlow, problem::HeatProblem, t
     end
     walls = [(mean[index] / area[index], lowest[index], highest[index]) for index in eachindex(boundaries)]
     # 막힌 포트는 유량으로 평균할 수 없으므로 포트 옆 칸의 온도를 평균한다.
-    closed = abs.(passed) .<= 1e-9 * maximum(abs, passed)
+    closed = abs.(passed) .<= 1e-9 * maximum(abs, passed; init=0.0)
     temperatures = [closed[port] ? beside[port] / faces[port] : carried[port] / passed[port] for port in 1:ports]
-    middle = sum(sign.(passed) .* carried) / sum(abs, passed)
+    # 포트가 없는 통에서는 온전한 칸의 평균이다.
+    kept = [cell for (cell, owner) in enumerate(mesh.owners) if owner == cell]
+    middle = ports == 0 ? sum(temperature[cell] * mesh.sizes[cell]^3 for cell in kept) / sum(mesh.sizes[cell]^3 for cell in kept) :
+             sum(sign.(passed) .* carried) / sum(abs, passed)
     return HeatSolution(simulation, spread_temperature(simulation, mesh, temperature, samples), boundaries, temperatures, heat, walls,
-                        samples, middle, problem.conductivity, -problem.heat_capacity * sum(carried) - sum(heat; init=0.0), Int(iterations))
+                        samples, middle, problem.conductivity, -problem.heat_capacity * sum(carried; init=0.0) - sum(heat; init=0.0), Int(iterations), Float64[])
 end
 
 # 결과로 주는 칸 온도. 중심이 벽 속인 칸의 풀이 값은 벽 너머로 이은 값이라 벽보다 뜨거울 수 있다.
@@ -740,8 +771,9 @@ function temperature_at(solution::HeatSolution, point)
     lookups = patch_lookups(solution.simulation, solved_faces(solution.simulation), point)
     for lookup in lookups
         grid = lookup.grid
-        middle = CartesianIndex(ntuple(a -> clamp(floor(Int, (point[a] - grid.origin[a]) / grid.h) + 2, 4, grid.dims[a] - 1), 3))
-        cells = [middle + shift for shift in CartesianIndices((-1:1, -1:1, -1:1)) if has_pressure(lookup, middle + shift) && center_distance(lookup, middle + shift) > 0]
+        middle = CartesianIndex(ntuple(a -> clamp(floor(Int, (point[a] - grid.origin[a]) / grid.h) + 2, 2, grid.dims[a] + 1), 3))
+        near = intersect(interior_cells(grid), middle - oneunit(middle):middle + oneunit(middle))
+        cells = [cell for cell in near if has_pressure(lookup, cell) && center_distance(lookup, cell) > 0]
         if length(cells) >= 8 || lookup === last(lookups) && !isempty(cells)
             weights = linear_fit_weights([scale3(sub3(cell_center(grid, cell), point), 1 / grid.h) for cell in cells])
             return sum(weight * solution.temperature[pressure_index(lookup, cell)] for (cell, weight) in zip(cells, weights))

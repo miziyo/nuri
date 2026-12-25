@@ -112,17 +112,18 @@ end
 function internal_flow_keys()
     signal = time_profile_key("포트 값의 시간 변화")
     return [
-        fluid_key(; with_heat=true),
+        fluid_key(; with_heat=true, with_buoyancy=true),
         geometry_key(; text="유체가 채우는 공간. 면을 번호로 고르므로 STEP이나 STL이 필요하다"),
         tables("port", [
             key("name", :string, "이름. 결과 이름의 앞에 붙는다"), faces_key(; required=true),
             choice("type", ["inflow", "pressure", "outflow"], "inflow: 유량을 정함, pressure와 outflow: 압력을 정함"; required=true),
             number("velocity", "m/s", "평균 속도"), number("flow_rate", "m³/s", "유량"),
             choice("profile", ["auto", "developed", "uniform"], "유입 속도의 분포"; default="auto"),
+            number("swirl", "rad/s", "들어오는 유체가 면의 중심을 축으로 도는 각속도. 들어오는 쪽을 오른손 엄지로 가리킬 때 손가락이 감기는 쪽이 양수"),
             number("pressure", "Pa", "압력"; default=0.0),
             number("total_pressure", "Pa", "전압력 p + ρU²/2. 큰 통에서 유체가 들어오는 자리에 pressure 대신 쓴다"), signal, number("temperature", "K", "들어오는 유체의 온도 (온도를 풀 때)"),
         ], "유체가 드나드는 면"; selector="type",
-            variants=["inflow" => variant(; optional=["profile"], exactly_one=[["velocity", "flow_rate"]]), "pressure" => variant(; optional=["pressure", "total_pressure"]),
+            variants=["inflow" => variant(; optional=["profile", "swirl"], exactly_one=[["velocity", "flow_rate"]]), "pressure" => variant(; optional=["pressure", "total_pressure"]),
                       "outflow" => variant(; optional=["pressure", "total_pressure"])]),
         tables("wall", [faces_key(; required=true), vector3("velocity", "m/s", "미끄러지는 속도"), vector3("angular_velocity", "rad/s", "도는 속도"),
                         vector3("center", "m", "도는 중심")], "움직이는 벽. 적지 않은 면은 멈춘 벽이다"; needs=["angular_velocity" => ["center"]]),
@@ -130,9 +131,20 @@ function internal_flow_keys()
                                 number("radius", "m", "영역의 반지름"; required=true, positive=true), number("length", "m", "축 방향 길이. 적지 않으면 형상의 끝까지"; positive=true)],
               "날개가 도는 원기둥 영역. 안의 벽은 모두 함께 돈다. 날개를 멈춰 두고 회전 좌표로 정상 흐름을 푼다 (MRF). 난류, 균일 격자에서만 쓴다"),
         table("symmetry", [faces_key(; required=true)],
-              "흐름이 거울처럼 대칭인 면. 마찰이 없다. 축에 수직이고 형상의 끝에 있어야 한다. 얇은 판의 앞면과 뒷면을 모두 적으면 2D 흐름을 푼다. 온도와 함께 쓸 수 없다"),
+              "흐름이 거울처럼 대칭인 면. 마찰이 없다. 축에 수직이고 형상의 끝에 있어야 한다. 얇은 판의 앞면과 뒷면을 모두 적으면 2D 흐름을 푼다"),
+        table("temperature", [
+            number("initial", "K", "처음 온도. 자동: 들어오는 유체의 온도, 없으면 벽 온도의 가운데"; auto=true, default="auto"),
+            number("reference", "K", "부력이 0인 온도. 자동: 처음 온도"; auto=true, default="auto"),
+            vector3("gravity", "m/s²", "중력. 자동: −z 방향 9.81"; auto=true, default="auto"),
+        ], "부력을 넣을 때 ([fluid] expansion)의 처음 온도와 중력"),
+        table("radiation", [
+            number("absorption", "1/m", "기체의 흡수 계수"; required=true, positive=true), number("emissivity", "", "벽의 방사율 (0보다 크고 1 이하). 자동: 1"; auto=true, default="auto", positive=true),
+            key("reradiates", :bool, "단열 벽이 받은 복사를 되돌려 준다. false이면 그 열이 사라진다 (OpenFOAM의 zeroGradient 벽)"; default=true),
+        ], "기체와 벽의 복사 (P1 근사). [fluid] expansion이 있어야 한다"),
         tables("heat", [
-            key("name", :string, "이름"), faces_key(; required=true), choice("kind", ["temperature", "heat_flux", "convection"], "조건의 종류"; required=true),
+            key("name", :string, "이름"), faces_key(; required=true),
+            key("within", :points, "면에서 이 상자 안의 부분에만 준다 (두 꼭짓점). 같은 면을 within 없이 한 번 더 적으면 나머지 부분의 조건이다"; unit="m", count=2),
+            choice("kind", ["temperature", "heat_flux", "convection"], "조건의 종류"; required=true),
             number("temperature", "K", "벽의 온도"), number("flux", "W/m²", "유체로 들어가는 열유속"), number("h", "W/(m² K)", "바깥쪽 열전달 계수"),
             number("ambient", "K", "바깥 온도"),
         ], "벽의 열 조건. 적지 않은 벽은 단열이다"; selector="kind", variants=heat_variants(; transient=false)),
@@ -148,9 +160,14 @@ function internal_flow_keys()
             choice("initial", ["auto", "steady", "rest"], "시각 0의 상태 (transient에서만). steady: 시각 0의 값으로 오래 흐르던 흐름, rest: 멈춘 유체. 자동: 시각 0에 흐르면 steady"; default="auto"),
             cfl_key(), end_time_key(), number("steady_tolerance", "", "정상으로 보는 변화의 크기"; auto=true, positive=true), scheme_key(),
         ], "시간"),
+        tables("porous", [key("name", :string, "이름"), vector3("origin", "m", "구역 좌표의 원점"), vector3("direction", "", "구역의 첫째 축"), vector3("side", "", "구역의 둘째 축. 첫째 축에 수직이다"),
+                          vector3("lower", "m", "구역 좌표에서 작은 쪽 꼭짓점"; required=true), vector3("upper", "m", "구역 좌표에서 큰 쪽 꼭짓점"; required=true),
+                          vector3("darcy", "1/m²", "구역의 축마다의 점성 저항 D. Δp = ρ (ν D U + F U²/2) L"),
+                          vector3("forchheimer", "1/m", "구역의 축마다의 관성 저항 F")], "다공질 구역. 균일 격자에서만 푼다"),
         table("turbulence", [
-            choice("model", ["auto", "realizable_k_epsilon", "k_epsilon", "none"], "난류 모형. 자동: 정상 흐름, 균일 격자이고 레이놀즈 수가 2300보다 크면 켠다. 도는 영역이 있으면 표준 k-ε (k_epsilon), 없으면 realizable_k_epsilon"; default="auto"),
+            choice("model", ["auto", "realizable_k_epsilon", "k_epsilon", "none"], "난류 모형. 자동: 균일 격자이고 레이놀즈 수가 2300보다 크면 켠다. 도는 영역이 있으면 표준 k-ε (k_epsilon), 없으면 realizable_k_epsilon"; default="auto"),
             number("intensity", "", "고른 속도로 들어오는 포트의 난류 세기 (0보다 크고 1보다 작다). 자동: 0.16 Re^(-1/8)"; positive=true),
+            number("energy", "m²/s²", "고른 속도로 들어오는 포트의 난류 에너지 k. intensity 대신 쓴다"; positive=true),
             number("mixing_length", "m", "고른 속도로 들어오는 포트의 섞임 길이. 자동: 수력 지름의 0.07배"; positive=true),
         ], "난류"),
         table("report", [

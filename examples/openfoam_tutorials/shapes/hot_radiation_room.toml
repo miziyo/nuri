@@ -1,0 +1,19 @@
+# OpenFOAM 튜토리얼 heatTransfer/buoyantSimpleFoam/hotRadiationRoom의 방: 10 × 6 m, 높이 2 m. 바닥에 1 × 1 m, 높이 0.5 m의 뜨거운 상자가 놓여 있다.
+# 만들기: julia --project=. bin/nuri.jl model build examples/openfoam_tutorials/shapes/hot_radiation_room.toml
+[model]
+name = "hot_radiation_room"
+
+[[feature]]
+id = "room"
+type = "extrude"
+plane = "xy"
+rectangle = { corner = [0, 0], size = ["10 m", "6 m"] }
+distance = "2 m"
+
+[[feature]]
+id = "box"
+type = "extrude"
+plane = "xy"
+rectangle = { corner = ["0.5 m", "0.5 m"], size = ["1 m", "1 m"] }
+distance = "0.5 m"
+operation = "cut"

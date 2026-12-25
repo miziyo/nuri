@@ -1,0 +1,18 @@
+# OpenFOAM 튜토리얼 porousSimpleFoam/angledDuct의 유체 공간: 50 mm 네모 관이 45° 꺾인다. 꺾인 뒤 100 mm가 다공질이고 그 뒤로 100 mm가 더 있다.
+# 만들기: julia --project=. bin/nuri.jl model build examples/openfoam_tutorials/shapes/angled_duct.toml
+[model]
+name = "angled_duct"
+
+[[feature]]
+id = "flow"
+type = "extrude"
+plane = "xy"
+distance = "50 mm"
+lines = [
+    { id = "lower_wall", to = [0, 0] },
+    { id = "lower_tilted", to = ["141.42136 mm", "141.42136 mm"] },
+    { id = "outlet", to = ["106.06602 mm", "176.77670 mm"] },
+    { id = "upper_tilted", to = ["-35.35534 mm", "35.35534 mm"] },
+    { id = "upper_wall", to = ["-150 mm", "35.35534 mm"] },
+    { id = "inlet", to = ["-150 mm", 0] },
+]

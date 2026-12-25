@@ -1,0 +1,12 @@
+# OpenFOAM 튜토리얼 heatTransfer/buoyantSimpleFoam/buoyantCavity의 유체 공간: 폭 76 mm, 높이 2.18 m의 얇고 높은 틈 (Betts와 Bokhari 2000).
+# 실험의 가운데 단면을 2D로 푼다. 두께는 칸 하나의 크기에 맞춰 1.9 mm로 한다.
+# 만들기: julia --project=. bin/nuri.jl model build examples/openfoam_tutorials/shapes/buoyant_cavity.toml
+[model]
+name = "buoyant_cavity"
+
+[[feature]]
+id = "flow"
+type = "extrude"
+plane = "xy"
+rectangle = { corner = [0, 0], size = ["76 mm", "2180 mm"] }
+distance = "1.9 mm"

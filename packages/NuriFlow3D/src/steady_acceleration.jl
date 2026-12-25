@@ -1,17 +1,19 @@
 # 정상 흐름에 더 빨리 닿기 (Anderson 가속). 시간 전진을 "상태 x를 넣으면 g(x)가 나오는 함수"로 보고, 앞의 상태들을 섞어
 # g(x) − x가 가장 작은 상태에서 다시 시작한다. 정상 해는 g(x) = x이므로 섞어도 답은 바뀌지 않는다.
-# 상태는 속도, 압력, 포트 바깥 압력이다. 발산이 0인 속도들을 합이 1인 무게로 섞으므로 섞은 속도의 발산도 0이다.
+# 상태는 속도, 압력, 포트 바깥 압력이고, 부력이 있으면 온도도 넣는다. 발산이 0인 속도들을 합이 1인 무게로 섞으므로 섞은 속도의 발산도 0이다.
 
 const LARGEST_MIXING_DEPTH = 20
 const SMALLEST_MIXING_DEPTH = 3
 const MIXING_MEMORY_BYTES = 1e9
 # 변화율이 지금까지의 가장 작은 값보다 이만큼 커지면 모은 상태를 버린다.
 const MIXING_RESTART_RATIO = 2.0
+# 부력이 있는 난류에서 이만큼 섞는 동안 변화율의 최솟값이 10 % 넘게 줄지 않으면 섞기를 쉬고, 변화율이 그 최솟값의 절반이 되면 다시 섞는다.
+const STALLED_MIXES = 40
 
 """
     SteadyMixer(simulation)
 
-섞을 상태의 모음. `state_changes`와 `defect_changes`는 이웃한 두 번의 g와 g − x (속도만)의 차이다. 메모리를 줄이려고
+섞을 상태의 모음. `state_changes`와 `defect_changes`는 이웃한 두 번의 g와 g − x (속도와 온도)의 차이다. 메모리를 줄이려고
 Float32로 둔다. 모으는 개수 `depth`는 많아야 20이고, 격자가 크면 약 1 GB 안에 들게 줄인다.
 """
 mutable struct SteadyMixer
@@ -24,17 +26,34 @@ mutable struct SteadyMixer
     defect_changes::Vector{Vector{Float32}}
     products::Matrix{Float64}
     smallest_residual::Float64
+    lowest_residual::Float64
+    stalled_mixes::Int
 end
 
 function SteadyMixer(simulation::AbstractInternalFlow)
     bytes = 4 * (2 * length(simulation.u) + length(simulation.pressure))
     depth = clamp(floor(Int, MIXING_MEMORY_BYTES / bytes), SMALLEST_MIXING_DEPTH, LARGEST_MIXING_DEPTH)
-    return SteadyMixer(depth, simulation.reference_velocity, Float64[], Float64[], Float64[], [], [], zeros(0, 0), Inf)
+    return SteadyMixer(depth, simulation.reference_velocity, Float64[], Float64[], Float64[], [], [], zeros(0, 0), Inf, Inf, 0)
 end
 
-# 속도 / U, 압력 / U², 포트 바깥 압력 / U²을 이어 붙인 벡터
+# 속도 / U, 압력 / U², 포트 바깥 압력 / U², 온도 / 온도 차이를 이어 붙인 벡터
 flow_state(simulation::AbstractInternalFlow, speed::Real) =
-    vcat(vec(simulation.u) ./ speed, vec(simulation.pressure) ./ speed^2, [opening.boundary_pressure / speed^2 for opening in simulation.openings])
+    vcat(vec(simulation.u) ./ speed, vec(simulation.pressure) ./ speed^2, [opening.boundary_pressure / speed^2 for opening in simulation.openings], heat_state(simulation))
+
+heat_state(simulation::AbstractInternalFlow) = Float64[]
+heat_state(simulation::InternalFlowSimulation) = simulation.heat === nothing ? Float64[] : heat_state(simulation.heat)
+
+set_heat_state!(simulation::AbstractInternalFlow, state) = simulation
+function set_heat_state!(simulation::InternalFlowSimulation, state)
+    if simulation.heat !== nothing
+        set_heat_state!(simulation.heat, state)
+    end
+    return simulation
+end
+
+# 상태에서 얼마나 변했는지 재는 값: 속도와 온도
+defect_places(simulation::AbstractInternalFlow, state) =
+    [1:length(simulation.u); (length(simulation.u) + length(simulation.pressure) + length(simulation.openings) + 1):length(state)]
 
 function set_flow_state!(simulation::AbstractInternalFlow, state, speed::Real)
     velocities, pressures = length(simulation.u), length(simulation.pressure)
@@ -43,6 +62,7 @@ function set_flow_state!(simulation::AbstractInternalFlow, state, speed::Real)
     for (number, opening) in enumerate(simulation.openings)
         opening.boundary_pressure = speed^2 * state[velocities + pressures + number]
     end
+    set_heat_state!(simulation, view(state, (velocities + pressures + length(simulation.openings) + 1):length(state)))
     return simulation
 end
 
@@ -56,10 +76,34 @@ function forget!(mixer::SteadyMixer)
 end
 
 """
+    keeps_mixing!(mixer, simulation, residual) -> Bool
+
+이번에 섞을지. 뜨거운 기둥이 계속 흔들리는 흐름에서는 섞어도 변화율이 줄지 않는다. 그때 계속 섞으면 천천히 데워지던 유체의 온도가 붙잡혀,
+열의 균형이 맞지 않은 채로 거의 멈춘다. 그래서 줄지 않으면 섞지 않고 시간대로 전진한다.
+"""
+keeps_mixing!(mixer::SteadyMixer, simulation::AbstractInternalFlow, residual::Real) = true
+function keeps_mixing!(mixer::SteadyMixer, simulation::InternalFlowSimulation, residual::Real)
+    if simulation.heat === nothing || simulation.turbulence === nothing
+        return true
+    end
+    was_stalled = mixer.stalled_mixes >= STALLED_MIXES
+    if residual < (was_stalled ? 0.5 : 0.9) * mixer.lowest_residual
+        mixer.lowest_residual = residual
+        mixer.stalled_mixes = 0
+    else
+        mixer.stalled_mixes += 1
+    end
+    if mixer.stalled_mixes == STALLED_MIXES
+        forget!(mixer)
+    end
+    return mixer.stalled_mixes < STALLED_MIXES
+end
+
+"""
     mix_states!(simulation, mixer, residual) -> simulation
 
 `mixer.start`에서 몇 단계 전진한 지금 상태를 모음에 넣고, 섞은 상태로 바꾼다:
-x = g − Σ γ_k Δg_k,  γ = argmin |f − Σ γ_k Δf_k|,  f = g − `mixer.start` (속도만).
+x = g − Σ γ_k Δg_k,  γ = argmin |f − Σ γ_k Δf_k|,  f = g − `mixer.start` (속도와 온도).
 """
 function mix_states!(simulation::AbstractInternalFlow, mixer::SteadyMixer, residual::Real)
     if residual > MIXING_RESTART_RATIO * mixer.smallest_residual
@@ -67,8 +111,8 @@ function mix_states!(simulation::AbstractInternalFlow, mixer::SteadyMixer, resid
     end
     mixer.smallest_residual = min(mixer.smallest_residual, residual)
     state = flow_state(simulation, mixer.speed)
-    velocities = 1:length(simulation.u)
-    defect = state[velocities] .- view(mixer.start, velocities)
+    places = defect_places(simulation, state)
+    defect = state[places] .- view(mixer.start, places)
     if !isempty(mixer.last_state)
         add_change!(mixer, Float32.(state .- mixer.last_state), Float32.(defect .- mixer.last_defect))
     end

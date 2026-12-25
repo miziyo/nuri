@@ -1,0 +1,11 @@
+# OpenFOAM 튜토리얼 simpleFoam/pipeCyclic의 유체 공간: 지름 1 m, 길이 10 m의 곧은 관. 튜토리얼은 90° 조각에 회전 대칭을 주고, 여기서는 전체를 푼다.
+# 만들기: julia --project=. bin/nuri.jl model build examples/openfoam_tutorials/shapes/pipe_cyclic.toml
+[model]
+name = "pipe_cyclic"
+
+[[feature]]
+id = "flow"
+type = "extrude"
+plane = "yz"
+circle = { center = [0, 0], diameter = "1 m" }
+distance = "10 m"

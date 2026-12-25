@@ -1,0 +1,49 @@
+# OpenFOAM 튜토리얼 heatTransfer/buoyantBoussinesqSimpleFoam/hotRoom: 바닥 가운데 1 m²를 600 K로 데운 방의 난류 (10 × 5 × 10 m).
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/hot_room.toml
+[case]
+name = "hot_room"
+solver = "flow3d"
+
+[fluid]
+viscosity = 1e-5            # m²/s
+density = 1.0               # kg/m³
+conductivity = 1.4285714e-5 # W/(m K). Pr = 0.7이 되게 정했다
+specific_heat = 1.0         # J/(kg K)
+expansion = 3e-3            # 부피 팽창률 (1/K)
+
+[geometry]
+step = "examples/openfoam_tutorials/shapes/hot_room.step"
+
+[temperature]
+initial = 300.0
+reference = 300.0
+gravity = [0.0, -9.81, 0.0]
+
+[[heat]]
+name = "heater"
+faces = ["room.side.bottom"]
+within = [[4.5, -0.1, 4.5], [5.5, 0.1, 5.5]]
+kind = "temperature"
+temperature = 600.0
+
+# 상자 밖의 나머지 바닥
+[[heat]]
+name = "floor"
+faces = ["room.side.bottom"]
+kind = "temperature"
+temperature = 300.0
+
+[[heat]]
+name = "ceiling"
+faces = ["room.side.top"]
+kind = "temperature"
+temperature = 300.0
+
+[grid]
+cell_size = 0.5
+
+# 멈춘 공기에서 시작한다. 큰 소용돌이가 계속 흔들려서 정상 흐름이 없다.
+[time]
+mode = "transient"
+initial = "rest"
+end_time = 200.0

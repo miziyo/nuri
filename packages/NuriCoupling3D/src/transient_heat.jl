@@ -118,7 +118,7 @@ function step_problem(heat::TransientHeat, step::HeatStep, solid_temperature)
             factor = haskey(heat.factors_of_time, index) ? heat.factors_of_time[index](step.time_s) : 1.0
             condition = scaled_condition(boundary.condition, step.scale, factor)
         end
-        NuriFlow3D.HeatBoundary(boundary.name, boundary.faces, condition)
+        NuriFlow3D.HeatBoundary(boundary.name, boundary.faces, condition, boundary.within)
     end
     # 거꾸로 들어오는 유체는 없으므로 유출 포트의 값은 쓰이지 않는다.
     return NuriFlow3D.HeatProblem(heat.mesh, boundaries, heat.conductivity, heat.heat_capacity, fill(step.scale * step.inlet_temperature_K, 2))

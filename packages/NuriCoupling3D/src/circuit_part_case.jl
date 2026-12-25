@@ -165,7 +165,7 @@ end
 
 # 열유속에 시각 `time_s`의 계수를 곱한 벽 조건
 conditions_at(boundaries, factors::AbstractDict, time_s::Float64) =
-    [haskey(factors, index) ? NuriFlow3D.HeatBoundary(boundary.name, boundary.faces, scaled_condition(boundary.condition, 1.0, factors[index](time_s))) : boundary
+    [haskey(factors, index) ? NuriFlow3D.HeatBoundary(boundary.name, boundary.faces, scaled_condition(boundary.condition, 1.0, factors[index](time_s)), boundary.within) : boundary
      for (index, boundary) in enumerate(boundaries)]
 
 probe_names(part_table::AbstractDict) =

@@ -1,0 +1,11 @@
+# OpenFOAM 튜토리얼 heatTransfer/*/hotRoom의 방: 10 × 10 m, 높이 5 m (y축이 위쪽).
+# 만들기: julia --project=. bin/nuri.jl model build examples/openfoam_tutorials/shapes/hot_room.toml
+[model]
+name = "hot_room"
+
+[[feature]]
+id = "room"
+type = "extrude"
+plane = "xy"
+rectangle = { corner = [0, 0], size = ["10 m", "5 m"] }
+distance = "10 m"

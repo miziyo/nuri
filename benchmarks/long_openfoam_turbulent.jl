@@ -1,5 +1,5 @@
 # 137c. 난류가 필요한 OpenFOAM 튜토리얼을 Nuri로 풀어 OpenFOAM 1912의 결과와 비교한다. 오래 걸려서 run.jl에 넣지 않는다.
-# 쓰임: julia -t 2 --project=. benchmarks/long_openfoam_turbulent.jl [pitz] [cavity] [junction] [step] [plate] [elbow]   (인수가 없으면 plate를 뺀 모두)
+# 쓰임: julia -t 2 --project=. benchmarks/long_openfoam_turbulent.jl [pitz] [start] [cavity] [junction] [step] [plate] [elbow]   (인수가 없으면 plate를 뺀 모두)
 # plate는 지금 불합격이다 (마찰 계수가 13~25 % 크다. 보고서 137d). 고친 뒤에 확인하려고 남겼다.
 # 기준은 같은 난류 모형 (realizableKE)을 쓰고 칸을 더 가늘게 나눈 OpenFOAM 풀이다. 만드는 명령: benchmarks/openfoam/turbulent_tutorials.sh
 # step과 plate의 기준은 튜토리얼의 난류 모형 (kOmegaSST) 그대로 벽까지 푼 OpenFOAM이다. 만드는 명령: benchmarks/openfoam/boundary_layer_tutorials.sh
@@ -55,6 +55,26 @@ function compare_pitz()
         @test difference <= 0.05
         @test abs(length_ratio - 1) <= 0.10
         @test abs(rise / reference_rise - 1) <= 0.10
+    end
+end
+
+# 멈춘 공기가 흐르기 시작한다 (pimpleFoam pitzDaily). 한계는 0.3초까지의 결과를 보기 전에 정했다: 0.03초의 속도와 0.1~0.3초의 평균 속도가 5 % 안.
+# 0.06초에는 떠내려가는 소용돌이들의 자리가 조금 달라 차이가 가장 크다. 한계를 정한 값이 아니므로 적기만 한다 (보고서 137e).
+function compare_start()
+    @testset "흐르기 시작하는 계단 뒤의 흐름 (pimpleFoam pitzDaily)" begin
+        elapsed = @elapsed result = solve_tutorial("pitz_daily_start")
+        simulation, cells, times = result.simulation, read_cells("pitz_daily_start"), result.history.frames
+        speeds = NuriFlow3D.each_frame(shown -> [velocity_at(shown, (cell.x, cell.y, middle_z(shown))) for cell in cells], simulation, result.history)
+        difference(found, name) = average(hypot(u[1] - cell[Symbol(name, "_x")], u[2] - cell[Symbol(name, "_y")]) for (u, cell) in zip(found, cells)) / 10
+        at(time) = speeds[argmin(n -> abs(times[n].time_s - time), eachindex(times))]
+        settling = [speed for (frame, speed) in zip(times, speeds) if frame.time_s > 0.0999]
+        mean_speed = [ntuple(a -> average(speed[n][a] for speed in settling), 3) for n in eachindex(cells)]
+        early, middle, last_one, mean_one = difference(at(0.03), "early"), difference(at(0.06), "middle"), difference(at(0.3), "last"), difference(mean_speed, "mean")
+        @printf("OPENFOAM start t0.03=%.4f t0.06=%.4f t0.3=%.4f mean=%.4f seconds=%.0f\n", early, middle, last_one, mean_one, elapsed)
+        @test abs(simulation.time - 0.3) < 1e-6
+        @test early <= 0.05
+        @test mean_one <= 0.05
+        @test last_one <= 0.05
     end
 end
 
@@ -126,11 +146,14 @@ function compare_elbow()
     end
 end
 
-chosen = isempty(ARGS) ? ["pitz", "cavity", "junction", "step", "elbow"] : ARGS
+chosen = isempty(ARGS) ? ["pitz", "start", "cavity", "junction", "step", "elbow"] : ARGS
 
 @testset "137c. 난류가 필요한 OpenFOAM 튜토리얼" begin
     if "pitz" in chosen
         compare_pitz()
+    end
+    if "start" in chosen
+        compare_start()
     end
     if "cavity" in chosen
         compare_cavity()
