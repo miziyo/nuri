@@ -174,12 +174,26 @@ function result_checks(result::NuriSolid3D.ContactCaseResult)
     found = [record("name" => "displacement_convergence", "status" => is_far ? "warning" : "ok",
                     "change" => result.displacement_change,
                     "text" => is_far ? "$(text) 한도 (analysis.displacement_tolerance)보다 큽니다. 요소 크기를 줄이거나 mesh.max_dofs를 늘려 다시 푸십시오." : text)]
-    change, position = findmax(NuriSolid3D.part_stress_changes(result.stresses))
-    name = result.solution.parts[position].name
-    stress_text = "요소를 $(ratio)배 크게 해서 다시 풀면 최대 응력이 많아야 $(round(100 * change; sigdigits=2))% 바뀝니다 (부품 $(name))."
-    is_small = change <= NuriSolid3D.LARGEST_CONTACT_STRESS_CHANGE
-    push!(found, record("name" => "stress_convergence", "status" => is_small ? "ok" : "warning", "change" => change,
-                        "text" => is_small ? stress_text : "$(stress_text) 부품의 모서리나 접촉이 끝나는 자리의 응력은 요소를 줄일수록 커질 수 있습니다."))
+    parts = result.solution.parts
+    # 영구 변형을 푼 부품은 항복한 뒤에 응력이 거의 늘지 않으므로 응력 대신 영구 변형을 본다.
+    yields = [part.problem.yield_curve !== nothing for part in parts]
+    if !all(yields)
+        change, position = findmax(ifelse.(yields, 0.0, NuriSolid3D.part_stress_changes(result.stresses)))
+        stress_text = "요소를 $(ratio)배 크게 해서 다시 풀면 최대 응력이 많아야 $(round(100 * change; sigdigits=2))% 바뀝니다 (부품 $(parts[position].name))."
+        is_small = change <= NuriSolid3D.LARGEST_CONTACT_STRESS_CHANGE
+        push!(found, record("name" => "stress_convergence", "status" => is_small ? "ok" : "warning", "change" => change,
+                            "text" => is_small ? stress_text : "$(stress_text) 부품의 모서리나 접촉이 끝나는 자리의 응력은 요소를 줄일수록 커질 수 있습니다."))
+    end
+    if any(yields)
+        change, position = findmax(NuriSolid3D.plastic_strain_change.(parts, result.stresses))
+        is_small = change <= NuriSolid3D.PLASTIC_CHANGE_LIMIT
+        push!(found, record("name" => "plastic_convergence", "status" => is_small ? "ok" : "warning", "change" => change,
+                            "text" => "요소를 $(ratio)배 크게 해서 다시 풀면 가장 큰 영구 변형률이 많아야 $(round(100 * change; sigdigits=2))% 바뀝니다 (부품 $(parts[position].name))."))
+    end
+    strained = [split(decision.name, ".")[2] for decision in result.decisions.decisions if endswith(decision.name, ".large_strain")]
+    if !isempty(strained)
+        push!(found, record("name" => "small_strain", "status" => "warning", "text" => "영구 변형이 큰 부품이 있습니다: $(join(strained, ", ")). 작은 변형으로 풀었으므로 결과가 틀릴 수 있습니다."))
+    end
     if !isempty(decided("result.loose_part"))
         push!(found, record("name" => "supports", "status" => "warning", "text" => "고정과 접촉이 막지 못하는 방향으로 움직인 부품이 있습니다. 고정이나 접촉을 더하십시오."))
     end
@@ -677,13 +691,18 @@ celsius_text(value_K) = string(round(value_K - 273.15; digits=1))
     judge_contact(params, stored) -> JsonRecord
 
 접촉 해석의 판정: 부품마다 항복 강도 / 최대 응력을 재고, 가장 작은 부품으로 판정한다. 맞닿은 면의 평균 압력도 항복 강도와 견준다. 열쇠는 `judge`와 같고 `part` (그 부품의 이름)가 더 있다.
+영구 변형을 푼 부품이 있으면 `judge_yielding_contact`가 판정한다.
 """
 function judge_contact(params, stored)
     required = get(get(params, "criteria", Dict()), "safety_factor", DEFAULT_SAFETY_FACTOR)
     ending = "_max_von_mises"
     stresses = [chopsuffix(entry["name"], ending) => entry["value"] for entry in stored["quantities"] if endswith(entry["name"], ending)]
-    strengths = part_strengths(params, first.(stresses))
     checks = get(stored, "checks", Any[])
+    strains = [chopsuffix(entry["name"], PLASTIC_STRAIN_ENDING) => entry["value"] for entry in stored["quantities"] if endswith(entry["name"], PLASTIC_STRAIN_ENDING)]
+    if !isempty(strains)
+        return judge_yielding_contact(params, stored, stresses, strains)
+    end
+    strengths = part_strengths(params, first.(stresses))
     change = maximum((get(check, "change", 0.0) for check in checks if check["name"] in ("stress_convergence", "displacement_convergence")); init=0.0)
     unknown_parts = [name for (name, _) in stresses if strengths[name] === nothing]
     if isempty(stresses) || !isempty(unknown_parts)
@@ -713,6 +732,84 @@ function judge_contact(params, stored)
     append!(reasons, ["결과를 확인하지 못해 판정하지 않습니다. 이유: $(text)" for text in first(doubts, 1)])
     verdict = !isempty(doubts) ? "unknown" : min(margin, pressure_margin) < required ? "fail" : "ok"
     return record("verdict" => verdict, "safety_factor" => isfinite(margin) ? margin : nothing, "required" => required, "part" => name, "reasons" => reasons)
+end
+
+const PLASTIC_STRAIN_ENDING = "_max_plastic_strain"
+
+"""
+    judge_yielding_contact(params, stored, part_stresses, strains) -> JsonRecord
+
+영구 변형을 푼 부품이 있는 조립품의 판정. `part_stresses`는 조립품의 차례대로 적은 부품마다의 최대 응력, `strains`는 영구 변형을 푼 부품마다의 가장 큰 소성 변형률이다.
+
+1. 영구 변형을 푼 부품: 소성 변형률이 `plastic_limit` (`criteria.plastic_strain`)보다 작아야 한다.
+2. 나머지 부품: 항복 강도 / 최대 응력이 `required`보다 커야 한다. 하중을 키워서 풀었으면 키운 배율만큼 이미 여유를 넣었으므로 `required` / 배율과 견준다.
+3. 맞닿은 면의 평균 압력도 2번과 같이 견준다.
+4. 하중이나 정한 변위가 있으면 `required`배로 키워서 풀었어야 한다 (`analysis.load_factors`). 볼트를 조이거나 억지로 끼우기만 했으면 보지 않는다.
+
+`part`는 판정에서 가장 나쁜 부품이다. `safety_factor`는 언제나 `nothing`이다. 항복한 부품의 응력은 여유를 나타내지 않기 때문이다.
+"""
+function judge_yielding_contact(params, stored, part_stresses, strains)
+    criteria = get(params, "criteria", Dict())
+    required = get(criteria, "safety_factor", DEFAULT_SAFETY_FACTOR)
+    limit = get(criteria, "plastic_strain", DEFAULT_PLASTIC_LIMIT)
+    factors = get(get(params, "analysis", Dict()), "load_factors", [1.0])
+    highest = maximum(factors; init=0.0)
+    # 고정에 적은 변위에도 하중의 배율을 곱한다.
+    is_moved = any(entry -> any(!=(0), get(entry, "displacement", [0.0])), get(params, "fixed", Any[]))
+    has_load = is_moved || any(key -> !isempty(get(params, key, Any[])), ("load", "body", "temperature"))
+    percent(value) = string(round(100 * value; sigdigits=3), "%")
+    # 부품을 번호로 적은 재질은 조립품의 차례로 찾는다.
+    names, stresses = first.(part_stresses), Dict(part_stresses)
+    strengths = Dict{String, Any}(name => get(material, "yield_strength", get(material, "plastic_stress", [nothing])[1]) for (name, material) in part_materials(params, names))
+    strain, position = findmax(last, strains)
+    worst = strains[position][1]
+    reasons = [strain > 0 ? "영구 변형이 가장 큰 부품은 $(worst)입니다. 하중을 없애도 변형이 남습니다 (영구 변형률 최대 $(percent(strain)), 허용 $(percent(limit)))." :
+               "푼 하중에서는 항복하는 부품이 없습니다 ($(join(first.(strains), ", ")))."]
+    fails, doubts = strain > limit, String[]
+    if fails
+        push!(reasons, "영구 변형률이 허용값보다 큽니다. 그 자리가 찢어질 수 있습니다.")
+    end
+    elastic = [name for name in names if name ∉ first.(strains)]
+    unknown_parts = [name for name in names if strengths[name] === nothing]
+    needed = has_load ? required / max(last(factors), 1.0) : required
+    if !isempty(unknown_parts)
+        push!(doubts, "항복 강도가 없는 부품이 있습니다: $(join(sort(unknown_parts), ", ")). 재질의 yield_strength를 적으십시오.")
+    elseif has_load && last(factors) < highest
+        push!(doubts, "하중을 줄인 뒤의 응력만 있어서, 나머지 부품과 맞닿은 면이 버티는지 모릅니다.")
+    else
+        checks = get(stored, "checks", Any[])
+        change = maximum((get(check, "change", 0.0) for check in checks if check["name"] in ("stress_convergence", "displacement_convergence")); init=0.0)
+        error_pa = change * maximum(values(stresses))
+        margins = [name => stresses[name] > 0 ? strengths[name] / (stresses[name] + error_pa) : Inf for name in elastic]
+        margin, weakest = isempty(margins) ? (Inf, 0) : findmin(last, margins)
+        if margin < needed
+            name = margins[weakest][1]
+            worst = fails ? worst : name
+            fails = true
+            push!(reasons, "탄성으로 푼 부품 $(name)의 항복 강도 $(megapascal(strengths[name])) MPa는 최대 응력 $(megapascal(stresses[name])) MPa의 $(round(margin; sigdigits=3))배뿐입니다. 이 부품도 영구 변형을 풀 수 있습니다 (plastic_stress).")
+        end
+        pressure_margin, pressure_text = contact_pressure_margin(stored, strengths, change)
+        if pressure_margin < needed
+            fails = true
+            push!(reasons, pressure_text)
+        end
+    end
+    if has_load && !fails
+        push!(reasons, highest < required ? "여유가 있는지는 아직 모릅니다. 하중을 $(required)배로 키워서 풀면 판정합니다 (analysis.load_factors = [$(required)])." : "하중을 $(highest)배로 키워도 버팁니다.")
+    end
+    append!(doubts, [check["text"] for check in get(stored, "checks", Any[]) if check["status"] != "ok" && !is_small_displacement_change(check)])
+    if !isempty(doubts)
+        push!(reasons, "만족한다고 판정하지 않습니다. 이유: $(first(doubts))")
+    end
+    spot_count = count(entry -> startswith(entry["name"], "excluded_von_mises"), stored["quantities"])
+    if spot_count > 0
+        push!(reasons, "이론 응력이 무한대인 자리 $(spot_count)곳의 값은 판정에 넣지 않았습니다. 그 자리는 따로 확인하십시오.")
+    end
+    is_unsure = !isempty(doubts) || (has_load && highest < required)
+    # 영구 변형률이 허용값을 넘은 것은 확인하지 못한 응력과 무관하게 불합격이다.
+    verdict = fails && (strain > limit || isempty(doubts)) ? "fail" : fails || is_unsure ? "unknown" : "ok"
+    return record("verdict" => verdict, "safety_factor" => nothing, "required" => required, "part" => worst, "plastic_strain" => strain, "plastic_limit" => limit,
+                  "load_factor" => highest, "reasons" => reasons)
 end
 
 # 변위의 한도 (기본 2%)는 넘었지만 응력의 한도보다 작은 변화. 강도의 판정에는 이만큼의 오차를 더하면 된다.
@@ -753,9 +850,9 @@ function part_materials(params, names)
         solid = get(entry, "solid", nothing)
         name = get(entry, "name", solid isa Integer && solid in eachindex(names) ? names[solid] : solid)
         if haskey(entry, "material") && haskey(materials, name)
-            # 다른 재질을 적은 부품은 케이스의 재질의 피로 강도를 물려받지 않는다.
+            # 다른 재질을 적은 부품은 케이스의 재질의 피로 강도와 항복 곡선을 물려받지 않는다.
             is_other = any(key -> haskey(entry["material"], key), ("name", "youngs_modulus"))
-            materials[name] = merge(is_other ? filter(pair -> pair.first ∉ FATIGUE_KEYS, shared) : shared, entry["material"])
+            materials[name] = merge(is_other ? filter(pair -> pair.first ∉ FATIGUE_KEYS && pair.first ∉ ("plastic_stress", "plastic_strain"), shared) : shared, entry["material"])
         end
     end
     return materials
@@ -764,8 +861,8 @@ end
 """
     judge(params, stored) -> JsonRecord 또는 nothing
 
-케이스 `params`와 저장한 결과 `stored` (`result.json`)로 판정한다. 구조 정적 해석, 접촉 해석, 흔들리는 하중의 응답, 불규칙한 진동, 열전도, 고유 진동, 내부 유동이 아니면 `nothing`이다.
-흔들리는 하중의 응답은 `judge_shaking`이, 불규칙한 진동은 `judge_random_shaking`이, 열전도는 `judge_temperature`가, 고유 진동은 `judge_vibration`이, 접촉 해석은 `judge_contact`가, 내부 유동은 `judge_pressure_drop`이 판정한다.
+케이스 `params`와 저장한 결과 `stored` (`result.json`)로 판정한다. 구조 정적 해석, 접촉 해석, 막대로 된 뼈대, 흔들리는 하중의 응답, 불규칙한 진동, 열전도, 고유 진동, 내부 유동이 아니면 `nothing`이다.
+흔들리는 하중의 응답은 `judge_shaking`이, 불규칙한 진동은 `judge_random_shaking`이, 열전도는 `judge_temperature`가, 고유 진동은 `judge_vibration`이, 접촉 해석은 `judge_contact`가, 막대로 된 뼈대는 `judge_frame`이, 내부 유동은 `judge_pressure_drop`이 판정한다.
 
 - `verdict`: `"ok"` (여유가 기준보다 큼), `"fail"` (작음), `"unknown"` (항복 강도가 없거나, 최대 응력을 확인하지 못함).
 - `safety_factor`: 항복 강도 / 최대 응력. 마지막으로 요소를 줄였을 때의 변화만큼 응력을 키워서 잰다.
@@ -787,6 +884,8 @@ function judge(params, stored)
         return judge_pressure_drop(params, stored)
     elseif solver == "solid3d_contact"
         return judge_contact(params, stored)
+    elseif solver == "thin3d_static"
+        return judge_frame(params, stored)
     elseif solver != "solid3d_static"
         return nothing
     end

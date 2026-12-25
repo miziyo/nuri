@@ -20,7 +20,7 @@ end
     WallForceSampler(simulation, faces=nothing; center=(0, 0, 0))
 
 벽 면 `faces` (번호나 이름 목록, `nothing`이면 모든 벽)가 받는 힘을 재는 조각 목록. 토크는 점 `center` (m) 둘레로 잰다.
-포트 면은 벽이 아니므로 고를 수 없다.
+포트 면과 대칭면은 벽이 아니므로 고를 수 없다.
 """
 struct WallForceSampler{K}
     patches::Vector{WallPatch{K}}
@@ -33,7 +33,7 @@ function WallForceSampler(simulation::AbstractInternalFlow, faces=nothing; cente
     numbers = faces === nothing ? region.wall_region.numbers : NuriGeometry.face_numbers(catalog, faces)
     for number in numbers
         if number ∉ region.wall_region.numbers
-            throw(ArgumentError("face $(number) is a port, not a wall"))
+            throw(ArgumentError("face $(number) is a port or a symmetry plane, not a wall"))
         end
     end
     pieces = wall_pieces(simulation, numbers)
@@ -192,13 +192,20 @@ patch_lookups(simulation::InternalFlowSimulation, solved, center) = [UniformLook
 # 거리를 찾는 데 시간이 많이 들므로 먼 점은 거리를 묻기 전에 뺀다. 벽에서 1칸 (기울기)이나 1.5칸 (값) 떨어진 점 둘레를 무겁게 센다.
 function fit_weights(distance_at, place, grid::StaggeredGrid, center, frame, h::Real, quantity::Symbol)
     is_slope = quantity in (:slope, :shear)
+    # 두께에 칸이 하나뿐인 방향 (2D 흐름)으로는 값이 변하지 않으므로 칸의 가운데에서 맞춘다.
+    center = ntuple(a -> grid.dims[a] == 1 ? grid.origin[a] + h / 2 : center[a], 3)
     focus = sub3(center, scale3(frame[3], (is_slope ? 1.0 : 1.5) * h))
-    middle = ntuple(a -> clamp(round(Int, (focus[a] - grid.origin[a]) / h + 1.5), 4, grid.dims[a] - 1), 3)
+    # 칸이 넷보다 적은 방향에서는 있는 칸만 쓴다.
+    middle = ntuple(a -> grid.dims[a] < 4 ? 3 : clamp(round(Int, (focus[a] - grid.origin[a]) / h + 1.5), 4, grid.dims[a] - 1), 3)
+    inside = interior_cells(grid)
     cells = CartesianIndex{3}[]
     rows = NTuple{8, Float64}[]
     importance = Float64[]
     for shift in CartesianIndices((-2:2, -2:2, -2:2))
         cell = CartesianIndex(middle) + shift
+        if cell ∉ inside
+            continue
+        end
         position = place(cell)
         range = norm3(sub3(position, focus)) / h
         if range > 2.5

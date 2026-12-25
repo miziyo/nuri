@@ -18,6 +18,10 @@ face = "x_min"
 [[load]]
 face = "x_max"
 force = [0.0, 0.0, -100.0]
+[[section]]
+name = "middle"
+position = [0.05, 0.0, 0.0]
+normal = [1.0, 0.0, 0.0]
 [output]
 vtk = "결과/외팔보.vtu"
 """
@@ -70,6 +74,10 @@ end
             end
             # 외팔보의 처짐 P L³ / (3 E I)과 견준다 (굵은 격자라 5% 안).
             @test value_of(result, "max_displacement") ≈ 100 * 0.1^3 / (3 * 200e9 * 0.01^4 / 12) rtol=0.05
+            # 가운데 단면은 끝의 힘을 버틴다: 전단력 100 N, 굽힘 모멘트 100 N × 0.05 m
+            @test value_of(result, "middle_shear_force") ≈ 100 rtol=1e-3
+            @test value_of(result, "middle_bending_moment") ≈ 5 rtol=1e-3
+            @test abs(value_of(result, "middle_normal_force")) < 0.1
             @test result["files"] == ["fields/외팔보.vtu"]
             @test !ispath(joinpath(folder, "결과"))
             @test !isempty(result["decisions"]) && occursin("Max displacement", result["summary"])
@@ -192,6 +200,7 @@ end
     delete!(params, "output")
     mktempdir() do folder
         path = joinpath(folder, "pull.toml")
+        params["point"] = [Dict("name" => "x_max", "position" => [0.05, 0.005, 0.005])]
         open(io -> TOML.print(io, params), path, "w")
         case = NuriCore.load_case(path)
         result = NuriCore.run_case(case)
@@ -201,6 +210,11 @@ end
         # 고르게 당긴 막대: 응력은 압력과 같고, 늘어난 길이는 σL/E다. 옆으로 줄어든 길이를 합친 값이 최대 변위다.
         # 고정은 아주 단단한 스프링 (벌칙 항)이라 면이 조금 따라온다 (여기서는 상대 5e-6).
         @test values["max_von_mises"] ≈ 1e8 rtol=1e-6
+        # 정한 점의 값: 변위, 응력, 응력의 성분 (xx, yy, zz, yz, xz, xy)
+        @test values["x_max_point_stress"] ≈ [1e8, 0, 0, 0, 0, 0] rtol=1e-5
+        @test values["x_max_point_von_mises"] ≈ 1e8 rtol=1e-5
+        @test values["x_max_point_displacement"][1] ≈ 1e8 / 200e9 * 0.05 rtol=1e-4
+        @test !haskey(values, "x_max_point_plastic_strain")
         @test values["max_displacement"] ≈ 1e8 / 200e9 * hypot(0.1, 0.3 * 0.01, 0.3 * 0.01) rtol=2e-5
     end
 end

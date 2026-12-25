@@ -1,0 +1,44 @@
+# OpenFOAM 튜토리얼 incompressible/icoFoam/elbow: 입구가 두 개인 굽은 관의 층류 (2D). 멈춘 유체가 흐르기 시작해 10초까지 푼다.
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/elbow.toml
+[case]
+name = "elbow"
+solver = "flow3d"
+
+[fluid]
+viscosity = 0.01        # m²/s
+
+[geometry]
+step = "examples/openfoam_tutorials/shapes/elbow.step"
+
+[[port]]
+name = "wide_inlet"
+faces = ["flow.side.inlet_wide"]
+type = "inflow"
+velocity = 1.0
+profile = "uniform"
+
+[[port]]
+name = "narrow_inlet"
+faces = ["flow.side.inlet_narrow"]
+type = "inflow"
+velocity = 3.0
+profile = "uniform"
+
+[[port]]
+name = "outlet"
+faces = ["flow.side.outlet"]
+type = "pressure"
+
+# 앞면과 뒷면이 대칭면이면 2D 흐름이다.
+[symmetry]
+faces = ["flow.start", "flow.end"]
+
+[turbulence]
+model = "none"          # 튜토리얼처럼 난류 모형 없이 푼다
+
+[grid]
+cell_size = 0.125       # 좁은 입구에 칸 32개. 두께에는 칸 하나
+
+[time]
+mode = "transient"
+end_time = 10.0

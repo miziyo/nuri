@@ -283,9 +283,17 @@ function solve_coarser(simulation::InternalFlowSimulation, ratio::Real, limits, 
     return coarse, run_until_steady!(coarse; limits...)
 end
 
+function turbulence_settings(simulation::InternalFlowSimulation)
+    if !solves_turbulence(simulation)
+        return (turbulence=false,)
+    end
+    model, frame = simulation.turbulence, simulation.rotating_frame
+    return (turbulence=true, turbulence_intensity=model.intensity, turbulence_length=model.mixing_length, standard_turbulence=model.is_standard,
+            rotating_zone=frame === nothing ? nothing : frame.zone)
+end
+
 coarser_simulation(simulation::InternalFlowSimulation, ratio::Real, decided) =
-    (InternalFlowSimulation(simulation.region, ratio * simulation.grid.h; turbulence=solves_turbulence(simulation),
-                            turbulence_intensity=solves_turbulence(simulation) ? simulation.turbulence.intensity : nothing, same_flow_settings(simulation)...), nothing)
+    (InternalFlowSimulation(simulation.region, ratio * simulation.grid.h; turbulence_settings(simulation)..., same_flow_settings(simulation)...), nothing)
 
 # 시간에 따라 변하는 흐름은 시간 간격도 함께 키워 푼다. 안정 한계가 정하는 간격은 칸이 커지면 저절로 길어진다. 두 번째 답은 기록이다.
 function solve_coarser_transient(result::FlowCaseResult, ratio::Real, decided)

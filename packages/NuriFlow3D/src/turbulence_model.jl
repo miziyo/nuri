@@ -1,4 +1,4 @@
-# Realizable k-ε 난류 모형 (Shih 외 1995)의 상수와 벽 법칙, 칸마다의 값.
+# k-ε 난류 모형 (Realizable: Shih 외 1995, 표준: Launder와 Spalding 1974)의 상수와 벽 법칙, 칸마다의 값.
 # 흐름 풀이에 넣는 부분은 `internal_turbulence.jl`에 있다.
 
 const KARMAN = 0.41
@@ -7,8 +7,12 @@ const WALL_LAW_OFFSET = 5.2
 const LOG_LAYER_CMU = 0.09
 const REALIZABLE_A0 = 4.04
 const REALIZABLE_C2 = 1.9
-const REALIZABLE_SIGMA_K = 1.0
 const REALIZABLE_SIGMA_EPSILON = 1.2
+const STANDARD_C1 = 1.44
+const STANDARD_C2 = 1.92
+const STANDARD_SIGMA_EPSILON = 1.3
+# 두 모형이 함께 쓰는 값
+const SIGMA_K = 1.0
 # 마찰 속도를 재는 점과 벽 사이의 거리 (칸)
 const WALL_SAMPLE_CELLS = 1.5
 # 벽에서 이보다 가까운 칸 (칸 크기의 배수)의 k와 ε, 그 안의 점성은 벽 법칙으로 정한다.
@@ -90,7 +94,7 @@ pipe_turbulence_intensity(reynolds::Real) = 0.16 * reynolds^(-1 / 8)
 """
     TurbulenceModel
 
-Realizable k-ε의 칸마다의 값. `intensity`는 고른 속도로 들어오는 포트의 난류 세기 (√(⅔ k)/U)이고, 없으면 0.16 Re^(−1/8)이다.
+k-ε의 칸마다의 값. `is_standard`이면 표준 k-ε, 아니면 Realizable k-ε이다. `intensity`는 고른 속도로 들어오는 포트의 난류 세기 (√(⅔ k)/U)이고, 없으면 0.16 Re^(−1/8)이다.
 `mixing_length`는 그 포트의 섞임 길이 (m)이고, 없으면 수력 지름의 0.07배다.
 
 - `k` (m²/s²), `epsilon` (m²/s³), `eddy_viscosity` (m²/s): 칸 중심 값.
@@ -129,6 +133,7 @@ mutable struct TurbulenceModel
     side_flux::Array{Float64, 5}
     pockets::Vector{CartesianIndex{4}}
     pocket_velocity::Array{Float64, 4}
+    is_standard::Bool
 end
 
 # 층류에서는 어디서나 같은 점성 (수)이고, 난류에서는 `TurbulenceModel`이다.

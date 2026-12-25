@@ -105,7 +105,7 @@ end
 """
     hydraulic_diameter(port) -> Float64
 
-수력 지름 4 A / P (m). 원이면 지름과 같다.
+수력 지름 4 A / P (m). 원이면 지름과 같다. 둘레에 벽이 없으면 (모두 대칭면) Inf이다.
 """
 hydraulic_diameter(port::FlowPort) = 4 * port.area_m2 / port.perimeter_m
 
@@ -690,6 +690,7 @@ mutable struct InternalFlowSimulation{S <: ConvectionScheme} <: AbstractInternal
     poisson_tolerance::Float64
     last_poisson_iterations::Int
     turbulence::Union{Nothing, TurbulenceModel}
+    rotating_frame::Union{Nothing, RotatingFrame}
 end
 
 """
@@ -749,13 +750,19 @@ end
 
 """
     InternalFlowSimulation(region, h; nu, density=1.0, scheme=QuickScheme(), cfl=0.5, reference_velocity, reference_length,
-                           turbulence=false, turbulence_intensity=nothing, turbulence_length=nothing)
+                           turbulence=false, turbulence_intensity=nothing, turbulence_length=nothing, standard_turbulence=false,
+                           rotating_zone=nothing)
 
-칸 크기 `h` (m)로 격자를 만들고 정지 상태에서 시작한다. `turbulence`이면 Realizable k-ε 난류 모형을 켠다 (`TurbulenceModel`).
+칸 크기 `h` (m)로 격자를 만들고 정지 상태에서 시작한다. `turbulence`이면 Realizable k-ε 난류 모형을 켠다 (`TurbulenceModel`). `standard_turbulence`이면 그 대신 표준 k-ε을 쓴다.
+`rotating_zone` (`RotatingZone`)은 난류에서만 쓸 수 있다. 그 안의 벽은 `region.walls`에 있어야 한다 (`zone_wall`).
 """
 function InternalFlowSimulation(region::FluidRegion, h::Real; nu::Real, density::Real=1.0, scheme::ConvectionScheme=QuickScheme(),
                                 cfl::Real=0.5, reference_velocity::Real, reference_length::Real,
-                                turbulence::Bool=false, turbulence_intensity=nothing, turbulence_length=nothing)
+                                turbulence::Bool=false, turbulence_intensity=nothing, turbulence_length=nothing,
+                                standard_turbulence::Bool=false, rotating_zone::Union{Nothing, RotatingZone}=nothing)
+    if rotating_zone !== nothing && !turbulence
+        throw(ArgumentError("a rotating zone needs the turbulence model"))
+    end
     for (name, value) in (("cell size", h), ("viscosity", nu), ("density", density), ("reference_velocity", reference_velocity),
                           ("reference_length", reference_length))
         if value <= 0
@@ -803,14 +810,17 @@ function InternalFlowSimulation(region::FluidRegion, h::Real; nu::Real, density:
                                anchors=sort!(collect(anchors); by=first))
     simulation = InternalFlowSimulation(grid, region, cuts, flux_shifts(grid, cuts), openings, (fluid_fraction=cuts.aperture,), Float64(nu), Float64(density),
         scheme, u, copy(u), copy(u), scalar_field(grid), scalar_field(grid), scalar_field(grid), vector_field(grid), poisson, 0.0, 0,
-        Float64(cfl), Float64(reference_velocity), Float64(reference_length), 1e-6 * reference_velocity, 0, nothing)
+        Float64(cfl), Float64(reference_velocity), Float64(reference_length), 1e-6 * reference_velocity, 0, nothing, nothing)
+    if rotating_zone !== nothing
+        simulation.rotating_frame = RotatingFrame(simulation, rotating_zone)
+    end
     fill_port_ghosts!(simulation, u)
     project_internal!(simulation, u)
     # 처음 투영의 φ는 압력이 아니다.
     simulation.potential .= 0.0
     simulation.pressure .= starting_pressure(region)
     if turbulence
-        start_turbulence!(simulation, turbulence_intensity, turbulence_length)
+        start_turbulence!(simulation, turbulence_intensity, turbulence_length, standard_turbulence)
     end
     return simulation
 end
@@ -1055,6 +1065,7 @@ function advance_stage!(simulation::InternalFlowSimulation, result, dt::Real, vi
     pressure = simulation.pressure
     cuts = simulation.cuts
     upper = array_size(grid)
+    frame = simulation.rotating_frame
     result .= u
     for d in 1:3
         faces = cuts.faces[d]
@@ -1065,7 +1076,7 @@ function advance_stage!(simulation::InternalFlowSimulation, result, dt::Real, vi
                 nu = wall_viscosity(viscosity, cell, d)
                 damping = dt * side_damping(viscosity, cell, d, cuts.diffusion_scale[d][position], h)
                 force = open_acceleration(simulation.scheme, u, cell, d, h, viscosity, upper, cuts.open_neighbors[d][position], cuts.diffusion_scale[d][position]) -
-                        (pressure[cell] - pressure[cell - offset]) / h + nu * cuts.friction_source[d][position] / h^2
+                        (pressure[cell] - pressure[cell - offset]) / h + nu * cuts.friction_source[d][position] / h^2 + rotation_force(frame, u, cell, d)
                 result[cell, d] = ((1 + damping) * u[cell, d] + dt * force) / (1 + damping + dt * nu * cuts.friction[d][position] / h^2)
             end
         end
@@ -1386,14 +1397,14 @@ function face_flux!(flux, simulation::InternalFlowSimulation, u)
     return flux
 end
 
-# 칸마다 나가는 유량에서 들어오는 유량을 뺀 값 / h (m²/s)를 `source`에 쓴다.
+# 칸마다 나가는 유량에서 들어오는 유량을 뺀 값 / h (m²/s)를 `source`에 쓴다. 도는 벽이 미는 유량은 뺀다.
 function net_outflow!(source, simulation::InternalFlowSimulation, u)
     grid = simulation.grid
     flux = face_flux!(simulation.face_flux, simulation, u)
     threaded_slabs(interior_cells(grid)) do cell
         @inbounds source[cell] = grid.h * sum(flux[cell + unit_offset(d), d] - flux[cell, d] for d in 1:3)
     end
-    return source
+    return subtract_wall_outflow!(source, simulation.rotating_frame)
 end
 
 # 열린 넓이를 넣은 발산의 최댓값 (1/s)

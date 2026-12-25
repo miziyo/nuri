@@ -241,6 +241,6 @@ function sections(app, redraw, { isVibration = false, isShaking = false, isRando
   if (isShaking) return () => [drawRange(), drawFixed(), drawBase(), drawLoads()];
   // 하중은 진동수를 조금 바꾼다 (당기면 오르고 누르면 내린다). 부품이 하나면 화면에서는 정하지 않고, 파일에 있으면 보인다.
   if (isVibration) return () => [drawFixed(), ...(hasLoads || loadsOf(app).length ? [drawLoads()] : []), ...(hasLoads || hasTemperature(app) ? [drawTemperature()] : []), drawModeCount()];
-  const drawYielding = file.solver === 'solid3d_static' ? yieldingSection(app) : null; // 부품이 여럿인 접촉 해석에서는 아직 풀지 못한다.
+  const drawYielding = ['solid3d_static', 'solid3d_contact'].includes(file.solver) ? yieldingSection(app) : null;
   return () => [drawFixed(), drawLoads(), drawTemperature(), ...(drawYielding ? [drawYielding()] : [])];
 }

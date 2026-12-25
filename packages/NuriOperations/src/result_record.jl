@@ -117,6 +117,8 @@ function result_quantities(result::NuriSolid3D.StaticResult)
     if result.buckling !== nothing
         append!(found, buckling_quantities(result.buckling))
     end
+    append!(found, point_quantities(result.points, solution.history !== nothing))
+    append!(found, section_quantities(result.sections))
     mesh = solution.problem.mesh
     push!(found, quantity("element_count", length(mesh.active_elements), ""), quantity("node_count", mesh.node_count, ""))
     return found
@@ -132,6 +134,8 @@ function buckling_quantities(buckling)
     return JsonRecord[]
 end
 
+const PLASTIC_STRAIN_NOTE = "하중을 없애도 남는 변형률 (쌓인 값)"
+
 # 소성 해석이면 가장 큰 영구 변형률. 최대 응력에서 뺀 자리 (이론 응력이 무한대)는 여기서도 뺀다.
 function plastic_quantities(solution, refinement)
     if solution.history === nothing
@@ -139,7 +143,7 @@ function plastic_quantities(solution, refinement)
     end
     exclusion = refinement === nothing || isempty(refinement.exclusion.spots) ? nothing : refinement.exclusion
     strain, point = NuriSolid3D.largest_plastic_strain(solution, exclusion)
-    return [quantity("max_plastic_strain", strain, ""; location=point, note="하중을 없애도 남는 변형률 (쌓인 값)")]
+    return [quantity("max_plastic_strain", strain, ""; location=point, note=PLASTIC_STRAIN_NOTE)]
 end
 
 function static_stress_quantities(solution, refinement)
@@ -287,6 +291,9 @@ function result_quantities(result::NuriSolid3D.ContactCaseResult)
     found = overall_contact_quantities(result)
     for (part, part_solution, stress) in zip(solution.parts, solution.solutions, result.stresses)
         push!(found, displacement_quantity("$(part.name)_max_displacement", part_solution), contact_stress_quantity("$(part.name)_max_von_mises", stress))
+        if part_solution.history !== nothing
+            push!(found, quantity("$(part.name)_max_plastic_strain", stress.plastic_strain, ""; location=stress.plastic_point, note=PLASTIC_STRAIN_NOTE))
+        end
     end
     append!(found, excluded_quantities([NuriSolid3D.ExcludedStress("$(part.name): $(spot.description)", spot.stress_pa, spot.point)
                                         for (part, stress) in zip(solution.parts, result.stresses) for spot in stress.exclusion.spots]))
@@ -311,6 +318,41 @@ function result_quantities(result::NuriSolid3D.ContactCaseResult)
         push!(found, quantity("$(name)_bolt_force", result.history.bolt_forces_n[end][bolt], "N"),
               quantity("$(name)_bolt_shortening", result.history.shortenings_m[bolt], "m"))
     end
+    append!(found, point_quantities(result.points, any(part_solution -> part_solution.history !== nothing, solution.solutions)))
+    append!(found, section_quantities(result.sections))
+    return found
+end
+
+# 정한 점 (`[[point]]`)마다의 변위와 응력. 이름에 `_point_`를 넣어서 부품이나 전체의 값과 겹치지 않게 한다.
+function point_quantities(points, is_plastic)
+    found = JsonRecord[]
+    for point in points
+        name, stress_pa = "$(point.name)_point", point.stress_pa
+        push!(found, quantity("$(name)_displacement", point.displacement_m, "m"; location=point.position_m),
+              quantity("$(name)_von_mises", point.von_mises_pa, "Pa"; location=point.position_m),
+              quantity("$(name)_stress", [stress_pa[row, column] for (row, column) in ((1, 1), (2, 2), (3, 3), (2, 3), (1, 3), (1, 2))], "Pa";
+                       location=point.position_m, note="응력의 성분 xx, yy, zz, yz, xz, xy"))
+        if is_plastic
+            push!(found, quantity("$(name)_plastic_strain", point.plastic_strain, ""; location=point.position_m, note=PLASTIC_STRAIN_NOTE))
+        end
+    end
+    return found
+end
+
+# 단면마다의 힘과 모멘트. 단면을 당기면 `_normal_force`가 양수다.
+function section_quantities(sections)
+    found = JsonRecord[]
+    for section in sections
+        name, center = section.name, section.center_m
+        note = section.is_whole ? "" : "평면이 부품을 $(section.piece_count)조각으로 자름. 적은 점에 가장 가까운 조각의 값"
+        push!(found, quantity("$(name)_normal_force", section.normal_force_n, "N"; location=center, note=note),
+              quantity("$(name)_shear_force", section.shear_force_n, "N"; location=center),
+              quantity("$(name)_bending_moment", section.bending_n_m, "N m"; location=center, note="단면의 넓이 중심 둘레"),
+              quantity("$(name)_torsion", section.torsion_n_m, "N m"; location=center),
+              quantity("$(name)_force", section.force_n, "N"; note="법선 쪽의 재료가 반대쪽을 당기는 힘 (x, y, z)"),
+              quantity("$(name)_moment", section.moment_n_m, "N m"; note="단면의 넓이 중심 둘레 (x, y, z)"),
+              quantity("$(name)_area", section.area_m2, "m²"))
+    end
     return found
 end
 
@@ -319,12 +361,16 @@ function contact_stress_quantity(name, stress::NuriSolid3D.PartStress)
     return quantity(name, stress.stress_pa, "Pa"; location=stress.point, note=note)
 end
 
-# 모든 부품에서 가장 큰 변위, 응력, 접촉 압력.
+# 모든 부품에서 가장 큰 변위, 응력, 소성 변형률, 접촉 압력.
 function overall_contact_quantities(result::NuriSolid3D.ContactCaseResult)
     solution = result.solution
     displacement_m, displacement_point = argmax(first, NuriSolid3D.max_displacement.(solution.solutions))
     found = [quantity("max_displacement", displacement_m, "m"; location=displacement_point),
              contact_stress_quantity("max_von_mises", argmax(stress -> stress.stress_pa, result.stresses))]
+    if any(part_solution -> part_solution.history !== nothing, solution.solutions)
+        highest = argmax(stress -> stress.plastic_strain, result.stresses)
+        push!(found, quantity("max_plastic_strain", highest.plastic_strain, ""; location=highest.plastic_point, note=PLASTIC_STRAIN_NOTE))
+    end
     pressed = filter(contact -> contact.max_pressure_pa > 0, solution.contacts)
     if !isempty(pressed)
         contact = argmax(contact -> contact.max_pressure_pa, pressed)

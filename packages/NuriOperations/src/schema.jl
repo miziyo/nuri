@@ -114,7 +114,7 @@ function case_schema(solver::AbstractString, params::AbstractDict)
 end
 
 const KIND_TEXTS = Dict(:number => "number", :integer => "integer", :string => "string", :bool => "boolean", :vector => "list of numbers",
-                        :points => "list of [x, y, z]", :pairs => "list of [number, number]", :strings => "list of strings", :faces => "list of face numbers or names",
+                        :points => "list of [x, y, z]", :pairs => "list of [number, number]", :quads => "list of [number, number, number, number]", :strings => "list of strings", :faces => "list of face numbers or names",
                         :name_or_number => "string or number", :table => "table", :tables => "array of tables",
                         :text_or_table => "string or table")
 

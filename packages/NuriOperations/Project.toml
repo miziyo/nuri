@@ -15,6 +15,7 @@ NuriHeat3D = "61436670-e6c8-4ba2-814d-64a8ca6f7b3e"
 NuriNetwork = "1de34a24-f584-4080-a300-36c73388fcb3"
 NuriSolid3D = "6387428b-3c18-421b-ad66-70bb2f4b4659"
 NuriSystem = "8ab48054-6c8e-48ab-af00-72aafc23d004"
+NuriThin3D = "c6fc4197-1ab1-4e65-9e42-c2c8970007b2"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 SHA = "ea8e919c-243c-51af-8825-aaa63cd721ce"
 TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
@@ -28,6 +29,7 @@ NuriHeat3D = {path = "../NuriHeat3D"}
 NuriNetwork = {path = "../NuriNetwork"}
 NuriSolid3D = {path = "../NuriSolid3D"}
 NuriSystem = {path = "../NuriSystem"}
+NuriThin3D = {path = "../NuriThin3D"}
 
 [compat]
 julia = "1.12"

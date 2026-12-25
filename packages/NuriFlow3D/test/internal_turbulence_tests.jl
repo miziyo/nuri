@@ -94,6 +94,16 @@ const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "st
         @test NuriFlow3D.side_convection(model, simulation.scheme, u, cell, 1, 2, h, 1000, 0x3f, (1.0, 1.0, 1.0)) == 0
     end
 
+    @testset "들어오는 난류가 약할 때의 처음 값" begin
+        # 들어오는 난류의 점성이 유체의 점성보다 작으면 그 값에서, 아니면 관 유동의 평균에서 시작한다.
+        uniform = FluidRegion(pipe, [FlowPort("in", pipe, [3]; velocity=speed), FlowPort("out", pipe, [2]; pressure=0.0)])
+        first_energy(; changes...) = maximum(InternalFlowSimulation(uniform, diameter / 8; nu=nu, reference_velocity=speed, reference_length=diameter,
+                                                                    turbulence=true, changes...).turbulence.k)
+        @test first_energy(; turbulence_intensity=1e-4, turbulence_length=0.1 * nu / speed) ≈ 1.5 * (1e-4 * speed)^2
+        @test first_energy(; turbulence_intensity=0.05, turbulence_length=0.1 * diameter) > 1e-3 * speed^2
+        @test first_energy() > 1e-3 * speed^2
+    end
+
     simulation = InternalFlowSimulation(region, diameter / 10; nu=nu, reference_velocity=speed, reference_length=diameter, turbulence=true)
 
     @testset "곧은 관의 마찰 (Prandtl)" begin
@@ -285,7 +295,7 @@ const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "st
         @test flat.turbulence !== nothing
         @test maximum(abs, flat.u[:, :, :, 1]) > 0.1
         @test maximum(cell -> abs(flat.u[cell, 3]), NuriFlow3D.interior_cells(flat.grid)) < 1e-9
-        for change! in (params -> params["report"] = table("forces" => [table("name" => "all")]),
+        for change! in (params -> params["heat"] = [table("faces" => ["flow.side.top"], "kind" => "temperature", "temperature" => 300.0)],
                         params -> params["grid"] = table("type" => "octree"), params -> params["symmetry"] = table("faces" => [1], "side" => 1))
             params = deepcopy(cavity)
             change!(params)
@@ -311,7 +321,31 @@ const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "st
         plan(; options...) = NuriFlow3D.plan_internal_flow(heated; options...)
         @test plan().cell_size ≈ diameter / NuriFlow3D.AUTO_CELLS_ACROSS_PORT rtol = 1e-3
         # 층류로 풀 때는 얇은 층에 맞춘 가는 칸을 쓴다.
-        @test !plan(; adjustable_inflow=true).turbulence.model
-        @test plan(; adjustable_inflow=true).cell_size < diameter / 40
+        @test !plan(; adjustable_inflow=true, inflow_history=true).turbulence.model
+        @test plan(; adjustable_inflow=true, inflow_history=true).cell_size < diameter / 40
+        # 1D 회로가 정한 유량이 시간에 따라 변하지 않으면 난류 모형을 쓴다.
+        @test plan(; adjustable_inflow=true).turbulence.model
+    end
+
+    @testset "거친 칸의 답에서 시작하기" begin
+        settings = (nu=nu, reference_velocity=speed, reference_length=diameter)
+        coarse = InternalFlowSimulation(region, diameter / 6; turbulence=true, settings...)
+        run_until_steady!(coarse; end_time=0.02, cfl=1.0)
+        fine = start_from!(InternalFlowSimulation(region, diameter / 10; turbulence=true, settings...), coarse)
+        center = (0.02, 0.0, 0.0)
+        still = InternalFlowSimulation(region, diameter / 10; turbulence=true, settings...)
+        @test abs(velocity_at(fine, center)[1] / velocity_at(coarse, center)[1] - 1) < 0.02
+        @test NuriFlow3D.fluid_pressure(fine, center) ≈ NuriFlow3D.fluid_pressure(coarse, center) rtol = 0.02
+        # 두 포트의 유량이 맞는다 (발산이 없다).
+        @test port_flow_rate(fine, 1) ≈ -port_flow_rate(fine, 2) rtol = 1e-4
+        # 난류도 옮긴다.
+        middle = CartesianIndex(ntuple(a -> floor(Int, (center[a] - fine.grid.origin[a]) / fine.grid.h) + 2, 3))
+        @test fine.turbulence.k[middle] != still.turbulence.k[middle]
+        @test fine.turbulence.k[middle] in coarse.turbulence.k
+        # 같은 시간만 풀면 멈춘 유체에서 시작한 풀이보다 정상에 가깝다.
+        from_coarse = run_until_steady!(fine; end_time=0.01, cfl=1.0)
+        from_rest = run_until_steady!(still; end_time=0.01, cfl=1.0)
+        @test from_coarse.residual < from_rest.residual
+        @test_throws ArgumentError start_from!(InternalFlowSimulation(region, diameter / 10; settings...), coarse)
     end
 end

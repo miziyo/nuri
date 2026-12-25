@@ -176,6 +176,15 @@
 | 비스듬한 관 Re 10만 (칸 16개): 같은 값 8 % 안 | 경험식 | 같음 | 식 |
 | 관-통-관 Re 10만 (칸 16개): 전체 압력 강하 10 % 안 | 코드 간 비교 | Ubuntu OpenFOAM 1912 simpleFoam realizableKE, 5° 쐐기 (`benchmarks/openfoam/turbulent_pipe_tank.py`) | 2026-12-23 클라우드에서 계산. 관 지름에 80칸 0.2531, 120칸 0.2516 ρU². 설치본은 층류 관으로 확인 (1.004배) |
 
+## 날개 둘레의 난류와 도는 영역 (작업 195i, 2026-12-25)
+
+`benchmarks/long_openfoam_aerodynamic.jl` (오래 걸려서 `run.jl`에 넣지 않는다).
+
+| 벤치마크 | 종류 | 출처 | 기준값 확인 |
+|---|---|---|---|
+| 받음각 8°인 날개, Re 9천만 (시위에 칸 32개): 양력 (둘러싼 상자의 운동량) 5 % 안, 벽 압력 계수의 제곱 평균 차이 0.1 안 | 코드 간 비교 | OpenFOAM 튜토리얼 `simpleFoam/airFoil2D`, Ubuntu OpenFOAM 1912 realizableKE (`benchmarks/openfoam/aerodynamic_tutorials.sh`) | 2026-12-24 클라우드에서 계산. 10,720, 42,880, 171,520칸의 양력 0.945, 0.950, 0.943 |
+| 방해판이 있는 통에서 도는 날개, 도는 영역 (칸 1 mm): 토크 10 % 안, 평균 회전 속도 날개 끝 속도의 5 % 안 | 코드 간 비교 | OpenFOAM 튜토리얼 `simpleFoam/mixerVessel2D` (두께를 준 날개), 같은 설치본의 kEpsilon | 2026-12-24 클라우드에서 계산. 7,020, 28,080, 112,320칸의 토크 0.0052, 0.0051, 0.00565 N·m |
+
 ## 3D 내부 유동의 열전달 (작업 125, 2026-12-23)
 
 `benchmarks/bench_flow3d_heat.jl`. 원형 관, 길이 4 D, 층류, 지름에 칸 16개.
@@ -308,12 +317,16 @@
 
 ## 구조 해석 툴의 기본 예제 (작업 196, 2026-12-24)
 
-`benchmarks/bench_solid3d_tutorials.jl` (26개, 약 4분), `benchmarks/long_structural_tutorials.jl` (11개, `run.jl`은 돌리지 않음). 예제마다의 내용과 차이는 `docs/structural-tutorials.md`에 있다. 허용 차이는 `benchmarks/structural_tutorials.jl`의 `TOLERANCES`다.
+`benchmarks/bench_solid3d_tutorials.jl` (37개, 약 9분), `benchmarks/long_structural_tutorials.jl` (11개, `run.jl`은 돌리지 않음). 예제마다의 내용과 차이는 `docs/structural-tutorials.md`에 있다. 허용 차이는 `benchmarks/structural_tutorials.jl`의 `TOLERANCES`다.
 
 | 벤치마크 | 종류 | 출처 | 기준값 확인 |
 |---|---|---|---|
-| FreeCAD FEM 예제 29개 케이스, 허용 1e-3 ~ 5e-2 | 공개 코드 | CalculiX C3D10 (`benchmarks/calculix/structural_tutorials/`) | 클라우드에서 실행함 (2.21) |
+| FreeCAD FEM 예제 31개 케이스, 허용 1e-3 ~ 5e-2 | 공개 코드 | CalculiX C3D10 (`benchmarks/calculix/structural_tutorials/`) | 클라우드에서 실행함 (2.21) |
+| 막대: 크레인 트러스 (허용 1e-5), 굳게 이은 크레인 (0.012), 가는 외팔보 (3e-3) (`thin3d_static`) | 공개 코드 | CalculiX T3D2, B32R (`frame_model.py`), 외팔보는 C3D20 | 클라우드에서 실행함 (2.21) |
+| 껍질: 콘크리트 벽 (허용 3e-3), 금 간 콘크리트 보 (0.055), 주름진 막 (0.03), 엇갈린 두 관의 접촉 (0.01) (`thin3d_static`) | 공개 코드 | CalculiX S8R과 S8 (`shell_model.py`) | 클라우드에서 실행함 (2.21) |
 | 원기둥 위로 감기는 외팔보 (크게 움직이는 접촉), 허용 5e-3 (`beam_over_cylinder`, `long_structural_tutorials.jl`) | 공개 코드 | CalculiX C3D20R과 C3D10, NLGEOM, 표면 대 표면 접촉 | 클라우드에서 실행함 |
+| FreeCAD `constraint_section_print`: 비스듬한 단면의 힘, 모멘트, 넓이, 허용 1.8e-2 (차이의 대부분은 CalculiX의 오차. 평형으로 구한 값과는 0.1 % 안) | 공개 코드 | CalculiX C3D10, `*SECTION PRINT` | 클라우드에서 실행함 |
+| NAFEMS LE11: 온도가 r + z로 바뀌는 껍데기의 점 A 응력, 허용 1e-2 | 공개 코드 | CalculiX C3D10 (NAFEMS 목표와 0.3 % 차이) | 클라우드에서 실행함 |
 | CalculiX 설명서 5.2, 허용 6e-3 | 공개 코드 | 같음 | 클라우드에서 실행함 |
 | CalculiX 설명서 5.3: 도는 축의 진동수 9개, 허용 4e-3 (도는 빠르기보다 작은 값은 도는 빠르기에 견줌) | 공개 코드 | CalculiX C3D10, 스레드 1개 | 클라우드에서 실행함 |
 | 열전도: NAFEMS T2, T3, T4, 상자, 허용 1e-5, 2e-3, 1e-3, 1e-8 (온도 범위에 견줌, `benchmarks/bench_heat3d_tutorials.jl`) | 공개 코드 | CalculiX DC3D8 (`run_heat_references.py`) | 클라우드에서 실행함 |

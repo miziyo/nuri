@@ -17,6 +17,7 @@ import NuriHeat3D
 import NuriNetwork
 import NuriSolid3D
 import NuriSystem
+import NuriThin3D
 
 export OperationError, Project, project_path
 export JsonRecord, record, json_text, parse_json
@@ -35,6 +36,7 @@ include("schema.jl")
 include("schema_shared.jl")
 include("schema_solid3d.jl")
 include("schema_heat3d.jl")
+include("schema_thin3d.jl")
 include("schema_flow3d.jl")
 include("toml_statements.jl")
 include("toml_edit.jl")
@@ -55,6 +57,7 @@ include("block_ops.jl")
 include("result_record.jl")
 include("fatigue.jl")
 include("judgement.jl")
+include("thin_results.jl")
 include("random_shaking.jl")
 include("runs.jl")
 include("inner_samples.jl")

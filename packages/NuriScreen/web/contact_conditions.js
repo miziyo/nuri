@@ -6,6 +6,7 @@ import { button, exact, group, numberInput, numberRow, weak } from './condition_
 import { partMaterials } from './part_materials.js';
 import { randomShaking, shaking, structure, vibration } from './structure_conditions.js';
 import { hasTemperature, missingTemperature } from './temperature_change.js';
+import { missingYielding } from './yielding.js';
 
 const TYPE_TEXTS = { bonded: '붙임 (떨어지지 않음)', friction: '마찰 (떨어지고 미끄러짐)', frictionless: '마찰 없음 (떨어지고 미끄러짐)', none: '잇지 않음' };
 const FIRST_FRICTION = 0.2; // 기름을 바르지 않은 강철끼리의 흔한 값. 카드에서 고친다.
@@ -77,7 +78,7 @@ function missing(app) {
   const isMoved = data.body?.gravity?.some((value) => value) || fixedOf(app).some((entry) => entry.displacement);
   // 접촉을 찾는 동안에는 억지 끼움인지 아직 모른다.
   if (app.contacts.found && !loadsOf(app).length && !data.bolt?.length && !isMoved && !hasTemperature(app) && !app.contacts.hasPressFit) found.push('하중이나 볼트 조임을 정하십시오. 억지로 끼운 부품이면 겹친 자리의 접촉을 "마찰 없음"이나 "마찰"로 바꾸십시오.');
-  return [...found, ...missingTemperature(app), ...splitForces(app)];
+  return [...found, ...missingTemperature(app), ...missingYielding(app), ...splitForces(app)];
 }
 
 function cautions(app) {

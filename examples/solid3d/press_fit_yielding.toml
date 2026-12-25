@@ -1,0 +1,47 @@
+# 241 예제: 무른 안쪽 고리를 0.03 mm 작은 바깥 고리에 억지로 끼운다. 안쪽 고리가 항복해서 영구 변형이 남는다.
+# 항복하지 않는다고 보고 풀면 안쪽 고리의 응력이 98 MPa로 항복 응력 60 MPa보다 크다. 항복을 풀면 접촉 압력이 그만큼 작아진다.
+# 실행: julia --project=. bin/nuri.jl run examples/solid3d/press_fit_yielding.toml
+[case]
+name = "press_fit_yielding"
+solver = "solid3d_contact"
+
+[geometry]
+step = "examples/step/press_fit.step"   # 입체 하나가 부품 하나
+
+[material]
+youngs_modulus = 200e9   # 강철 (Pa)
+poisson_ratio = 0.3
+yield_strength = 355e6    # 탄성으로 푸는 바깥 고리의 판정에 쓴다
+
+[mesh]
+element_size = 0.005
+
+[[part]]
+solid = 1
+name = "inner"
+[part.material]          # 무른 황동. 응력이 60 MPa를 넘으면 영구 변형이 생긴다
+name = "brass"
+youngs_modulus = 100e9
+poisson_ratio = 0.34
+plastic_stress = [60e6, 120e6]
+plastic_strain = [0.0, 0.05]
+
+[[part]]
+solid = 2
+name = "outer"
+
+[[fixed]]
+faces = [3, 9]           # 대칭면 x = 0
+components = ["x"]
+
+[[fixed]]
+faces = [5, 11]          # 대칭면 y = 0
+components = ["y"]
+
+[[fixed]]
+faces = [4, 10]          # 아래 면 z = 0
+components = ["z"]
+
+[[contact]]
+parts = ["inner", "outer"]
+type = "frictionless"    # 겹친 만큼 서로 민다

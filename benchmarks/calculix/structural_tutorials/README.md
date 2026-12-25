@@ -4,6 +4,8 @@
 
 - `run_references.py`: 예제마다 형상과 격자 (Gmsh), CalculiX 입력, 결과 읽기.
 - `ccx_model.py`: 입력 파일을 쓰고 결과를 읽는 공통 코드. 요소는 C3D10 (2차 사면체)이다. 소성 예제는 C3D20R (육면체)과 하중 단계 0.01을 쓴다. `beam_over_cylinder`는 보가 C3D20R이고 큰 변형과 표면 대 표면 접촉을 쓴다 (약 3분).
+- `frame_model.py`: 막대로만 된 뼈대의 입력 (트러스 T3D2, 보 B32R). CalculiX는 둥근 보를 꼭짓점 8개의 요소로 펼쳐서 단면이 1 % 작다.
+- `shell_model.py`: 사각형 격자로 나눈 껍질의 입력 (S8R, S8), 쌓은 층, 한쪽으로만 버티는 재료, 껍질끼리의 접촉. `wrinkled_sheet`는 약 4분, `crossed_tubes`는 약 2분 걸린다.
 - `references.toml`: 기준값 (SI 단위). `change`는 요소를 1.6배 크게 했을 때 값이 바뀐 비율이다. 이 값이 크면 기준 자체가 덜 정확하다.
 
 ## 실행

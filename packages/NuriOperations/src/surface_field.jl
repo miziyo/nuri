@@ -231,7 +231,8 @@ function write_result_view(folder, case, result::NuriSolid3D.ContactCaseResult, 
     amount(name) = only(entry["value"] for entry in object["quantities"] if entry["name"] == name)
     limit_pa, largest_m = amount("max_von_mises"), amount("max_displacement")
     shapes = [part.problem.mesh.shape for part in solution.parts]
-    fields, pressures_pa, inners = SurfaceField[], Float64[], InnerSamples[]
+    is_plastic = any(part_solution -> part_solution.history !== nothing, solution.solutions)
+    fields, pressures_pa, strains, inners = SurfaceField[], Float64[], Float32[], InnerSamples[]
     for (number, (part, part_solution, catalog)) in enumerate(zip(solution.parts, solution.solutions, catalogs))
         sampler = NuriSolid3D.SurfaceSampler(part_solution)
         field = surface_field(catalog, (point, normal) -> NuriSolid3D.sample_surface(sampler, point, normal); limit=limit_pa,
@@ -239,18 +240,23 @@ function write_result_view(folder, case, result::NuriSolid3D.ContactCaseResult, 
         push!(fields, field)
         pressure_sampler = NuriSolid3D.ContactPressureSampler(solution, number)
         append!(pressures_pa, [shown_pressure(NuriSolid3D.contact_pressure_at(pressure_sampler, point, normal)) for (point, normal) in zip(field.points, field.normals)])
-        push!(inners, inner_samples(shapes[number], point -> stress_and_move(sampler, point), 4; largest_count=LARGEST_INNER_COUNT ÷ length(shapes)))
+        push!(inners, inner_samples(shapes[number], point -> stress_and_move(sampler, point; is_plastic=is_plastic), is_plastic ? 5 : 4; largest_count=LARGEST_INNER_COUNT ÷ length(shapes)))
+        if is_plastic
+            append!(strains, surface_strains(sampler, field))
+        end
     end
     field = joined_fields(fields, length.(getfield.(catalogs, :faces)))
     joined(part_of) = reduce(vcat, part_of.(inners))
     named_arrays = push!(field_arrays(field, "von_mises"), "contact_pressure" => Float32.(pressures_pa), "wall_distance" => joined(inner -> vec(inner.distance_m)),
                          "von_mises_inside" => joined(inner -> inner_part(inner, 1)), "displacement_inside" => joined(inner -> inner_part(inner, 2:4)))
-    return write_surface(folder, field, named_arrays,
-                         [record("name" => "von_mises", "unit" => "Pa", "lowest" => 0.0, "limit" => limit_pa),
-                          record("name" => "displacement", "unit" => "m", "lowest" => 0.0, "limit" => largest_m),
-                          record("name" => "contact_pressure", "unit" => "Pa", "lowest" => 0.0, "limit" => max(maximum(pressures_pa), 0.0)),
-                          record("name" => "von_mises_inside", "unit" => "Pa", "lowest" => 0.0, "limit" => limit_pa),
-                          record("name" => "displacement_inside", "unit" => "m", "lowest" => 0.0, "limit" => largest_m)];
+    shown = [("von_mises", "Pa", limit_pa), ("displacement", "m", largest_m), ("contact_pressure", "Pa", max(maximum(pressures_pa), 0.0)),
+             ("von_mises_inside", "Pa", limit_pa), ("displacement_inside", "m", largest_m)]
+    if is_plastic
+        largest_strain = maximum(stress -> stress.plastic_strain, result.stresses)
+        push!(named_arrays, "plastic_strain" => strains, "plastic_strain_inside" => joined(inner -> inner_part(inner, 5)))
+        push!(shown, ("plastic_strain", "", largest_strain), ("plastic_strain_inside", "", largest_strain))
+    end
+    return write_surface(folder, field, named_arrays, [record("name" => name, "unit" => unit, "lowest" => 0.0, "limit" => limit) for (name, unit, limit) in shown];
                          volume=volume_record(inners, shapes))
 end
 

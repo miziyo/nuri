@@ -98,7 +98,8 @@ function breadth_first_levels(neighbors, region, label, level, start)
     level[start] = 1
     level_starts = Int[1]
     position = 1
-    while position <= length(order)
+    # 꼭짓점 번호는 모두 `neighbors`에서 나오고 작업 배열은 꼭짓점 수만큼 길다.
+    @inbounds while position <= length(order)
         level_end = length(order)
         current = length(level_starts)
         while position <= level_end
@@ -127,13 +128,13 @@ const SINK_SIDE = 3
 struct BandGraph
     neighbors::Vector{Int}
     starts::Vector{Int}
-    touches_sink::BitVector
+    touches_sink::Vector{Bool}
 end
 
-band_neighbors(graph::BandGraph, k::Int) = view(graph.neighbors, graph.starts[k]:(graph.starts[k + 1] - 1))
+Base.@propagate_inbounds band_neighbors(graph::BandGraph, k::Int) = view(graph.neighbors, graph.starts[k]:(graph.starts[k + 1] - 1))
 
 """
-    smallest_separator(neighbors, side, band, source_front, number) -> (separator, reached)
+    smallest_separator(neighbors, side, band, source_front, workspace) -> (separator, reached)
 
 앞쪽과 뒤쪽을 끊는 띠 안의 꼭짓점 집합 가운데 가장 작은 것. 앞쪽과 뒤쪽은 서로 닿지 않아야 한다.
 `band`는 띠의 꼭짓점, `source_front`는 띠와 닿을 수 있는 앞쪽 꼭짓점이다.
@@ -142,31 +143,35 @@ band_neighbors(graph::BandGraph, k::Int) = view(graph.neighbors, graph.starts[k]
 한꺼번에 늘린다 (Dinic 1970). 꼭짓점 v를 들어오는 자리 2v − 1과 나가는 자리 2v로 나눠 생각하고,
 이미 길이 지나는 꼭짓점에 들어가면 그 길을 거꾸로만 갈 수 있다. 더 늘릴 길이 없을 때
 들어갈 수는 있고 나올 수는 없는 꼭짓점이 분리 집합이다. `reached`는 띠에서 앞쪽에 남는 꼭짓점이다.
-`number`는 꼭짓점 수만큼의 작업 배열이다.
+`workspace`는 되풀이해 쓰는 배열 (`DissectionWorkspace`)이다.
 """
-function smallest_separator(neighbors, side, band, source_front, number)
+function smallest_separator(neighbors, side, band, source_front, workspace)
+    number = workspace.number
     for (k, vertex) in enumerate(band)
         number[vertex] = k
     end
     count = length(band)
     # 띠 안의 이웃 (작은 번호)과 뒤쪽에 닿는지. 이웃 목록은 배열 하나에 이어 붙인다: k의 이웃은 inner_starts[k]부터다.
-    inner = Int[]
+    inner = workspace.inner
+    resize!(inner, max(length(inner), sum(vertex -> length(neighbors[vertex]), band)))
     inner_starts = Vector{Int}(undef, count + 1)
-    touches_sink = falses(count)
-    for (k, vertex) in enumerate(band)
-        inner_starts[k] = length(inner) + 1
+    touches_sink = fill(false, count)
+    inner_count = 0
+    @inbounds for (k, vertex) in enumerate(band)
+        inner_starts[k] = inner_count + 1
         for other in neighbors[vertex]
             if side[other] == BAND
-                push!(inner, number[other])
+                inner_count += 1
+                inner[inner_count] = number[other]
             elseif side[other] == SINK_SIDE
                 touches_sink[k] = true
             end
         end
     end
-    inner_starts[count + 1] = length(inner) + 1
+    inner_starts[count + 1] = inner_count + 1
     inside = BandGraph(inner, inner_starts, touches_sink)
-    is_start = falses(count)
-    for vertex in source_front, other in neighbors[vertex]
+    is_start = fill(false, count)
+    @inbounds for vertex in source_front, other in neighbors[vertex]
         if side[other] == BAND
             is_start[number[other]] = true
         end
@@ -174,7 +179,7 @@ function smallest_separator(neighbors, side, band, source_front, number)
     starts = findall(is_start)
     previous = zeros(Int, count)   # 길에서 앞 꼭짓점 (PATH_START: 앞쪽에서 바로 옴, 0: 지나는 길이 없음)
     distance = zeros(Int, 2 * count)
-    queue = Int[]
+    queue = empty!(workspace.queue)
     while reach_sink!(distance, queue, inside, starts, previous)
         for start in starts
             if distance[2 * start - 1] == 1 && extend_path!(distance, inside, previous, 2 * start - 1)
@@ -199,7 +204,7 @@ function reach_sink!(distance, queue, inside, starts, previous)
     end
     found = false
     position = 1
-    while position <= length(queue)
+    @inbounds while position <= length(queue)
         place = queue[position]
         position += 1
         vertex = (place + 1) >> 1
@@ -212,7 +217,7 @@ function reach_sink!(distance, queue, inside, starts, previous)
                 push!(queue, target)
             end
         else
-            found |= inside.touches_sink[vertex]
+            found = found || inside.touches_sink[vertex]
             for other in band_neighbors(inside, vertex)
                 if distance[2 * other - 1] == 0 && previous[other] != vertex
                     distance[2 * other - 1] = distance[place] + 1
@@ -283,7 +288,11 @@ struct DissectionWorkspace
     level::Vector{Int}    # 너비 우선 층, 분리 집합을 찾을 때는 SOURCE_SIDE 등
     nearest::Vector{Int}  # 이미 쓴 시작점까지의 가장 짧은 층 수
     number::Vector{Int}   # 띠 안의 번호
+    inner::Vector{Int}    # 띠 안의 이웃 목록 (`BandGraph`)
+    queue::Vector{Int}
 end
+
+DissectionWorkspace(count::Integer) = DissectionWorkspace(ones(Int, count), zeros(Int, count), zeros(Int, count), zeros(Int, count), Int[], Int[])
 
 """
     dissection_tree(neighbors, sizes, leaf_size) -> Vector{DissectionNode}
@@ -295,7 +304,7 @@ end
 function dissection_tree(neighbors, sizes, leaf_size::Integer)
     nodes = DissectionNode[]
     count = length(neighbors)
-    workspace = DissectionWorkspace(ones(Int, count), zeros(Int, count), zeros(Int, count), zeros(Int, count))
+    workspace = DissectionWorkspace(count)
     next_label = Ref(1)
     for vertex in eachindex(neighbors)
         if workspace.region[vertex] == 1
@@ -385,7 +394,7 @@ function level_separator(neighbors, sizes, workspace, order, level_starts, total
     end
     band = view(order, level_starts[first_level]:(level_starts[last_level + 1] - 1))
     source_front = view(order, level_starts[first_level - 1]:(level_starts[first_level] - 1))
-    separator, front_part = smallest_separator(neighbors, level, band, source_front, workspace.number)
+    separator, front_part = smallest_separator(neighbors, level, band, source_front, workspace)
     for vertex in order
         level[vertex] = 0
     end
