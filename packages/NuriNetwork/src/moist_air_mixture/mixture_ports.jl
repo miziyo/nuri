@@ -1,7 +1,7 @@
 # 혼합 습공기 부품의 공통 틀 (`MixtureComponent`)과 포트 대류, 절점 보존식, Newton 걸음 한도.
 
 """
-    MixtureComponent{C}(base, air, settings)
+    MixtureComponent(base, air, settings)
 
 미량 기체와 물방울이 있는 습공기 부품이다. `base`는 같은 이름의 습공기 부품 C (매개변수와 검사, 유량 식을 함께 쓴다),
 `air`는 연결 묶음의 혼합 물성, `settings`는 혼합 습공기에만 있는 매개변수 묶음이다.

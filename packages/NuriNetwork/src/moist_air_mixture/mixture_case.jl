@@ -45,7 +45,7 @@ function requests_moist_air_mixture(params)
     if get(params, "trace_gas_model", "none") != "none"
         return true
     end
-    return any(key -> get(params, key, false) === true, MIXTURE_SWITCH_KEYS)
+    return any(key -> isequal(get(params, key, false), true), MIXTURE_SWITCH_KEYS)
 end
 
 # 혼합 습공기를 켜지 않은 회로망의 부품: 혼합 습공기에만 있는 키를 뺀다.
