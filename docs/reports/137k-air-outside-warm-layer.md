@@ -46,6 +46,32 @@
 
 k-ω SST에서 나가는 포트의 바깥 칸에 있는 ω를 고쳤다. 전에는 새 k와 전 단계의 ε으로 셈해서, k가 변하는 동안 안쪽 칸의 ω와 달랐다. 지금은 안쪽 칸의 값을 그대로 옮긴다. 정상 해에서는 두 값이 같다.
 
+## 구현한 것
+
+- `packages/NuriFlow3D/src/internal_buoyancy.jl`: 데워진 층 밖의 온도를 읽는 칸 (`outer_samples`)과 층 안의 몫을 뺀 막 (`natural_film`).
+- `packages/NuriFlow3D/src/shear_stress_transport.jl`: 출구 바깥 칸의 ω (`update_frequency!`).
+- `packages/NuriFlow3D/test/internal_buoyancy_tests.jl`, `shear_stress_tests.jl`: 새 시험.
+
+## 테스트 결과
+
+보고서 137l까지의 마지막 코드로 돌렸다.
+
+| 시험 | 결과 |
+|---|---|
+| `packages/NuriFlow3D/test`의 `internal_buoyancy`, `internal_radiation`, `internal_heat`, `shear_stress`, `refined_walls`, `implicit_heat` | 모두 통과 (74, 22, 96, 24, 53, 6,214개) |
+| `packages/NuriCoupling3D/test/runtests.jl` | 165개 통과 |
+| NuriOperations의 `flow_view_tests.jl` | 통과 |
+| 정리 규칙 (`test/cleanup.jl`) | 통과 |
+| `long_openfoam_buoyant.jl board` | 새 기준과 정상 판정 통과. 튜토리얼 그대로의 기준은 **불합격** |
+| `long_openfoam_buoyant.jl room`, `cavity` | 통과 (−3.5 %. 속도 4.6 %, 열 +8 %) |
+| `long_openfoam_radiation.jl room` | 정상 판정, 상자, 바닥 통과. 천장과 옆벽은 **불합격** |
+
+패키지 시험은 `julia --project=. packages/<이름>/test/runtests.jl`로 다시 돌린다.
+
+## 명세와 다른 점
+
+명세가 없는 작업이다. 다른 툴과의 차이를 고치라는 사용자의 요청으로 했다.
+
 ## 겪은 문제
 
 | 문제 | 원인 | 해결 방법 | 상태 |
@@ -57,3 +83,7 @@ k-ω SST에서 나가는 포트의 바깥 칸에 있는 ω를 고쳤다. 전에�
 ## 다시 돌리기
 
 - `julia -t 2 --project=. benchmarks/long_openfoam_buoyant.jl board` (전의 기준과도 판정하므로 불합격으로 끝난다)
+
+## 질문
+
+없음

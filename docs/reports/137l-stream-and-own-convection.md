@@ -40,6 +40,33 @@ Nuri는 흐름의 벽 법칙과 자연 대류 식 가운데 열을 더 잘 빼�
 
 - `hotRoom`은 바닥의 열만 보므로 값이 137k와 같다 (−3.5 %). `buoyantCavity`는 좁은 틈이라 식이 137k와 같다. 보고서 258의 풀이와 합친 코드에서 다시 풀면 `hotRoom` −3.5 %, `buoyantCavity` 속도 4.6 %, 열 +8 %로 합격이다. 방의 값은 표와 같고 정상 판정은 통과한다.
 
+## 구현한 것
+
+- `packages/NuriFlow3D/src/internal_buoyancy.jl`: 흐름과 자연 대류의 합 (`natural_film`), 열린 흐름 옆의 벽 고르기 (`is_in_open_stream`), 벽 옆을 나눈 격자에서 층 밖의 온도 읽기 (`level_sample`).
+- `packages/NuriFlow3D/src/refined_buoyancy.jl`: 단계 하나의 온도 번호 (`level_numbers`).
+- `packages/NuriFlow3D/test/internal_buoyancy_tests.jl`: 새 시험. 전부터 있던 시험의 값은 고치지 않았다.
+- `benchmarks/long_openfoam_buoyant.jl`: 머리의 설명만 고쳤다.
+
+## 테스트 결과
+
+보고서 137l까지의 마지막 코드로 돌렸다.
+
+| 시험 | 결과 |
+|---|---|
+| `packages/NuriFlow3D/test`의 `internal_buoyancy`, `internal_radiation`, `internal_heat`, `shear_stress`, `refined_walls`, `implicit_heat` | 모두 통과 (74, 22, 96, 24, 53, 6,214개) |
+| `packages/NuriCoupling3D/test/runtests.jl` | 165개 통과 |
+| NuriOperations의 `flow_view_tests.jl` | 통과 |
+| 정리 규칙 (`test/cleanup.jl`) | 통과 |
+| `long_openfoam_buoyant.jl board` | 새 기준과 정상 판정 통과. 튜토리얼 그대로의 기준은 **불합격** |
+| `long_openfoam_buoyant.jl room`, `cavity` | 통과 (−3.5 %. 속도 4.6 %, 열 +8 %) |
+| `long_openfoam_radiation.jl room` | 정상 판정, 상자, 바닥 통과. 천장과 옆벽은 **불합격** |
+
+패키지 시험은 `julia --project=. packages/<이름>/test/runtests.jl`로 다시 돌린다.
+
+## 명세와 다른 점
+
+명세가 없는 작업이다. 다른 툴과의 차이를 고치라는 사용자의 요청으로 했다.
+
 ## 겪은 문제
 
 | 문제 | 원인 | 해결 방법 | 상태 |
@@ -59,3 +86,7 @@ Nuri는 흐름의 벽 법칙과 자연 대류 식 가운데 열을 더 잘 빼�
 
 - `julia -t 2 --project=. benchmarks/long_openfoam_buoyant.jl board` (튜토리얼 그대로의 기준과도 판정하므로 불합격으로 끝난다)
 - `julia -t 2 --project=. benchmarks/long_openfoam_radiation.jl room`
+
+## 질문
+
+없음
