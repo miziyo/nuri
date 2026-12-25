@@ -41,7 +41,7 @@ const ROTATING_ZONE_KEYS = Set(["center", "angular_velocity", "radius", "length"
 
 """
     run_flow3d_internal(params; base_directory=".", log=DecisionLog(), monitor=nothing, solve_heat=solve_fluid_heat,
-                        adjustable_inflow=false, inflow_history=false) -> FlowCaseResult
+                        adjustable_inflow=false, inflow_history=false, initial_field=nothing) -> FlowCaseResult
 
 형상 안쪽을 흐르는 유동 (관, 밸브, 매니폴드). 정상 흐름과 시간에 따라 변하는 흐름을 푼다. 표:
 
@@ -72,7 +72,7 @@ const ROTATING_ZONE_KEYS = Set(["center", "angular_velocity", "radius", "length"
   벽 사이의 폭에 칸이 `cells_across`개 (기본 16) 놓이게 칸 크기를 자리마다 정한다. `buffer_cells` (기본 4)는 크기가 다른
   칸 사이에 두는 겹 수다. `flow_refinement` ("auto", true, false)는 정상 해에서 속도가 급히 휘는 자리의 칸을 더 나눠
   다시 푼다 (넓은 곳을 지나는 제트). 정상 흐름에서 자동으로 켜진다. "auto"는 균일 격자의 칸이 너무 많을 때만 "octree"를 고른다.
-- `[time]`: `mode` ("auto", "steady", "transient"), `cfl`, `scheme`, `end_time` (s), `steady_tolerance`.
+- `[time]`: `mode` ("auto", "steady", "transient"), `cfl`, `scheme` ("auto", "quick", "central", "bounded_quick"), `end_time` (s), `steady_tolerance`.
   "auto"는 `time_profile`이 있으면 "transient", 없으면 "steady"다.
   "steady"의 중간 상태는 실제 시간의 흐름이 아니다. 앞의 상태들을 섞어 정상 해로 건너뛴다 (`run_until_steady!`).
 - `[turbulence]` (선택): `model` ("auto", "realizable_k_epsilon", "k_epsilon" (표준 k-ε), "none"), `intensity` (고른 속도로 들어오는 포트의 난류 세기) 또는 `energy` (그 포트의 난류 에너지 k m²/s²),
@@ -96,11 +96,12 @@ const ROTATING_ZONE_KEYS = Set(["center", "angular_velocity", "radius", "length"
 `solve_heat(simulation, settings)`는 온도를 푸는 함수다 (`HeatSolution`을 돌려준다). 고체와 이어 풀 때 바꾼다.
 `adjustable_inflow`이면 `solve_heat` 안에서 유입 포트의 유량을 `set_port!`으로 바꾸고 흐름을 다시 풀 수 있다. 1D 회로와 이어 풀 때 쓴다.
 `inflow_history`는 그 유량이 시간에 따라 변하는지다. 그때는 난류 모형을 쓸 수 없다.
+`initial_field`에 다른 칸 크기로 푼 답 (`InternalFlowSimulation`)을 주면 그 답에서 시작한다 (`start_from!`). 균일 격자의 정상 흐름에서만 된다.
 다시 풀 때의 한계 (`end_time`, `steady_tolerance`, `cfl`, `monitor`)는 `settings.limits`에, 처음 흐름이 정상에 닿았는지는 `settings.steady`에 있다. 보고값은 마지막 흐름의 값이다.
 """
 function run_flow3d_internal(params::AbstractDict; base_directory::AbstractString=".",
                              log::NuriCore.DecisionLog=NuriCore.DecisionLog(), monitor=nothing, solve_heat=solve_fluid_heat,
-                             adjustable_inflow=false, inflow_history=false)
+                             adjustable_inflow=false, inflow_history=false, initial_field=nothing)
     plan = plan_internal_flow(params; base_directory=base_directory, log=log, adjustable_inflow=adjustable_inflow, inflow_history=inflow_history)
     (; nu, density, catalog, ports, region, length_scale, extent, reference_velocity, turbulence, heat, octree, cell_size, scheme, transient, cfl, schedule, porous_zones, zone) = plan
     grid_table = get(params, "grid", Dict{String, Any}())
@@ -129,6 +130,12 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
             "형상의 상자를 두 칸 넘게 넓혀 덮음. 유체가 지나는 면 $(sum(length, simulation.cuts.faces))개"))
     else
         simulation = InternalOctreeSimulation(region, octree.tree; settings...)
+    end
+    if initial_field !== nothing
+        if transient || !isa(simulation, InternalFlowSimulation) || !isa(initial_field, InternalFlowSimulation)
+            throw(ArgumentError("initial_field works only for a steady internal flow on a uniform grid, and it must be an InternalFlowSimulation"))
+        end
+        start_from!(simulation, initial_field)
     end
     refines = octree !== nothing && octree_refines(grid_table, transient, log)
     report_table = get(params, "report", Dict{String, Any}())
@@ -279,9 +286,12 @@ function plan_internal_flow(params::AbstractDict; base_directory::AbstractString
         choice = peclet > 2 ? "quick" : "central"
         (choice, "칸 Péclet 수 U h/ν = $(round(peclet; sigdigits=3)): 2보다 크면 진동을 막는 QUICK, 아니면 중심 보간")
     end
-    schemes = Dict("quick" => QuickScheme(), "central" => CentralScheme())
+    schemes = Dict("quick" => QuickScheme(), "central" => CentralScheme(), "bounded_quick" => BoundedQuickScheme())
     if !haskey(schemes, scheme_name)
-        throw(ArgumentError("unknown scheme $(repr(scheme_name)); available: quick, central, auto"))
+        throw(ArgumentError("unknown scheme $(repr(scheme_name)); available: quick, central, bounded_quick, auto"))
+    end
+    if scheme_name == "bounded_quick" && octree !== nothing
+        throw(ArgumentError("time.scheme = \"bounded_quick\" works only on a uniform grid; set grid.type = \"uniform\" or use \"quick\""))
     end
     porous_zones = tilted_porous_zones(params)
     if !isempty(porous_zones) && grid_type == "octree"
