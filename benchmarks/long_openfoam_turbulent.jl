@@ -150,6 +150,9 @@ function compare_plate()
         @printf("OPENFOAM plate steady=%s friction=%.4f to %.4f (tutorial grid %.4f to %.4f) seconds=%.0f\n", status.steady, extrema(differences)..., extrema(tutorial)..., elapsed)
         @test status.steady
         @test maximum(abs, differences) <= 0.10
+        @testset "튜토리얼의 격자" begin   # 한계를 조금 넘는다 (+11 %)
+            @test maximum(abs, tutorial) <= 0.10
+        end
     end
 end
 

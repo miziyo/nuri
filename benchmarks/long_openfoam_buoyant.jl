@@ -1,10 +1,10 @@
 # 난류 자연 대류와 도는 흐름의 OpenFOAM 튜토리얼: 데운 방, 높고 얇은 틈, 회로 기판, 돌면서 들어오는 관.
 # 쓰임: julia -t 2 --project=. benchmarks/long_openfoam_buoyant.jl [room] [cavity] [cavity_experiment] [board] [pipe]   (인수가 없으면 cavity_experiment와 board를 뺀 모두)
-# cavity_experiment와 board는 지금 불합격이다 (cavity_experiment: 벽의 열이 실험보다 17 % 크다. board: 두꺼운 기판의 온도 상승이 OpenFOAM과도 식과도 다르다. 보고서 137f). 고친 뒤에 확인하려고 남겼다.
+# cavity_experiment와 board는 지금 불합격이다 (cavity_experiment: 벽의 열이 실험보다 17 % 크다. 보고서 137f. board: 기판이 기준보다 13~14 % 더 뜨겁고, 뜨거운 공기 기둥이 흔들려서 정상 판정도 받지 못한다. 보고서 137j). 고친 뒤에 확인하려고 남겼다.
 # room의 기준은 데운 수평판의 식 (Lloyd와 Moran 1974)이다. 튜토리얼의 칸에서는 OpenFOAM의 열이 대류 식에 따라 10배 넘게 달라서 기준으로 쓸 수 없다.
 # cavity의 기준은 같은 난류 모형 (kOmegaSST)을 쓴 튜토리얼 그대로의 OpenFOAM이다. 만드는 명령: benchmarks/openfoam/buoyant_cavity.sh. 이 모형은 두 툴 모두 실험과 다르다 (보고서 137i).
 # cavity_experiment의 기준은 실험 (Betts와 Bokhari 2000)이고, Nuri의 기본 모형 (Realizable k-ε)으로 푼다. 속도의 최댓값은 튜토리얼에 든 실험 자료에서, 누셀 수는 ERCOFTAC UFR 4-10에서 읽었다.
-# board의 기준은 튜토리얼 그대로의 OpenFOAM (kEpsilon, 2,500번 되풀이)이다.
+# board의 기준은 벽까지 가는 칸으로 푼 OpenFOAM (kOmegaSST)이다. 만드는 명령: benchmarks/openfoam/circuit_board.sh
 # pipe의 기준은 같은 난류 모형의 축대칭 OpenFOAM 풀이다. 만드는 명령: benchmarks/openfoam/swirl_pipe.sh
 module BuoyantTutorialBenchmark
 
@@ -70,16 +70,22 @@ function compare_cavity_experiment()
     end
 end
 
-# 기판 => OpenFOAM의 평균 온도 상승 (K). 두꺼운 기판은 두 면의 평균이다.
-const BOARD_RISES = [13.2, 63.9]
+# 기판마다 두 면의 평균 온도 상승 (K). 기준은 벽까지 가는 칸으로 푼 OpenFOAM이다 (`openfoam/circuit_board.sh`).
+# 튜토리얼의 굵은 칸은 자연 대류의 얇은 층을 풀지 못한다. 그 값과도 전처럼 견준다. 지금 불합격이다 (보고서 137j).
+const TUTORIAL_BOARD_RISES = [13.2, 63.9]
 
 function compare_board()
     @testset "회로 기판의 냉각 (buoyantSimpleFoam circuitBoardCooling)" begin
         elapsed = @elapsed result = solve_tutorial("circuit_board")
         rises = first.(NuriFlow3D.buoyant_solution(result.simulation).wall_temperatures_K) .- 300
-        @printf("OPENFOAM board steady=%s rises=%s expected=%s seconds=%.0f\n", result.run_status.steady, round.(rises; digits=2), BOARD_RISES, elapsed)
+        expected = collect(only(read_cells("circuit_board_rises")))
+        @printf("OPENFOAM board steady=%s rises=%s expected=%s (tutorial grid %s) seconds=%.0f\n", result.run_status.steady, round.(rises; digits=2), expected,
+                TUTORIAL_BOARD_RISES, elapsed)
         @test result.run_status.steady
-        @test all(abs.(rises ./ BOARD_RISES .- 1) .<= 0.10)
+        @test all(abs.(rises ./ expected .- 1) .<= 0.10)
+        @testset "튜토리얼의 격자" begin
+            @test all(abs.(rises ./ TUTORIAL_BOARD_RISES .- 1) .<= 0.10)
+        end
     end
 end
 
