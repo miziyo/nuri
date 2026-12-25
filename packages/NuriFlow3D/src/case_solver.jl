@@ -246,10 +246,10 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
     h_target = NuriCore.decide_setting!(log, grid_table, "cell_size"; name="grid.cell_size") do
         automatic_cell_size(shape, extent)
     end
-    grid, adjusted_upper = fit_grid(lower, upper, Float64(h_target), log)
+    boundary_table = get(params, "boundary", Dict{String, Any}())
+    grid, adjusted_upper = fit_grid(lower, upper, Float64(h_target), log, boundary_table)
     warn_coarse_body!(log, shape, grid.h)
 
-    boundary_table = get(params, "boundary", Dict{String, Any}())
     lower_conditions = BoundaryCondition[]
     upper_conditions = BoundaryCondition[]
     reference_velocity = 0.0
@@ -520,20 +520,29 @@ function automatic_cell_size(shape, extent)
     return (h, "몸의 가장 얇은 변 $(round(thinnest; sigdigits=4)) m에 칸 $(AUTO_CELLS_ACROSS_BODY)개 (BDIM 전이 폭 2h가 몸 크기의 1/8)")
 end
 
+# 축 `axis`의 두 끝이 모두 미끄럼 벽인가. 온도나 열유속을 준 벽은 두께 방향으로 온도가 변하므로 세지 않는다.
+function is_mirrored(boundary_table, axis::Integer)
+    return all(("_min", "_max")) do side
+        get(boundary_table, AXIS_NAMES[axis] * side, "wall") in ("slip", Dict("type" => "slip"))
+    end
+end
+
 """
-    fit_grid(lower, upper, h_target, log) -> (StaggeredGrid, adjusted_upper)
+    fit_grid(lower, upper, h_target, log, boundary_table) -> (StaggeredGrid, adjusted_upper)
 
 다중격자가 여러 층을 쓰도록 칸 수를 8의 배수로 맞춘다. 칸 크기가 변을 짝수 개로 정확히 나누면 그 수를 그대로 쓴다.
+두 끝이 미끄럼 벽인 방향은 칸 하나도 된다 (2D 문제). 두께를 칸 크기와 같게 주면 칸 하나로 푼다.
 가장 짧은 변은 길이를 지키고 h를 정한다 (h = L_min / N_min). 다른 변은 칸 수를 반올림하고 위쪽 끝을 옮긴다.
 옮긴 길이는 판단 기록에 남긴다.
 """
-function fit_grid(lower, upper, h_target::Float64, log::NuriCore.DecisionLog)
+function fit_grid(lower, upper, h_target::Float64, log::NuriCore.DecisionLog, boundary_table::AbstractDict)
     extent = upper .- lower
     shortest_axis = argmin(extent)
     shortest_cells = max(MULTIGRID_BLOCK, MULTIGRID_BLOCK * round(Int, extent[shortest_axis] / h_target / MULTIGRID_BLOCK))
-    # 칸 크기가 가장 짧은 변을 짝수 개로 정확히 나누면 그대로 쓴다 (예: 2D 경우의 얇은 z 방향 칸 2개).
+    # 이 칸 수를 8의 배수로 바꾸지 않고 그대로 쓰는가 (예: 2D 문제의 얇은 방향 칸 1개나 2개).
+    keeps(cells, axis) = abs(cells - round(cells)) < 1e-6 && (iseven(round(Int, cells)) || (round(Int, cells) == 1 && is_mirrored(boundary_table, axis)))
     exact_cells = extent[shortest_axis] / h_target
-    if abs(exact_cells - round(exact_cells)) < 1e-6 && iseven(round(Int, exact_cells))
+    if keeps(exact_cells, shortest_axis)
         shortest_cells = round(Int, exact_cells)
     end
     h = extent[shortest_axis] / shortest_cells
@@ -542,7 +551,7 @@ function fit_grid(lower, upper, h_target::Float64, log::NuriCore.DecisionLog)
     for a in 1:3
         cells = extent[a] / h
         rounded = max(MULTIGRID_BLOCK, MULTIGRID_BLOCK * round(Int, cells / MULTIGRID_BLOCK))
-        if abs(cells - round(cells)) < 1e-6 && round(Int, cells) % 2 == 0
+        if keeps(cells, a)
             rounded = round(Int, cells)
         end
         dims[a] = rounded

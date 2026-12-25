@@ -11,7 +11,7 @@ using Test
 include("openfoam_tutorial_fixtures.jl")
 using .OpenFOAMTutorialFixtures: read_cells, solve_tutorial
 
-# 날개는 불합격이다 (칸 32개: 양력 −1.7 %, 벽 압력 0.129. 칸 64개: 양력 +5.6 %, 벽 압력 0.049). 보고서 195i.
+# 날개: 양력 +4.4 %, 벽 압력 0.051로 합격. 저항은 20 % 작다 (한계를 정하지 않은 값). 보고서 195j.
 const CHORD = 35.05
 # OpenFOAM은 유입을 기울이고, Nuri의 형상은 날개를 그만큼 돌렸다.
 const WIND = (25.75, 3.62)

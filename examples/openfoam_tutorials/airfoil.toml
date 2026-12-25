@@ -1,5 +1,5 @@
 # OpenFOAM 튜토리얼 incompressible/simpleFoam/airFoil2D: 시위 35 m인 날개 둘레의 난류 (2D). 바람 26 m/s, 받음각 8°, Re 9천만.
-# 실행: julia -t 2 --project=. bin/nuri.jl run examples/openfoam_tutorials/airfoil.toml    (약 40분)
+# 실행: julia -t 2 --project=. bin/nuri.jl run examples/openfoam_tutorials/airfoil.toml    (약 30분)
 # 위와 아래의 경계는 날개에서 시위의 6배쯤 떨어진 대칭면이다.
 [case]
 name = "airfoil"

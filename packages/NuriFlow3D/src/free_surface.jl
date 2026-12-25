@@ -184,6 +184,7 @@ function FreeSurfaceSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries
                                floating::Union{Nothing, FloatingBody}=nothing, surface_tension::Real=0.0, contact_angle_deg::Real=90.0,
                                tank_motion::Union{Nothing, TankMotion}=nothing)
     check_fluids(fluids)
+    check_single_layers(grid, boundaries)
     check_free_surface_boundaries(boundaries, gravity)
     check_tank_motion(tank_motion, boundaries, floating, initial_velocity)
     if cfl <= 0 || cfl > 0.5

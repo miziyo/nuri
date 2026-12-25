@@ -7,7 +7,7 @@ solver = "flow3d"
 
 [domain]
 lower = [0.0, 0.0, 0.0]
-upper = [28.8, 0.05, 0.55]
+upper = [28.8, 0.025, 0.55]
 
 [free_surface]
 level = 0.4

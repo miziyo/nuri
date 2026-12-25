@@ -141,7 +141,8 @@
 | 195f | 물, 공기, 고체가 맞닿은 상자의 열전달 (`[[zone]]`), 온도에 따라 밀도가 변하는 기체, 접촉 열저항 (2026-12-25) | NuriFlow3D, NuriOperations | `multiRegionHeater`의 구역 평균 온도가 100초까지 OpenFOAM과 0.15 K 안 (온도 차이 200 K, 같은 칸) (`long_openfoam_tutorials.jl heater`) |
 | 195g | 점탄성 유체 (`[polymer]`), 되풀이되는 경계 (`"periodic"`), 유체를 미는 힘 (`[driving]`) (2026-12-25) | NuriFlow3D, NuriOperations | `planarPoiseuille`의 속도가 정확한 식과 0.03 % 안 (OpenFOAM은 1.3 %) (`long_openfoam_tutorials.jl polymer`) |
 | 195h | 유입 높이가 수면을 따라가는 경계 (`follow_surface`), `weirOverflow`가 달랐던 까닭 (2026-12-25) | NuriFlow3D, NuriOperations | 둑 앞과 둑 위의 물 깊이가 난류 모형을 끈 OpenFOAM과 0.3 % 안 (`long_openfoam_tutorials.jl weir`) |
-| 195i | 도는 영역 (`[rotating_zone]`, MRF), 표준 k-ε (`k_epsilon`), 2D 흐름의 벽 힘, 벽이 닿지 않은 포트 (2026-12-25) | NuriFlow3D, NuriOperations | `mixerVessel2D` 토크 −4.6 %, 회전 속도 1.9 %. `airFoil2D`는 맞지 않음 (칸 64개에서 양력 +5.6 %) (`long_openfoam_aerodynamic.jl`) |
+| 195i | 도는 영역 (`[rotating_zone]`, MRF), 표준 k-ε (`k_epsilon`), 2D 흐름의 벽 힘, 벽이 닿지 않은 포트 (2026-12-25) | NuriFlow3D, NuriOperations | `mixerVessel2D` 토크 −4.6 %, 회전 속도 1.9 %. `airFoil2D`는 195j에서 맞음 (`long_openfoam_aerodynamic.jl`) |
+| 195j | 묶은 QUICK (`scheme = "bounded_quick"`), 형상 안쪽의 흐름에서 `initial_field` (2026-12-25) | NuriFlow3D, NuriOperations | `airFoil2D` 양력 +4.4 %, 벽 압력 차이 0.051. 저항은 −20 % (`long_openfoam_aerodynamic.jl`) |
 | 196 | 구조 해석 툴의 기본 예제 43개를 CalculiX와 비교, 원심력, 법선 고정, 토크, 모서리와 점의 하중, 온도 변화 (2026-12-24) | NuriSolid3D, NuriOperations | 케이스 32개 가운데 27개가 1.5% 안, 가장 큰 차이 4.6% (I 단면 보의 좌굴) |
 | 197 | 3D 열전도에 주위로 나가는 복사열 (`kind = "radiation"`), 열전도 기본 예제 4개 (2026-12-24) | NuriHeat3D, NuriOperations | NAFEMS T2의 끝 온도 927.004 K (목표 927.0, CalculiX 927.004), 만든 해에서 격자의 2차 |
 | 197 | 다른 CAD의 기본 튜토리얼 108개를 만들어 비교하기. 기울인 평면, 길·나선 따라 밀기, 매끈한 곡선, 여러 단면 잇기, 빼기 기울기, 바깥 껍질, 글자, 비틀며 밀기를 더함 (2026-12-24) | NuriCAD, NuriGeometry, NuriOperations, NuriScreen | 부품 모델 92개의 부피 차이가 최대 0.012%, 조립품 2개의 자리 차이가 0.0000 mm. 표는 `docs/cad-tutorials.md` |
@@ -156,6 +157,7 @@
 | 197j | 껍질 요소, 한쪽으로만 버티는 층, 껍질끼리의 접촉, 필요한 철근 (2026-12-25) | NuriThin3D, NuriOperations | `docs/reports/197j-shells.md`. 구조 기본 예제 64개를 모두 풂. 큰 변형, 진동, 좌굴은 없음 |
 | 198 | 흔들리는 조립품에서 최대 응력 근처의 요소를 나누기 (2026-12-24) | NuriSolid3D, NuriOperations | `docs/reports/198-assembly-stress-refinement.md`. 붙인 판의 응력이 CalculiX와 0.1~1.1% (앞에서는 4.4~4.7%) |
 | 250 | 구조, 소성, 정상 열전도를 빠르게 (2026-12-25) | NuriGrid3D, NuriHeat3D, NuriSolid3D | `docs/reports/250-faster-solids-and-heat.md`. 소성 약 3배, 정상 열전도 약 3배, 고유 진동 약 1.7배. 답은 같음 |
+| 252 | 유동의 칸 계산을 빠르게, 2D 문제를 칸 1겹으로, 여러 구역의 고체 전도를 암시적으로 (2026-12-25) | NuriFlow3D | `docs/reports/252-faster-flow-and-solid-conduction.md`. 균일 격자 유동이 약 2~4배, 2D는 여기서 다시 약 2배 빠름. 답은 같음 |
 | 170 | 1D 블록 연결 화면: 블록을 끌어 놓고, 선으로 잇고, 풀고, 그래프를 본다 (2026-12-23) | NuriDiagram (새 패키지), NuriScreen | 화면에서만 만든 RC 회로가 V(1 − e^(−t/RC))와 5.4 µV (5 V의 1.1e-6) 안. 예제 1D 케이스 73개를 모두 읽음 |
 
 - defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
@@ -237,9 +239,11 @@
 
 목표 (사용자): OpenFOAM의 기본 열유체 튜토리얼을 Nuri가 모두 푼다. 튜토리얼마다의 상태와 만들 순서는 [`openfoam-tutorials.md`](openfoam-tutorials.md)에 있다.
 
-- 지금: 32개 맞음 (도는 영역의 혼합기, 둑을 넘는 물, 점탄성 유체의 관로, 물·공기·고체의 히터, 혼합기, 공동 3종, Bénard 대류, 댐 붕괴 2종, 규칙파 2종, 흔들리는 수조, 모세관, 뜬 몸, 플랜지, 변하는 점성, 다공질 네모, 충격파 4종, 난류 8종, 층류 elbow), 6개 맞지 않음 (`squareBend`, 평판, `airFoil2D`, `buoyantCavity`, `circuitBoardCooling`, `hotRadiationRoom`), 3개는 OpenFOAM을 기준으로 쓸 수 없음 (`hotRoom` 3개). 기능이 없어 풀지 못하는 것은 없다. 보고서 `reports/195-openfoam-tutorials.md`, `195b-viscosity-and-porous.md`, `195c-waves-flange-shocks.md`, `195d-sloshing-and-capillary.md`, `195e-turning-and-fixed-bodies.md`, `195f-water-air-solid-heat.md`, `195g-viscoelastic-fluid.md`, `195h-weir-inflow.md`, `195i-airfoil-and-mixer.md`.
+- 지금: 33개 맞음 (날개, 도는 영역의 혼합기, 둑을 넘는 물, 점탄성 유체의 관로, 물·공기·고체의 히터, 혼합기, 공동 3종, Bénard 대류, 댐 붕괴 2종, 규칙파 2종, 흔들리는 수조, 모세관, 뜬 몸, 플랜지, 변하는 점성, 다공질 네모, 충격파 4종, 난류 8종, 층류 elbow), 5개 맞지 않음 (`squareBend`, 평판, `buoyantCavity`, `circuitBoardCooling`, `hotRadiationRoom`), 3개는 OpenFOAM을 기준으로 쓸 수 없음 (`hotRoom` 3개). 기능이 없어 풀지 못하는 것은 없다. 보고서 `reports/195-openfoam-tutorials.md`, `195b-viscosity-and-porous.md`, `195c-waves-flange-shocks.md`, `195d-sloshing-and-capillary.md`, `195e-turning-and-fixed-bodies.md`, `195f-water-air-solid-heat.md`, `195g-viscoelastic-fluid.md`, `195h-weir-inflow.md`, `195i-airfoil-and-mixer.md`, `195j-bounded-convection.md`.
 - 난류가 필요한 튜토리얼은 작업 196 (난류 스레드)이 한다. 그쪽은 `internal_*.jl`과 `turbulence_model.jl`을 고친다.
 - 새 기능: 상자 유동의 온도와 부력 (`box_heat.jl`, `box_heat_case.jl`). 균일 격자와 층류만 된다. 몸은 단열이다. 예: `examples/openfoam_tutorials/benard_cells.toml`.
+- 2D 문제는 두께 방향으로 칸 1겹을 쓴다 (보고서 252). 그 축의 두 면이 모두 대칭이어야 하고, 아니면 `check_single_layers`가 오류를 낸다.
+- 칸을 훑는 반복문은 `threaded_rows`처럼 줄 단위로 쓴다. 세 번호의 `CartesianIndices`로 훑으면 약 3배 느리다.
 - 변형 속도에 따라 변하는 점성 (`[viscosity_model]`, `box_viscosity.jl`)과 다공질 구역 (`[[porous]]`, `box_porosity.jl`)도 균일 격자에서 푼다. 예: `examples/openfoam_tutorials/offset_cylinder.toml`, `porous_blockage.toml`.
 - 압축성 유동 (`[gas]`, `compressible.jl`): 점성이 없는 이상 기체. 균일 격자, 잘린 칸. 예: `examples/openfoam_tutorials/forward_step.toml`. 점성, 난류, 옥트리는 없다.
 - 떠 있는 몸의 축 (`[floating] pivot`). 예: `examples/openfoam_tutorials/floating_object.toml`.
@@ -288,7 +292,7 @@
    - 유체의 관성: 유량이 빨리 변할 때의 압력. 지금은 `result.flow_change_rate` 주의만 적는다.
    - 난류: 내부 유동의 난류 모형은 작업 137로 끝났다 (정상 흐름, 균일 격자). 유체 온도와 고체의 열전도도 난류에서 풀린다 (작업 137b, `turbulent_heat.jl`). 1D 회로와 이은 부품도 정상 상태에서는 난류를 푼다 (작업 137d). 회로가 시간에 따라 변하면 (`[time]`) 아직 층류로만 푼다. 이으려면 유량마다 ν_t와 벽 막의 두께도 바꿔야 한다 (`with_flow`는 섞임을 그대로 둔다). 막는 곳: `turbulence_obstacle`의 `circuit`.
    - **난류의 남은 불합격:** `buoyantCavity`의 벽 열이 17 % 크다. `circuitBoardCooling`의 두꺼운 기판은 OpenFOAM보다 28 % 덜 뜨겁다 (보고서 137f). `hotRadiationRoom`은 벽의 대류 열이 달라서 바닥, 천장, 옆벽의 복사열이 다르다 (보고서 137h). 바람 속의 평판 (`turbulentFlatPlate`)의 마찰 계수가 6~21 % 크고 정상 판정을 받지 못한다. 180° 꺾인 관 (`squareBend`)의 압력 강하가 35 % 작다 (한계 10 %). 관-통-관은 압력 강하 −9.5 %로 한계 안이지만 정상 판정을 통과하지 못한다. 매끈하게 굽은 벽에서 흐름이 늦게 떨어진다. OpenFOAM도 칸에 따라 12 % 넘게 오르내린다. 남은 후보는 벽에 맞춘 얇은 겹 격자와 k-ω SST다 (보고서 137c).
-   - **난류가 필요한 튜토리얼의 다음 순서:** 시간 변화, 부력, 도는 유입, 다공질, 기체의 복사는 끝났다 (137e~137h). 도는 영역의 혼합기는 작업 195i로 끝났다. 날개 (`airFoil2D`)는 풀리지만 맞지 않는다. 난류 쪽에 남은 것은 불합격 다섯 개를 고치는 일이다. 첫 후보는 벽 옆에서 ε을 거리로 정하는 두 층 모형이다 (평판과 `buoyantCavity`). 표: `docs/openfoam-tutorials.md`.
+   - **난류가 필요한 튜토리얼의 다음 순서:** 시간 변화, 부력, 도는 유입, 다공질, 기체의 복사는 끝났다 (137e~137h). 도는 영역의 혼합기는 작업 195i로 끝났다. 날개 (`airFoil2D`)는 195j에서 맞았다. 난류 쪽에 남은 것은 불합격 다섯 개를 고치는 일이다. 첫 후보는 벽 옆에서 ε을 거리로 정하는 두 층 모형이다 (평판과 `buoyantCavity`). 표: `docs/openfoam-tutorials.md`.
    - **벽 옆의 다음 후보:** 벽 옆에서 ε을 벽까지의 거리로 정하는 두 층 모형. 평판 (마찰 +6~+21 %)과 `buoyantCavity` (열 +17 %)에 함께 도움이 될 수 있다. 시험은 `long_openfoam_buoyant.jl cavity`와 `long_openfoam_turbulent.jl plate`다.
    - 내부 유동의 부력에는 난류 에너지 식의 부력 항, 옥트리, 1D 회로, 고체와 잇기가 없다.
 2. **제트의 남은 오차 줄이기.** 지름에 칸 12~16개이면 Re 100에서 −1 %, Re 300에서 −2 % 안팎이 남고, 칸을 줄여도 천천히 준다 (보고서 133). 벽 마찰은 고쳤으므로 다음 후보는 대류 식과 통 입구의 모서리다. 급하지 않다.
@@ -343,7 +347,8 @@
 - 내부 유동의 난류 (작업 137): 벽에 잘린 면의 열린 넓이 (`measure_cut_faces!`)와 유량을 넓이에 맞게 나누는 식 (`flux_shares`)이 정확도의 열쇠다. 이 식들이나 `mix_pockets!`, `wall_balance`를 고치면 `long_flow3d_turbulence.jl`의 비스듬한 관 16칸을 끝까지 푼다 (약 15분). 10칸에서 맞던 식이 16칸에서 발산한 적이 있다.
 - 난류의 OpenFOAM 기준값을 만들면 **난류가 살아 있는지 먼저 본다** (k의 크기, 관 마찰 식). `TJunction`의 처음 ε은 난류를 없애고, 칸이 가늘면 다시 살아나지 않는다. 관 마찰이 절반까지 줄어도 풀이는 조용히 끝난다 (작업 137c).
 - 앞끝이 칸보다 가는 몸 (날개)의 힘은 벽에서 재지 않는다. `[[report.forces]]`에 `box_lower`, `box_upper`를 적어 운동량으로 잰다. 벽에서 재면 저항이 2배로 나온다 (작업 195i).
-- **날개 (`airFoil2D`)의 남은 차이:** 시위에 칸 64개에서 양력이 OpenFOAM보다 5.6 % 크고 저항이 35 % 작다. 칸 32개에서 맞는 것은 우연으로 본다. 다음에 볼 것: 벽 옆 층의 두께를 OpenFOAM과 같은 자리에서 비교 (작업 195i).
+- **날개 (`airFoil2D`)의 남은 차이:** 합격이지만 저항이 20 % 작고 양력이 4.4 % 크다. 다음에 볼 것: 칸 128개, 벽 옆의 두 층 모형 (작업 195j).
+- **QUICK과 얇은 층:** 칸 두세 개보다 얇은 느린 층의 옆에서 QUICK은 전체 압력을 유입보다 10~15 % 키운다. 난류의 자동 선택은 아직 QUICK이다. `bounded_quick`으로 다른 난류 벤치마크 (먼저 `squareBend`)를 다시 풀어 보고, 모두 나아지면 난류의 자동 선택으로 바꾼다.
 - 정상 난류를 가는 칸으로 풀 때는 거친 칸의 답에서 시작한다 (`start_from!`). 케이스 파일의 키로 만드는 것이 다음 후보다. 2D 흐름은 형상의 두께가 칸 크기와 같아야 하므로 거친 형상을 따로 만들어야 한다 (작업 195i).
 - OpenFOAM의 정상 풀이는 잔차가 작아도 덜 풀린 때가 있다. 비교할 값이 멈췄는지 보고, 거친 칸의 답 (`mapFields`)에서도 시작해 두 풀이가 만나는지 본다. 혼합기의 토크는 10,500번 뒤에도 18 % 컸다 (작업 195i).
 - 도는 영역에는 표준 k-ε을 쓴다. Realizable k-ε은 회전 좌표에서 난류 점성이 너무 작다 (작업 195i).
