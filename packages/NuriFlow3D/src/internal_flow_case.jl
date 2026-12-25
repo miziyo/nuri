@@ -67,6 +67,7 @@ const ROTATING_ZONE_KEYS = Set(["center", "angular_velocity", "radius", "length"
   이 표가 있으면 정상 흐름의 온도를 푼다. 유체가 들어오는 `[[port]]`에는 `temperature` (K)를 준다.
 - `[fluid]`의 `expansion` (선택): 부피 팽창률 β (1/K). 주면 온도가 부력으로 흐름을 바꾸고, 둘을 같은 시간 단계로 함께 푼다. 균일 격자에서만 된다.
   `[temperature]`: `initial` (처음 온도 K), `reference` (부력이 0인 온도), `gravity` (m/s², 기본 [0, 0, −9.81]). 포트가 없는 닫힌 통도 풀 수 있다.
+  β가 1/`reference`이면 이상 기체로 보고, 난류에서 벽의 자연 대류를 벽과 유체의 가운데 온도의 성질로 센다.
 - `[radiation]` (선택, 부력과 함께): 기체와 벽의 복사 (P1 근사). `absorption` (기체의 흡수 계수 1/m), `emissivity` (벽의 방사율, 기본 1),
   `reradiates` (기본 true: 단열 벽이 받은 복사를 되돌려 준다. false이면 그 열이 사라진다. OpenFOAM의 zeroGradient 벽과 같다).
 - `[grid]`: `cell_size` (m 또는 "auto"), `type` ("auto", "uniform", "octree"). "octree"에서는 `cell_size`가 가장 가는 칸이고,

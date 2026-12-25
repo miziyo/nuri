@@ -99,9 +99,9 @@ Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 
 | 튜토리얼 | 차이 | 원인 |
 |---|---|---|
-| `simpleFoam/squareBend` (180° 꺾인 관) | 압력 강하가 35 % 작다 (한계 10 %) | 매끈하게 굽은 벽에서 흐름이 늦게 떨어진다. OpenFOAM은 난류 모형, 대류 식, 칸을 바꿔도 33~44 m²/s²이고 Nuri는 22~24다. 묶은 QUICK과 k-ω SST는 도움이 되지 않는다 ([보고서](reports/137i-shear-stress-transport.md)) |
-| `buoyantSimpleFoam/circuitBoardCooling` | 두꺼운 기판의 온도 상승이 OpenFOAM보다 28 % 작다 (45.9 대 63.9 K, 한계 10 %). 정상 판정도 받지 못한다. 얇은 기판은 +2 %다 | 짐작: OpenFOAM의 벽 법칙에는 자연 대류가 없다. 세운 판의 식은 약 32 K로 두 툴보다 작다 ([보고서](reports/137f-buoyant-turbulence.md)) |
-| `buoyantSimpleFoam/hotRadiationRoom` | 상자의 복사열은 −2 %, 공기의 평균 온도는 +3.3 K로 한계 안이다. 바닥 +19 %, 천장 +33 %, 옆벽 −42 %의 복사열은 한계 (10 %) 밖이다 | OpenFOAM의 벽 법칙에는 자연 대류가 없어서 상자의 대류 열이 식의 약 4분의 1이다. Nuri에서 자연 대류 식을 끄면 −11~+7 %로 준다. 같은 공기 온도를 넣으면 복사열은 네 벽 모두 1.6 % 안에서 맞는다 ([보고서](reports/137h-gas-radiation.md)) |
+| `simpleFoam/squareBend` (180° 꺾인 관) | 압력 강하가 35 % 작다 (한계 10 %) | 매끈하게 굽은 벽에서 흐름이 늦게 떨어진다. OpenFOAM은 난류 모형, 대류 식, 칸을 바꿔도 33~44 m²/s²이고 Nuri는 22~24다. 묶은 QUICK과 k-ω SST는 도움이 되지 않는다. 벽 옆 칸이 굵은 것이 까닭으로 보인다 ([보고서](reports/137i-shear-stress-transport.md), [칸을 줄인 시험](reports/137j-upright-wall-height.md)) |
+| `buoyantSimpleFoam/circuitBoardCooling` | 기판의 온도 상승이 두꺼운 기판 +13 % (40.9 대 36.2 K), 얇은 기판 +14 % (13.4 대 11.8 K)로 한계 (10 %) 밖이다. 정상 판정도 받지 못한다 | **비교 기준을 바꿨다**: 튜토리얼 그대로의 OpenFOAM → 벽까지 가는 칸으로 푼 OpenFOAM. 원래 기준과는 두꺼운 기판 −36 %, 얇은 기판 +2 %다. 얇은 기판이 다른 까닭은 확인하지 못했다 ([보고서](reports/137j-upright-wall-height.md)) |
+| `buoyantSimpleFoam/hotRadiationRoom` | 상자의 복사열은 −2 %, 공기의 평균 온도는 +1.6 K로 한계 안이다. 바닥 +10.0 %는 한계에 걸쳐 있고, 천장 +13 %와 옆벽 −31 %는 한계 (10 %) 밖이다 | **비교 기준을 바꿨다**: 튜토리얼 그대로의 OpenFOAM → 벽까지 가는 칸으로 푼 OpenFOAM. 원래 기준과는 바닥 +14 %, 천장 +26 %, 옆벽 −36 %다. Nuri의 공기가 조금 더 뜨겁다. 같은 공기 온도를 넣으면 복사열은 네 벽 모두 1.6 % 안에서 맞는다 ([보고서](reports/137j-upright-wall-height.md)) |
 
 ## 풀었지만 OpenFOAM을 기준으로 쓸 수 없음
 
