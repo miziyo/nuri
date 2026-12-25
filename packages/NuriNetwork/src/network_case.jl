@@ -35,7 +35,8 @@ const WORM_GEAR_KEYS = (;
 
 const NETWORK_COMPONENT_TYPES = (
     equation_component=(EquationComponent, (ports=:ports, parameters=:parameters, states=:states, variables=:variables,
-        definitions=:definitions, flows=:flows, inputs=:inputs, outputs=:outputs, starts=:starts, equations=:equations)),
+        definitions=:definitions, flows=:flows, inputs=:inputs, outputs=:outputs, starts=:starts, equations=:equations,
+        separate_fluids=:separate_fluids)),
     resistor=(Resistor, (R=:resistance_Ohm,)),
     capacitor=(Capacitor, (c=:capacitance_F, r=:series_resistance_Ohm, g=:parallel_conductance_S, vc=:initial_voltage_V)),
     inductor=(Inductor, (l=:inductance_H, r=:series_resistance_Ohm, g=:parallel_conductance_S, i_L=:initial_current_A)),
@@ -868,7 +869,11 @@ function lane_component_from_params(params, kind)
     return constructor(; keywords...)
 end
 
-function network_component_from_params(params)
+function network_component_from_params(params; mixture=requests_moist_air_mixture(params))
+    if mixture && get(params, "type", "") in MIXTURE_COMPONENT_KINDS
+        return mixture_component_from_params(params)
+    end
+    params = without_mixture_keys(params)
     kind = NuriSystem.required(params, "type")
     if kind isa String && !hasproperty(NETWORK_COMPONENT_TYPES, Symbol(kind)) && haskey(LANE_COMPONENT_TYPES, kind)
         return lane_component_from_params(params, kind)
@@ -1032,11 +1037,11 @@ function network_component_from_params(params)
 end
 
 # input_filter [s]는 입력이 있는 모든 부품에 줄 수 있는 키다. 주면 입력을 1차 필터에 통과시킨다.
-function filtered_component_from_params(params)
+function filtered_component_from_params(params; mixture=requests_moist_air_mixture(params))
     if !haskey(params, "input_filter")
-        return network_component_from_params(params)
+        return network_component_from_params(params; mixture)
     end
-    component = network_component_from_params(filter(entry -> first(entry) != "input_filter", params))
+    component = network_component_from_params(filter(entry -> first(entry) != "input_filter", params); mixture)
     if !isa(component, Component)
         throw(ArgumentError("input_filter does not support composite components"))
     end
@@ -1051,6 +1056,8 @@ function physical_network_from_params(params)
     end
     block_name = NuriSystem.required(params, "name")
     network = PhysicalNetwork()
+    # 습공기 부품 하나라도 미량 기체나 물방울을 켜면 회로망의 습공기 부품을 모두 혼합 습공기로 만든다.
+    mixture = any(requests_moist_air_mixture, get(params, "component", []))
     for component_params in get(params, "component", [])
         name = get(component_params, "name", "?")
         try
@@ -1062,7 +1069,7 @@ function physical_network_from_params(params)
             if !all(node -> node isa String, nodes)
                 throw(ArgumentError("nodes must contain names"))
             end
-            component = filtered_component_from_params(component_params)
+            component = filtered_component_from_params(component_params; mixture)
             add_component!(network, name, component, nodes...)
         catch error
             if error isa ArgumentError

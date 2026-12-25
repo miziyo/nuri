@@ -17,13 +17,13 @@
   조절 원천도 Simscape 라이브러리의 `.ssc` 식으로 옮긴다. 그래서 이 예제들은 Nuri의 식 부품과 풀이를 검증하고, Nuri의 센서와
   신호 블록은 검증하지 않는다. 라이브러리의 `.ssc` 폴더를 환경 변수 `SIMSCAPE_LIBRARY`로 주어야 한다. 저장소에는 없다.
 - 보고서: `docs/reports/223-simscape-examples.md`, `docs/reports/228-simscape-custom-components.md`,
-  `docs/reports/235-sampled-blocks-and-relay.md`.
+  `docs/reports/235-sampled-blocks-and-relay.md`, `docs/reports/236-input-steps-and-couplers.md`.
 
 | 상태 | 수 |
 |---|---|
-| 맞음 | 92 |
-| 풀리지만 다름 | 7 |
-| 아직 풀지 못함 | 29 |
+| 맞음 | 97 |
+| 풀리지만 다름 | 8 |
+| 아직 풀지 못함 | 23 |
 
 ## 맞음
 
@@ -32,6 +32,7 @@
 | Discrete-Time PWM Voltage Source (`AsynchronousPWMVoltageSource`) | 9.9e-13 | 9/78 |  |
 | Ball on a Slope (`BallOnSlope`) | 1.7e-07 | 27/52 |  |
 | Battery Cell with Custom Electrochemical Domain (`BatteryCellWithCustomElectrochemicalDomain`) | 9.3e-07 | 40/46 |  |
+| Building Ventilation (`BuildingVentilation`) | 4.8e-06 | 61/116 | 2 |
 | Calculating Pi Using Colliding Masses (`CalculatingPiUsingCollidingMasses`) | 1.9e-08 | 8/40 |  |
 | Cascaded RC Circuit in Simulink and Simscape (`CascadedRCCircuitInSimulinkAndSimscape`) | 2.4e-07 | 10/34 |  |
 | Cavitation Cycle (`CavitationCycle`) | 2.2e-05 | 10/46 |  |
@@ -101,7 +102,10 @@
 | Operating Point RLC Transient Response (`OperatingPointRLCTransientResponse`) | 5.3e-07 | 10/37 |  |
 | Optimal Pipeline Geometry for Heated Oil Transportation (`OptimalPipelineGeometryForHeatedOilTransportation`) | 3.4e-06 | 26/82 |  |
 | Model Oscillation Sensor Using Permanent Magnet Block (`OscillationSensor`) | 1.1e-05 | 23/89 |  |
+| Partition a Model By Using a Network Coupler Block (`PartitionAModelUsingANetworkCouplerBlock`) | 4.6e-08 | 10/37 |  |
 |  (`PermanentMagnetDCMotor`) | 1.8e-07 | 12/47 |  |
+| Pipe Flow with Entrained Water Droplets (`PipeFlowWithEntrainedWaterDroplets`) | 1.1e-06 | 22/200 |  |
+| Actuation Circuit with Custom Pneumatic Components (`PneumaticActuationCircuit`) | 2.4e-06 | 11/63 |  |
 | Pneumatic Actuator with Humidity (`PneumaticActuatorWithHumidity`) | 1.4e-05 | 9/73 |  |
 | Pneumatic Motor Circuit (`PneumaticMotorCircuit`) | 9.3e-06 | 12/50 |  |
 | RC Circuit in Simulink and Simscape (`RCCircuitInSimulinkAndSimscape`) | 2.0e-07 | 7/23 |  |
@@ -109,6 +113,7 @@
 |  (`RefrigerantChargeProperties`) | 6.9e-13 | 6/17 |  |
 | Rope Pull In the Position-Based Translational Domain (`RopePull`) | 1.0e-06 | 83/169 |  |
 | Shunt Motor (`ShuntMotor`) | 1.8e-07 | 16/78 |  |
+| Model a Simple Dehumidifier (`SimpleDehumidifier`) | 2.5e-06 | 26/188 |  |
 | Simple Mechanical System (`SimpleMechanicalSystem`) | 1.2e-06 | 23/73 |  |
 | Simscape Functions (`SimscapeFunctions`) | 8.2e-13 | 20/20 |  |
 | Small-Signal Bipolar Transistor (`SmallSignalBipolarTransistor`) | 5.8e-06 | 10/51 |  |
@@ -128,31 +133,31 @@
 |---|---|---|
 | Manage Block Data Sets with JSON Files (`BandLimitedOpAmp`) | 3.6e-01 | Simscape는 교류의 주기 정상 상태에서 시작함. Nuri는 0에서 시작함 |
 | Hard Stops in the Position-Based Translational Domain (`ConfiguringHardStopsPreloadedSpring`) | 1.0e+00 | 시작 힘의 평형 (질량의 f = 0 목표)을 풀지 않음 |
+| Engine Cooling System (`EngineCoolingSystem`) | 1.3e-04 | 정답 쪽의 허용 오차 (1e-3)로 보임. Nuri의 허용 오차를 1e-7에서 1e-6으로 바꾸어도 차이가 같음 |
 | Interpreting Angle in the Angle-Based Rotational Domain (`InterpretingAngleDiscsOnCompliantShaft`) | 1.1e+00 | 시작 토크 목표 (관성의 t = 10 N·m)를 풀지 않음 |
+| Medical Ventilator with Lung Model (`MedicalVentilatorWithLungModel`) | 6.4e-04 | 압축기가 켜지는 짧은 순간의 온도만 약 0.002 K 다름. 원인을 아직 모름 |
 | Manage Block Data Sets with JSON Files (`OpAmpCircuitDifferentiator`) | 7.0e+00 | 커패시터의 직렬 저항 1e-6 Ω이 상태의 작은 오차를 출력에서 키움 |
 | Permanent Magnet Attached to Iron Wall (`PermanentMagnetOnWall`) | 9.2e-01 | 불안정한 평형에서 벗어나는 순간이 약 0.06초 다름. 자라는 비율은 같음 |
-| Pipe Flow with Entrained Water Droplets (`PipeFlowWithEntrainedWaterDroplets`) | 8.6e-02 | 공기에 떠다니는 물방울 |
-| Model a Simple Dehumidifier (`SimpleDehumidifier`) | 1.2e+00 | 공기에 떠다니는 물방울 |
+| Water Hammer Effect (`WaterHammerEffect`) | 2.6e-04 | 원인을 아직 모름 |
 
 ## 아직 풀지 못함
 
 | 필요한 것 | 예제 | 수 |
 |---|---|---|
-| 습공기의 미량 기체와 습기 원천 포트 | `AircraftEnvironmentalControlSystem`, `MedicalVentilatorWithLungModel`, `OxygenConcentrator`, `VehicleHVACSystem` | 4 |
 | 회로와 신호 블록을 도는 대수 고리의 수렴 | `CompressorMapWithScatteredLookup`, `HydraulicFluidWarmingDueToLosses`, `Solenoid` | 3 |
-| 시작 순간의 회로 식이 특이함 (원인 확인 전) | `EngineCoolingSystem`, `PartitionAModelUsingANetworkCouplerBlock`, `TwoPhaseFluidRefrigeration` | 3 |
 | 제약이 대수 미지수에 달린 종속 상태 | `ActuationCircuitWithCustomPneumaticComponents`, `Camshaft` | 2 |
-| 풀이 도중 회로 식이 특이해짐 (원인 확인 전) | `BuildingVentilation`, `PneumaticActuationCircuit` | 2 |
+| 30분 안에 끝나지 않음 | `AircraftEnvironmentalControlSystem`, `VehicleHVACSystem` | 2 |
+| 200초 안에 끝나지 않음 (원인 확인 전) | `GammaStirlingEngine`, `TwoPhaseFluidRefrigeration` | 2 |
 | 제약이 상태에 비선형인 종속 상태 (직교 좌표의 진자, 질량 없는 마디의 접촉) | `InterfacingRotationalAndTranslationalCarOnSlope`, `PendulumInCartesianAndPolarCoordinates` | 2 |
-| 습공기 포트와 습기·미량 기체 포트가 있는 자체 부품 | `PEMElectrolysisSystem`, `PEMFuelCellSystem` | 2 |
 | 풀이 도중 오류 (원인 확인 전) | `BoilingWaterin2PDomain` | 1 |
 | 실제 기체의 물성표 (Nuri의 기체는 이상 기체만 있음) | `BraytonCycleGasTurbineWithCustomComponents` | 1 |
 | 탐침 블록이 읽는 부품과 값이 자료에 없음 | `CircuitBreakerWithProbeBlock` | 1 |
 | 길이 액추에이터의 시작 길이를 옮기지 않음 | `ConfiguringAngleDependentBrakeIrregularity` | 1 |
-| 200초 안에 끝나지 않음 (원인 확인 전) | `GammaStirlingEngine` | 1 |
 | 자체 부품의 모드 차트 (modechart) | `MassOnCartUsingAnIdealHardStop` | 1 |
 | 신호와 회로를 함께 풀 때 정상 상태의 풀이가 수렴하지 않음 | `NonlinearInductor` | 1 |
+| 상태 기계 (Stateflow)를 옮기지 않음 | `OxygenConcentrator` | 1 |
+| 풀이의 시간 걸음이 매우 작아 끝나지 않음 (원인 확인 전) | `PEMElectrolysisSystem` | 1 |
+| 700기압 수소 탱크의 감압 밸브가 시작 순간에 풀리지 않음 | `PEMFuelCellSystem` | 1 |
 | 예제가 고른 MOSFET 포트 구성 | `ParameterizedMOSFET` | 1 |
 | 본문을 읽을 수 없는 Simscape Electrical·Battery 부품 | `SimpleMotorArmatureWindingFault` | 1 |
 | 자체 부품의 시간 지연 (delay) | `VariableTransportDelay` | 1 |
-| 시작 순간의 대수식 풀이 (Newton)가 수렴하지 않음 | `WaterHammerEffect` | 1 |

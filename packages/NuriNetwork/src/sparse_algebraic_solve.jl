@@ -64,6 +64,8 @@ mutable struct SparseNetworkWorkspace
     pattern_rebuilds::Int
     # Newton 시작값의 사본. 수렴하지 못하면 z를 이 값으로 되돌린다.
     z_start::Vector{Float64}
+    # 앞 Newton 반복의 보정량 (`cycle_step_scale!`).
+    previous_step::Vector{Float64}
     # 모드를 마지막으로 정리한 시각 [s]. 그때의 감시 함수 값은 guard_values에 남아 있다.
     settled_time_s::Float64
 end
@@ -75,7 +77,7 @@ function SparseNetworkWorkspace(block)
         falses(length(modes)), zeros(length(block.directions)),
         false, NaN, zeros(length(block.initial)), zeros(block.input_count), copy(modes),
         zeros(N), false, NaN, zeros(length(block.initial)), zeros(block.input_count), copy(modes),
-        copy(modes), nothing, nothing, false, nothing, false, 0, 0, 0, zeros(N), NaN)
+        copy(modes), nothing, nothing, false, nothing, false, 0, 0, 0, zeros(N), zeros(N), NaN)
 end
 
 function symbolic_network_factorization(pattern)
@@ -178,6 +180,7 @@ function solve_network_once!(work::SparseNetworkWorkspace, block, x, u, t)
         cache_sparse_solution!(work, point)
         return nothing
     end
+    last_step = Inf
     for iteration in 1:200
         if work.factorized
             assemble_network!(work.residual, NoJacobian(), block, point, work.modes)
@@ -191,11 +194,13 @@ function solve_network_once!(work::SparseNetworkWorkspace, block, x, u, t)
         end
         # 부품이 정한 한도로 보정량 항목을 줄인 다음 걸음 비율을 정한다 (조밀 경로와 같다).
         group_limit_step!(block.groups, point, work.step)
-        scale = group_step_scale(block.groups, point, work.step)
+        scale = group_step_scale(block.groups, point, work.step) *
+            cycle_step_scale!(work.previous_step, work.step, iteration)
         work.z .-= scale .* work.step
-        if scale == 1.0 && maximum(abs, work.step; init=0.0) <= 1e-12 * max(1.0, maximum(abs, work.z; init=0.0))
+        if is_newton_finished(work.z, work.step, scale, last_step)
             break
         end
+        last_step = scale == 1.0 ? maximum(abs, work.step; init=0.0) : Inf
         if iteration == 200
             copyto!(work.z, work.z_start)
             throw(NuriCore.ConvergenceError("network Newton iteration did not converge at t = $t"))
@@ -217,17 +222,75 @@ end
 """
     solve_network!(work, block, x, u, t)
 
-F(z;x,u,t) = 0을 Newton으로 푼다. 상태가 없는 회로망은 앞 기록 시각의 해에서 시작한다.
-그 시작값에서 수렴하지 못하면 회로망의 처음 시작값 (`block.initial_algebraic`)에서 한 번 더 푼다.
+F(z;x,u,t) = 0을 Newton으로 푼다. 앞에서 푼 해에서 시작한다.
+상태가 없거나 처음 상태일 때 그 시작값에서 수렴하지 못하면 회로망의 처음 시작값 (`block.initial_algebraic`)에서 한 번 더 푼다.
+입력이 한순간에 크게 바뀌어 (밸브가 닫힘) 수렴하지 못하면 `follow_inputs!`로 앞 입력에서 새 입력까지 나누어 푼다.
 밸브 회로 (작업 175)는 앞 해에서 시작해야 수렴하고, 표 펌프 회로 (작업 503)는 처음 시작값에서 수렴한다.
 """
 function solve_network!(work::Union{NetworkWorkspace, SparseNetworkWorkspace}, block, x, u, t)
     try
         return solve_network_once!(work, block, x, u, t)
     catch failure
-        retry = failure isa NuriCore.ConvergenceError && isempty(x) && work.z != block.initial_algebraic
+        if !isa(failure, Union{NuriCore.ConvergenceError, ArgumentError})
+            rethrow()
+        end
+        if !block.linear && follow_inputs!(work, block, x, u, t)
+            return nothing
+        end
+        retry = failure isa NuriCore.ConvergenceError && x == block.initial && work.z != block.initial_algebraic
+        if !retry && is_singular_failure(failure) && !block.linear && work.modes == work.cache_modes
+            # 같은 모드에서 풀린 적이 있는 회로망이면 식의 구조가 아니라 시험 상태가 문제다. 적분기가 걸음을 줄이게 한다.
+            throw(NuriCore.ConvergenceError(failure.msg))
+        end
         retry || rethrow()
         copyto!(work.z, block.initial_algebraic)
         return solve_network_once!(work, block, x, u, t)
     end
+end
+
+# 행렬이 특이해서 실패했는가. 지원하지 않는 종속 상태의 오류는 걸음을 줄여도 풀리지 않으므로 그대로 알린다.
+is_singular_failure(failure) =
+    failure isa ArgumentError && startswith(failure.msg, "singular network equations")
+
+const INPUT_FOLLOWING_SOLVES = 60
+
+"""
+    follow_inputs!(work, block, x, u, t) -> Bool
+
+마지막으로 푼 입력 u₀와 상태 x₀에서 새 값까지 u₀ + λ (u − u₀), x₀ + λ (x − x₀)로 λ를 0에서 1로 올리며 푼다.
+앞 λ의 해가 다음 풀이의 시작값이다. 실패하면 λ의 간격을 1/4로, 성공하면 두 배로 바꾼다.
+입력이 그대로이거나 λ = 1에 닿지 못하면 시작값을 되돌리고 `false`를 준다.
+"""
+function follow_inputs!(work, block, x, u, t)
+    if !isfinite(work.cache_time_s) || u == work.cache_u || !all(isfinite, work.z_start)
+        return false
+    end
+    first_u, first_x, first_z = copy(work.cache_u), copy(work.cache_x), copy(work.z_start)
+    copyto!(work.z, first_z)
+    fraction, increment = 0.0, 0.25
+    for _ in 1:INPUT_FOLLOWING_SOLVES
+        target = min(1.0, fraction + increment)
+        trial_u = target == 1 ? u : first_u .+ target .* (u .- first_u)
+        trial_x = target == 1 ? x : first_x .+ target .* (x .- first_x)
+        try
+            solve_network_once!(work, block, trial_x, trial_u, t)
+        catch failure
+            if !isa(failure, Union{NuriCore.ConvergenceError, ArgumentError})
+                rethrow()
+            end
+            copyto!(work.z, work.z_start)
+            increment /= 4
+            continue
+        end
+        if target == 1
+            return true
+        end
+        fraction = target
+        increment *= 2
+    end
+    copyto!(work.z, first_z)
+    copyto!(work.cache_u, first_u)
+    copyto!(work.cache_x, first_x)
+    work.cached = false
+    return false
 end

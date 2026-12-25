@@ -28,12 +28,12 @@ const PORT_LAYOUTS = Dict(
     "reluctance_force_actuator" => "N R S C", "translational_hydro_mechanical_converter" => "C A R",
     "translational_mechanical_converter_il" => "A C R", "translational_mechanical_converter_tl" => "A C H R",
     "translational_mechanical_converter_g" => "A C H R", "translational_mechanical_converter_2p" => "A C H R",
-    "translational_mechanical_converter_ma" => "A C H S R > >F", "thermal_resistor" => "+ H −",
+    "translational_mechanical_converter_ma" => "A C H S < R > >F", "thermal_resistor" => "+ H −",
     "external_force_source_pb" => "< R", "external_torque_source_ab" => "< R",
     "external_angular_velocity_source_ab" => "< R", "external_translational_velocity_source_pb" => "< R",
     "pipe_g" => "A H B", "pipe_tl" => "A H B", "pipe_2p" => "A H B", "pipe_ma" => "A H S B > >F",
     "constant_volume_chamber_g" => "A H D B C", "constant_volume_chamber_tl" => "A H D B C",
-    "constant_volume_chamber_2p" => "A H D B C", "constant_volume_chamber_ma" => "A C S > >F H B D",
+    "constant_volume_chamber_2p" => "A H D B C", "constant_volume_chamber_ma" => "A B C D > >F H S",
     "moisture_separator_ma" => "A > > B", "current_sensor" => "+ > −", "voltage_sensor" => "+ > −",
     "heat_flow_rate_sensor" => "A > B", "heat_flow_rate_source" => "B A", "temperature_source" => "B A",
     "wheel_and_axle_ab_pb" => "Br Rt Fr", "cam_and_follower_ab_pb" => "Br Bt Fr Ft", "rotational_friction_ab" => "B < F",
@@ -59,6 +59,9 @@ end
 Simscape 포트 `count`개의 역할을 차례로 준다: `(:node, i)`는 Nuri의 i번째 마디, `(:input, i)`와 `(:output, 범위)`는 신호다.
 """
 function port_roles(type, shape, count, block)
+    if type == "flow_rate_sensor_ma"
+        return flow_sensor_ma_roles(block)
+    end
     layout = haskey(PORT_LAYOUTS, type) ? split(PORT_LAYOUTS[type]) : default_layout(shape)
     names = [port.name for port in shape.ports]
     if type in ("wheel_and_axle_ab_pb", "cam_and_follower_ab_pb") && count == length(names) - 1
@@ -99,6 +102,21 @@ function port_roles(type, shape, count, block)
         deleteat!(roles, reference)
     end
     return roles
+end
+
+# 습공기 유량 센서의 신호 포트는 켠 것만 있다. Nuri 출력도 켠 것만 (ṁ, V̇, Φ, ṁ_w, ṁ_g, ṁ_d) 차례로 있다.
+# Simscape의 포트는 A, ṁ_w, ṁ_g, B, ṁ, V̇, Φ, ṁ_d 차례다.
+function flow_sensor_ma_roles(block)
+    outputs = Dict{String, Int}()
+    for (key, default) in (("mass_flow", "true"), ("volumetric_flow", "false"), ("energy_flow", "false"),
+            ("vapor_flow", "false"), ("gas_flow", "false"), ("droplets_flow", "false"))
+        if startswith(get(block.parameters, key * "_measure", default), "true")
+            outputs[key] = length(outputs) + 1
+        end
+    end
+    measured(keys...) = Tuple{Symbol, Any}[(:output, outputs[key]:outputs[key]) for key in keys if haskey(outputs, key)]
+    return Tuple{Symbol, Any}[(:node, 1); measured("vapor_flow", "gas_flow"); (:node, 2);
+        measured("mass_flow", "volumetric_flow", "energy_flow", "droplets_flow")]
 end
 
 # 운동 센서의 신호 포트는 켠 것만 있다. Nuri 출력은 늘 (속도, 위치) 둘이다. 가속도는 없다.
@@ -147,6 +165,10 @@ function parameter_source(parameters, name)
         return name
     elseif name == "breakaway_velocity"
         return haskey(parameters, "brkwy_vel") ? "brkwy_vel" : "brkwy_w_rel"
+    elseif name in ("trace_gas", "trace_gas_init")
+        # 미량 기체도 고른 방식 (질량 분율, 몰분율)에 따라 다른 매개변수에 있다.
+        letter = contains(lowercase(get(parameters, "trace_gas_spec", "mass")), "mole") ? "y_g" : "x_g"
+        return name == "trace_gas" ? "reservoir_$letter" : "$(letter)_init"
     elseif name == "velocity_tolerance"
         return haskey(parameters, "v_tol") ? "v_tol" : "w_tol"
     elseif name in ("p_min", "p_max", "T_min", "T_max") && haskey(parameters, "gas_spec")
@@ -159,6 +181,8 @@ end
 function component_mapping(type)
     if haskey(NuriNetwork.LANE_COMPONENT_TYPES, type)
         return NuriNetwork.LANE_COMPONENT_TYPES[type][2]
+    elseif type in NuriNetwork.MIXTURE_COMPONENT_KINDS
+        return NuriNetwork.moist_air_case_keys(type)
     elseif type == "diode"
         return merge((model=:model,), NuriNetwork.DIODE_MODELS.piecewise_linear[2])
     end
@@ -233,6 +257,9 @@ function component_parameters(netlist, block, type, warnings)
     return params
 end
 
+# Simscape의 번호 차례가 Nuri가 받는 이름의 차례와 다른 선택값.
+const NUMBERED_CHOICES = Dict("volumetric_flow_conditions" => ["actual", "standard"])
+
 squashed(text) = replace(lowercase(string(text)), r"[^a-z0-9]" => "")
 
 """
@@ -264,6 +291,7 @@ function fit_component(params)
                 continue
             end
             if value isa Real && !isa(value, Bool)
+                choices = get(NUMBERED_CHOICES, name, choices)
                 choice = value == -1 && "negative" in choices ? "negative" : get(choices, Int(value), nothing)
             else
                 choice = matching_choice(value, choices)

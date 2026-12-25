@@ -74,10 +74,12 @@ struct SscLibrary
     files::Dict{String, Union{Nothing, SscFile}}
     domains::Dict{String, SscDomain}
     joins::Vector{Tuple{String, String}}
-    domain_values::Dict{Tuple{String, String}, Any}     # (분야 이름, 매개변수 이름) => 물성 블록이 준 값
+    # (분야 이름, 매개변수 이름, 물성 블록의 경로) => 물성 블록이 준 값. 경로가 비면 그 분야의 첫 물성 블록이다.
+    domain_values::Dict{Tuple{String, String, String}, Any}
+    terminal_sources::Dict{String, String}              # 연결 자리 => 그 자리의 물성을 주는 물성 블록의 경로
 end
 
-SscLibrary(folders) = SscLibrary(folders, Dict(), Dict(), [], Dict())
+SscLibrary(folders) = SscLibrary(folders, Dict(), Dict(), [], Dict(), Dict())
 
 function find_file(library, name)
     return get!(library.files, name) do
@@ -364,8 +366,9 @@ function terminal_field(instance, terminal, name)
     if haskey(domain.variables, name)
         return SscText(port_label(terminal.name) * domain.variables[name])
     end
-    if haskey(instance.library.domain_values, (domain.name, name))
-        return force_value(instance.library.domain_values[(domain.name, name)])
+    source = get(instance.library.terminal_sources, terminal.id, "")
+    if haskey(instance.library.domain_values, (domain.name, name, source))
+        return force_value(instance.library.domain_values[(domain.name, name, source)])
     elseif haskey(domain.parameters, name)
         return force_value(domain.parameters[name])
     end
@@ -638,7 +641,7 @@ function domain_of(library, name)
                 "foundation.mechanical.rotational.rotational" => "rotational", "foundation.gas.gas" => "gas",
                 "foundation.mechanical.translational.translational" => "translational",
                 "foundation.magnetic.magnetic" => "magnetic", "foundation.thermal_liquid.thermal_liquid" => "thermal_liquid",
-                "foundation.two_phase_fluid.two_phase_fluid" => "two_phase")
+                "foundation.two_phase_fluid.two_phase_fluid" => "two_phase", "foundation.moist_air.moist_air" => "moist_air_mixture")
             if name == path
                 rows = NuriNetwork.EQUATION_PORT_KINDS[kind]
                 return SscDomain(kind, [("", kind)], Dict(row[2] => "." * row[2] for row in rows),
@@ -727,13 +730,18 @@ function walk_sections!(instance, sections, environment, overrides, later)
         elseif kind == "annotations"
             read_sides!(instance, section.items[1])
         elseif kind in SSC_DECLARATIONS
-            foreach(item -> declare_member!(instance, kind, item, environment, overrides), section.items)
+            # 온도의 차이인 매개변수 (Conversion = relative)는 섭씨의 0도를 더하지 않는다.
+            values = contains(section.attributes, "relative") ? difference_values(overrides) : overrides
+            foreach(item -> declare_member!(instance, kind, item, environment, values), section.items)
         else
             throw(ArgumentError(".ssc: '$kind' 절은 옮기지 않습니다"))
         end
     end
     return nothing
 end
+
+difference_values(overrides) = merge(overrides, Dict(chopprefix(key, "#difference ") => value for (key, value) in overrides
+    if startswith(key, "#difference ")))
 
 # annotations의 `[a, b] : Side = left`.
 function read_sides!(instance, tokens)
@@ -847,8 +855,10 @@ function evaluate_node_type(expression, environment)
         path = evaluate_node_type(expression.args[1], environment)
         domain = domain_of(environment.instance.library, path).name
         for argument in expression.args[2:end]
-            environment.instance.library.domain_values[(domain, argument.args[1].args[1])] =
-                SscLazy(argument.args[2], environment, 0, :parameter, argument.args[1].args[1], nothing, false)
+            value = SscLazy(argument.args[2], environment, 0, :parameter, argument.args[1].args[1], nothing, false)
+            for source in ("", environment.instance.path)
+                environment.instance.library.domain_values[(domain, argument.args[1].args[1], source)] = value
+            end
         end
         return path
     elseif expression.kind == :index
@@ -1078,7 +1088,33 @@ function merge_parts(path, parts)
             params["outputs"][inside * name] = rename(text)
         end
     end
+    drop_inner_signals!(params, nodes)
     return SscPart(path, params, nodes, sort!(collect(keys(params["outputs"]))))
+end
+
+# 모은 부품 안에서 내보내고 바로 읽는 신호는 미지수로 두지 않고 그 식을 바로 쓴다. 신호가 0에서 시작하면 밀도로 나누는 식이 무한이 된다.
+function drop_inner_signals!(params, nodes)
+    ports = split.(params["ports"], ": ")
+    texts = Dict{String, String}()
+    for (port, node) in zip(ports, nodes)
+        k = port[2] == "signal_out" && contains(node, "@shown_") ? findfirst(startswith("$(port[1]) == "), params["equations"]) : nothing
+        if k !== nothing
+            texts[node] = "(" * chopprefix(params["equations"][k], "$(port[1]) == ") * ")"
+        end
+    end
+    readers = Dict(String(port[1]) => texts[node] for (port, node) in zip(ports, nodes) if port[2] == "signal_in" && haskey(texts, node))
+    if isempty(readers)
+        return nothing
+    end
+    use(text) = replace(text, r"(?<![\w.])[A-Za-z_]\w*" => name -> get(readers, name, name))
+    map!(use, params["equations"], params["equations"])
+    for key in ("definitions", "flows", "outputs"), (name, text) in params[key]
+        params[key][name] = use(text)
+    end
+    kept = [!haskey(readers, port[1]) for port in ports]
+    keepat!(params["ports"], kept)
+    keepat!(nodes, kept)
+    return nothing
 end
 
 const FLOW_GUESS_KG_S = 1e-3
@@ -1124,11 +1160,17 @@ end
 case_table(table) = size(table, 1) == 1 || size(table, 2) == 1 ? Float64.(vec(table)) :
     [Float64.(table[row, :]) for row in axes(table, 1)]
 
-"포트를 Simscape의 L, R 차례로 늘어놓는다. 왼쪽과 위는 L, 오른쪽과 아래는 R이다."
+"""
+    ordered_terminals(instance)
+
+포트를 Simscape의 L, R 차례로 늘어놓는다. L은 왼쪽 다음에 위, R은 오른쪽 다음에 아래다.
+같은 쪽에서는 선언한 차례를 지킨다.
+"""
 function ordered_terminals(instance)
     base_name(terminal) = haskey(instance.sides, terminal.name) ? terminal.name : replace(terminal.name, r"_\d+$" => "")
     names = unique(base_name.(instance.terminals))
     filter!(name -> haskey(instance.sides, name), names)
+    sort!(names; by=name -> instance.sides[name] in ("top", "bottom"), alg=MergeSort)
     side(name) = instance.sides[name] in ("right", "bottom") ? "R" : "L"
     grouped = Pair{String, Vector{SscTerminal}}[]
     for label in ("L", "R"), (k, name) in enumerate(filter(name -> side(name) == label, names))

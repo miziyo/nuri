@@ -125,6 +125,27 @@ import NuriNetwork: EquationComponent, LocalView, NetworkPoint, evaluate!, compo
         @test outputs[1, end] ≈ 0.5
     end
 
+    @testset "6-3. 한순간에 크게 바뀐 입력은 나누어 따라간다" begin
+        # atan(v − u) = 0은 v와 u가 1.4 넘게 떨어진 곳에서 시작하면 Newton 걸음이 발산한다. 답은 v = u다.
+        follower = EquationComponent(; ports=["p: electrical"], inputs=["u"], variables=Dict("i" => 0.0),
+            flows=Dict("p.i" => "i"), equations=["i == atan(p.v - u)"], outputs=Dict("v" => "p.v"))
+        connect_step(system) = (add_block!(system, "step", Step(0.5, 0.0, 10.0)); connect!(system, ("step", 1), ("net", 1)))
+        t, outputs = solve_parts(("follower", follower, "a"); t_end=1.0, signals=connect_step)
+        @test all(isapprox.(outputs[1, t .> 0.51], 10.0; atol=1e-9))
+        @test all(isapprox.(outputs[1, t .< 0.49], 0.0; atol=1e-9))
+    end
+
+    @testset "6-4. Newton 끝내기: 반올림 크기에서 보정량이 더 줄지 않으면 멈춘다" begin
+        finished = NuriNetwork.is_newton_finished
+        z = [1e6, 1.0]
+        @test finished(z, [5e-7, 0.0], 1.0, Inf)
+        @test finished(z, [3e-6, 0.0], 1.0, 3e-6)
+        @test !finished(z, [3e-6, 0.0], 1.0, 4e-6)    # 아직 줄고 있다.
+        @test !finished(z, [1e-3, 0.0], 1.0, 1e-3)    # 줄지 않지만 반올림보다 크다.
+        @test finished(z, [5e-7, 0.0], 0.5, Inf)      # 줄이기 전의 보정량이 반올림 크기면 걸음 비율과 관계없이 끝이다.
+        @test !finished(z, [3e-6, 0.0], 0.5, 3e-6)    # 걸음을 줄인 때는 줄지 않는 보정량을 답으로 보지 않는다.
+    end
+
     @testset "7. 틀린 글은 이유를 알린다" begin
         base = (; ports=["p: electrical"], variables=Dict("i" => 0.0), flows=Dict("p.i" => "i"))
         message(; changes...) = try

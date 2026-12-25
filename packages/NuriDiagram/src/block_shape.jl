@@ -38,6 +38,9 @@ const DOMAIN_NAMES = IdDict{Any, String}(
     NuriNetwork.Gas => "gas",
     NuriNetwork.MoistAir => "moist_air",
     NuriNetwork.MoistAirSourceEnergy => "moist_air_source",
+    # 혼합 습공기는 화면에서 습공기와 같은 연결이다 (회로망 하나의 습공기 부품은 모두 같은 분야로 만들어진다).
+    NuriNetwork.MixtureAir => "moist_air",
+    NuriNetwork.MixtureSourceEnergy => "moist_air_source",
     NuriNetwork.TwoPhase => "two_phase",
     NuriNetwork.PhysicalSignal => "physical_signal",
 )

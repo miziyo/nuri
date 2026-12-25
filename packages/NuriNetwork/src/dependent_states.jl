@@ -663,6 +663,7 @@ function solve_nonlinear_dependent_states!(work, block, point, reduction)
     state_rate = reduction.offset_derivative
     step = reduction.newton_step
     first_overlap_row = length(keep_rows) + size(left_null, 2)
+    last_step = Inf
     for iteration in 1:200
         assemble_network!(work.residual, work.jacobian, block, point, work.modes)
         if iteration == 1
@@ -700,11 +701,13 @@ function solve_nonlinear_dependent_states!(work, block, point, reduction)
         reduced_coefficients!(work.factorization.coefficients, work.jacobian, reduction)
         factorize_network_coefficients!(work, block, point.t)
         NuriCore.lu_solve!(step, work.factorization, residual)
-        scale = group_step_scale(block.groups, point, step)
+        scale = group_step_scale(block.groups, point, step) *
+            cycle_step_scale!(work.previous_step, step, iteration)
         work.z .-= scale .* step
-        if scale == 1.0 && maximum(abs, step; init=0.0) <= 1e-12 * max(1.0, maximum(abs, work.z; init=0.0))
+        if is_newton_finished(work.z, step, scale, last_step)
             return nothing
         end
+        last_step = scale == 1.0 ? maximum(abs, step; init=0.0) : Inf
     end
     throw(NuriCore.ConvergenceError("network Newton iteration did not converge at t = $(point.t)"))
 end
