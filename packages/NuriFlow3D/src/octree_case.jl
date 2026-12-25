@@ -12,6 +12,8 @@ const AUTO_BAND_CELLS = 4
 - `[grid]`: `cell_size` (몸 근처 가장 가는 칸 h, m 또는 "auto"), `cells_across_body` (몸의 가장 얇은 변에 둘 칸 수, 자동: 32, 24, 16),
   `max_hours` (자동으로 고를 때 예상 계산 시간의 한계, 기본 0.5시간), `levels` (뿌리 칸 = h × 2^levels, 자동: 3이나 4),
   `band_cells` (몸 둘레에 가장 가는 칸을 몇 겹 둘지, 기본 4),
+  `body_surface` ("cut": 몸의 표면으로 칸을 자른다, 2차 정확. "smooth": 표면을 두 칸 폭으로 번지게 한다 (BDIM), 1차 정확.
+  자동: 쓸 수 있으면 cut),
   `[[grid.refine_boxes]]` (`lower`, `upper`, `cell_size`): 후류처럼 사용자가 더 잘게 나눌 상자.
 
 뿌리 칸으로 영역을 덮고, 상자와 몸 근처를 나눈 뒤 2:1 균형을 맞춘다. 영역 위쪽 끝은 뿌리 칸 수에 맞춰 옮긴다.
@@ -48,7 +50,8 @@ function run_flow3d_octree(params::AbstractDict; base_directory::AbstractString=
         (count, "뿌리 칸 = 가장 가는 칸 × 2^$(count): 몸에서 먼 곳은 칸이 $(2^count)배 크다")
     end)
     warn_coarse_body!(log, shape, fine_size)
-    tree, root_size, root_dims = build_flow_tree(lower, extent, fine_size, levels, band, boxes, shape)
+    root_size = fine_size * 2^levels
+    root_dims = octree_root_dims(extent, root_size)
     adjusted_upper = [lower[a] + root_dims[a] * root_size for a in 1:3]
     for a in 1:3
         if abs(adjusted_upper[a] - upper[a]) > 1e-9 * max(1.0, abs(upper[a]))
@@ -56,12 +59,16 @@ function run_flow3d_octree(params::AbstractDict; base_directory::AbstractString=
                 "뿌리 칸 수를 $(root_dims[a])개로 맞추어 위쪽 끝을 $(upper[a]) → $(round(adjusted_upper[a]; sigdigits=6)) m로 옮김"))
         end
     end
-    mesh = OctreeFlowMesh(tree)
-    push!(log, NuriCore.SettingDecision("grid.cells", cell_count(mesh), :auto,
-        "옥트리 잎 칸 $(cell_count(mesh))개 (가장 가는 h = $(round(fine_size; sigdigits=4)) m, 뿌리 h = $(round(root_size; sigdigits=4)) m)"))
 
     lower_conditions, upper_conditions, reference_velocity, inflow = octree_boundaries(params, lower, adjusted_upper)
     boundaries = DomainBoundaries(Tuple(lower_conditions), Tuple(upper_conditions))
+    cuts_body = choose_body_surface!(log, params, shape, boundaries, lower, adjusted_upper)
+    if cuts_body
+        region = cut_body_region(shape, boundaries, lower, adjusted_upper)
+        tree = cut_body_octree(region, fine_size, levels, band, boxes)
+    else
+        mesh = OctreeFlowMesh(first(build_flow_tree(lower, extent, fine_size, levels, band, boxes, shape)))
+    end
 
     time_table = get(params, "time", Dict{String, Any}())
     mode = NuriCore.decide_setting!(log, time_table, "mode"; name="time.mode") do
@@ -103,8 +110,17 @@ function run_flow3d_octree(params::AbstractDict; base_directory::AbstractString=
     elseif initial_name != "rest"
         throw(ArgumentError("unknown time.initial $(repr(initial_name)); available: rest, inflow, auto"))
     end
-    simulation = OctreeFlowSimulation(mesh, boundaries; nu=nu, density=density, shape=shape, scheme=scheme,
-                                      cfl=Float64(cfl), reference_velocity=reference_velocity, initial_velocity=initial_velocity)
+    if cuts_body
+        simulation = InternalOctreeSimulation(region, tree; nu=nu, density=density, scheme=scheme, cfl=Float64(cfl), reference_velocity=reference_velocity,
+                                              reference_length=length_scale)
+        start_body_flow!(simulation, initial_velocity)
+    else
+        simulation = OctreeFlowSimulation(mesh, boundaries; nu=nu, density=density, shape=shape, scheme=scheme,
+                                          cfl=Float64(cfl), reference_velocity=reference_velocity, initial_velocity=initial_velocity)
+    end
+    cells = cuts_body ? count(simulation.grid.active_cells) : cell_count(mesh)
+    push!(log, NuriCore.SettingDecision("grid.cells", cells, :auto,
+        "옥트리 잎 칸 $(cells)개 (가장 가는 h = $(round(fine_size; sigdigits=4)) m, 뿌리 h = $(round(root_size; sigdigits=4)) m)"))
     report_table = get(params, "report", Dict{String, Any}())
     force_method = get(report_table, "force_method", "control_volume")
     if force_method != "control_volume"
@@ -116,14 +132,16 @@ function run_flow3d_octree(params::AbstractDict; base_directory::AbstractString=
     end
     recorder = nothing
     if mode == "steady"
-        status = run_until_steady!(simulation; end_time=Float64(end_time), steady_tolerance=Float64(steady_tolerance),
-                                   length_scale=length_scale, monitor=monitor)
+        limits = cuts_body ? (;) : (length_scale=length_scale,)
+        status = run_until_steady!(simulation; end_time=Float64(end_time), steady_tolerance=Float64(steady_tolerance), monitor=monitor, limits...)
         if !status.steady
             push!(log, NuriCore.SettingDecision("result.steady", false, :auto,
                 "end_time까지 정상에 닿지 않음 (잔차 $(round(status.residual; sigdigits=3)))"))
         end
     else
-        if shape !== nothing
+        if cuts_body
+            recorder = BodyForceRecorder(simulation, BodyForceBox(simulation, shape, force_box_margin(report_table, simulation)))
+        elseif shape !== nothing
             box_lower, box_upper = octree_force_box(shape, report_table, fine_size)
             recorder = OctreeForceRecorder(simulation, box_lower, box_upper)
         end
@@ -132,7 +150,8 @@ function run_flow3d_octree(params::AbstractDict; base_directory::AbstractString=
         status = (steady=false, time=progress.time, steps=progress.steps, residual=NaN)
     end
     statistics_start = Float64(get(time_table, "statistics_start", 0.0))
-    report = build_octree_report(simulation, shape, report_table, fine_size; recorder=recorder, statistics_start=statistics_start)
+    report = cuts_body ? body_flow_report(simulation, shape, report_table; recorder=recorder, statistics_start=statistics_start) :
+             build_octree_report(simulation, shape, report_table, fine_size; recorder=recorder, statistics_start=statistics_start)
     output = get(params, "output", Dict{String, Any}())
     if haskey(output, "history")
         if recorder === nothing

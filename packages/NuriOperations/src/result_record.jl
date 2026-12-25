@@ -461,7 +461,9 @@ function result_quantities(result::NuriFlow3D.FlowCaseResult)
     return found
 end
 
-is_internal_flow(result::NuriFlow3D.FlowCaseResult) = result.simulation isa NuriFlow3D.AbstractInternalFlow
+# 상자 안의 물체 주위 흐름도 같은 풀이를 쓰지만, 여기서는 관로와 부품 안의 흐름만 가린다.
+is_internal_flow(simulation) = simulation isa NuriFlow3D.AbstractInternalFlow && !NuriFlow3D.flows_around_body(simulation)
+is_internal_flow(result::NuriFlow3D.FlowCaseResult) = is_internal_flow(result.simulation)
 changes_in_time(result::NuriFlow3D.FlowCaseResult) = is_internal_flow(result) && result.history !== nothing
 
 # 시간에 따라 변하는 흐름의 값은 모든 시각에서 가장 큰 값이다. 되풀이하는 흐름은 마지막 한 주기만 본다 (`judged_from`).

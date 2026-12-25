@@ -146,7 +146,8 @@
 | 3D 뚜껑 공동 Re 100 (64³)·1000 (32³): 중심선 속도 차이 ≤ 2% U (`long_flow3d_cavity.jl`) | 코드 간 비교 | OpenFOAM 2412 icoFoam, 같은 격자 (Re 1000은 32³) (`benchmarks/openfoam/cavity3d.sh`) | 2026-12-17 클라우드에서 계산 |
 | 구 Re 100: C_D 차이 ≤ 3% (`long_flow3d_sphere.jl`) | 코드 간 비교 + 문헌 | OpenFOAM 2412 snappyHexMesh 같은 영역 (`benchmarks/openfoam/sphere.sh`); Johnson·Patel (1999) C_D = 1.087 (출력만) | 2026-12-17 |
 | DFG 3D-1Z (Re 20): c_D ∈ [6.05, 6.25], Δp ∈ [0.165, 0.175] Pa (`long_flow3d_dfg.jl`) | 표준 | Schäfer·Turek (1996) 표 7; Bayraktar·Mierka·Turek (2012) c_D = 6.18533, Δp = 0.17121 | 2026-12-17 (Hron 강의 자료의 표 7 사본) |
-| DFG 3D-3Z (사인 유입, Re 0 → 100 → 0): 옥트리 H/128에서 c_D,max가 기준의 3% 안 (`long_flow3d_octree.jl dfg3z 128`, 작업 106, 107b, 107c) | 표준 | Bayraktar·Mierka·Turek (2012), FeatFlow 3 145 728칸: c_D,max = 3.2978 | 2026-12-18 (보고서 106) |
+| DFG 2D-2 (Re 100, 균일 H/96): c_D,max, c_L,max, St가 기준의 3% 안 (`long_flow3d_unsteady.jl 2d2 96`, 작업 106, 254) | 표준 | Schäfer·Turek (1996): c_D,max 3.22–3.24, c_L,max 0.99–1.01, St 0.295–0.305 | 2026-12-18 (보고서 106) |
+| DFG 3D-3Z (사인 유입, Re 0 → 100 → 0): 옥트리 H/96에서 c_D,max가 기준의 3% 안, c_L,min의 차이 0.02 안 (`long_flow3d_octree.jl dfg3z 96`, 작업 106, 107b, 107c, 254) | 표준 | Bayraktar·Mierka·Turek (2012), FeatFlow 3 145 728칸: c_D,max = 3.2978 | 2026-12-18 (보고서 106) |
 
 ## 3D 내부 유동 (작업 115, 117, 2026-12-23)
 
