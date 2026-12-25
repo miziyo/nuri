@@ -7,6 +7,8 @@
 
 # 변화율의 최솟값이 이만큼 살펴보는 동안 10 % 넘게 줄지 않으면 흔들리는 것으로 보고 시간 단계를 절반으로 줄인다.
 const MARCH_PATIENCE = 30
+# 부력이 있으면 온도가 천천히 자리를 잡는 동안에도 변화율이 천천히 준다. 흔들리는 것으로 잘못 보지 않게 더 오래 살펴본다.
+const BUOYANT_MARCH_PATIENCE = 100
 # 변화율이 1 (기준 속도가 기준 길이를 지나는 동안 기준 속도만큼 변함)과 가장 작았던 값의 이만큼을 모두 넘으면 발산하기 시작한 것으로 본다.
 const MARCH_BLOWUP_GROWTH = 10.0
 const MARCH_SWEEPS = 4
@@ -23,15 +25,16 @@ function ImplicitMarch(simulation, model::TurbulenceModel, cfl::Real)
     layer = [cell for (cell, _, _) in model.wall_cells if model.wall_distance[cell] < WALL_LAYER_CELLS * h]
     dims = array_size(simulation.grid)
     return ImplicitMarch(ntuple(d -> LinearSweep(simulation.cuts.faces[d]), 3), LinearSweep([model.free_cells; layer]), LinearSweep(model.free_cells),
-                         zeros(dims), zeros(dims), cfl, Inf, 0, Inf, copy.(marched_fields(simulation)))
+                         heat_sweep(simulation.heat), zeros(dims), zeros(dims), cfl, Inf, 0, Inf, copy.(marched_fields(simulation)))
 end
 
 # 한 단계가 다음 단계로 넘기는 값들. 포트의 바깥 압력은 마지막에 모아 넣는다.
 function marched_fields(simulation)
     model = simulation.turbulence
     frequency = model.frequency === nothing ? Array{Float64}[] : Array{Float64}[model.frequency.omega]
+    warmth = simulation.heat === nothing ? Array{Float64}[] : Array{Float64}[simulation.heat.temperature, simulation.heat.warmth]
     return Array{Float64}[simulation.u, simulation.pressure, model.k, model.epsilon, model.eddy_viscosity, model.friction_velocity, model.wall_stress,
-                          frequency..., [opening.boundary_pressure for opening in simulation.openings]]
+                          frequency..., warmth..., [opening.boundary_pressure for opening in simulation.openings]]
 end
 
 # 음해 전진이 발산하기 시작했는가. 압력으로 갑자기 밀어 흐르기 시작하는 관에서는 처음 몇 단계에 유출 면이 흔들릴 수 있다.
@@ -58,9 +61,9 @@ function restart_march!(simulation)
     return nothing
 end
 
-# 음해 전진을 쓸 수 있는가. 온도를 함께 푸는 흐름에서는 온도가 시간 단계를 제한하므로 쓰지 않는다.
+# 음해 전진을 쓸 수 있는가
 can_march(simulation) = false
-can_march(simulation::InternalFlowSimulation) = simulation.turbulence !== nothing && simulation.heat === nothing
+can_march(simulation::InternalFlowSimulation) = simulation.turbulence !== nothing
 
 # 정상 해를 찾기 시작할 때 음해 전진을 켠다. `simulation.cfl`이 작으면 앞의 풀이를 쓴다. 벽 옆을 나눈 격자이면 모든 단계에서 켠다.
 function start_march!(simulation)
@@ -108,7 +111,7 @@ function slow_march!(simulation, residual::Real)
         return false
     end
     march.stalled_checks += 1
-    if march.stalled_checks < MARCH_PATIENCE
+    if march.stalled_checks < (simulation.heat === nothing ? MARCH_PATIENCE : BUOYANT_MARCH_PATIENCE)
         return false
     end
     halve_march!(simulation, march)

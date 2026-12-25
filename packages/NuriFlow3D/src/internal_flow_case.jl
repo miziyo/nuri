@@ -323,7 +323,7 @@ function plan_internal_flow(params::AbstractDict; base_directory::AbstractString
     cfl = NuriCore.decide_setting!(log, time_table, "cfl"; name="time.cfl") do
         if transient
             return (AUTO_CFL, "명시적 2단 전진의 대류·확산 안정 한계의 절반")
-        elseif turbulence.model && !is_buoyant
+        elseif turbulence.model
             return (MARCH_CFL, "난류의 정상 해는 음해법으로 찾으므로 시간 단계가 커도 답이 같음")
         end
         return (STEADY_CFL, "정상 해는 시간 단계와 관계없으므로 안정 한계의 90 %")

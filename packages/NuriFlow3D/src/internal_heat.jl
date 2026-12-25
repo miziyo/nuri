@@ -483,6 +483,16 @@ end
 
 face_conductivity(problem::HeatProblem, face::HeatFace) = problem.conductivity + problem.heat_capacity * face.mixing_m2_s
 
+# 두 칸의 중심 사이로 전도되는 열 (W/K)
+face_conductance(problem::HeatProblem, face::HeatFace) =
+    face_conductivity(problem, face) * face.area_m2 / abs(problem.mesh.centers[face.upper][face.axis] - problem.mesh.centers[face.lower][face.axis])
+
+# 벽 조각이 옆 칸의 온도에 비례해 빼앗는 열 (W/K). 열유속을 정한 벽에서는 0이다.
+wall_conductance(problem::HeatProblem, patch::HeatWallPatch) = wall_conductance(problem, patch, problem.boundaries[patch.boundary].condition)
+wall_conductance(problem, patch, condition::GivenWallTemperature) = patch.area_m2 * problem.conductivity / patch.film_m
+wall_conductance(problem, patch, condition::WallHeatFlux) = 0.0
+wall_conductance(problem, patch, condition::WallConvection) = patch.area_m2 * condition.h_W_m2K / (1 + condition.h_W_m2K * patch.film_m / problem.conductivity)
+
 function port_face_temperature(problem::HeatProblem, face::HeatPortFace, temperature, gradients)
     if face.inflow_m3_s > 0
         given = problem.port_temperatures[face.port]
@@ -530,7 +540,7 @@ function simple_heat_matrix(problem::HeatProblem)
     add(row, column, value) = (push!(rows, mesh.owners[row]); push!(columns, mesh.owners[column]); push!(entries, value))
     for face in mesh.faces
         a, b = face.lower, face.upper
-        conductance = face_conductivity(problem, face) * face.area_m2 / abs(mesh.centers[b][face.axis] - mesh.centers[a][face.axis])
+        conductance = face_conductance(problem, face)
         into_upper = conductance + problem.heat_capacity * max(face.flow_m3_s, 0.0)
         into_lower = conductance + problem.heat_capacity * max(-face.flow_m3_s, 0.0)
         add(b, b, into_upper); add(b, a, -into_upper)
@@ -540,13 +550,7 @@ function simple_heat_matrix(problem::HeatProblem)
         add(face.cell, face.cell, problem.heat_capacity * max(face.inflow_m3_s, 0.0))
     end
     for patch in mesh.patches
-        resistance = patch.film_m / problem.conductivity
-        condition = problem.boundaries[patch.boundary].condition
-        if condition isa GivenWallTemperature
-            add(patch.cell, patch.cell, patch.area_m2 / resistance)
-        elseif condition isa WallConvection && condition.h_W_m2K > 0
-            add(patch.cell, patch.cell, patch.area_m2 / (resistance + 1 / condition.h_W_m2K))
-        end
+        add(patch.cell, patch.cell, wall_conductance(problem, patch))
     end
     merged = [cell for (cell, owner) in enumerate(mesh.owners) if owner != cell]
     return sparse([rows; merged], [columns; merged], [entries; ones(length(merged))], count, count)

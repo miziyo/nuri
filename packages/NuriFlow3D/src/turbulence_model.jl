@@ -119,16 +119,33 @@ struct LinearSweep
 end
 
 """
+    HeatSweep(mesh)
+
+온도의 변화를 이웃 칸과 함께 푸는 식 (`solve_heat_changes!`). 온도 번호 n의 이웃은 `neighbors[k]`, k = `start[n]`:`start[n + 1] − 1`이고, `couplings[k]`는 그 이웃에서
+오는 열의 계수 (W/K)이다. `slots[면]`은 면이 아래 칸과 위 칸의 식에서 차지하는 k다. 같은 칸에 합친 두 칸 사이의 면은 0이다.
+"""
+struct HeatSweep
+    start::Vector{Int}
+    neighbors::Vector{Int}
+    couplings::Vector{Float64}
+    slots::Vector{NTuple{2, Int}}
+    diagonal::Vector{Float64}
+    force::Vector{Float64}
+    change::Vector{Float64}
+end
+
+"""
     ImplicitMarch(simulation, model)
 
 난류의 정상 해를 큰 시간 단계로 찾을 때 쓰는 식과 배열 (`march_step!`). `energy`는 k의 식이고 벽 옆의 칸도 든다. `dissipation`은 ε 또는 ω의 식이다.
-`cfl`은 지금의 시간 단계이고, 변화율이 `stalled_checks`번 이어서 `lowest_residual`보다 줄지 않으면 줄인다 (`slow_march!`).
+`heat`는 부력이 있을 때 온도의 식이다. `cfl`은 지금의 시간 단계이고, 변화율이 `stalled_checks`번 이어서 `lowest_residual`보다 줄지 않으면 줄인다 (`slow_march!`).
 `best_residual`은 지금까지의 가장 작은 변화율이다. 풀이가 발산하기 시작하면 (`is_blowing_up`) 처음 상태 `start_fields`로 돌아간다.
 """
 mutable struct ImplicitMarch
     const velocity::NTuple{3, LinearSweep}
     const energy::LinearSweep
     const dissipation::LinearSweep
+    const heat::Union{Nothing, HeatSweep}
     const change::Array{Float64, 3}
     const sinks::Array{Float64, 3}
     cfl::Float64
