@@ -20,7 +20,7 @@ const QUANTITY_TEXTS = { max_von_mises: '최대 응력 (von Mises)', max_displac
   max_contact_pressure: '최대 접촉 압력', max_pressure_drop: '가장 큰 압력 강하', max_pressure_drop_time: '압력 강하가 가장 큰 때', max_speed: '가장 빠른 속도', max_speed_time: '속도가 가장 빠른 때' };
 // 접촉 해석에서 부품이나 맞닿은 쌍마다 나오는 값: <부품>_<값>, <부품>-<부품>_<값>.
 const PART_TEXTS = { max_von_mises: '최대 응력', max_plastic_strain: '최대 영구 변형률', combined_max_von_mises: '일정한 하중과 흔들림을 합친 최대 응력', max_peak_von_mises: '일정한 응력 + 흔들리는 응력의 3σ, 최대', max_rms_von_mises: '흔들리는 응력의 1σ, 최대', max_displacement: '최대 변위', contact_force: '미는 힘', contact_area: '눌린 넓이', mean_pressure: '평균 접촉 압력', max_pressure: '최대 접촉 압력', max_tension: '당기는 응력',
-  slipping_area: '미끄러진 넓이', max_slip: '가장 많이 미끄러진 길이', bolt_force: '볼트의 축력', rms_displacement: '변위의 1σ', rms_acceleration: '가속도의 1σ', bolt_shortening: '볼트를 조인 길이' };
+  slipping_area: '미끄러진 넓이', max_slip: '가장 많이 미끄러진 길이', bolt_force: '볼트의 축력', rms_displacement: '변위의 1σ', rms_acceleration: '가속도의 1σ', point_displacement: '변위', point_von_mises: '응력 (von Mises)', point_stress: '응력의 성분', point_plastic_strain: '영구 변형률', bolt_shortening: '볼트를 조인 길이' };
 const PART_NAME = new RegExp(`^(.+?)_(${Object.keys(PART_TEXTS).join('|')})$`);
 const UNITS = { 'm²': ['mm²', 1e-6], m: ['mm', 1e-3], Pa: ['MPa', 1e6], 'm³/s': ['L/min', LITER_PER_MINUTE] };
 // 표면의 값을 3D에 그릴 수 있는 솔버: 처음에 보일 값이 앞에 온다.
@@ -73,7 +73,8 @@ const HIDDEN = ['max_divergence_1_per_s', 'time', 'step_count', 'response_change
 // 다른 자리에 이미 보이는 값 (진동수의 목록과 오차)은 값의 표에서 뺀다.
 const isListed = ({ name, value }) => !name.startsWith('frequency_') && !(name === 'rigid_mode_count' && value === 0) && !HIDDEN.includes(name) && !name.endsWith('_max_penetration');
 function valueText({ name, value: found, unit }) {
-  if (name.endsWith('max_plastic_strain')) return `${short(100 * found, 3)} %`;
+  if (/(max|point)_plastic_strain$/.test(name)) return `${short(100 * found, 3)} %`;
+  if (name.endsWith('_point_stress')) return `${['xx', 'yy', 'zz', 'yz', 'xz', 'xy'].map((axes, at) => `${axes} ${short(found[at] / 1e6, 3)}`).join(', ')} MPa`;
   const value = Array.isArray(found) ? Math.hypot(...found) : found; // 힘은 크기만 보인다.
   if (unit === 's' && typeof value === 'number') return timeText(value);
   if (unit === 'K' && typeof value === 'number') return temperatureText(value);

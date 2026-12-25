@@ -224,7 +224,9 @@ end
         call(name; input...) = call_operation(project, name, Dict{String, Any}(String(key) => value for (key, value) in input))
         cp(joinpath(REPOSITORY, "examples", "step", "press_fit.step"), joinpath(folder, "rings.step"))
         example = read(joinpath(REPOSITORY, "examples", "solid3d", "press_fit_yielding.toml"), String)
-        write(joinpath(folder, "a.toml"), replace(example, "examples/step/press_fit.step" => "rings.step"))
+        # 점의 이름이 "inner_max"여도 부품 "inner"의 최댓값과 섞이지 않는다.
+        point = "\n[[point]]\nname = \"inner_max\"\npart = \"inner\"\nposition = [0.018, 0.018, 0.005]\n"
+        write(joinpath(folder, "a.toml"), replace(example, "examples/step/press_fit.step" => "rings.step") * point)
         @test call("case_check"; path="a.toml")["errors"] == []
         run_id = call("run_start"; path="a.toml", threads=1)["run_id"]
         @test wait_for_run(project, run_id)["state"] == "done"
@@ -235,6 +237,13 @@ end
         @test 60e6 < amounts["inner_max_von_mises"] < 65e6
         @test [check["name"] for check in result["checks"]] == ["displacement_convergence", "stress_convergence", "plastic_convergence"]
         @test result["judgement"]["verdict"] == "ok" && result["judgement"]["part"] == "inner"
+        # 정한 점의 값은 3D에서 같은 자리를 누른 값과 같다.
+        probed = only(call("result_probe"; run_id=run_id, points=Any[Dict{String, Any}("point_m" => [0.018, 0.018, 0.005])])["points"])["values"]
+        shown(name) = only(value["value"] for value in probed if value["name"] == name)
+        @test amounts["inner_max_point_von_mises"] ≈ shown("von_mises_inside") rtol = 0.02
+        @test hypot(amounts["inner_max_point_displacement"]...) ≈ shown("displacement_inside") rtol = 0.02
+        @test amounts["inner_max_point_plastic_strain"] ≈ shown("plastic_strain_inside") rtol = 0.1
+        @test result["judgement"]["plastic_strain"] == amounts["max_plastic_strain"]
         field = call("result_field"; run_id=run_id)
         @test [item["name"] for item in field["fields"]] ⊇ ["plastic_strain", "plastic_strain_inside", "contact_pressure"]
         bytes = read(joinpath(folder, field["data_file"]))
