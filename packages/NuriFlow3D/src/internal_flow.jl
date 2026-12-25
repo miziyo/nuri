@@ -1333,7 +1333,7 @@ steady_cfl(simulation::AbstractInternalFlow) = max(simulation.cfl, can_march(sim
 흐름이 아니다. `confirm`이면, 정상이 된 뒤에 섞지 않고 min(L/U, L²/(100 ν)) 동안 더 전진한다. 그동안 변화율이 다시 커지면
 시간에 따라 흔들리는 흐름으로 보고, 그 뒤로는 섞지 않는다.
 정상 해는 시간 단계와 관계없으므로 `cfl`은 `simulation.cfl`과 $(STEADY_CFL) 가운데 큰 값이다. 풀이가 끝나면 `simulation.cfl`은 그대로다.
-온도를 풀지 않는 난류에서는 $(STEADY_CFL) 대신 $(MARCH_CFL)이고, $(SMALLEST_MARCH_CFL) 이상이면 음해법으로 전진한다. 그때 `end_time`은 음해법을 쓰지 않는
+난류에서는 $(STEADY_CFL) 대신 $(MARCH_CFL)이고, $(SMALLEST_MARCH_CFL) 이상이면 음해법으로 전진한다. 그때 `end_time`은 음해법을 쓰지 않는
 풀이가 같은 수의 단계로 가는 시간이다. 그래서 결과의 `time`은 `end_time`보다 클 수 있다.
 """
 function run_until_steady!(simulation::AbstractInternalFlow; end_time::Real, steady_tolerance::Real=1e-4,

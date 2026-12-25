@@ -7,7 +7,7 @@ const SMALLEST_MIXING_DEPTH = 3
 const MIXING_MEMORY_BYTES = 1e9
 # 변화율이 지금까지의 가장 작은 값보다 이만큼 커지면 모은 상태를 버린다.
 const MIXING_RESTART_RATIO = 2.0
-# 부력이 있는 난류에서 이만큼 섞는 동안 변화율의 최솟값이 10 % 넘게 줄지 않으면 섞기를 쉬고, 변화율이 그 최솟값의 절반이 되면 다시 섞는다.
+# 부력이 있는 난류에서 이만큼 섞는 동안 변화율의 최솟값이 10 % 넘게 줄지 않으면, 같은 횟수만큼 섞지 않고 나아간 뒤에 처음부터 다시 섞는다.
 const STALLED_MIXES = 40
 
 """
@@ -117,15 +117,15 @@ end
     keeps_mixing!(mixer, simulation, residual) -> Bool
 
 이번에 섞을지. 뜨거운 기둥이 계속 흔들리는 흐름에서는 섞어도 변화율이 줄지 않는다. 그때 계속 섞으면 천천히 데워지던 유체의 온도가 붙잡혀,
-열의 균형이 맞지 않은 채로 거의 멈춘다. 그래서 줄지 않으면 섞지 않고 시간대로 전진한다.
+열의 균형이 맞지 않은 채로 거의 멈춘다. 그래서 줄지 않으면 `STALLED_MIXES`번은 섞지 않고 전진한다. 쉬는 동안 흔들림이 줄고 느린 변화만 남으면
+다시 섞을 때 정상 해에 빨리 닿는다.
 """
 keeps_mixing!(mixer::SteadyMixer, simulation::AbstractInternalFlow, residual::Real) = true
 function keeps_mixing!(mixer::SteadyMixer, simulation::InternalFlowSimulation, residual::Real)
     if simulation.heat === nothing || simulation.turbulence === nothing
         return true
     end
-    was_stalled = mixer.stalled_mixes >= STALLED_MIXES
-    if residual < (was_stalled ? 0.5 : 0.9) * mixer.lowest_residual
+    if residual < 0.9 * mixer.lowest_residual || mixer.stalled_mixes == 2 * STALLED_MIXES
         mixer.lowest_residual = residual
         mixer.stalled_mixes = 0
     else
