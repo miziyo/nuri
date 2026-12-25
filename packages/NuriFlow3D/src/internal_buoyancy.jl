@@ -65,6 +65,9 @@ function add_buoyant_heat!(simulation::InternalFlowSimulation, boundaries::Vecto
     if length(port_temperatures) != length(simulation.openings)
         throw(ArgumentError("port_temperatures needs one value for each port"))
     end
+    if is_refined(simulation)
+        throw(ArgumentError("a grid with wall refinement cannot carry buoyant heat yet"))
+    end
     grid = simulation.grid
     capacity = simulation.density * specific_heat
     mesh = HeatMesh(simulation, boundaries, conductivity / capacity)
@@ -318,7 +321,7 @@ const FILM_SWEEPS = 6
     advance_heat!(simulation, heat::BuoyantHeat, dt) -> heat
 
 지금 흐름으로 온도를 한 단계 전진한다 (Heun 두 단계). 확산은 난류의 섞임이 크면 시간 단계를 제한하므로 칸마다 음해법으로 줄여 더한다.
-시간의 흐름을 그대로 풀 때는 확산을 끝 시각의 값으로 세도록 되풀이한다 (`implicit_sweeps.jl`과 같은 방법).
+정상 해를 음해 전진으로 찾을 때는 대류까지 이웃과 함께 푼다 (`heat_changes!`). 시간의 흐름을 그대로 풀 때는 확산을 끝 시각의 값으로 세도록 되풀이한다 (`implicit_sweeps.jl`과 같은 방법).
 """
 function advance_heat!(simulation::InternalFlowSimulation, heat::BuoyantHeat, dt::Real)
     mesh = refresh_heat_mesh!(simulation, heat)
@@ -326,9 +329,14 @@ function advance_heat!(simulation::InternalFlowSimulation, heat::BuoyantHeat, dt
     update_radiation!(heat, heat.radiation)
     add_radiation_damping!(measure_heat_damping!(heat, problem), heat, heat.radiation)
     start = copy(heat.temperature)
-    middle = march_heat(heat, problem, start, start, dt)
-    last_one = march_heat(heat, problem, middle, middle, dt)
-    @. heat.temperature = (start + last_one) / 2
+    march = current_march(simulation)
+    if march === nothing
+        middle = march_heat(heat, problem, start, start, dt)
+        last_one = march_heat(heat, problem, middle, middle, dt)
+        @. heat.temperature = (start + last_one) / 2
+    else
+        heat.temperature .+= heat_changes!(march.heat, heat, problem, dt)
+    end
     fill_gradients!(heat.gradients, mesh, heat.temperature)
     heat.largest_rate = maximum(cell -> abs(heat.temperature[cell] - start[cell]), eachindex(start)) / dt
     spread_warmth!(heat)
@@ -346,7 +354,7 @@ function measure_heat_damping!(heat::BuoyantHeat, problem::HeatProblem)
     mesh, damping = problem.mesh, heat.damping
     damping .= 0.0
     for face in mesh.faces
-        conductance = face_conductivity(problem, face) * face.area_m2 / abs(mesh.centers[face.upper][face.axis] - mesh.centers[face.lower][face.axis])
+        conductance = face_conductance(problem, face)
         lower, upper = mesh.owners[face.lower], mesh.owners[face.upper]
         if lower != upper
             damping[lower] += conductance
