@@ -18,14 +18,13 @@ function start_from!(simulation::InternalFlowSimulation, previous::InternalFlowS
         throw(ArgumentError("the previous solution must have the same ports and the same turbulence setting"))
     end
     grid, aperture = simulation.grid, simulation.cuts.aperture
-    has_pressure = simulation.poisson.levels[1].inverse_diagonal
     for cell in interior_cells(grid)
         for d in 1:3
             if aperture[cell, d] > 0
                 simulation.u[cell, d] = velocity_at(previous, clamp_into(previous.grid, face_center(grid, cell, d)))[d]
             end
         end
-        if has_pressure[cell] != 0
+        if has_pressure(simulation.poisson, cell)
             pressure_pa = fluid_pressure(previous, clamp_into(previous.grid, cell_center(grid, cell)))
             if pressure_pa !== nothing
                 simulation.pressure[cell] = pressure_pa / previous.density

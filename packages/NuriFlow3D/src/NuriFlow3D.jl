@@ -37,7 +37,7 @@ export plane_volume, plane_offset, slab_volume, interface_normal, FluidPair, Fre
 export liquid_volume, liquid_height, liquid_front, liquid_energy, body_pressure_force
 export FreeSurfaceRecorder, record!, recorded_column, run_free_surface!, run_flow3d_free_surface
 export SteadyFactor, SineFactor, ParabolicChannelProfile, FlowCaseResult, run_flow3d, run_flow3d_case, flow3d_summary
-export FlowPort, SlidingWall, RotatingZone, zone_wall, FluidRegion, InternalFlowSimulation, hydraulic_diameter, wall_distance, port_flow_rate, port_pressure, run_flow3d_internal
+export FlowPort, SlidingWall, RotatingZone, zone_wall, FluidRegion, WallRefinement, InternalFlowSimulation, flow_levels, hydraulic_diameter, wall_distance, port_flow_rate, port_pressure, run_flow3d_internal
 export InternalOctreeGrid, InternalOctreeSimulation, internal_octree, cells_to_refine, solve_refined_octree
 export FluidVolume, fluid_volume, fluid_pressure, fluid_speed, fastest_point, fastest_moment, largest_reynolds, coarser_flow_change, wall_pressures
 export IdealGas, GasInflow, GasOutflow, CompressibleSimulation, stable_gas_time_step, gas_state_at, gas_totals, gas_body_force, run_flow3d_compressible
@@ -79,6 +79,7 @@ include("octree_flow.jl")
 include("octree_forces.jl")
 include("turbulence_model.jl")
 include("rotating_zone.jl")
+include("refined_levels.jl")
 include("internal_flow.jl")
 include("steady_acceleration.jl")
 include("internal_slanted_port.jl")
@@ -86,19 +87,26 @@ include("internal_wall_force.jl")
 include("shear_stress_transport.jl")
 include("internal_turbulence.jl")
 include("implicit_sweeps.jl")
+include("implicit_march.jl")
 include("internal_octree_grid.jl")
 include("internal_octree_levels.jl")
 include("internal_octree_flow.jl")
 include("internal_octree_refinement.jl")
+include("refined_patches.jl")
+include("refined_momentum.jl")
+include("refined_exchange.jl")
+include("refined_flow.jl")
 include("internal_start.jl")
 include("internal_transient.jl")
 include("compressible.jl")
 include("krylov.jl")
 include("turbulent_heat.jl")
 include("internal_heat.jl")
+include("refined_heat.jl")
 include("internal_heat_transient.jl")
 include("internal_buoyancy.jl")
 include("internal_radiation.jl")
+include("implicit_heat.jl")
 include("internal_porosity.jl")
 include("port_state.jl")
 include("box_heat_case.jl")

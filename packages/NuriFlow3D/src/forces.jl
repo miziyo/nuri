@@ -27,7 +27,10 @@ end
 
 점 `point` (m)의 속도 (m/s). 성분마다 자기 엇갈림 위치에서 3선형 보간한다.
 """
-function velocity_at(simulation, point)
+velocity_at(simulation, point) = uniform_velocity(simulation, point)
+
+# 균일 격자 하나의 속도 배열에서 읽는다.
+function uniform_velocity(simulation, point)
     return (trilinear(simulation.u, simulation.grid, point, 1, 1),
             trilinear(simulation.u, simulation.grid, point, 2, 2),
             trilinear(simulation.u, simulation.grid, point, 3, 3))

@@ -19,6 +19,7 @@ const STANDARD_MODEL = "k_epsilon"
 const SHEAR_STRESS_MODEL = "k_omega_sst"
 const TURBULENCE_KEYS = Set(["model", "intensity", "energy", "mixing_length"])
 const SYMMETRY_KEYS = Set(["faces"])
+const WALL_REFINEMENT_KEYS = Set(["levels", "faces", "layer_cells", "boxes"])
 # 벽 법칙에서 로그 층이 시작하는 y⁺
 const LOG_LAYER_START = 30.0
 # 맥동 흐름의 한 주기에 쓰는 가장 적은 시간 단계 수
@@ -59,7 +60,7 @@ const ROTATING_ZONE_KEYS = Set(["center", "angular_velocity", "radius", "length"
   표에 없는 면은 모두 멈춘 벽이다.
 - `[rotating_zone]` (선택): 날개가 도는 원기둥 영역. `center` (축 위의 가운데 점, m), `angular_velocity` (축 방향의 벡터, rad/s), `radius` (m), `length` (축 방향 길이 m, 기본은 끝까지).
   영역 안의 벽은 모두 함께 돈다. 날개를 그 자리에 멈춰 두고 회전 좌표로 푸는 정상 흐름이다 (MRF). 그래서 날개와 방해판의 상대 위치가 답에 남는다. 난류에서만 쓸 수 있다.
-- `[symmetry]` (선택): `faces`. 흐름이 거울처럼 대칭인 면이고 마찰이 없다. 축에 수직이고 형상의 상자 끝에 있어야 한다. 온도는 아직 함께 구할 수 없다.
+- `[symmetry]` (선택): `faces`. 흐름이 거울처럼 대칭인 면이고 마찰이 없다. 축에 수직이고 형상의 상자 끝에 있어야 한다. 온도를 풀 때 대칭면으로는 열이 지나가지 않는다.
   얇은 판의 앞면과 뒷면을 모두 적으면 2D 흐름을 푼다. 두께에 칸이 하나만 있어도 되므로, 두께를 칸 크기쯤으로 만들면 빠르다.
 - `[[heat]]` (선택): 벽의 열 조건. `faces`, `name` (기본 heat1, heat2, …), `kind = "temperature"` (`temperature`: K),
   `"heat_flux"` (`flux`: W/m², 유체로 들어가면 양수), `"convection"` (`h`: W/(m² K), `ambient`: K). 표에 없는 벽은 단열이다.
@@ -74,6 +75,9 @@ const ROTATING_ZONE_KEYS = Set(["center", "angular_velocity", "radius", "length"
   벽 사이의 폭에 칸이 `cells_across`개 (기본 16) 놓이게 칸 크기를 자리마다 정한다. `buffer_cells` (기본 4)는 크기가 다른
   칸 사이에 두는 겹 수다. `flow_refinement` ("auto", true, false)는 정상 해에서 속도가 급히 휘는 자리의 칸을 더 나눠
   다시 푼다 (넓은 곳을 지나는 제트). 정상 흐름에서 자동으로 켜진다. "auto"는 균일 격자의 칸이 너무 많을 때만 "octree"를 고른다.
+- `[wall_refinement]` (선택): 벽 옆의 칸만 더 가늘게 나눈다. `levels` (절반으로 나누는 횟수, 기본 2), `faces` (나눌 벽의 번호나 이름, 기본 모든 벽),
+  `layer_cells` (단계마다 벽에서 앞 단계 칸의 몇 배까지 나눌지, 기본 4), `[[wall_refinement.boxes]]` (벽과 관계없이 함께 나눌 상자, `lower`와 `upper`).
+  균일 격자에서 k-ε 난류의 정상 흐름에만 쓴다. 부력이 없는 유체의 온도도 함께 풀 수 있다. 얇은 경계층이 벽에서 떨어지는 굽은 관 등에 필요하다.
 - `[time]`: `mode` ("auto", "steady", "transient"), `cfl`, `scheme` ("auto", "quick", "central", "bounded_quick"), `end_time` (s), `steady_tolerance`.
   "auto"는 `time_profile`이 있으면 "transient", 없으면 "steady"다.
   "steady"의 중간 상태는 실제 시간의 흐름이 아니다. 앞의 상태들을 섞어 정상 해로 건너뛴다 (`run_until_steady!`).
@@ -109,15 +113,23 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
     grid_table = get(params, "grid", Dict{String, Any}())
     time_table = get(params, "time", Dict{String, Any}())
     output = get(params, "output", Dict{String, Any}())
-    settings = (nu=nu, density=density, scheme=scheme, cfl=Float64(cfl),
+    # 음해 전진의 CFL은 `limits`로 준다. 음해 전진을 쓰지 않는 단계의 CFL은 1을 넘을 수 없다.
+    settings = (nu=nu, density=density, scheme=scheme, cfl=turbulence.model ? min(Float64(cfl), STEADY_CFL) : Float64(cfl),
                 reference_velocity=reference_velocity, reference_length=length_scale)
     if zone !== nothing && (octree !== nothing || transient || !turbulence.model)
         throw(ArgumentError("[rotating_zone] works only for a steady turbulent flow on a uniform grid: set grid.type = \"uniform\", time.mode = \"steady\" and turbulence.model = \"$(STANDARD_MODEL)\""))
     end
+    refinement = wall_refinement_from_table(catalog, get(params, "wall_refinement", nothing))
+    if refinement !== nothing && (octree !== nothing || transient || !isempty(porous_zones) || initial_field !== nothing || adjustable_inflow)
+        throw(ArgumentError("[wall_refinement] works only for a steady turbulent flow on a uniform grid, without porous zones, an initial field or a 1D circuit"))
+    end
+    if refinement !== nothing && heat !== nothing && (heat.buoyancy !== nothing || solve_heat !== solve_fluid_heat)
+        throw(ArgumentError("[wall_refinement] can solve the temperature of the fluid alone; it does not work with buoyancy ([fluid] expansion) or a solid"))
+    end
     if octree === nothing
         simulation = InternalFlowSimulation(region, Float64(cell_size); turbulence=turbulence.model, turbulence_intensity=turbulence.intensity,
                                             turbulence_length=turbulence.mixing_length, standard_turbulence=turbulence.is_standard,
-                                            shear_stress_turbulence=turbulence.is_shear_stress, rotating_zone=zone, settings...)
+                                            shear_stress_turbulence=turbulence.is_shear_stress, rotating_zone=zone, refinement=refinement, settings...)
         if !isempty(porous_zones)
             add_porosity!(simulation, porous_zones)
         end
@@ -131,6 +143,11 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
         end
         push!(log, NuriCore.SettingDecision("grid.dims", simulation.grid.dims, :auto,
             "형상의 상자를 두 칸 넘게 넓혀 덮음. 유체가 지나는 면 $(sum(length, simulation.cuts.faces))개"))
+        if refinement !== nothing
+            levels = flow_levels(simulation)
+            text = join(["$(round(level.grid.h; sigdigits=4)) m 칸 $(length(cells))개" for (level, cells) in zip(levels, simulation.poisson.cells)], ", ")
+            push!(log, NuriCore.SettingDecision("wall_refinement.cells", sum(length, simulation.poisson.cells), :auto, "벽 옆을 나눈 뒤 유체가 있는 칸: $(text)"))
+        end
     else
         simulation = InternalOctreeSimulation(region, octree.tree; settings...)
     end
@@ -307,8 +324,12 @@ function plan_internal_flow(params::AbstractDict; base_directory::AbstractString
         throw(ArgumentError("the temperature can be solved only for steady flow, or together with the flow by [fluid] expansion"))
     end
     cfl = NuriCore.decide_setting!(log, time_table, "cfl"; name="time.cfl") do
-        transient ? (AUTO_CFL, "명시적 2단 전진의 대류·확산 안정 한계의 절반") :
-                    (STEADY_CFL, "정상 해는 시간 단계와 관계없으므로 안정 한계의 90 %")
+        if transient
+            return (AUTO_CFL, "명시적 2단 전진의 대류·확산 안정 한계의 절반")
+        elseif turbulence.model
+            return (MARCH_CFL, "난류의 정상 해는 음해법으로 찾으므로 시간 단계가 커도 답이 같음")
+        end
+        return (STEADY_CFL, "정상 해는 시간 단계와 관계없으므로 안정 한계의 90 %")
     end
     output = get(params, "output", Dict{String, Any}())
     if !transient && !NuriCore.is_auto_value(get(time_table, "initial", "auto"))
@@ -601,6 +622,21 @@ function symmetry_from_table(catalog::FaceCatalog, table, log::NuriCore.Decision
     numbers = NuriGeometry.face_numbers(catalog, table["faces"])
     push!(log, NuriCore.SettingDecision("symmetry.faces", table["faces"], :user, faces_text(catalog, numbers)))
     return numbers
+end
+
+# `[wall_refinement]` 표
+function wall_refinement_from_table(catalog::FaceCatalog, table)
+    if table === nothing
+        return nothing
+    end
+    unknown = sort([key for key in keys(table) if key ∉ WALL_REFINEMENT_KEYS])
+    if !isempty(unknown)
+        throw(ArgumentError("[wall_refinement] has unknown keys $(join(unknown, ", ")); available: $(join(sort(collect(WALL_REFINEMENT_KEYS)), ", "))"))
+    end
+    faces = haskey(table, "faces") ? FaceRegion(catalog, table["faces"]).numbers : nothing
+    corner(box, name) = ntuple(a -> Float64(box[name][a]), 3)
+    boxes = [(corner(box, "lower"), corner(box, "upper")) for box in get(table, "boxes", Any[])]
+    return WallRefinement(; levels=get(table, "levels", 2), faces=faces, layer_cells=get(table, "layer_cells", 4), boxes=boxes)
 end
 
 """

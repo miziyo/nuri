@@ -163,10 +163,11 @@ function sweep_scalar!(field, first_guess, simulation, model::TurbulenceModel, d
     return MOST_SWEEPS
 end
 
-# k와 ε의 첫 어림 (`k_next`, `epsilon_next`)을 되풀이로 고친다. 사라지는 비율은 첫 어림에 쓴 것과 같다.
+# k와 ε의 첫 어림 (`k_next`, `epsilon_next`)을 되풀이나 음해 전진 (`march_scalar!`)으로 고친다. 사라지는 비율은 첫 어림에 쓴 것과 같다.
 function sweep_turbulence!(simulation, model::TurbulenceModel, dt::Real)
     nu, h = simulation.nu, simulation.grid.h
-    sinks = view(model.sweeps.explicit, :, :, :, 2)
+    march = model.march
+    sinks = march === nothing ? view(model.sweeps.explicit, :, :, :, 2) : march.sinks
     is_wall_layer(cell) = model.wall_distance[cell] < WALL_LAYER_CELLS * h
     layer = [cell for (cell, _, _) in model.wall_cells if is_wall_layer(cell)]
     Threads.@threads for cell in model.free_cells
@@ -175,13 +176,21 @@ function sweep_turbulence!(simulation, model::TurbulenceModel, dt::Real)
     for cell in layer
         _, sinks[cell] = wall_energy_sources(model, model.frequency, cell, max(model.wall_distance[cell], h / 2), nu)
     end
-    sweep_scalar!(model.k, model.k_next, simulation, model, dt, energy_mixing(model), sinks, [model.free_cells; layer])
+    if march === nothing
+        sweep_scalar!(model.k, model.k_next, simulation, model, dt, energy_mixing(model), sinks, [model.free_cells; layer])
+    else
+        march_scalar!(march.energy, model.k, model.k_next, simulation, model, dt, energy_mixing(model))
+    end
     if model.frequency !== nothing
         frequency = model.frequency
         Threads.@threads for cell in model.free_cells
             sinks[cell] = frequency_decay(model, frequency, cell, h)
         end
-        sweep_scalar!(frequency.omega, frequency.omega_next, simulation, model, dt, frequency_mixing(frequency), sinks, model.free_cells)
+        if march === nothing
+            sweep_scalar!(frequency.omega, frequency.omega_next, simulation, model, dt, frequency_mixing(frequency), sinks, model.free_cells)
+        else
+            march_scalar!(march.dissipation, frequency.omega, frequency.omega_next, simulation, model, dt, frequency_mixing(frequency))
+        end
         return model
     end
     Threads.@threads for cell in model.free_cells
@@ -189,6 +198,10 @@ function sweep_turbulence!(simulation, model::TurbulenceModel, dt::Real)
                                 REALIZABLE_C2 * model.epsilon[cell] / (model.k[cell] + sqrt(nu * model.epsilon[cell]))
     end
     sigma_epsilon = model.is_standard ? STANDARD_SIGMA_EPSILON : REALIZABLE_SIGMA_EPSILON
-    sweep_scalar!(model.epsilon, model.epsilon_next, simulation, model, dt, sigma_epsilon, sinks, model.free_cells)
+    if march === nothing
+        sweep_scalar!(model.epsilon, model.epsilon_next, simulation, model, dt, sigma_epsilon, sinks, model.free_cells)
+    else
+        march_scalar!(march.dissipation, model.epsilon, model.epsilon_next, simulation, model, dt, sigma_epsilon)
+    end
     return model
 end

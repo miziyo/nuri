@@ -114,6 +114,23 @@ function apply_porous_drag!(simulation, porosity::InternalPorosity, result, dt::
     return result
 end
 
+# 음해 전진 (`march_velocity!`)의 식에 저항을 더한다. 다른 축의 속도에 걸리는 저항은 앞 단계 값으로 세므로, 그 크기를 대각 성분에 더해 흔들리지 않게 한다.
+add_porous_drag!(march, porosity::Nothing, simulation) = march
+function add_porous_drag!(march::ImplicitMarch, porosity::InternalPorosity, simulation)
+    for (zone_number, position, d, share, beside) in porosity.faces
+        zone = porosity.zones[zone_number]
+        velocity = face_vector(simulation.u, beside)
+        rates = resistance_rates(zone, simulation.nu, norm3(velocity))
+        system = march.velocity[d]
+        for a in 1:3
+            axis = zone.axes[a]
+            system.force[position] -= share * rates[a] * axis[d] * dot3(velocity, axis)
+            system.diagonal[position] += share * rates[a] * abs(axis[d]) * sum(abs, axis)
+        end
+    end
+    return march
+end
+
 face_vector(u, beside) = ntuple(e -> isempty(beside[e]) ? 0.0 : sum(face -> u[face, e], beside[e]) / length(beside[e]), 3)
 
 # 격자에 비스듬한 구역에서 센 방향의 저항을 이 배수까지만 쓴다. 속도 성분이 서로 다른 면에 있어서, 흐름을 한 방향으로 완전히 묶으면

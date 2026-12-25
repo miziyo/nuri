@@ -7,7 +7,7 @@ const SMALLEST_MIXING_DEPTH = 3
 const MIXING_MEMORY_BYTES = 1e9
 # 변화율이 지금까지의 가장 작은 값보다 이만큼 커지면 모은 상태를 버린다.
 const MIXING_RESTART_RATIO = 2.0
-# 부력이 있는 난류에서 이만큼 섞는 동안 변화율의 최솟값이 10 % 넘게 줄지 않으면 섞기를 쉬고, 변화율이 그 최솟값의 절반이 되면 다시 섞는다.
+# 부력이 있는 난류에서 이만큼 섞는 동안 변화율의 최솟값이 10 % 넘게 줄지 않으면, 같은 횟수만큼 섞지 않고 나아간 뒤에 처음부터 다시 섞는다.
 const STALLED_MIXES = 40
 
 """
@@ -38,7 +38,40 @@ end
 
 # 속도 / U, 압력 / U², 포트 바깥 압력 / U², 온도 / 온도 차이를 이어 붙인 벡터
 flow_state(simulation::AbstractInternalFlow, speed::Real) =
-    vcat(vec(simulation.u) ./ speed, vec(simulation.pressure) ./ speed^2, [opening.boundary_pressure / speed^2 for opening in simulation.openings], heat_state(simulation))
+    vcat(vec(simulation.u) ./ speed, vec(simulation.pressure) ./ speed^2, [opening.boundary_pressure / speed^2 for opening in simulation.openings], heat_state(simulation), patch_state(simulation, speed))
+
+# 벽 옆을 나눈 격자에서 가는 단계가 푸는 속도와 압력
+patch_state(simulation::AbstractInternalFlow, speed::Real) = Float64[]
+function patch_state(simulation::InternalFlowSimulation, speed::Real)
+    if simulation.refined === nothing
+        return Float64[]
+    end
+    levels = flow_levels(simulation)[2:end]
+    parts = [[level.u[cell, d] / speed for cell in level.cuts.faces[d]] for level in levels for d in 1:3]
+    append!(parts, [level.pressure[level.refined.is_own] ./ speed^2 for level in levels])
+    return reduce(vcat, parts)
+end
+
+set_patch_state!(simulation::AbstractInternalFlow, state, speed::Real) = simulation
+function set_patch_state!(simulation::InternalFlowSimulation, state, speed::Real)
+    if simulation.refined === nothing
+        return simulation
+    end
+    levels = flow_levels(simulation)
+    position = 0
+    for level in levels[2:end], d in 1:3, cell in level.cuts.faces[d]
+        position += 1
+        level.u[cell, d] = speed * state[position]
+    end
+    for level in levels[2:end]
+        count = sum(level.refined.is_own)
+        level.pressure[level.refined.is_own] .= speed^2 .* view(state, (position + 1):(position + count))
+        position += count
+    end
+    exchange_levels!(levels, [level.u for level in levels], :mean_velocity, :halo_velocity)
+    exchange_levels!(levels, [level.pressure for level in levels], :mean_cells, :halo_pressure)
+    return simulation
+end
 
 heat_state(simulation::AbstractInternalFlow) = Float64[]
 heat_state(simulation::InternalFlowSimulation) = simulation.heat === nothing ? Float64[] : heat_state(simulation.heat)
@@ -53,7 +86,10 @@ end
 
 # 상태에서 얼마나 변했는지 재는 값: 속도와 온도
 defect_places(simulation::AbstractInternalFlow, state) =
-    [1:length(simulation.u); (length(simulation.u) + length(simulation.pressure) + length(simulation.openings) + 1):length(state)]
+    [1:length(simulation.u); (length(simulation.u) + length(simulation.pressure) + length(simulation.openings) + 1):(length(state) - patch_pressure_count(simulation))]
+
+patch_pressure_count(simulation::AbstractInternalFlow) = 0
+patch_pressure_count(simulation::InternalFlowSimulation) = is_refined(simulation) ? sum(level -> sum(level.refined.is_own), flow_levels(simulation)[2:end]; init=0) : 0
 
 function set_flow_state!(simulation::AbstractInternalFlow, state, speed::Real)
     velocities, pressures = length(simulation.u), length(simulation.pressure)
@@ -62,7 +98,9 @@ function set_flow_state!(simulation::AbstractInternalFlow, state, speed::Real)
     for (number, opening) in enumerate(simulation.openings)
         opening.boundary_pressure = speed^2 * state[velocities + pressures + number]
     end
-    set_heat_state!(simulation, view(state, (velocities + pressures + length(simulation.openings) + 1):length(state)))
+    rest = view(state, (velocities + pressures + length(simulation.openings) + 1):length(state))
+    set_heat_state!(simulation, rest)
+    set_patch_state!(simulation, rest, speed)
     return simulation
 end
 
@@ -79,15 +117,15 @@ end
     keeps_mixing!(mixer, simulation, residual) -> Bool
 
 이번에 섞을지. 뜨거운 기둥이 계속 흔들리는 흐름에서는 섞어도 변화율이 줄지 않는다. 그때 계속 섞으면 천천히 데워지던 유체의 온도가 붙잡혀,
-열의 균형이 맞지 않은 채로 거의 멈춘다. 그래서 줄지 않으면 섞지 않고 시간대로 전진한다.
+열의 균형이 맞지 않은 채로 거의 멈춘다. 그래서 줄지 않으면 `STALLED_MIXES`번은 섞지 않고 전진한다. 쉬는 동안 흔들림이 줄고 느린 변화만 남으면
+다시 섞을 때 정상 해에 빨리 닿는다.
 """
 keeps_mixing!(mixer::SteadyMixer, simulation::AbstractInternalFlow, residual::Real) = true
 function keeps_mixing!(mixer::SteadyMixer, simulation::InternalFlowSimulation, residual::Real)
     if simulation.heat === nothing || simulation.turbulence === nothing
         return true
     end
-    was_stalled = mixer.stalled_mixes >= STALLED_MIXES
-    if residual < (was_stalled ? 0.5 : 0.9) * mixer.lowest_residual
+    if residual < 0.9 * mixer.lowest_residual || mixer.stalled_mixes == 2 * STALLED_MIXES
         mixer.lowest_residual = residual
         mixer.stalled_mixes = 0
     else

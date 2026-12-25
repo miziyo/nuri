@@ -90,9 +90,12 @@ function cut_triangle(triangle, axis::Integer, level::Real)
 end
 
 # 격자 종류마다 다른 것: 가장 작은 칸, 어떤 자리의 칸, 풀이 면의 집합, 값의 번호와 읽기
-smallest_cell_size(simulation::InternalFlowSimulation) = simulation.grid.h
-local_cell_size(simulation::InternalFlowSimulation, point) = simulation.grid.h
-solved_faces(simulation::InternalFlowSimulation) = map(Set, simulation.cuts.faces)
+smallest_cell_size(simulation::InternalFlowSimulation) = is_refined(simulation) ? flow_levels(simulation)[end].grid.h : simulation.grid.h
+local_cell_size(simulation::InternalFlowSimulation, point) = level_at(simulation, point).grid.h
+# 벽 옆을 나눈 격자의 첫 단계에는 가는 면의 평균이 들어 있으므로 열린 면을 모두 읽을 수 있다.
+solved_faces(simulation::InternalFlowSimulation) = is_refined(simulation) ? open_face_sets(simulation) : map(Set, simulation.cuts.faces)
+open_face_sets(simulation::InternalFlowSimulation) =
+    ntuple(d -> Set(cell for cell in interior_cells(simulation.grid) if cell[d] > 2 && simulation.cuts.aperture[cell, d] > 0), 3)
 value_index_type(::InternalFlowSimulation) = CartesianIndex{3}
 read_velocity(simulation::InternalFlowSimulation, cell::CartesianIndex{3}, d::Integer) = simulation.u[cell, d]
 
@@ -209,7 +212,7 @@ end
 
 patch_distance(lookup::UniformLookup, cell, d::Integer) = lookup.simulation.cuts.distance[cell, d]
 has_velocity(lookup::UniformLookup, cell, d::Integer) = cell in lookup.solved[d]
-has_pressure(lookup::UniformLookup, cell) = lookup.simulation.poisson.levels[1].inverse_diagonal[cell] != 0
+has_pressure(lookup::UniformLookup, cell) = has_pressure(lookup.simulation.poisson, cell)
 velocity_index(::UniformLookup, cell, ::Integer) = cell
 pressure_index(::UniformLookup, cell) = cell
 
@@ -347,7 +350,7 @@ end
 # 유체가 벽을 끄는 응력을 밀도로 나눈 값 (m²/s²)
 wall_stress(simulation::AbstractInternalFlow, patch::WallPatch, normal) = laminar_wall_stress(simulation, patch, normal)
 function wall_stress(simulation::InternalFlowSimulation, patch::WallPatch, normal)
-    return simulation.turbulence === nothing ? laminar_wall_stress(simulation, patch, normal) : turbulent_wall_stress(simulation, patch.center, normal)
+    return simulation.turbulence === nothing ? laminar_wall_stress(simulation, patch, normal) : turbulent_wall_stress(level_at(simulation, sub3(patch.center, scale3(normal, simulation.region.nudge_m))), patch.center, normal)
 end
 
 function laminar_wall_stress(simulation::AbstractInternalFlow, patch::WallPatch, normal)

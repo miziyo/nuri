@@ -1,0 +1,32 @@
+# 180° 꺾인 관 (square_bend.toml)의 가운데를 자른 2D 형상. 두께는 칸 하나 (3.125 mm)이고, 두께 방향의 두 면은 대칭면이다.
+# 만들기: julia --project=. bin/nuri.jl model build examples/openfoam_tutorials/shapes/thin_bend.toml
+[model]
+name = "thin_bend"
+
+[[feature]]
+id = "inlet"
+type = "extrude"
+plane = "xy"
+rectangle = { corner = ["-50 mm", "25 mm"], size = ["50 mm", "50 mm"] }
+distance = "3.125 mm"
+
+[[feature]]
+id = "bend"
+type = "revolve"
+plane = "yz"
+axis = "z"
+lines = [
+    { id = "low", to = ["75 mm", 0] },
+    { id = "outer", to = ["75 mm", "3.125 mm"] },
+    { id = "high", to = ["25 mm", "3.125 mm"] },
+    { id = "inner", to = ["25 mm", 0] },
+]
+direction = "negative"
+angle = 180
+
+[[feature]]
+id = "outlet"
+type = "extrude"
+plane = "xy"
+rectangle = { corner = ["-500 mm", "-75 mm"], size = ["500 mm", "50 mm"] }
+distance = "3.125 mm"

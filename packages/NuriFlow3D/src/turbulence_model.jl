@@ -105,6 +105,57 @@ end
 ImplicitSweeps(size::NTuple{3, Int}) = ImplicitSweeps(zeros(size..., 3), zeros(size..., 3))
 
 """
+    LinearSweep(places)
+
+칸 또는 속도 면마다의 변화 하나를 이웃 여섯과 함께 푸는 식 (`solve_changes!`). `couplings[2e − 1, 번호]`와 `couplings[2e, 번호]`는 e 방향 아래와 위 이웃의
+계수이고, `colors`는 이웃이 서로 다른 쪽에 들게 나눈 번호다.
+"""
+struct LinearSweep
+    places::Vector{CartesianIndex{3}}
+    couplings::Matrix{Float64}
+    diagonal::Vector{Float64}
+    force::Vector{Float64}
+    colors::NTuple{2, Vector{Int}}
+end
+
+"""
+    HeatSweep(mesh)
+
+온도의 변화를 이웃 칸과 함께 푸는 식 (`solve_heat_changes!`). 온도 번호 n의 이웃은 `neighbors[k]`, k = `start[n]`:`start[n + 1] − 1`이고, `couplings[k]`는 그 이웃에서
+오는 열의 계수 (W/K)이다. `slots[면]`은 면이 아래 칸과 위 칸의 식에서 차지하는 k다. 같은 칸에 합친 두 칸 사이의 면은 0이다.
+"""
+struct HeatSweep
+    start::Vector{Int}
+    neighbors::Vector{Int}
+    couplings::Vector{Float64}
+    slots::Vector{NTuple{2, Int}}
+    diagonal::Vector{Float64}
+    force::Vector{Float64}
+    change::Vector{Float64}
+end
+
+"""
+    ImplicitMarch(simulation, model)
+
+난류의 정상 해를 큰 시간 단계로 찾을 때 쓰는 식과 배열 (`march_step!`). `energy`는 k의 식이고 벽 옆의 칸도 든다. `dissipation`은 ε 또는 ω의 식이다.
+`heat`는 부력이 있을 때 온도의 식이다. `cfl`은 지금의 시간 단계이고, 변화율이 `stalled_checks`번 이어서 `lowest_residual`보다 줄지 않으면 줄인다 (`slow_march!`).
+`best_residual`은 지금까지의 가장 작은 변화율이다. 풀이가 발산하기 시작하면 (`is_blowing_up`) 처음 상태 `start_fields`로 돌아간다.
+"""
+mutable struct ImplicitMarch
+    const velocity::NTuple{3, LinearSweep}
+    const energy::LinearSweep
+    const dissipation::LinearSweep
+    const heat::Union{Nothing, HeatSweep}
+    const change::Array{Float64, 3}
+    const sinks::Array{Float64, 3}
+    cfl::Float64
+    lowest_residual::Float64
+    stalled_checks::Int
+    best_residual::Float64
+    start_fields::Vector{Array{Float64}}
+end
+
+"""
     FrequencyModel(size)
 
 k-ω SST에만 있는 칸마다의 값. `omega`: 난류의 진동수 ω (1/s). `omega_next`: 다음 단계의 값. `near_wall`: 벽 옆의 k-ω를 쓰는 몫 F₁ (0에서 1).
@@ -127,6 +178,7 @@ k-ε의 칸마다의 값. `is_standard`이면 표준 k-ε, 아니면 Realizable 
 - `friction_velocity`: 벽 근처 칸에서 벽 법칙의 속도 크기 u* (m/s, `wall_scales`). 다른 칸은 0이다. `wall_stress`: 그 칸의 벽 응력을 밀도로 나눈 값 (m²/s²).
 - `wall_distance`: 칸 중심에서 벽까지의 거리 (m). 유체가 없는 칸은 음수다.
 - `free_cells`: k와 ε의 식을 푸는 칸. `wall_cells`: 마찰 속도를 구하는 칸과 그 자리의 벽 법선 (유체 쪽).
+- `halo_wall_cells`: 벽 옆을 가늘게 나눈 격자에서, 다른 단계가 풀지만 이 단계의 면이 마찰 속도를 읽는 칸.
 - `near_cells`: 유체가 있거나 유체에 닿은 칸 (`cells_near_fluid`). 옆면의 유량과 점성을 여기서만 구한다.
 - `side_area[칸, d, e]`: 속도 면 (칸, d)의 운동량 칸과 e 방향 아래 이웃 칸 사이가 열린 넓이 비율.
 - `side_viscosity[칸, d, e]`: 속도 면 (칸, d)와 e 방향 아래 이웃 면 사이의 점성 (ν + ν_t)에 두 면의 칸 사이가 열린 넓이 비율을 곱한 값.
@@ -137,6 +189,7 @@ k-ε의 칸마다의 값. `is_standard`이면 표준 k-ε, 아니면 Realizable 
 - `pockets`: 막힌 속도 면 가운데 옆으로 유체가 지나갈 수 있는 것. `pocket_velocity`: 그곳을 지나는 유체의 속도 (`mix_pockets!`), 다른 면은 NaN이다.
 - `frequency`: k-ω SST일 때만 있는 ω (`FrequencyModel`). 그때 `epsilon`은 0.09 k ω이다.
 - `sweeps`: 시간에 따라 변하는 흐름에서 확산을 되풀이해 푸는 배열. 정상 해만 구하면 없다.
+- `march`: 정상 해를 큰 시간 단계로 찾는 동안에만 있는 식 (`ImplicitMarch`).
 """
 mutable struct TurbulenceModel
     intensity::Union{Nothing, Float64}
@@ -152,6 +205,7 @@ mutable struct TurbulenceModel
     free_cells::Vector{CartesianIndex{3}}
     near_cells::Vector{CartesianIndex{3}}
     wall_cells::Vector{Tuple{CartesianIndex{3}, NTuple{3, Float64}, NTuple{3, Float64}}}
+    halo_wall_cells::Vector{Tuple{CartesianIndex{3}, NTuple{3, Float64}, NTuple{3, Float64}}}
     side_area::Array{Float32, 5}
     side_viscosity::Array{Float64, 5}
     wall_viscosity::Array{Float64, 4}
@@ -166,6 +220,7 @@ mutable struct TurbulenceModel
     is_standard::Bool
     frequency::Union{Nothing, FrequencyModel}
     sweeps::Union{Nothing, ImplicitSweeps}
+    march::Union{Nothing, ImplicitMarch}
 end
 
 # 층류에서는 어디서나 같은 점성 (수)이고, 난류에서는 `TurbulenceModel`이다.
@@ -176,15 +231,15 @@ end
 
 measure_flux!(nu::Float64, simulation) = nothing
 
-# 이웃과의 마찰은 음해법으로 더해 시간 단계를 줄이지 않는다. 벽에 많이 잘린 운동량 칸은 작아서 대류도 빠르게 변하므로 대류도 그렇게 더한다.
+# 이웃과의 마찰은 음해법으로 더해 시간 단계를 줄이지 않는다. 벽에 많이 잘린 운동량 칸은 작아서 대류도 빠르게 변하므로 대류도 그렇게 더한다. 큰 시간 단계로 전진할 때 (`ImplicitMarch`)는 모든 칸에서 대류도 더한다.
 # 정상 해는 바뀌지 않지만 정상에 닿는 길은 실제 시간의 흐름이 아니다. 값은 마찰 계수와 지나가는 유량의 합 (1/s)이다.
 @inline side_damping(nu::Float64, cell, d, scale, h) = 0.0
 @inline function side_damping(model::TurbulenceModel, cell, d, scale, h)
-    is_cut = scale[1] > 1
+    needs_convection = scale[1] > 1 || model.march !== nothing
     return @inbounds sum(1:3) do e
         ahead = unit_offset(e)
         viscous = model.side_viscosity[cell, d, e] + model.side_viscosity[cell + ahead, d, e]
-        if !is_cut
+        if !needs_convection
             return viscous / h^2
         end
         passing = abs(model.side_flux[cell, d, e]) + abs(model.side_flux[cell + ahead, d, e])

@@ -135,6 +135,11 @@ function internal_flow_keys()
               "날개가 도는 원기둥 영역. 안의 벽은 모두 함께 돈다. 날개를 멈춰 두고 회전 좌표로 정상 흐름을 푼다 (MRF). 난류, 균일 격자에서만 쓴다"),
         table("symmetry", [faces_key(; required=true)],
               "흐름이 거울처럼 대칭인 면. 마찰이 없다. 축에 수직이고 형상의 끝에 있어야 한다. 얇은 판의 앞면과 뒷면을 모두 적으면 2D 흐름을 푼다"),
+        table("wall_refinement", [
+            key("levels", :integer, "칸을 절반으로 나누는 횟수"; default=2, positive=true), faces_key("나눌 벽의 면. 적지 않으면 모든 벽"),
+            number("layer_cells", "", "단계마다 벽에서 앞 단계 칸의 몇 배까지 나눌지"; default=4, positive=true),
+            tables("boxes", [vector3("lower", "m", "작은 쪽 꼭짓점"; required=true), vector3("upper", "m", "큰 쪽 꼭짓점"; required=true)], "벽과 관계없이 함께 나눌 상자"),
+        ], "벽 옆의 칸만 더 가늘게 나눈다. 매끈하게 굽은 벽에서 흐름이 떨어지는 자리처럼 느린 층이 칸보다 얇을 때 쓴다. 균일 격자, k-ε 난류의 정상 흐름에서만 쓴다. 온도는 부력과 고체가 없을 때 함께 풀 수 있다"),
         table("temperature", [
             number("initial", "K", "처음 온도. 자동: 들어오는 유체의 온도, 없으면 벽 온도의 가운데"; auto=true, default="auto"),
             number("reference", "K", "부력이 0인 온도. 자동: 처음 온도"; auto=true, default="auto"),
