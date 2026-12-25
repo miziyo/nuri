@@ -60,6 +60,9 @@ end
 다공질 구역을 넣는다. 구역이 유체와 겹치지 않으면 오류다.
 """
 function add_porosity!(simulation::InternalFlowSimulation, zones::Vector{TiltedPorousZone})
+    if is_refined(simulation)
+        throw(ArgumentError("a grid with wall refinement cannot have porous zones"))
+    end
     grid, cuts = simulation.grid, simulation.cuts
     faces = InternalPorosity(zones, [], []).faces
     for (number, zone) in enumerate(zones)
