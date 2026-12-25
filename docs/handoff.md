@@ -92,6 +92,7 @@
 | 137 | 유동: 관과 부품 안의 난류 (Realizable k-ε + 벽 법칙), 자동으로 켜고 끄기 (2026-12-24) | NuriFlow3D | 관 마찰 식과 +3~5 % (지름에 칸 16개), 비스듬한 관 +0.1 %. 관-통-관은 −16 %로 불합격이었고, 137c에서 줄었다 |
 | 137b | 유동: 난류와 온도를 함께 풀기, 고체와 이은 난류 열전달 (2026-12-24) | NuriFlow3D, NuriCoupling3D | 곧은 관의 누셀 수가 Gnielinski 식과 +0.4~+6.8 % (Re 2만~100만, 공기와 물), 비스듬한 관 +9.1 %, +3.7 %. 데워지기 시작하는 관의 출구 온도는 OpenFOAM과 +2.7 %, +9.3 % (한계 10 %). 두꺼운 벽과 함께 푼 관은 OpenFOAM과 출구 온도 −3.8~+3.0 % |
 | 137c | 유동: 난류가 필요한 OpenFOAM 튜토리얼 첫 묶음. 대칭면, 전압력 유입, 벽 옆 난류 에너지의 새 식 (2026-12-24) | NuriFlow3D | OpenFOAM과의 차이: `pitzDaily` 속도 2.1 %, 다시 붙는 자리 −5 %, 압력 회복 +9.3 %. 난류 `cavity` 속도 4.3 %. `TJunction` 유량 +3~+6 %. **`squareBend`는 불합격** (압력 강하 −35 %, 한계 10 %). 관-통-관은 −16 %에서 −9.5 %로 줄어 한계 (10 %) 안이다. 정상 판정은 아직 불합격 (한곳이 조금 흔들림). 난류 열전달 13개는 새 식으로 다시 재서 모두 한계 (10 %) 안이고, 가장 큰 것은 비스듬한 관의 공기 +9.9 % |
+| 137d | 유동: 1D 회로와 이은 부품의 난류 (정상 상태), OpenFOAM 튜토리얼 `backwardFacingStep2D`와 `turbulentFlatPlate` (2026-12-24) | NuriFlow3D, NuriCoupling3D | 회로가 정한 유량에서 관의 압력 강하가 마찰 식과 +4.4 %. 계단 뒤의 흐름이 다시 붙는 자리는 실험과 −4 %. **`turbulentFlatPlate`는 불합격** (마찰 계수 +6~+21 %, 한계 10 %. 정상 판정도 불합격) |
 | 140 | 에이전트용 조작 목록과 CLI (2026-12-23) | NuriOperations (새 패키지) | 조작으로 푼 예제 네 개의 출력이 `nuri.jl run`과 같음. 예제의 키를 하나씩 틀리면 모두 잡음 |
 | 141 | MCP 서버와 에이전트 설정 파일 (2026-12-23) | NuriOperations | Claude Code, Codex, agy가 PC에서 저장소를 읽지 않고 구멍 뚫린 STEP 판의 최대 응력 324.69 MPa를 얻음. 서버는 약 4 s에 켜짐 |
 | 150 | CAD 만들기: 모델 파일, 돌출, 구멍, 둥글기, 모따기, 면 이름 (2026-12-23) | NuriCAD (새 패키지), NuriOperations | 부품 5개의 부피가 손 계산과 1e-15 안. 치수를 100번 바꾼 브래킷의 면 이름이 모두 맞는 자리에 있음 |
@@ -232,7 +233,7 @@
 
 목표 (사용자): OpenFOAM의 기본 열유체 튜토리얼을 Nuri가 모두 푼다. 튜토리얼마다의 상태와 만들 순서는 [`openfoam-tutorials.md`](openfoam-tutorials.md)에 있다.
 
-- 지금: 26개 맞음 (도는 영역의 혼합기, 둑을 넘는 물, 점탄성 유체의 관로, 물·공기·고체의 히터, 혼합기, 공동 3종, Bénard 대류, 댐 붕괴 2종, 규칙파 2종, 흔들리는 수조, 모세관, 뜬 몸, 플랜지, 변하는 점성, 다공질 네모, 충격파 4종, 난류 3종), 2개 맞지 않음 (`squareBend`, `airFoil2D`), 13개 기능이 빠짐. 보고서 `reports/195-openfoam-tutorials.md`, `195b-viscosity-and-porous.md`, `195c-waves-flange-shocks.md`, `195d-sloshing-and-capillary.md`, `195e-turning-and-fixed-bodies.md`, `195f-water-air-solid-heat.md`, `195g-viscoelastic-fluid.md`, `195h-weir-inflow.md`, `195i-airfoil-and-mixer.md`.
+- 지금: 28개 맞음 (도는 영역의 혼합기, 둑을 넘는 물, 점탄성 유체의 관로, 물·공기·고체의 히터, 혼합기, 공동 3종, Bénard 대류, 댐 붕괴 2종, 규칙파 2종, 흔들리는 수조, 모세관, 뜬 몸, 플랜지, 변하는 점성, 다공질 네모, 충격파 4종, 난류 4종, 층류 elbow), 3개 맞지 않음 (`squareBend`, 평판, `airFoil2D`), 10개 기능이 빠짐. 보고서 `reports/195-openfoam-tutorials.md`, `195b-viscosity-and-porous.md`, `195c-waves-flange-shocks.md`, `195d-sloshing-and-capillary.md`, `195e-turning-and-fixed-bodies.md`, `195f-water-air-solid-heat.md`, `195g-viscoelastic-fluid.md`, `195h-weir-inflow.md`, `195i-airfoil-and-mixer.md`.
 - 난류가 필요한 튜토리얼은 작업 196 (난류 스레드)이 한다. 그쪽은 `internal_*.jl`과 `turbulence_model.jl`을 고친다.
 - 새 기능: 상자 유동의 온도와 부력 (`box_heat.jl`, `box_heat_case.jl`). 균일 격자와 층류만 된다. 몸은 단열이다. 예: `examples/openfoam_tutorials/benard_cells.toml`.
 - 변형 속도에 따라 변하는 점성 (`[viscosity_model]`, `box_viscosity.jl`)과 다공질 구역 (`[[porous]]`, `box_porosity.jl`)도 균일 격자에서 푼다. 예: `examples/openfoam_tutorials/offset_cylinder.toml`, `porous_blockage.toml`.
@@ -281,9 +282,9 @@
    - 3D 부품 여러 개. 시작할 곳: `circuit_part_case.jl`이 `[part]` 하나만 받는다. `advance_circuit_part!`도 부품 하나를 가정한다.
    - 온도에 따라 변하는 3D 물성 (물의 점성은 20 °C에서 40 °C로 가면 약 35 % 작아진다).
    - 유체의 관성: 유량이 빨리 변할 때의 압력. 지금은 `result.flow_change_rate` 주의만 적는다.
-   - 난류: 내부 유동의 난류 모형은 작업 137로 끝났다 (정상 흐름, 균일 격자). 유체 온도와 고체의 열전도도 난류에서 풀린다 (작업 137b, `turbulent_heat.jl`). 1D 회로와 이은 부품은 아직 층류로만 푼다. 이으려면 유량마다 ν_t와 벽 막의 두께도 바꿔야 한다 (`with_flow`는 섞임을 그대로 둔다). 막는 곳: `turbulence_obstacle`의 `circuit`.
-   - **난류의 남은 불합격:** 180° 꺾인 관 (`squareBend`)의 압력 강하가 35 % 작다 (한계 10 %). 관-통-관은 압력 강하 −9.5 %로 한계 안이지만 정상 판정을 통과하지 못한다. 매끈하게 굽은 벽에서 흐름이 늦게 떨어진다. OpenFOAM도 칸에 따라 12 % 넘게 오르내린다. 남은 후보는 벽에 맞춘 얇은 겹 격자와 k-ω SST다 (보고서 137c).
-   - **난류가 필요한 튜토리얼의 다음 순서:** 긴 2D 관로 (`backwardFacingStep2D`, `turbulentFlatPlate`: 지금 기능으로 풀 수 있다) → 난류의 시간 변화 (`pimpleFoam/RAS/pitzDaily`) → 내부 유동의 부력 (`hotRoom` 3개, `buoyantCavity`, `circuitBoardCooling`) → 되풀이 경계 (`pipeCyclic`). 도는 영역의 혼합기는 작업 195i로 끝났다. 날개 (`airFoil2D`)는 풀리지만 맞지 않는다. 표: `docs/openfoam-tutorials.md`.
+   - 난류: 내부 유동의 난류 모형은 작업 137로 끝났다 (정상 흐름, 균일 격자). 유체 온도와 고체의 열전도도 난류에서 풀린다 (작업 137b, `turbulent_heat.jl`). 1D 회로와 이은 부품도 정상 상태에서는 난류를 푼다 (작업 137d). 회로가 시간에 따라 변하면 (`[time]`) 아직 층류로만 푼다. 이으려면 유량마다 ν_t와 벽 막의 두께도 바꿔야 한다 (`with_flow`는 섞임을 그대로 둔다). 막는 곳: `turbulence_obstacle`의 `circuit`.
+   - **난류의 남은 불합격:** 바람 속의 평판 (`turbulentFlatPlate`)의 마찰 계수가 6~21 % 크고 정상 판정을 받지 못한다. 180° 꺾인 관 (`squareBend`)의 압력 강하가 35 % 작다 (한계 10 %). 관-통-관은 압력 강하 −9.5 %로 한계 안이지만 정상 판정을 통과하지 못한다. 매끈하게 굽은 벽에서 흐름이 늦게 떨어진다. OpenFOAM도 칸에 따라 12 % 넘게 오르내린다. 남은 후보는 벽에 맞춘 얇은 겹 격자와 k-ω SST다 (보고서 137c).
+   - **난류가 필요한 튜토리얼의 다음 순서:** 긴 2D 관로는 끝났다 (작업 137d). 난류의 시간 변화 (`pimpleFoam/RAS/pitzDaily`) → 내부 유동의 부력 (`hotRoom` 3개, `buoyantCavity`, `circuitBoardCooling`) → 되풀이 경계 (`pipeCyclic`). 도는 영역의 혼합기는 작업 195i로 끝났다. 날개 (`airFoil2D`)는 풀리지만 맞지 않는다. 표: `docs/openfoam-tutorials.md`.
 2. **제트의 남은 오차 줄이기.** 지름에 칸 12~16개이면 Re 100에서 −1 %, Re 300에서 −2 % 안팎이 남고, 칸을 줄여도 천천히 준다 (보고서 133). 벽 마찰은 고쳤으므로 다음 후보는 대류 식과 통 입구의 모서리다. 급하지 않다.
 
 주의점:

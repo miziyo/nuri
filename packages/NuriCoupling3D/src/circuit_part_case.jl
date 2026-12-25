@@ -39,9 +39,41 @@ end
   `[part.solid.source]`에 `time_profile`을 써서 바꾼다 (`flow3d` 포트의 `time_profile`과 같은 표). `[part.solid.material]`에 `density`와 `specific_heat`가 있어야 한다.
 - `[output]` (선택): `history`: 시각마다의 값을 쓸 CSV 파일.
 
-층류만 푼다. 난류와 끓음은 계산하지 않는다. 시간에 따라 풀 때 3D의 흐름은 그 순간의 유량에 맞는 정상 흐름이다.
+정상 상태에서는 층류와 난류를 푼다. 난류 모형은 처음 짐작한 유량으로 정한다. 회로가 준 유량이 다른 쪽이면 그 유량에서 다시 정해 처음부터 푼다.
+시간에 따라 풀 때는 층류만 푼다. 그때 3D의 흐름은 그 순간의 유량에 맞는 정상 흐름이다. 끓음은 계산하지 않는다.
 """
 function run_circuit_part_case(params::AbstractDict; base_directory::AbstractString=".", monitor=nothing)
+    for _ in 1:LARGEST_FLOW_MODEL_CHANGES
+        try
+            return solve_circuit_part(params, base_directory, monitor; keeps_flow_model=false)
+        catch exception
+            if !isa(exception, OtherFlowModel)
+                rethrow()
+            end
+            params = with_first_velocity(params, exception.velocity_m_s)
+        end
+    end
+    return solve_circuit_part(params, base_directory, monitor; keeps_flow_model=true)
+end
+
+const LARGEST_FLOW_MODEL_CHANGES = 2
+
+# 회로가 준 유량 (평균 속도)이 지금 모형 (층류나 난류)의 범위를 벗어났다. 그 속도에서 모형을 다시 고른다.
+struct OtherFlowModel <: Exception
+    velocity_m_s::Float64
+end
+
+# 유입 속도의 처음 짐작을 바꾼 케이스. 물성의 기준 온도는 그대로다.
+function with_first_velocity(params::AbstractDict, velocity::Real)
+    flow_table = params["part"]["flow"]
+    inflow = inflow_entry(flow_table)
+    guess = delete!(merge(inflow, Dict{String, Any}("velocity" => velocity)), "flow_rate")
+    ports = Any[entry === inflow ? guess : entry for entry in flow_table["port"]]
+    changed = merge(flow_table, Dict{String, Any}("port" => ports))
+    return merge(params, Dict{String, Any}("part" => merge(params["part"], Dict{String, Any}("flow" => changed))))
+end
+
+function solve_circuit_part(params::AbstractDict, base_directory::AbstractString, monitor; keeps_flow_model::Bool)
     circuit_table, part_table = check_circuit_part_tables(params)
     coupling = get(params, "coupling", Dict{String, Any}())
     log = NuriCore.DecisionLog()
@@ -74,7 +106,14 @@ function run_circuit_part_case(params::AbstractDict; base_directory::AbstractStr
     coupled = Ref{Union{Nothing, ConjugateHeatSolution}}(nothing)
     function solve_heat(simulation, settings)
         solver = PartSolver(simulation, merge(settings, (boundaries=conditions_at(settings.boundaries, heat_factors, 0.0),)), solid, depends_on_inlet(part_table), tolerance)
-        append!(history, couple_circuit((flow, temperature) -> solve_part!(solver, flow, temperature), (; law...) -> solve_steady_circuit!(circuit; law...),
+        is_automatic = NuriCore.is_auto_value(get(get(flow_table, "turbulence", Dict{String, Any}()), "model", "auto"))
+        function solve_at(flow, temperature)
+            if is_automatic && !transient && !keeps_flow_model
+                check_flow_model(simulation, solver.inlet, flow)
+            end
+            return solve_part!(solver, flow, temperature)
+        end
+        append!(history, couple_circuit(solve_at, (; law...) -> solve_steady_circuit!(circuit; law...),
                                         density * NuriFlow3D.port_flow_rate(simulation, solver.inlet), settings.temperatures[solver.inlet];
                                         tolerance=tolerance, max_iterations=Int(get(coupling, "max_iterations", 12))))
         last_circuit[] = circuit.result
@@ -85,7 +124,8 @@ function run_circuit_part_case(params::AbstractDict; base_directory::AbstractStr
         coupled[] = solver.conjugate
         return solver.solution
     end
-    flow = NuriFlow3D.run_flow3d_internal(flow_table; base_directory=base_directory, monitor=monitor, solve_heat=solve_heat, adjustable_inflow=true)
+    flow = NuriFlow3D.run_flow3d_internal(flow_table; base_directory=base_directory, monitor=monitor, solve_heat=solve_heat,
+                                          adjustable_inflow=true, inflow_history=transient)
     heat = coupled[]
     if heat !== nothing
         write_solid_part(solid, heat, base_directory)
@@ -106,6 +146,21 @@ function run_circuit_part_case(params::AbstractDict; base_directory::AbstractStr
     end
     return CircuitPartCaseResult(flow, heat, heat === nothing ? Pair{String, Float64}[] : solid_report(heat, solid.solid), last_circuit[], history, steps,
                                  report, log)
+end
+
+part_reynolds(simulation, inlet::Integer, velocity::Real) = velocity * NuriFlow3D.hydraulic_diameter(simulation.region.ports[inlet]) / simulation.nu
+
+# 유량이 지금 모형의 범위를 벗어났으면 그만두고 모형을 다시 고르게 한다. 층류로 난류 범위의 흐름을 풀면 정상에 닿지 않을 수 있다.
+function check_flow_model(simulation, inlet::Integer, mass_flow_kg_s::Real)
+    velocity = mass_flow_kg_s / (simulation.density * simulation.region.ports[inlet].area_m2)
+    # 옥트리에서는 난류 모형을 쓸 수 없으므로 다시 골라도 같다.
+    if simulation isa NuriFlow3D.InternalOctreeSimulation
+        return velocity
+    end
+    if (part_reynolds(simulation, inlet, velocity) > NuriFlow3D.PIPE_TRANSITION_REYNOLDS) != NuriFlow3D.solves_turbulence(simulation)
+        throw(OtherFlowModel(velocity))
+    end
+    return velocity
 end
 
 # 열유속에 시각 `time_s`의 계수를 곱한 벽 조건
@@ -253,7 +308,7 @@ function solve_part_flow!(solver::PartSolver, mass_flow::Float64)
         limits = solver.settings.limits
         status = NuriFlow3D.run_until_steady!(simulation; limits..., end_time=simulation.time + limits.end_time)
         if !status.steady
-            throw(ErrorException("the 3D flow is not steady at $(mass_flow) kg/s (residual $(status.residual)); the coupling needs a steady laminar flow"))
+            throw(ErrorException("the 3D flow is not steady at $(mass_flow) kg/s (residual $(status.residual)); the coupling needs a steady flow"))
         end
         solver.mass_flow_kg_s = mass_flow
     end
@@ -294,8 +349,13 @@ function warn_part_limits!(log::NuriCore.DecisionLog, flow::NuriFlow3D.FlowCaseR
     simulation = flow.simulation
     inlet = findfirst(NuriFlow3D.is_inflow, simulation.region.ports)
     port = simulation.region.ports[inlet]
-    diameter = NuriFlow3D.hydraulic_diameter(port)
-    NuriFlow3D.warn_turbulence!(log, largest_flow / (density * port.area_m2), diameter, simulation.nu)
+    velocity = largest_flow / (density * port.area_m2)
+    if !NuriFlow3D.solves_turbulence(simulation)
+        NuriFlow3D.warn_turbulence!(log, velocity, NuriFlow3D.hydraulic_diameter(port), simulation.nu)
+    elseif part_reynolds(simulation, inlet, velocity) <= NuriFlow3D.PIPE_TRANSITION_REYNOLDS
+        push!(log, NuriCore.SettingDecision("flow.reynolds_number", round(part_reynolds(simulation, inlet, velocity); sigdigits=3), :auto,
+            "주의: 관에서 난류가 생기는 $(round(Int, NuriFlow3D.PIPE_TRANSITION_REYNOLDS))보다 작은데 난류 모형으로 풀었다. 압력 강하와 열전달이 실제보다 크다"))
+    end
     viscosity(temperature) = NuriNetwork.tl_dynamic_viscosity(fluid, temperature, circuit.inlet_pressure_Pa).value
     mean_temperature = (circuit.inlet_temperature_K + circuit.outlet_temperature_K) / 2
     change = viscosity(mean_temperature) / viscosity(reference) - 1

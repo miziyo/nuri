@@ -29,3 +29,8 @@ faces = ["flow.start", "flow.end"]
 
 [grid]
 cell_size = 0.0015875  # 계단 높이에 칸 8개. 두께에는 칸 하나
+
+# 유체가 관로를 두 번 지나는 데 약 0.09초가 걸린다. 그 뒤에는 유출구 옆 칸 하나의 속도만 2e-3 안에서 계속 흔들린다.
+[time]
+end_time = 0.15
+steady_tolerance = 2e-3

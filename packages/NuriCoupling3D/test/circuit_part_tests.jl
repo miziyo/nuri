@@ -34,15 +34,16 @@ end
 
 @testset "1D 회로와 3D 관의 케이스" begin
     folder = joinpath(@__DIR__, "..", "..", "..")
-    pump_pressure, area = 80.0, pi * 0.004^2 / 4
+    pump_pressure = 80.0
     component(name, type, nodes; values...) =
         Dict{String, Any}("name" => name, "type" => type, "nodes" => nodes, (String(key) => value for (key, value) in values)...)
     # 펌프 → 3D 관 (벽이 320 K인 곳과 열을 주고받음) → 벽이 293.15 K인 1D 관 → 펌프. 탱크는 압력만 정한다.
-    function closed_circuit()
+    function closed_circuit(; pump_pressure=pump_pressure, diameter=0.004)
+        area = pi * diameter^2 / 4
         components = Any[component("tank", "reservoir_tl", ["n1"]; area=area),
             component("pump", "pressure_source_tl", ["n1", "n2"]; source_type="constant", pressure_differential=pump_pressure, power_spec="none", area=area),
             component("part", "external_part_tl", ["n2", "n3"]; area=area),
-            component("exchanger", "pipe_tl", ["n3", "n1", "cold"]; length=1.0, area=area, Dh=0.004, length_add=0.0),
+            component("exchanger", "pipe_tl", ["n3", "n1", "cold"]; length=1.0, area=area, Dh=diameter, length_add=0.0),
             component("exchanger_heat", "heat_flow_rate_sensor", ["cold", "ambient"]),
             component("ambient", "temperature_source", ["ambient"]; temperature=293.15)]
         ports = Any[Dict{String, Any}("name" => "in", "type" => "inflow", "faces" => [3], "velocity" => 0.004, "temperature" => 293.15),
@@ -66,6 +67,21 @@ end
     @test flow["out_temperature_K"] ≈ report["outlet_temperature_K"] rtol = 1e-4
     @test report["pressure_drop_Pa"] < 0.05 * pump_pressure
     @test occursin("Coupling: $(length(result.history)) solves", circuit_part_summary(result))
+
+    # 펌프가 세면 난류다. 처음 짐작이 층류여도 회로가 준 유량에서 난류 모형을 켠다.
+    result = run_circuit_part_case(closed_circuit(; pump_pressure=1000.0, diameter=0.01); base_directory=folder)
+    simulation, report, outputs = result.flow.simulation, Dict(result.report), result.circuit.outputs["loop"][:, end]
+    @test NuriFlow3D.solves_turbulence(simulation)
+    @test NuriFlow3D.largest_reynolds(result.flow) > 5000
+    @test outputs[7] ≈ outputs[6] rtol = 1e-3
+    @test report["heat_to_fluid_W"] ≈ outputs[6] rtol = 2e-3
+    @test NuriFlow3D.port_flow_rate(simulation, 1) * simulation.density ≈ report["mass_flow_kg_s"] rtol = 1e-3
+    # 회로가 준 유량을 바로 준 3D 풀이와 압력 강하가 같다.
+    alone = closed_circuit()["part"]["flow"]
+    alone["port"][1]["velocity"] = report["mass_flow_kg_s"] / (simulation.density * simulation.region.ports[1].area_m2)
+    alone["fluid"] = Dict{String, Any}("density" => simulation.density, "viscosity" => simulation.nu, "conductivity" => 0.6, "specific_heat" => 4180.0)
+    single = Dict(NuriFlow3D.run_flow3d_internal(alone; base_directory=folder).report)
+    @test single["pressure_drop_in_to_out_Pa"] ≈ report["pressure_drop_Pa"] rtol = 5e-3
 
     # 처음 흐름이 정상에 닿지 않으면, 유량의 어긋남이 허용 안이어도 그 흐름을 답으로 쓰지 않는다.
     unsteady = closed_circuit()

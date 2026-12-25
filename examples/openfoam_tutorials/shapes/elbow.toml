@@ -1,0 +1,28 @@
+# OpenFOAM 튜토리얼 icoFoam/elbow의 유체 공간: 폭 16 m인 관이 90° 굽고, 굽은 자리의 바깥에서 폭 4 m인 관이 들어온다.
+# 튜토리얼의 격자 파일 (elbow.msh)에서 잰 치수다. 2D 흐름이므로 두께는 칸 하나다.
+# 만들기: julia --project=. bin/nuri.jl model build examples/openfoam_tutorials/shapes/elbow.toml
+[model]
+name = "elbow"
+
+[parameters]
+thickness = "0.125 m"
+
+[[feature]]
+id = "flow"
+type = "extrude"
+plane = "xy"
+distance = "thickness"
+lines = [
+    { id = "inlet_wide", to = ["0 m", "0 m"] },
+    { id = "floor", to = ["32 m", "0 m"] },
+    { id = "outer_bend_1", to = ["52.5392 m", "7.46143 m"], through = ["42.9262 m", "1.92315 m"] },
+    { id = "side_left", to = ["52.5392 m", "-4.5385 m"] },
+    { id = "inlet_narrow", to = ["56.5392 m", "-4.5385 m"] },
+    { id = "side_right", to = ["56.5392 m", "11.4616 m"] },
+    { id = "outer_bend_2", to = ["64 m", "32 m"], through = ["62.077 m", "21.0742 m"] },
+    { id = "right_wall", to = ["64 m", "64 m"] },
+    { id = "outlet", to = ["48 m", "64 m"] },
+    { id = "left_wall", to = ["48 m", "32 m"] },
+    { id = "inner_bend", to = ["32 m", "16 m"], through = ["43.3137 m", "20.6863 m"] },
+    { id = "roof", to = ["0 m", "16 m"] },
+]
