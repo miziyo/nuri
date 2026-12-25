@@ -75,6 +75,15 @@ function localize_region(region::ImplicitRegion, cube_corner::Point3, cube_size:
     return ImplicitRegion(region.shape, atoms, replace_atoms(region.formula, replacements))
 end
 
+"""
+    holds_in_children(local_region) -> Bool
+
+칸 하나에서 만든 표현 (`localize_region`)을 그 칸을 나눈 작은 칸에서도 그대로 쓸 수 있으면 참.
+평면 조각은 정확하므로 그대로 쓴다. 굽은 조각이 있으면 작은 칸에서 다시 만든다. 굽은 조각은 거리로만 칸과 비교하므로,
+표면이 지나지 않거나 닿기만 하는 작은 칸도 걸친 칸으로 보인다. 다시 만들면 온전한 칸으로 알 수 있다.
+"""
+holds_in_children(local_region::ImplicitRegion) = !any(atom -> atom isa MeshAtom || atom isa PatchAtom, local_region.atoms)
+
 replace_atoms(formula::FormulaAtom, replacements) = get(replacements, formula.id, formula)
 replace_atoms(formula::FormulaNot, replacements) = FormulaNot(replace_atoms(formula.part, replacements))
 replace_atoms(formula::FormulaAnd, replacements) =

@@ -1,0 +1,54 @@
+# FreeCAD FEM constraint_contact_shell_shell
+# 직각으로 엇갈린 두 관: 반지름 25 mm (두께의 가운데), 두께 0.5 mm, 길이 0.5 m. 관과 관 사이에 0.5 mm의 틈이 있다.
+# 한 관의 아래 끝과 다른 관의 먼 끝을 고정하고, 위의 관을 닿는 자리의 맞은편에서 500 N으로 누른다. 틈이 닫히고 두 관이 서로 민다.
+# 원본은 5000 N이다. 그러면 관이 120 mm 밀려 작은 변형의 풀이가 맞지 않는다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/crossed_tubes.toml
+[case]
+name = "crossed_tubes"
+solver = "thin3d_static"
+
+[geometry]
+points = [[0, 0.076, 0.475]]
+
+[material]
+youngs_modulus = 72e9
+poisson_ratio = 0.3
+
+[[shell]]
+name = "lower"
+thickness = 0.5e-3
+cylinder = { start = [0, 0, 0], stop = [0, 0, 0.5], radius = 0.025 }
+
+[[shell]]
+name = "upper"
+thickness = 0.5e-3
+cylinder = { start = [-0.025, 0.051, 0.475], stop = [0.475, 0.051, 0.475], radius = 0.025 }
+
+[[contact]]
+first = "lower"
+second = "upper"
+
+[[fixed]]
+ends = ["lower.start"]
+
+[[fixed]]
+ends = ["upper.stop"]
+
+[[load]]
+points = [1]
+force = [0.0, -500.0, 0.0]
+
+[mesh]
+element_size = 0.01
+
+[[point]]
+name = "loaded"
+position = [0, 0.076, 0.475]
+
+[[point]]
+name = "touching"
+position = [0, 0.026, 0.475]
+
+[[point]]
+name = "middle"
+position = [0.225, 0.076, 0.475]

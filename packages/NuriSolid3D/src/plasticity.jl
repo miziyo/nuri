@@ -75,7 +75,9 @@ tensor3(components::NTuple{6, Float64}) = ((components[1], components[6], compon
 tensor3(matrix::AbstractMatrix) = ntuple(i -> ntuple(j -> Float64(matrix[i, j]), 3), 3)
 tensor_matrix(tensor::Tensor3) = [tensor[i][j] for i in 1:3, j in 1:3]
 trace3(tensor::Tensor3) = tensor[1][1] + tensor[2][2] + tensor[3][3]
-contract3(first::Tensor3, second::Tensor3) = sum(first[i][j] * second[i][j] for i in 1:3, j in 1:3)
+contract3(first::Tensor3, second::Tensor3) = first[1][1] * second[1][1] + first[1][2] * second[1][2] + first[1][3] * second[1][3] +
+                                             first[2][1] * second[2][1] + first[2][2] * second[2][2] + first[2][3] * second[2][3] +
+                                             first[3][1] * second[3][1] + first[3][2] * second[3][2] + first[3][3] * second[3][3]
 combine3(f, first::Tensor3, second::Tensor3) = ntuple(i -> ntuple(j -> f(first[i][j], second[i][j]), Val(3)), Val(3))
 scale_tensor(tensor::Tensor3, factor::Real) = ntuple(i -> ntuple(j -> factor * tensor[i][j], Val(3)), Val(3))
 add_identity(tensor::Tensor3, value::Real) = ntuple(i -> ntuple(j -> tensor[i][j] + (i == j ? value : 0.0), Val(3)), Val(3))
@@ -164,11 +166,53 @@ function minmax3(a::Real, b::Real, c::Real)
 end
 
 # 단위 변형률: Voigt 성분 J (전단은 공학 변형률)가 1인 텐서를 기저 `basis` (열이 축)로 본 것.
-function unit_strains(basis::AbstractMatrix)
-    return ntuple(Val(6)) do number
-        i, j = VOIGT_PAIRS[number]
-        ntuple(a -> ntuple(b -> (basis[i, a] * basis[j, b] + basis[j, a] * basis[i, b]) / 2, Val(3)), Val(3))
+unit_strains(basis::Tensor3) = map(VOIGT_PAIRS) do (i, j)
+    ntuple(a -> ntuple(b -> (basis[i][a] * basis[j][b] + basis[j][a] * basis[i][b]) / 2, Val(3)), Val(3))
+end
+
+multiply3(first::Tensor3, second::Tensor3)::Tensor3 =
+    ntuple(i -> ntuple(j -> first[i][1] * second[1][j] + first[i][2] * second[2][j] + first[i][3] * second[3][j], Val(3)), Val(3))
+function determinant_and_inverse(tensor::Tensor3)
+    # 여인수 행렬. 다음과 그다음 번호를 돌려 쓰면 부호가 맞는다.
+    cofactors = ntuple(i -> ntuple(j -> tensor[mod1(i + 1, 3)][mod1(j + 1, 3)] * tensor[mod1(i + 2, 3)][mod1(j + 2, 3)] -
+                                        tensor[mod1(i + 1, 3)][mod1(j + 2, 3)] * tensor[mod1(i + 2, 3)][mod1(j + 1, 3)], Val(3)), Val(3))
+    determinant = tensor[1][1] * cofactors[1][1] + tensor[1][2] * cofactors[1][2] + tensor[1][3] * cofactors[1][3]
+    return determinant, scale_tensor(transpose3(cofactors), 1 / determinant)
+end
+
+transpose3(tensor::Tensor3)::Tensor3 = ntuple(i -> ntuple(j -> tensor[j][i], Val(3)), Val(3))
+
+# 대각이 아닌 성분이 이 비율보다 작으면 대각 행렬로 본다. 야코비 방법은 2차로 수렴하므로 몇 바퀴면 된다.
+const DIAGONAL_TOLERANCE = 1e-16
+const JACOBI_SWEEPS = 12
+
+"""
+    symmetric_eigen(tensor) -> (values, basis)
+
+대칭 3×3 텐서의 고윳값과 고유 벡터 (`basis`의 열). 야코비 회전으로 구한다. 배열을 만들지 않아서 적분점마다 부르기에 LAPACK보다 빠르다.
+유한하지 않은 텐서면 고윳값이 NaN이다.
+"""
+function symmetric_eigen(tensor::Tensor3)
+    basis = tensor3(IDENTITY3)
+    for _ in 1:JACOBI_SWEEPS
+        if max(abs(tensor[1][2]), abs(tensor[1][3]), abs(tensor[2][3])) <= DIAGONAL_TOLERANCE * max(abs(tensor[1][1]), abs(tensor[2][2]), abs(tensor[3][3]))
+            break
+        end
+        for (p, q) in ((1, 2), (1, 3), (2, 3))
+            if tensor[p][q] == 0
+                continue
+            end
+            # tan 2θ = 2 a_pq / (a_qq − a_pp)의 작은 쪽 θ
+            half = (tensor[q][q] - tensor[p][p]) / (2 * tensor[p][q])
+            tangent = copysign(1.0, half) / (abs(half) + sqrt(half^2 + 1))
+            cosine = 1 / sqrt(tangent^2 + 1)
+            sine = tangent * cosine
+            rotation::Tensor3 = ntuple(i -> ntuple(j -> i == j ? (i == p || i == q ? cosine : 1.0) : (i == p && j == q ? sine : (i == q && j == p ? -sine : 0.0)), Val(3)), Val(3))
+            tensor = multiply3(transpose3(rotation), multiply3(tensor, rotation))
+            basis = multiply3(basis, rotation)
+        end
     end
+    return (tensor[1][1], tensor[2][2], tensor[3][3]), basis
 end
 
 # 부피의 비 J = exp(p / K + 3 α ΔT). 소성 변형은 부피를 바꾸지 않는다. 평균 응력 p가 없으면 그 점의 변형률에서 얻는다.
@@ -196,9 +240,11 @@ J가 변해서 항복 응력이 변하는 항 (탄성 변형률만큼 작다)은
 function plastic_stress(material::LinearElastic, curve::YieldCurve, displacement_grad::AbstractMatrix, nonlinear::Bool,
                         thermal_strain::Real, state::PlasticState, mean_stress_pa=nothing)
     tangent = zeros(6, 6)
+    slope = tensor3(displacement_grad)
     if !nonlinear
-        response, state = return_to_yield(material, curve, add_identity(tensor3(strain_measure(displacement_grad, false)), -thermal_strain), state, mean_stress_pa)
-        strains = unit_strains(IDENTITY3)
+        strain = combine3((a, b) -> (a + b) / 2, slope, transpose3(slope))
+        response, state = return_to_yield(material, curve, add_identity(strain, -thermal_strain), state, mean_stress_pa)
+        strains = unit_strains(tensor3(IDENTITY3))
         for column in 1:6
             change = stress_change(response, strains[column])
             for row in 1:6
@@ -207,16 +253,17 @@ function plastic_stress(material::LinearElastic, curve::YieldCurve, displacement
         end
         return tensor_matrix(response.stress_pa), tangent, state
     end
-    deformation_grad = IDENTITY3 + displacement_grad
-    squares, basis = eigen(Symmetric(transpose(deformation_grad) * deformation_grad))
-    if squares[1] <= 0
+    deformation = add_identity(slope, 1.0)
+    squares, basis = symmetric_eigen(multiply3(transpose3(deformation), deformation))
+    if !all(>(0), squares)
         return fill(NaN, 3, 3), fill(NaN, 6, 6), state
     end
-    logs = log.(squares) ./ 2
-    log_strain = ntuple(i -> ntuple(j -> sum(basis[i, a] * logs[a] * basis[j, a] for a in 1:3) - (i == j ? thermal_strain : 0.0), Val(3)), Val(3))
+    logs = map(square -> log(square) / 2, squares)
+    log_strain = add_identity(ntuple(i -> ntuple(j -> basis[i][1] * logs[1] * basis[j][1] + basis[i][2] * logs[2] * basis[j][2] + basis[i][3] * logs[3] * basis[j][3],
+                                                 Val(3)), Val(3)), -thermal_strain)
     response, state = return_to_yield(material, curve, log_strain, state, mean_stress_pa;
                                       volume_ratio=elastic_volume_ratio(material, log_strain, thermal_strain, mean_stress_pa))
-    rotated(tensor) = ntuple(a -> ntuple(b -> sum(basis[i, a] * tensor[i][j] * basis[j, b] for i in 1:3, j in 1:3), Val(3)), Val(3))
+    rotated(tensor) = multiply3(transpose3(basis), multiply3(tensor, basis))
     stress = rotated(response.stress_pa)
     in_basis = PlasticResponse(stress, rotated(response.direction), response.bulk_modulus_pa, response.shear_modulus_pa, response.deviator_factor, response.direction_factor)
     differences = ntuple(a -> ntuple(b -> 2 * log_difference(squares[a], squares[b]), Val(3)), Val(3))

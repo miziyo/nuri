@@ -68,10 +68,10 @@ end
 shape_region(mesh::SolidMesh) = ImplicitRegion(NuriGrid3D.accelerate_shape(mesh.shape))
 
 # 요소 안 형상 부피 Ω ∩ K의 적분점. 형상 경계는 평면 조각으로 자른다 (`NuriGrid3D.element_quadrature`, 열전도와 같은 자르기).
-# 점은 칸 기준 좌표 [0, 1]³로 나온다.
+# 점은 칸 기준 좌표 [0, 1]³로 나온다. 축에 나란한 평면만 지나는 부분 칸은 나누지 않고 가우스 점으로 정확히 적분한다.
 function cut_element_volume(mesh, region::ImplicitRegion, element, subdivision_depth)
     corner = reference_to_physical(mesh, element, (-1.0, -1.0, -1.0))
-    return NuriGrid3D.element_quadrature(region, corner, element_size(mesh, element); subdivisions=subdivision_depth, with_surface=false)
+    return NuriGrid3D.element_quadrature(region, corner, element_size(mesh, element); subdivisions=subdivision_depth, with_surface=false, box_gauss=3)
 end
 
 # 자른 부피의 적분점을 요소 기준 좌표 [−1, 1]³로 바꾸고, 가중치에 `factor`를 곱해 더한다.
@@ -90,8 +90,14 @@ const MAX_EXTRA_DEPTH = 2
 
 # 곡면을 평면 조각으로 바꾼 오차는 부분 칸 크기의 제곱에 비례한다. 두 깊이 d와 d − 1의 적분을 (4 I_d − I_{d−1}) / 3으로 섞어 없앤다.
 # 끝까지 두 부피가 많이 다르면 가장 깊은 적분만 쓴다. 섞으면 부피가 음수가 될 수 있기 때문이다.
+# 축에 나란한 평면만 지나는 요소는 남는 부분이 상자다. 방향마다 가우스 점 3개로 정확하므로 나누지 않는다.
 function add_shape_part!(rule, mesh, region::ImplicitRegion, element, subdivision_depth, factor)
     h = element_size(mesh, element)
+    corner = reference_to_physical(mesh, element, (-1.0, -1.0, -1.0))
+    box = NuriGrid3D.box_quadrature(region, corner, h; box_gauss=3, with_surface=false)
+    if box !== nothing
+        return add_cut_volume!(rule, box, factor, h)
+    end
     coarse = cut_element_volume(mesh, region, element, max(subdivision_depth - 1, 0))
     for depth in subdivision_depth:(subdivision_depth + MAX_EXTRA_DEPTH)
         fine = cut_element_volume(mesh, region, element, depth)

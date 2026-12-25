@@ -7,7 +7,7 @@
 - `solution`: 마지막 격자, 마지막 하중 단계의 접촉 해 (`ContactSolution`).
 - `history`: 마지막 격자의 모든 하중 단계와 볼트의 축력 (`ContactHistory`).
 - `displacement_change`: 요소를 1.5배 크게 했을 때 최대 변위가 바뀐 비율 (오차 어림).
-- `stresses`: 부품마다 최대 von Mises 응력과, 요소를 1.5배 크게 했을 때의 값 (`PartStress`). 이론 응력이 무한대인 자리는 뺀다.
+- `stresses`: 부품마다 최대 von Mises 응력, 소성 변형률과, 요소를 1.5배 크게 했을 때의 값 (`PartStress`). 이론 응력이 무한대인 자리는 뺀다.
 - `decisions`: 설정 판단 기록.
 - `points`: 정한 점 (`[[point]]`)의 변위와 응력 (`PointValues`).
 - `sections`: 정한 단면 (`[[section]]`)에 걸리는 힘 (`SectionForces`).
@@ -41,11 +41,19 @@ const LOOSE_PART_RATIO = 1e-3
 const SMALL_ROTATION_LIMIT_RAD = 0.1
 # 모든 부품의 자유도 합의 기본 한도. 맞닿은 자리에서 부품이 이어져 분해의 메모리가 빨리 는다: 볼트로 조인 판은 22만에서 12 GB를 넘었다.
 const DEFAULT_ASSEMBLY_DOFS = 100_000
-# 마찰과 볼트는 분해를 수십 번 되풀이하므로 더 작게 둔다.
+# 마찰, 볼트, 소성은 분해를 수십 번 되풀이하므로 더 작게 둔다.
 const DEFAULT_FRICTION_DOFS = 40_000
 
-default_contact_dofs(params) =
-    haskey(params, "bolt") || any(entry -> get(entry, "type", "") == "friction", get(params, "contact", Any[])) ? DEFAULT_FRICTION_DOFS : DEFAULT_ASSEMBLY_DOFS
+has_yielding_material(params) = haskey(get(params, "material", Dict{String, Any}()), "plastic_stress") ||
+                                any(part -> haskey(get(part, "material", Dict{String, Any}()), "plastic_stress"), get(params, "part", Any[]))
+
+function default_contact_dofs(params)
+    has_friction = any(entry -> get(entry, "type", "") == "friction", get(params, "contact", Any[]))
+    return haskey(params, "bolt") || has_friction || has_yielding_material(params) ? DEFAULT_FRICTION_DOFS : DEFAULT_ASSEMBLY_DOFS
+end
+
+# 소성 변형률이 이보다 크면 작은 변형의 식이 맞지 않는다. 응력의 오차는 약 변형률만큼이다.
+const SMALL_PLASTIC_STRAIN_LIMIT = 0.05
 
 # 자동으로 붙인 면에서 당겨지는 넓이의 비율이 이보다 크면 알린다.
 const BONDED_TENSION_SHARE = 0.1
@@ -57,6 +65,8 @@ const BONDED_TENSION_SHARE = 0.1
 - `[geometry]`: STEP 조립품. 입체 하나가 부품 하나다. 부품 이름은 파일의 입체 이름이다 (`nuri.jl faces <파일>`이 보인다. 겹치면 번호를 붙인다).
 - `[[part]]`: `solid` (조립품의 입체 번호 또는 이름)를 적으면 그 입체의 `name`, `[part.material]`, `[part.mesh]`를 바꾼다.
   `[part.geometry]`를 적으면 새 부품을 더한다 (`name` 필수).
+- 재료에 `plastic_stress`와 `plastic_strain`을 적은 부품은 소성으로 푼다 (`solve_plastic_contact`). 나머지 부품은 탄성이다.
+  `[part.material]`에 `name`이나 `youngs_modulus`를 적은 부품은 `[material]`의 항복 곡선을 물려받지 않는다.
 - `[material]`, `[mesh]`, `[body]`, `[temperature]`, `[analysis]`의 `penalty_factor`는 모든 부품의 기본값이다.
 
 고정과 하중: `[[fixed]]`, `[[load]]`는 정적 해석과 같고 (`solid_problem_from_params`) `part` (부품 이름)를 더 적는다.
@@ -79,11 +89,11 @@ const BONDED_TENSION_SHARE = 0.1
 
 `[analysis]`: `load_factors` (하중에 차례로 곱할 값, 기본 `[1.0]`. 예: `[1.0, 0.0]`은 하중을 주었다가 뺀다. 마찰의 미끄러짐이 이어진다),
 `geometric_nonlinearity` (`"auto"`, `"off"`, `"on"`): `"on"`은 큰 변형으로 풀고, 마찰 없는 접촉을 변형한 자리에서 다시 찾는다 (`solve_moving_contact`).
-이때 `search_distance`와 `gap_tolerance`는 마찰 없는 접촉에 쓰지 않는다. 마찰이나 볼트가 있으면 쓸 수 없다. `"auto"`는 작은 변형으로 먼저 풀고,
+이때 `search_distance`와 `gap_tolerance`는 마찰 없는 접촉에 쓰지 않는다. 마찰, 볼트, 소성이 있으면 쓸 수 없다. `"auto"`는 작은 변형으로 먼저 풀고,
 회전이 $(SMALL_ROTATION_LIMIT_RAD) rad보다 크거나 미끄러진 길이가 요소보다 길면 큰 변형으로 다시 푼다,
 `find_contacts` (`true`, `false`, `"auto"`, 기본 `"auto"`: `[[contact]]`에 없는 부품 쌍도 맞닿아 있으면 붙인다),
 `displacement_tolerance` (최대 변위 변화의 한도, 기본 0.02).
-`[mesh]`: `element_size` (m 또는 `"auto"`), `max_dofs` (모든 부품의 자유도 합의 한도, 기본 $(DEFAULT_ASSEMBLY_DOFS), 마찰이나 볼트가 있으면 $(DEFAULT_FRICTION_DOFS)).
+`[mesh]`: `element_size` (m 또는 `"auto"`), `max_dofs` (모든 부품의 자유도 합의 한도, 기본 $(DEFAULT_ASSEMBLY_DOFS), 마찰, 볼트, 소성이 있으면 $(DEFAULT_FRICTION_DOFS)).
 `[[point]]` (`name`, `part`, `position`): 그 점의 변위와 응력 텐서를 낸다 (`point_values`).
 `[[section]]` (`name`, `part`, `position`, `normal`, `pieces`): 부품을 자른 단면에 걸리는 힘과 모멘트를 낸다 (`section_forces`).
 `[output]`의 `vtk`: 부품마다 파일 하나를 쓴다 (`이름_1.vtk`, `이름_2.vtk`, …).
@@ -120,6 +130,7 @@ function run_solid3d_contact_case(case::NuriCore.Case)
         push!(log, NuriCore.SettingDecision("result.excluded_stress", "$(part.name): $(spot.description)", :auto, excluded_stress_reason(stress.exclusion, spot)))
     end
     record_motion_warnings!(log, history.steps, motion.is_large)
+    record_plastic_warnings!(log, solution.parts, stresses)
     record_bolt_decisions!(log, history)
     record_size_check!(log, part_sizes_text(solution.parts), "최대 변위가", change, tolerance, any(assembly.adjustable))
     output = get(params, "output", Dict{String, Any}())
@@ -226,9 +237,10 @@ even_meshes(assembly::AssemblyCase, sizes_m) =
 
 # 부품마다의 격자로 부품과 접촉을 만든다: (부품, 접촉, 판단 기록).
 # `uses_load`는 넣을 하중을 고르는 함수다 (`solid_problem_from_params`). `skips_frictionless`면 마찰 없는 접촉을 찾지 않는다 (큰 변형은 풀면서 찾는다).
-function build_assembly(assembly::AssemblyCase, meshes::Vector{<:SolidMesh}; uses_load=_ -> true, skips_frictionless=false)
+# 소성은 `allows_plasticity`일 때만 받는다. 진동은 탄성으로만 푼다.
+function build_assembly(assembly::AssemblyCase, meshes::Vector{<:SolidMesh}; uses_load=_ -> true, skips_frictionless=false, allows_plasticity=false)
     log = NuriCore.DecisionLog()
-    parts = [solid_part!(log, part, mesh; uses_load=uses_load) for (part, mesh) in zip(assembly.parts, meshes)]
+    parts = [solid_part!(log, part, mesh; uses_load=uses_load, allows_plasticity=allows_plasticity) for (part, mesh) in zip(assembly.parts, meshes)]
     pairs = ContactPair[]
     for request in assembly.requests
         if skips_frictionless && request.kind == :frictionless
@@ -255,7 +267,9 @@ mutable struct MotionChoice
     reason::String
 end
 
-is_small_motion_only(assembly::AssemblyCase) = !isempty(assembly.bolts) || any(request -> request.kind == :friction, assembly.requests)
+is_small_motion_only(assembly::AssemblyCase) = !isempty(assembly.bolts) || any(request -> request.kind == :friction, assembly.requests) || has_plastic_part(assembly)
+
+has_plastic_part(assembly::AssemblyCase) = any(part -> haskey(part.params["material"], "plastic_stress"), assembly.parts)
 
 function MotionChoice(assembly::AssemblyCase, setting)
     if setting ∉ GEOMETRIC_NONLINEARITY_VALUES
@@ -263,9 +277,9 @@ function MotionChoice(assembly::AssemblyCase, setting)
     end
     if is_small_motion_only(assembly)
         if setting == "on"
-            throw(ArgumentError("geometric_nonlinearity = \"on\" does not support contacts of type \"friction\" or [[bolt]]"))
+            throw(ArgumentError("geometric_nonlinearity = \"on\" does not support contacts of type \"friction\", [[bolt]] or plastic_stress"))
         end
-        return MotionChoice(setting, false, true, "마찰이나 볼트가 있으면 작은 변형으로만 풂")
+        return MotionChoice(setting, false, true, "마찰, 볼트, 소성이 있으면 작은 변형으로만 풂")
     end
     return MotionChoice(setting, setting == "on", setting != "auto", "")
 end
@@ -281,9 +295,10 @@ function solve_assembly!(motion::MotionChoice, assembly::AssemblyCase, meshes, l
     if motion.is_large
         return solve_large()
     end
-    parts, pairs, log = build_assembly(assembly, meshes)
+    parts, pairs, log = build_assembly(assembly, meshes; allows_plasticity=true)
     bolts = bolt_sections!(log, assembly, parts, pairs)
-    history = solve_contact_history(parts, pairs; bolts=bolts, load_factors=load_factors)
+    solve_history = has_plastic_part(assembly) ? solve_plastic_contact : solve_contact_history
+    history = solve_history(parts, pairs; bolts=bolts, load_factors=load_factors)
     if motion.is_decided
         return history, log
     end
@@ -398,6 +413,13 @@ function required_entry(table::AbstractDict, key::AbstractString, place::Abstrac
     return table[key]
 end
 
+# 다른 재질을 적은 부품은 모든 부품의 재질의 항복 곡선을 물려받지 않는다. 재질이 다르면 항복하는 응력도 다르기 때문이다.
+function has_other_curve(params, table)
+    own = get(table, "material", Dict{String, Any}())
+    is_other = any(key -> haskey(own, key), ("name", "youngs_modulus"))
+    return is_other && !haskey(own, "plastic_stress") && haskey(get(params, "material", Dict{String, Any}()), "plastic_stress")
+end
+
 function part_case!(log, params, name, shape, table, fixed, load)
     merged(key) = merge(Dict{String, Any}(get(params, key, Dict{String, Any}())), get(table, key, Dict{String, Any}()))
     material = merged("material")
@@ -408,6 +430,10 @@ function part_case!(log, params, name, shape, table, fixed, load)
     element_size_m = Float64(NuriCore.decide_setting!(() -> automatic_element_size(shape), log, mesh_table, "element_size";
                                                       name="part.$(name).element_size"))
     # solid_problem_from_params는 [geometry]가 있는지만 본다. 형상은 `case_shape`로 준다.
+    if has_other_curve(params, table)
+        delete!(material, "plastic_stress")
+        delete!(material, "plastic_strain")
+    end
     part_params = Dict{String, Any}("geometry" => Dict{String, Any}(), "material" => material, "mesh" => mesh_table,
                                     "fixed" => fixed, "load" => load, "body" => get(params, "body", Dict{String, Any}()),
                                     "temperature" => get(params, "temperature", Dict{String, Any}()),
@@ -416,10 +442,10 @@ function part_case!(log, params, name, shape, table, fixed, load)
 end
 
 # `previous`는 같은 격자로 만든 문제다 (적분점을 다시 쓴다).
-function solid_part!(log, part::PartCase, mesh::SolidMesh; uses_load=_ -> true, uses_displacement=true, previous=nothing)
+function solid_part!(log, part::PartCase, mesh::SolidMesh; uses_load=_ -> true, uses_displacement=true, previous=nothing, allows_plasticity=false)
     part_log = NuriCore.DecisionLog()
     problem = solid_problem_from_params(part.params; log=part_log, case_shape=part.shape, mesh=mesh, allow_free=true, uses_load=uses_load,
-                                        uses_displacement=uses_displacement, previous=previous)
+                                        uses_displacement=uses_displacement, previous=previous, allows_plasticity=allows_plasticity)
     for decision in part_log.decisions
         # 요소 크기는 부품의 이름으로 따로 적는다.
         if decision.name != "mesh.element_size"
@@ -569,6 +595,26 @@ function record_motion_warnings!(log, steps::Vector{ContactSolution}, is_large::
     return log
 end
 
+# 영구 변형이 격자에 따라 달라지거나, 작은 변형의 식으로 풀기에 너무 크면 알린다.
+function record_plastic_warnings!(log, parts::Vector{SolidPart}, stresses::Vector{PartStress})
+    for (part, stress) in zip(parts, stresses)
+        if part.problem.yield_curve === nothing
+            continue
+        end
+        change = plastic_strain_change(part, stress)
+        if change > PLASTIC_CHANGE_LIMIT
+            push!(log, NuriCore.SettingDecision("part.$(part.name).plastic_change", change, :auto,
+                "경고: 요소를 $(SIZE_CHECK_RATIO)배 크게 하면 최대 소성 변형률이 $(solid_percent_text(change)) 바뀜 ($(solid_percent_text(PLASTIC_CHANGE_LIMIT))보다 큼). " *
+                "영구 변형의 값이 격자에 따라 달라질 수 있음"; estimate=change))
+        end
+        if stress.plastic_strain > SMALL_PLASTIC_STRAIN_LIMIT
+            push!(log, NuriCore.SettingDecision("part.$(part.name).large_strain", stress.plastic_strain, :auto,
+                "경고: 소성 변형률이 $(solid_percent_text(SMALL_PLASTIC_STRAIN_LIMIT))보다 큼. 접촉의 소성은 작은 변형으로 풀므로 결과가 틀릴 수 있음"; estimate=stress.plastic_strain))
+        end
+    end
+    return log
+end
+
 function record_bolt_decisions!(log, history::ContactHistory)
     parts = first(history.steps).parts
     for (bolt, section) in enumerate(history.bolts)
@@ -597,6 +643,9 @@ function solid3d_contact_summary(result::ContactCaseResult)
         displacement_m, displacement_point = max_displacement(part_solution)
         push!(lines, "  $(part.name): max displacement $(number(displacement_m)) m at $(point_text_m(displacement_point)) m, " *
                      "max von Mises stress $(number(stress.stress_pa)) Pa at $(point_text_m(stress.point)) m")
+        if stress.plastic_strain > 0
+            push!(lines, "    max plastic strain $(number(stress.plastic_strain)) at $(point_text_m(stress.plastic_point)) m")
+        end
     end
     history = result.history
     for (bolt, section) in enumerate(history.bolts)

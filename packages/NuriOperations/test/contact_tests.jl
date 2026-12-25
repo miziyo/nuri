@@ -179,3 +179,81 @@ end
         end
     end
 end
+
+@testset "항복한 부품이 있는 조립품의 판정" begin
+    amount(name, value) = record("name" => name, "value" => value)
+    checked(status="ok") = [record("name" => "plastic_convergence", "status" => status, "text" => "이유", "change" => 0.02)]
+    function stored(strain; hub_pa=100e6, checks=checked())
+        quantities = [amount("shaft_max_von_mises", 125e6), amount("hub_max_von_mises", hub_pa), amount("shaft_max_plastic_strain", strain), amount("max_plastic_strain", strain)]
+        return Dict("quantities" => quantities, "checks" => checks)
+    end
+    params(changes...) = merge(Dict{String, Any}("case" => Dict("solver" => "solid3d_contact"), "material" => Dict("yield_strength" => 300e6),
+                                                 "part" => Any[Dict("solid" => 1, "name" => "shaft", "material" => Dict("name" => "soft", "plastic_stress" => [120e6]))]), Dict{String, Any}(changes...))
+    # 하중 없이 끼우기만 하면 하중을 키워서 풀 필요가 없다.
+    good = judge(params(), stored(0.01))
+    @test (good["verdict"], good["part"], good["safety_factor"], good["plastic_strain"]) == ("ok", "shaft", nothing, 0.01)
+    @test occursin("1.0%", first(good["reasons"]))
+    @test judge(params(), stored(0.06))["verdict"] == "fail"
+    @test judge(params("criteria" => Dict("plastic_strain" => 0.005)), stored(0.01))["verdict"] == "fail"
+    @test judge(params(), stored(0.01; checks=checked("warning")))["verdict"] == "unknown"
+    # 탄성으로 푼 부품은 항복 강도로 잰다: 300 / 250 = 1.2 < 1.5.
+    weak = judge(params(), stored(0.01; hub_pa=250e6))
+    @test (weak["verdict"], weak["part"]) == ("fail", "hub")
+    @test judge(params("material" => Dict()), stored(0.01))["verdict"] == "unknown"
+    # 재질을 부품의 번호로 적으면 조립품의 차례로 찾는다. 사전의 차례에 따르지 않는지 여러 이름으로 본다.
+    for name in ("a", "bracket", "cover", "zinc")
+        numbered = Dict("quantities" => [amount("$(name)_max_von_mises", 125e6), amount("hub_max_von_mises", 250e6), amount("$(name)_max_plastic_strain", 0.01)], "checks" => checked())
+        parts = Any[Dict("solid" => 1, "material" => Dict("name" => "soft", "plastic_stress" => [120e6])), Dict("solid" => 2, "material" => Dict("name" => "hard", "yield_strength" => 500e6))]
+        @test judge(params("part" => parts), numbered)["verdict"] == "ok"
+    end
+    # 하중이 있으면 1.5배로 키워서 풀어야 만족한다. 그때 탄성인 부품은 키운 응력으로 1배만 버티면 된다.
+    loaded(factors...) = params("load" => Any[Dict("faces" => [1])], "analysis" => Dict("load_factors" => collect(Float64, factors)))
+    @test judge(loaded(1.0), stored(0.01))["verdict"] == "unknown"
+    # 정한 변위로 누르거나 온도를 올리는 것도 하중이다.
+    @test judge(params("fixed" => Any[Dict("faces" => [1], "displacement" => [1e-3, 0.0, 0.0])]), stored(0.01))["verdict"] == "unknown"
+    @test judge(params("fixed" => Any[Dict("faces" => [1], "displacement" => [0.0, 0.0, 0.0])]), stored(0.01))["verdict"] == "ok"
+    @test judge(params("temperature" => Dict("rise" => 50.0)), stored(0.01))["verdict"] == "unknown"
+    @test judge(loaded(1.5), stored(0.01; hub_pa=250e6))["verdict"] == "ok"
+    @test judge(loaded(1.5, 0.0), stored(0.01))["verdict"] == "unknown"
+    @test occursin("항복하는 부품이 없습니다", first(judge(loaded(1.0), stored(0.0))["reasons"]))
+end
+
+@testset "항복하는 고리의 결과" begin
+    mktempdir() do folder
+        project = Project(folder)
+        call(name; input...) = call_operation(project, name, Dict{String, Any}(String(key) => value for (key, value) in input))
+        cp(joinpath(REPOSITORY, "examples", "step", "press_fit.step"), joinpath(folder, "rings.step"))
+        example = read(joinpath(REPOSITORY, "examples", "solid3d", "press_fit_yielding.toml"), String)
+        # 점의 이름이 "inner_max"여도 부품 "inner"의 최댓값과 섞이지 않는다.
+        point = "\n[[point]]\nname = \"inner_max\"\npart = \"inner\"\nposition = [0.018, 0.018, 0.005]\n"
+        write(joinpath(folder, "a.toml"), replace(example, "examples/step/press_fit.step" => "rings.step") * point)
+        @test call("case_check"; path="a.toml")["errors"] == []
+        run_id = call("run_start"; path="a.toml", threads=1)["run_id"]
+        @test wait_for_run(project, run_id)["state"] == "done"
+        result = call("result_read"; run_id=run_id)
+        amounts = Dict(entry["name"] => entry["value"] for entry in result["quantities"])
+        @test 0 < amounts["inner_max_plastic_strain"] < 0.01
+        @test amounts["max_plastic_strain"] == amounts["inner_max_plastic_strain"] && !haskey(amounts, "outer_max_plastic_strain")
+        @test 60e6 < amounts["inner_max_von_mises"] < 65e6
+        @test [check["name"] for check in result["checks"]] == ["displacement_convergence", "stress_convergence", "plastic_convergence"]
+        @test result["judgement"]["verdict"] == "ok" && result["judgement"]["part"] == "inner"
+        # 정한 점의 값은 3D에서 같은 자리를 누른 값과 같다.
+        probed = only(call("result_probe"; run_id=run_id, points=Any[Dict{String, Any}("point_m" => [0.018, 0.018, 0.005])])["points"])["values"]
+        shown(name) = only(value["value"] for value in probed if value["name"] == name)
+        @test amounts["inner_max_point_von_mises"] ≈ shown("von_mises_inside") rtol = 0.02
+        @test hypot(amounts["inner_max_point_displacement"]...) ≈ shown("displacement_inside") rtol = 0.02
+        @test amounts["inner_max_point_plastic_strain"] ≈ shown("plastic_strain_inside") rtol = 0.1
+        @test result["judgement"]["plastic_strain"] == amounts["max_plastic_strain"]
+        field = call("result_field"; run_id=run_id)
+        @test [item["name"] for item in field["fields"]] ⊇ ["plastic_strain", "plastic_strain_inside", "contact_pressure"]
+        bytes = read(joinpath(folder, field["data_file"]))
+        function numbers(name, type)
+            entry = only(item for item in field["arrays"] if item["name"] == name)
+            return ltoh.(reinterpret(type, bytes[entry["offset"]+1:entry["offset"]+4*entry["length"]]))
+        end
+        strains, faces = numbers("plastic_strain", Float32), numbers("vertex_face", UInt32)
+        @test maximum(strains[faces .<= 6]) ≈ amounts["max_plastic_strain"] rtol = 0.1
+        # 탄성인 바깥 고리에는 값이 0이거나 없다.
+        @test maximum(strains[faces .> 6]) <= 0
+    end
+end

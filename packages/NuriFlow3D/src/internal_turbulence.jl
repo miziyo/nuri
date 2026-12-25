@@ -1,15 +1,16 @@
 # 내부 유동의 난류 (균일 격자, 정상 흐름). 모형의 상수와 벽 법칙은 `turbulence_model.jl`에 있다.
 #   ∂k/∂t + u·∇k = ∇·((ν + ν_t/σ_k) ∇k) + ν_t S² − ε
-#   ∂ε/∂t + u·∇ε = ∇·((ν + ν_t/σ_ε) ∇ε) + C₁ S ε − C₂ ε²/(k + √(ν ε))
+#   ∂ε/∂t + u·∇ε = ∇·((ν + ν_t/σ_ε) ∇ε) + C₁ S ε − C₂ ε²/(k + √(ν ε))        (Realizable)
+#   ∂ε/∂t + u·∇ε = ∇·((ν + ν_t/σ_ε) ∇ε) + C₁ (ε/k) ν_t S² − C₂ ε²/k           (표준, ν_t = 0.09 k²/ε)
 # 벽에서 1칸 안의 ε은 벽 법칙으로 정하고, k는 생기고 사라지는 양만 벽 법칙으로 정한다 (`advance_wall_energy!`).
 
 """
-    start_turbulence!(simulation, intensity, mixing_length) -> simulation
+    start_turbulence!(simulation, intensity, mixing_length, is_standard=false) -> simulation
 
 난류 모형을 켠다. `InternalFlowSimulation(...; turbulence=true)`가 부른다.
 k와 ε은 관 유동의 평균쯤에서 시작한다. 들어오는 흐름에 난류가 거의 없으면 그 값에서 시작한다 (`calm_inlet`).
 """
-function start_turbulence!(simulation, intensity, mixing_length)
+function start_turbulence!(simulation, intensity, mixing_length, is_standard::Bool=false)
     grid, cuts = simulation.grid, simulation.cuts
     h = grid.h
     solved = simulation.poisson.levels[1].inverse_diagonal
@@ -50,7 +51,7 @@ function start_turbulence!(simulation, intensity, mixing_length)
                             free_cells, wall_cells, side_areas(grid, cuts), fill(simulation.nu, (array_size(grid)..., 3, 3)), fill(simulation.nu, (array_size(grid)..., 3)),
                             [], copy(simulation.u), (cuts.aperture .> 0) .| (cuts.distance .> 0), area_jumps(grid, simulation.region, cuts),
                             flux_shares(cuts.aperture), zeros(array_size(grid)..., 3, 3),
-                            pockets, pocket_velocity)
+                            pockets, pocket_velocity, is_standard)
     for opening in simulation.openings
         push!(model.inlets, brings_turbulence(opening.port) ? inlet_turbulence(simulation, opening, model) : open_turbulence(simulation, opening))
     end
@@ -191,6 +192,9 @@ function inlet_turbulence(simulation, opening::FlowOpening, model::TurbulenceMod
     diameter = hydraulic_diameter(port)
     speed = inlet_speed(simulation, opening)
     reynolds = max(speed > 0 ? speed : simulation.reference_velocity, 1e-12) * diameter / simulation.nu
+    if isinf(diameter) && (port.profile != :uniform || model.intensity === nothing || model.mixing_length === nothing)
+        throw(ArgumentError("port $(port.name) touches no wall, so its turbulence has no natural size: use profile = \"uniform\" and give [turbulence] intensity and mixing_length"))
+    end
     if port.profile == :uniform
         intensity = something(model.intensity, pipe_turbulence_intensity(reynolds))
         k = 1.5 * intensity^2
@@ -293,6 +297,7 @@ function measure_flux!(model::TurbulenceModel, simulation)
             end
         end
     end
+    subtract_frame_flux!(model.flux, simulation.rotating_frame)
     share_flux!(model)
     mix_pockets!(model, simulation.u)
     return nothing
@@ -441,8 +446,8 @@ function update_viscosity!(simulation, model::TurbulenceModel)
     fill_port_turbulence!(simulation, model)
     Threads.@threads for cell in model.free_cells
         k, epsilon = model.k[cell], model.epsilon[cell]
-        strain = strain_measures(simulation.u, cell, h)
-        model.eddy_viscosity[cell] = realizable_cmu(strain, k / epsilon) * k^2 / epsilon
+        cmu = model.is_standard ? LOG_LAYER_CMU : realizable_cmu(strain_measures(simulation.u, cell, h), k / epsilon)
+        model.eddy_viscosity[cell] = cmu * k^2 / epsilon
     end
     for (opening, entries) in zip(simulation.openings, model.inlets), (outer, inner, _, _) in entries
         is_entering = brings_turbulence(opening.port) && inlet_speed(simulation, opening) > 0
@@ -464,8 +469,8 @@ end
 
 # 벽에서 1칸 안의 k. 대류와 확산은 다른 칸과 같고 (벽으로는 확산하지 않는다), 만들어지는 양과 사라지는 양은 벽 법칙으로 정한다:
 # 응력²/(κ d u*)와 u*³/(κ d). 중심이 벽에 아주 가까운 칸에서는 d로 반 칸을 쓴다. 벽을 따라 고르게 흐르면 k = u_τ²/0.3이 된다.
-function advance_wall_energy!(simulation, model::TurbulenceModel, dt::Real, k_floor::Real)
-    u, nu, h = simulation.u, simulation.nu, simulation.grid.h
+function advance_wall_energy!(simulation, model::TurbulenceModel, carrier, dt::Real, k_floor::Real)
+    nu, h = simulation.nu, simulation.grid.h
     upper = array_size(simulation.grid)
     Threads.@threads for (cell, _, _) in model.wall_cells
         if model.wall_distance[cell] >= WALL_LAYER_CELLS * h
@@ -473,8 +478,8 @@ function advance_wall_energy!(simulation, model::TurbulenceModel, dt::Real, k_fl
         end
         k, scale = model.k[cell], model.friction_velocity[cell]
         height = KARMAN * max(model.wall_distance[cell], h / 2)
-        rate = transport_rate(model.k, model, u, cell, h, nu, REALIZABLE_SIGMA_K, upper) + model.wall_stress[cell]^2 / (height * scale)
-        weight = 1 + dt * transport_damping(model, cell, h, nu, REALIZABLE_SIGMA_K)
+        rate = transport_rate(model.k, model, carrier, cell, h, nu, SIGMA_K, upper) + model.wall_stress[cell]^2 / (height * scale)
+        weight = 1 + dt * transport_damping(model, cell, h, nu, SIGMA_K)
         model.k_next[cell] = max((weight * k + dt * rate) / (weight + dt * scale^3 / (height * k)), k_floor)
     end
     return model
@@ -614,22 +619,30 @@ function advance_turbulence!(simulation, model::TurbulenceModel, dt::Real)
     k_floor = 1e-10 * simulation.reference_velocity^2
     epsilon_floor = 1e-10 * simulation.reference_velocity^3 / simulation.reference_length
     upper = array_size(simulation.grid)
+    sigma_epsilon = model.is_standard ? STANDARD_SIGMA_EPSILON : REALIZABLE_SIGMA_EPSILON
+    carrier = carrying_velocity(u, simulation.rotating_frame)
     Threads.@threads for cell in model.free_cells
         @inbounds begin
             k, epsilon = model.k[cell], model.epsilon[cell]
             strain, _, _ = strain_measures(u, cell, h)
-            eta = strain * k / epsilon
-            growth = max(0.43, eta / (eta + 5)) * strain * epsilon
-            k_rate = transport_rate(model.k, model, u, cell, h, nu, REALIZABLE_SIGMA_K, upper) + model.eddy_viscosity[cell] * strain^2
-            epsilon_rate = transport_rate(model.epsilon, model, u, cell, h, nu, REALIZABLE_SIGMA_EPSILON, upper) + growth
-            k_weight = 1 + dt * transport_damping(model, cell, h, nu, REALIZABLE_SIGMA_K)
-            epsilon_weight = 1 + dt * transport_damping(model, cell, h, nu, REALIZABLE_SIGMA_EPSILON)
+            production = model.eddy_viscosity[cell] * strain^2
+            if model.is_standard
+                growth = STANDARD_C1 * epsilon / k * production
+                decay = STANDARD_C2 * epsilon / k
+            else
+                eta = strain * k / epsilon
+                growth = max(0.43, eta / (eta + 5)) * strain * epsilon
+                decay = REALIZABLE_C2 * epsilon / (k + sqrt(nu * epsilon))
+            end
+            k_rate = transport_rate(model.k, model, carrier, cell, h, nu, SIGMA_K, upper) + production
+            epsilon_rate = transport_rate(model.epsilon, model, carrier, cell, h, nu, sigma_epsilon, upper) + growth
+            k_weight = 1 + dt * transport_damping(model, cell, h, nu, SIGMA_K)
+            epsilon_weight = 1 + dt * transport_damping(model, cell, h, nu, sigma_epsilon)
             model.k_next[cell] = max((k_weight * k + dt * k_rate) / (k_weight + dt * epsilon / k), k_floor)
-            model.epsilon_next[cell] = max((epsilon_weight * epsilon + dt * epsilon_rate) /
-                                           (epsilon_weight + dt * REALIZABLE_C2 * epsilon / (k + sqrt(nu * epsilon))), epsilon_floor)
+            model.epsilon_next[cell] = max((epsilon_weight * epsilon + dt * epsilon_rate) / (epsilon_weight + dt * decay), epsilon_floor)
         end
     end
-    advance_wall_energy!(simulation, model, dt, k_floor)
+    advance_wall_energy!(simulation, model, carrier, dt, k_floor)
     for (cell, _, _) in model.wall_cells
         if model.wall_distance[cell] < WALL_LAYER_CELLS * h
             model.k[cell] = model.k_next[cell]
@@ -703,3 +716,7 @@ function wall_y_plus(simulation)
     values = sort([simulation.turbulence.friction_velocity[cell] for (cell, _, _) in simulation.turbulence.wall_cells])
     return WALL_SAMPLE_CELLS * simulation.grid.h * values[cld(length(values), 2)] / simulation.nu
 end
+
+# 점 하나의 점성 (ν + ν_t). 검사 체적의 힘이 읽는다.
+viscosity_at(simulation::InternalFlowSimulation, position) =
+    simulation.nu + (solves_turbulence(simulation) ? trilinear(simulation.turbulence.eddy_viscosity, simulation.grid, position, 0, nothing) : 0.0)

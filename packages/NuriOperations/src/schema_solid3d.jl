@@ -32,6 +32,8 @@ solid_material_key(; density_required=false, required=true, table_required=requi
     (with_plasticity ? plastic_material_keys() : KeySpec[])...,
 ], text; required=table_required, needs=with_plasticity ? ["plastic_strain" => ["plastic_stress"]] : Pair{String, Vector{String}}[])
 
+plastic_limit_key() = number("plastic_strain", "", "소성을 풀었을 때 넘으면 안 되는 소성 변형률"; default=DEFAULT_PLASTIC_LIMIT, positive=true)
+
 plastic_material_keys() = [
     key("plastic_stress", :vector, "소성 (영구 변형)을 풀 때의 항복 응력들. 첫 값은 항복이 시작되는 응력이다. 점 사이는 직선이고 마지막 값 뒤에서는 일정하다. 큰 변형에서는 진응력"; unit="Pa", positive=true),
     key("plastic_strain", :vector, "plastic_stress의 값마다의 소성 변형률. 첫 값은 0이다. 값이 하나면 생략한다"; default=[0.0]),
@@ -132,12 +134,13 @@ nonlinear_keys() = [
 
 penalty_key() = number("penalty_factor", "", "고정 면을 붙잡는 벌칙 계수"; default=1e4, positive=true)
 
-assembly_keys() = [
+# `with_plasticity`면 부품마다 소성을 풀 수 있다 (정적 접촉 해석).
+assembly_keys(; with_plasticity=false) = [
     tables("part", [
         key("name", :string, "부품 이름. geometry를 적으면 꼭 적는다"),
         key("solid", :name_or_number, "[geometry]의 STEP에 든 솔리드의 이름이나 번호"),
         geometry_key(; required=false, text="이 부품의 형상"),
-        solid_material_key(; required=false),
+        solid_material_key(; required=false, with_plasticity=with_plasticity),
         solid_mesh_key("이 부품의 격자"),
     ], "부품. STEP 하나에 솔리드가 여럿이면 생략할 수 있다"; exactly_one=[["geometry", "solid"]], needs=["geometry" => ["name"]]),
     tables("contact", [
@@ -169,7 +172,8 @@ load_stress_key() = on_off_key("load_stress", "하중의 응력이 진동수를 
 const SOLID_NEEDS_SHAPE = "형상. 부품을 [[part]]로 모두 적으면 생략한다"
 
 # 부품이 여럿일 수 있는 솔버의 재료: 부품마다 [part.material]이 있으면 생략한다.
-shared_material_key(; density_required=false) = solid_material_key(; density_required=density_required, table_required=false, text="재료. 부품마다 [part.material]을 적으면 생략한다")
+shared_material_key(; density_required=false, with_plasticity=false) =
+    solid_material_key(; density_required=density_required, table_required=false, with_plasticity=with_plasticity, text="재료. 부품마다 [part.material]을 적으면 생략한다")
 
 function register_solid_schemas!()
     output = table("output", [vtk_key()], "결과 파일")
@@ -185,7 +189,7 @@ function register_solid_schemas!()
             number("max_buckling_load_factor", "", "이보다 큰 좌굴 하중 계수는 찾지 않는다"; default=NuriSolid3D.BUCKLING_SEARCH_LIMIT, positive=true);
             penalty_key()
         ], "해석 방법"),
-        solid_criteria_key(number("plastic_strain", "", "소성을 풀었을 때 넘으면 안 되는 소성 변형률"; default=DEFAULT_PLASTIC_LIMIT, positive=true)), solid_goal_key(), defeaturing_key(), protect_key(), output,
+        solid_criteria_key(plastic_limit_key()), solid_goal_key(), defeaturing_key(), protect_key(), output,
     ]
     modal_keys = [
         geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), shared_material_key(; density_required=true), solid_mesh_key(),
@@ -236,14 +240,14 @@ function register_solid_schemas!()
         assembly_keys()...,
         table("output", [key("csv", :string, "진동수마다의 세기를 적을 CSV의 경로")], "결과 파일"),
     ]
-    contact_dofs_key = key("max_dofs", :integer, "모든 부품의 자유도 합의 한도. 마찰이나 볼트가 있으면 기본값이 $(NuriSolid3D.DEFAULT_FRICTION_DOFS)이다";
+    contact_dofs_key = key("max_dofs", :integer, "모든 부품의 자유도 합의 한도. 마찰, 볼트, 소성이 있으면 기본값이 $(NuriSolid3D.DEFAULT_FRICTION_DOFS)이다";
                            default=NuriSolid3D.DEFAULT_ASSEMBLY_DOFS, positive=true)
     contact_keys = [
-        geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), shared_material_key(), solid_mesh_key(; max_dofs_key=contact_dofs_key), solid_fixed_key(), solid_load_key(), solid_body_key(; with_rotation=true),
+        geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), shared_material_key(; with_plasticity=true), solid_mesh_key(; max_dofs_key=contact_dofs_key), solid_fixed_key(), solid_load_key(), solid_body_key(; with_rotation=true),
         solid_temperature_key(), solid_point_key(), solid_section_key(),
-        table("analysis", [on_off_key("geometric_nonlinearity", "큰 변형 해석. 접촉을 변형한 자리에서 다시 찾는다. 마찰이나 볼트가 있으면 쓸 수 없다. 자동: 작은 변형의 해로 판정한다");
+        table("analysis", [on_off_key("geometric_nonlinearity", "큰 변형 해석. 접촉을 변형한 자리에서 다시 찾는다. 마찰, 볼트, 소성이 있으면 쓸 수 없다. 자동: 작은 변형의 해로 판정한다");
                            contact_analysis_keys(); penalty_key()], "해석 방법"),
-        solid_criteria_key(), assembly_keys()..., output,
+        solid_criteria_key(plastic_limit_key()), assembly_keys(; with_plasticity=true)..., output,
     ]
     register_case_schemas!("solid3d_static", [CaseSchema("solid3d_static", "", "부품 하나의 정적 구조 해석: 변위, 응력, 좌굴, 큰 변형",
                                                          static_keys, "examples/solid3d/plate_hole_pull.toml")])

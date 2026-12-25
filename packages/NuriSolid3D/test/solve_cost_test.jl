@@ -53,6 +53,11 @@ end
             @test norm(reduced - transpose(free_map) * expected * free_map) <= 1e-12 * norm(expected)
             @test reduced_force ≈ expected_force rtol = 1e-10
             @test all(size -> size % 3 == 0, diff(NuriSolid3D.column_groups(reduced)))
+            # 앞서 만든 행렬의 자리에 새 값을 적어도 같다.
+            old_matrix, _ = NuriSolid3D.assemble_reduced(fresh, 3 .* displacement, true, free_map)
+            rewritten, _ = NuriSolid3D.assemble_reduced(fresh, displacement, nonlinear, free_map; old_matrix=old_matrix)
+            @test rewritten === old_matrix
+            @test rewritten == reduced
         end
     end
 
@@ -93,7 +98,7 @@ end
                     push!(neighbors[b], a)
                 end
             end
-            separator, reached = NuriSolid3D.smallest_separator(neighbors, side, band, 1:2, zeros(Int, 12))
+            separator, reached = NuriSolid3D.smallest_separator(neighbors, side, band, 1:2, NuriSolid3D.DissectionWorkspace(12))
             smallest = minimum(count_ones(mask) for mask in 0:255
                                if separates(neighbors, side, [band[k] for k in 1:8 if (mask >> (k - 1)) & 1 == 1]))
             @test length(separator) == smallest
