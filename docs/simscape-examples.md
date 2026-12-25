@@ -18,24 +18,26 @@
   신호 블록은 검증하지 않는다. 라이브러리의 `.ssc` 폴더를 환경 변수 `SIMSCAPE_LIBRARY`로 주어야 한다. 저장소에는 없다.
 - 보고서: `docs/reports/223-simscape-examples.md`, `docs/reports/228-simscape-custom-components.md`,
   `docs/reports/235-sampled-blocks-and-relay.md`, `docs/reports/236-input-steps-and-couplers.md`,
-  `docs/reports/237-moist-air-systems-and-linear-differences.md`.
+  `docs/reports/237-moist-air-systems-and-linear-differences.md`, `docs/reports/238-varying-constraints.md`.
 
 | 상태 | 수 |
 |---|---|
-| 맞음 | 103 |
-| 풀리지만 다름 | 10 |
-| 아직 풀지 못함 | 15 |
+| 맞음 | 108 |
+| 풀리지만 다름 | 12 |
+| 아직 풀지 못함 | 8 |
 
 ## 맞음
 
 | 예제 | 가장 큰 차이 | 견준 열 | 뺀 사건 점 |
 |---|---|---|---|
+| Actuation Circuit with Custom Pneumatic Components (`ActuationCircuitWithCustomPneumaticComponents`) | 1.2e-05 | 47/59 |  |
 | Aircraft Environmental Control System (`AircraftEnvironmentalControlSystem`) | 5.2e-05 | 96/297 |  |
 | Discrete-Time PWM Voltage Source (`AsynchronousPWMVoltageSource`) | 9.9e-13 | 9/78 |  |
 | Ball on a Slope (`BallOnSlope`) | 1.7e-07 | 27/52 |  |
 | Battery Cell with Custom Electrochemical Domain (`BatteryCellWithCustomElectrochemicalDomain`) | 9.3e-07 | 40/46 |  |
 | Building Ventilation (`BuildingVentilation`) | 5.0e-06 | 61/116 | 2 |
 | Calculating Pi Using Colliding Masses (`CalculatingPiUsingCollidingMasses`) | 1.9e-08 | 8/40 |  |
+| Camshaft (`Camshaft`) | 6.6e-07 | 116/207 |  |
 | Cascaded RC Circuit in Simulink and Simscape (`CascadedRCCircuitInSimulinkAndSimscape`) | 2.4e-07 | 10/34 |  |
 | Cavitation Cycle (`CavitationCycle`) | 2.2e-05 | 10/46 |  |
 | Cavitation in Two-Phase Fluid (`CavitationInTwoPhaseFluid`) | 2.0e-05 | 28/89 |  |
@@ -75,6 +77,7 @@
 | Hydraulic Actuator Configured for HIL Testing (`HydraulicActuatorWithDigitalPositionController`) | 6.7e-05 | 23/113 |  |
 | Hydraulic Actuator Configured for HIL Testing (`HydraulicActuatorWithDigitalPositionControllerH`) | 6.6e-05 | 18/85 |  |
 | Hydraulic Fluid Warming Due to Losses (`HydraulicFluidWarmingDueToLosses`) | 4.6e-06 | 16/45 |  |
+| Interfacing Angle-Based Rotational and Position-Based Translational Networks (`InterfacingRotationalAndTranslationalCarOnSlope`) | 6.4e-07 | 64/130 |  |
 | Interpreting Angle in the Angle-Based Rotational Domain (`InterpretingAngleFreeDiscs`) | 1.1e-11 | 20/32 |  |
 | Interpreting Angle in the Angle-Based Rotational Domain (`InterpretingAnglePendulum`) | 3.1e-07 | 14/31 |  |
 | Force Flow in the Position-Based Translational Domain (`InterpretingForceFlowActuation`) | 1.0e-06 | 22/66 |  |
@@ -106,8 +109,9 @@
 | Operating Point RLC Transient Response (`OperatingPointRLCTransientResponse`) | 5.3e-07 | 10/37 |  |
 | Optimal Pipeline Geometry for Heated Oil Transportation (`OptimalPipelineGeometryForHeatedOilTransportation`) | 3.4e-06 | 26/82 |  |
 | Model Oscillation Sensor Using Permanent Magnet Block (`OscillationSensor`) | 1.1e-05 | 23/89 |  |
-| PEM Electrolysis System (`PEMElectrolysisSystem`) | 1.0e-04 | 41/137 | 7 |
 | Partition a Model By Using a Network Coupler Block (`PartitionAModelUsingANetworkCouplerBlock`) | 4.6e-08 | 10/37 |  |
+| PEM Electrolysis System (`PEMElectrolysisSystem`) | 1.0e-04 | 41/137 | 7 |
+| Pendulum in Cartesian and Polar Coordinates (`PendulumInCartesianAndPolarCoordinates`) | 3.3e-06 | 12/17 |  |
 |  (`PermanentMagnetDCMotor`) | 1.8e-07 | 12/47 |  |
 | Pipe Flow with Entrained Water Droplets (`PipeFlowWithEntrainedWaterDroplets`) | 1.1e-06 | 22/200 |  |
 | Actuation Circuit with Custom Pneumatic Components (`PneumaticActuationCircuit`) | 1.9e-06 | 11/63 |  |
@@ -127,6 +131,7 @@
 | Spring-Loaded Clutch (`SpringLoadedClutch`) | 2.6e-05 | 75/126 |  |
 | Heat Conduction Through Iron Rod (`ThermalMassIronRod`) | 1.6e-10 | 4/11 |  |
 | Transmission Line (`TransmissionLine`) | 1.9e-06 | 4/205 |  |
+| Two-Phase Fluid Refrigeration (`TwoPhaseFluidRefrigeration`) | 3.3e-05 | 39/101 |  |
 | Ultracapacitor Energy Storage with Custom Component (`UltracapacitorEnergyStorageWithCustomComponent`) | 1.9e-07 | 13/28 |  |
 |  (`VanDerPolOscillatorWithOperatingPoint`) | 6.0e-05 | 11/40 |  |
 | Variant Bounded Region in Electrical Circuit (`VariantBoundedRegionInElectricalCircuit`) | 6.2e-14 | 10/31 |  |
@@ -139,36 +144,36 @@
 | 예제 | 가장 큰 차이 | 원인 |
 |---|---|---|
 | Manage Block Data Sets with JSON Files (`BandLimitedOpAmp`) | 3.6e-01 | Simscape는 교류의 주기 정상 상태에서 시작함. Nuri는 0에서 시작함 |
+| Calculate Energy Required to Boil Water in the Two-Phase Fluid Domain (`BoilingWaterin2PDomain`) | 8.6e-01 | 압력과 속도만 다름. 처음 몇 초에 뚜껑이 약 2 kHz로 떠는데 401점은 이것을 담지 못함. 온도, 에너지, 위치는 1.7e-5 안에서 같음 |
 | Compressor Map with Scattered Lookup (`CompressorMapWithScatteredLookup`) | 3.6e-02 | 401점 가운데 40점만 다름. 표의 점이 직사각형을 이루는데 Simscape는 칸마다 대각선을 다르게 고름 |
 | Hard Stops in the Position-Based Translational Domain (`ConfiguringHardStopsPreloadedSpring`) | 1.0e+00 | 시작 힘의 평형 (질량의 f = 0 목표)을 풀지 않음 |
-| Engine Cooling System (`EngineCoolingSystem`) | 1.3e-04 | 정답 쪽의 허용 오차 (1e-3)로 보임. Nuri의 허용 오차를 1e-7에서 1e-6으로 바꾸어도 차이가 같음 |
+| Engine Cooling System (`EngineCoolingSystem`) | 1.3e-04 | 원인을 아직 모름. Nuri의 허용 오차를 1e-7에서 1e-6으로 바꾸어도 차이가 같음 |
+| Gamma Stirling Engine (`GammaStirlingEngine`) | 6.1e-04 | 정답 쪽의 허용 오차 (1e-7)로 보임. Nuri를 1e-9와 1e-10으로 풀어도 차이가 같음 |
 | Interpreting Angle in the Angle-Based Rotational Domain (`InterpretingAngleDiscsOnCompliantShaft`) | 1.1e+00 | 시작 토크 목표 (관성의 t = 10 N·m)를 풀지 않음 |
 | Medical Ventilator with Lung Model (`MedicalVentilatorWithLungModel`) | 6.4e-04 | 압축기가 켜지는 짧은 순간의 온도만 약 0.002 K 다름. 원인을 아직 모름 |
 | Manage Block Data Sets with JSON Files (`OpAmpCircuitDifferentiator`) | 7.0e+00 | 커패시터의 직렬 저항 1e-6 Ω이 상태의 작은 오차를 출력에서 키움 |
-| PEM Fuel Cell System (`PEMFuelCellSystem`) | 5.9e-03 | 압축기 제어 신호의 2점만 5.9e-3 다름. 원인을 아직 모름 |
+| PEM Fuel Cell System (`PEMFuelCellSystem`) | 2.2e-04 | 정답을 허용 오차 1e-6으로 풀었음. 29분 걸림 |
 | Permanent Magnet Attached to Iron Wall (`PermanentMagnetOnWall`) | 9.2e-01 | 불안정한 평형에서 벗어나는 순간이 약 0.06초 다름. 자라는 비율은 같음 |
-| Water Hammer Effect (`WaterHammerEffect`) | 2.1e-04 | 원인을 아직 모름 |
+| Water Hammer Effect (`WaterHammerEffect`) | 2.1e-04 | 온도의 6e-7 K. 허용 오차 1e-9로 풂 |
 
 ## 아직 풀지 못함
 
 | 필요한 것 | 예제 | 수 |
 |---|---|---|
-| 제약이 대수 미지수에 달린 종속 상태 | `ActuationCircuitWithCustomPneumaticComponents`, `Camshaft` | 2 |
-| 제약이 상태에 비선형인 종속 상태 (직교 좌표의 진자, 질량 없는 마디의 접촉) | `InterfacingRotationalAndTranslationalCarOnSlope`, `PendulumInCartesianAndPolarCoordinates` | 2 |
-| 뚜껑이 멈춤 장치에서 되튀는 사건이 10만 번 넘게 되풀이됨 | `BoilingWaterin2PDomain` | 1 |
 | 실제 기체의 물성표 (Nuri의 기체는 이상 기체만 있음) | `BraytonCycleGasTurbineWithCustomComponents` | 1 |
 | 탐침 블록이 읽는 부품과 값이 자료에 없음 | `CircuitBreakerWithProbeBlock` | 1 |
-| 걸음이 약 1e-7 s로 작아 끝나지 않음 (원인 확인 전) | `GammaStirlingEngine` | 1 |
 | 자체 부품의 모드 차트 (modechart) | `MassOnCartUsingAnIdealHardStop` | 1 |
 | 신호와 회로를 함께 풀 때 정상 상태의 풀이가 수렴하지 않음 | `NonlinearInductor` | 1 |
 | 상태 기계 (Stateflow)를 옮기지 않음 | `OxygenConcentrator` | 1 |
 | 예제가 고른 MOSFET 포트 구성 | `ParameterizedMOSFET` | 1 |
 | 본문을 읽을 수 없는 Simscape Electrical·Battery 부품 | `SimpleMotorArmatureWindingFault` | 1 |
-| 시작 순간의 회로 식 (2상 유체의 조임과 관)을 풀지 못함 | `TwoPhaseFluidRefrigeration` | 1 |
 | 자체 부품의 시간 지연 (delay) | `VariableTransportDelay` | 1 |
 
-- 푸는 데 1분이 넘는 예제 (첫 번역 시간이 들어 있음): `PEMFuelCellSystem` (44분), `HydraulicFluidWarmingDueToLosses` (295 s),
+- 푸는 데 1분이 넘는 예제 (첫 번역 시간이 들어 있음): `PEMFuelCellSystem` (29분), `FluidVaporizationInPipe` (279 s), `TwoPhaseFluidRefrigeration` (226 s),
+  `GammaStirlingEngine` (168 s), `HydraulicFluidWarmingDueToLosses` (295 s),
   `AircraftEnvironmentalControlSystem` (292 s), `PEMElectrolysisSystem` (264 s), `VehicleHVACSystem` (107 s),
   `MedicalVentilatorWithLungModel` (264 s), `PneumaticActuatorWithHumidity` (약 140 s), `EngineCoolingSystem` (120 s),
   `PneumaticActuationCircuit` (88 s), `BuildingVentilation` (78 s).
 - `PEMElectrolysisSystem`의 차이 9.99e-5는 기준 1e-4의 바로 안쪽이다.
+- `Camshaft`, `InterfacingRotationalAndTranslationalCarOnSlope`는 일정한 신호를 부품의 값 (`input_values`)으로 바꾸고, 시작 속도와 비틀림은
+  정답의 첫 값을 쓴다.

@@ -84,13 +84,14 @@ function evaluate!(residual, jacobian, crank::SliderCrank, view, point, mode)
     crank_node = port_node(view, 1)
     slider_node = port_node(view, 2)
     row = view.internals[1]
-    torque_N_m = internal(point, view, 1)
+    angular_acceleration_rad_s2 = internal(point, view, 1)
     ratio_m_rad = slider_crank_ratio(crank, state(point, view, 1))
     force_N = slider_crank_force(crank, view, point, ratio_m_rad)
 
     # 두 포트의 유입 토크와 힘을 각 절점 보존식에 더한다.
-    add_flow!(residual, view, 1, torque_N_m)
-    add_jacobian!(jacobian, crank_node, row, 1.0)
+    add_flow!(residual, view, 1, crank.crank_inertia_kg_m2 * angular_acceleration_rad_s2 - ratio_m_rad * force_N)
+    add_jacobian!(jacobian, crank_node, row, crank.crank_inertia_kg_m2)
+    add_jacobian!(jacobian, crank_node, slider_node, -ratio_m_rad * crank.slider_damping_N_s_m)
     add_flow!(residual, view, 2, force_N)
     add_jacobian!(jacobian, slider_node, slider_node, crank.slider_damping_N_s_m)
 
@@ -101,12 +102,10 @@ function evaluate!(residual, jacobian, crank::SliderCrank, view, point, mode)
 end
 
 function state_derivatives!(dx, crank::SliderCrank, view, point, mode)
-    torque_N_m = internal(point, view, 1)
     angular_velocity_rad_s = state(point, view, 2)
     ratio_m_rad = slider_crank_ratio(crank, state(point, view, 1))
-    force_N = slider_crank_force(crank, view, point, ratio_m_rad)
     dx[view.states[1]] = angular_velocity_rad_s
-    dx[view.states[2]] = (torque_N_m + ratio_m_rad * force_N) / crank.crank_inertia_kg_m2
+    dx[view.states[2]] = internal(point, view, 1)
     dx[view.states[3]] = ratio_m_rad * angular_velocity_rad_s
     dx[view.states[4]] = across(point, view, 2)
     return nothing

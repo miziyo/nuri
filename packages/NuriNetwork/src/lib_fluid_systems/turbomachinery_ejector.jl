@@ -40,7 +40,7 @@ struct EjectorG <: Component
     area_a_m2::Float64
     area_b_m2::Float64
     area_s_m2::Float64
-    gas::GasProperties{PerfectGas}
+    gas::GasProperties
 end
 
 # 노즐 유량의 저유량 매끈함 폭 δ [-] (PC 탐침: 거꾸로 푼 δ가 0.996e-3~1.002e-3).

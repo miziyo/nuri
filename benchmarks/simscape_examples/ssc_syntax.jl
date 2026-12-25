@@ -421,8 +421,10 @@ function read_section_items!(reader, kind)
     elseif kind == "connections"
         items = read_statements!(reader)
         return items
+    elseif kind == "modecharts"
+        return read_mode_charts!(reader)
     end
-    # annotations의 자리 (Side)만 쓴다. 나머지 (modecharts, setup)는 글로 남긴다.
+    # annotations의 자리 (Side)만 쓴다. 나머지 (setup)는 글로 남긴다.
     start = reader.position
     depth = 1
     while depth > 0
@@ -438,6 +440,81 @@ function read_section_items!(reader, kind)
         end
     end
     return Any[reader.tokens[start:reader.position-2]]
+end
+
+"한 모드 차트: 이름, 모드들 (이름, 들어갈 때의 값, 식), 전환들 (지나는 모드 이름들, 조건)."
+struct SscModeChart
+    name::String
+    modes::Vector{Any}
+    transitions::Vector{Any}
+end
+
+# `m = modechart modes … end transitions … end end`의 목록.
+function read_mode_charts!(reader)
+    charts = Any[]
+    while true
+        skip_newlines!(reader)
+        if accept!(reader, "end")
+            return charts
+        end
+        chart = SscModeChart(advance!(reader).text, Any[], Any[])
+        expect!(reader, "=")
+        skip_newlines!(reader)
+        expect!(reader, "modechart")
+        while true
+            skip_newlines!(reader)
+            if accept!(reader, "end")
+                break
+            elseif accept!(reader, "modes")
+                read_modes!(reader, chart.modes)
+            elseif accept!(reader, "transitions")
+                read_transitions!(reader, chart.transitions)
+            else
+                throw(ArgumentError(".ssc: 모드 차트의 '$(current(reader).text)'을 옮기지 않습니다"))
+            end
+        end
+        push!(charts, chart)
+    end
+end
+
+function read_modes!(reader, modes)
+    while true
+        skip_newlines!(reader)
+        if accept!(reader, "end")
+            return nothing
+        end
+        expect!(reader, "mode")
+        names = [token.text for token in read_line!(reader) if token.kind == :name]
+        entries, equations = Any[], Any[]
+        while true
+            skip_newlines!(reader)
+            if accept!(reader, "end")
+                break
+            elseif accept!(reader, "entry")
+                append!(entries, read_declarations!(reader))
+            else
+                expect!(reader, "equations")
+                append!(equations, read_statements!(reader))
+            end
+        end
+        foreach(name -> push!(modes, (name, entries, equations)), names)
+    end
+end
+
+# `A -> B -> C : 조건`.
+function read_transitions!(reader, transitions)
+    while true
+        skip_newlines!(reader)
+        if accept!(reader, "end")
+            return nothing
+        end
+        path = [advance!(reader).text]
+        while accept!(reader, "->")
+            push!(path, advance!(reader).text)
+        end
+        expect!(reader, ":")
+        push!(transitions, (path, read_expression!(reader)))
+    end
 end
 
 function read_declarations!(reader)

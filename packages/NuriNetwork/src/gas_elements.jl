@@ -19,7 +19,7 @@ struct ReservoirG <: Component
     reservoir_temperature_K::Float64
     temperature_input::Bool
     area_m2::Float64
-    gas::GasProperties{PerfectGas}
+    gas::GasProperties
 end
 
 function ReservoirG(; pressure_spec=:atmospheric, reservoir_pressure_Pa=101325, pressure_input=false,
@@ -90,7 +90,7 @@ end
     pressure_equation = pressure - reservoir_pressure_Pa
     # 식 2, 3: 포트 대류. 저장조 안의 전엔탈피는 나가는 유량의 운동 에너지를 더한다.
     reservoir_density = gas_density(gas, reservoir_temperature_K, reservoir_pressure_Pa)
-    inner_total_enthalpy = gas_enthalpy(gas, reservoir_temperature_K) +
+    inner_total_enthalpy = gas_enthalpy(gas, reservoir_temperature_K, reservoir_pressure_Pa) +
         (mass_flow / (component.area_m2 * reservoir_density))^2 / 2
     energy_equation, outlet_equation = gas_port_convection(gas, component.area_m2, pressure, temperature,
         mass_flow, energy_flow, outlet_temperature, inner_total_enthalpy)
@@ -150,7 +150,7 @@ struct FlowResistanceG <: Component
     nominal_density_kg_m3::Float64
     laminar_mass_flow_kg_s::Float64
     area_m2::Float64
-    gas::GasProperties{PerfectGas}
+    gas::GasProperties
 end
 
 function FlowResistanceG(; nominal_pressure_drop_Pa=1000, nominal_mass_flow_kg_s=0.1, nominal_density_kg_m3=0,
@@ -299,7 +299,7 @@ struct LocalRestrictionG <: Component
     area_m2::Float64
     discharge_coefficient::Float64
     laminar_pressure_ratio::Float64
-    gas::GasProperties{PerfectGas}
+    gas::GasProperties
     # 참이면 유량 식이 밸브 블록의 이상 노즐 식 (`nozzle_valve_flow`)이다. 밸브 작업 폴더만 켠다.
     nozzle_flow::Bool
 end
@@ -378,7 +378,7 @@ p_R − s Δp_R ≥ p_R/5가 되도록 s를 줄인다 (a_R은 현재 T_R의 음�
     velocity = internal(p, view, 11)
     velocity_step = step[view.internals[11]]
     # 현재 속도가 이미 크면 한 걸음에 그 두 배까지만 허용한다.
-    speed_limit = max(2 * gas_sound_speed(component.gas, internal(p, view, 8)), 2 * abs(velocity))
+    speed_limit = max(2 * gas_sound_speed(component.gas, internal(p, view, 8), internal(p, view, 7)), 2 * abs(velocity))
     next_velocity = velocity - velocity_step
     if abs(next_velocity) > speed_limit
         target = next_velocity > 0 ? speed_limit : -speed_limit
@@ -414,13 +414,13 @@ end
     end
     area_ratio = restriction_m2 / component.area_m2
     discharge = component.discharge_coefficient
-    specific_heat = gas_specific_heat(gas)
+    enthalpy_scale = gas_enthalpy_scale(gas)
 
     # 조임과 포트 쪽의 밀도, 조임의 음속.
     density_a = gas_density(gas, port_temperature_a, pressure_a)
     density_b = gas_density(gas, port_temperature_b, pressure_b)
     density_r = gas_density(gas, restriction_temperature, restriction_pressure)
-    sound_speed_r = gas_sound_speed(gas, restriction_temperature)
+    sound_speed_r = gas_sound_speed(gas, restriction_temperature, restriction_pressure)
 
     # 층류 압력차 Δp_lam = p̄ (1 − B_lam). 반복 중 p̄ ≤ p_min이면 p_min을 쓴다.
     average_pressure = (pressure_a + pressure_b) / 2
@@ -460,6 +460,7 @@ end
         sqrt(laminar_term) / turbulent_factor)
     if component.nozzle_flow
         # 밸브 블록: 속도 식 대신 이상 노즐 유량 식을 둔다. 속도, 조임 압력과 온도는 나머지 식이 정한다.
+        specific_heat = gas_specific_heat(gas)
         heat_ratio = specific_heat / (specific_heat - specific_gas_constant(gas.model))
         velocity_equation = (mass_flow - nozzle_valve_flow(pressure_a, pressure_b, density_a, density_b, heat_ratio,
             restriction_m2, component.area_m2, discharge, component.laminar_pressure_ratio)) /
@@ -483,12 +484,12 @@ end
     # 식 8~10 (전엔탈피, c_p로 나눈 K 단위): ht_R, ht_A, ht_B = ht_I.
     port_velocity_a = mass_flow / (discharge * density_a * component.area_m2)
     port_velocity_b = mass_flow / (discharge * density_b * component.area_m2)
-    restriction_equation = (gas_enthalpy(gas, restriction_temperature) + velocity^2 / 2 - inner_total_enthalpy) /
-        specific_heat
-    port_equation_a = (gas_enthalpy(gas, port_temperature_a) + port_velocity_a^2 / 2 - inner_total_enthalpy) /
-        specific_heat
-    port_equation_b = (gas_enthalpy(gas, port_temperature_b) + port_velocity_b^2 / 2 - inner_total_enthalpy) /
-        specific_heat
+    restriction_equation = (gas_enthalpy(gas, restriction_temperature, restriction_pressure) + velocity^2 / 2 - inner_total_enthalpy) /
+        enthalpy_scale
+    port_equation_a = (gas_enthalpy(gas, port_temperature_a, pressure_a) + port_velocity_a^2 / 2 - inner_total_enthalpy) /
+        enthalpy_scale
+    port_equation_b = (gas_enthalpy(gas, port_temperature_b, pressure_b) + port_velocity_b^2 / 2 - inner_total_enthalpy) /
+        enthalpy_scale
     stamp_dual_rows!(residual, jacobian, view.internals, columns,
         (flow_equation, balance_equation, energy_a, energy_b, outlet_a, outlet_b, recovery_equation,
             restriction_equation, port_equation_a, port_equation_b, velocity_equation))
@@ -501,7 +502,7 @@ end
 
 부피 V [m³]의 기체 압력 p와 온도 T (상태)를 둔다. 절점 이름 순서는 (A, B, C, D 중 쓰는 포트, 열 포트 H)다.
 모든 기체 포트의 압력은 p다. 열 포트 H의 온도는 T이고 H에서 들어오는 열유량은 Q다.
-완전 기체 (ρ = p/(Z R T), h = h_ref + c_p (T − T_ref))에서 들어오는 유량의 합 Σṁ, 에너지 유량의 합 ΣΦ에 대해
+완전 기체에서 (표로 준 기체는 `gas_volume_slopes`) 들어오는 유량의 합 Σṁ, 에너지 유량의 합 ΣΦ에 대해
 - 질량: ṗ V ρ/p − Ṫ V ρ/T = Σṁ,
 - 에너지: ṗ V (h/(Z R T) − 1) + Ṫ V ρ (c_p − h/T) = ΣΦ + Q다.
 각 포트의 대류는 체적실 전엔탈피 ht_I = h(T) + (ṁ/(S ρ))²/2를 쓴다.
@@ -512,7 +513,7 @@ struct ConstantVolumeChamberG <: Component
     areas_m2::Vector{Float64}
     initial_pressure_Pa::Float64
     initial_temperature_K::Float64
-    gas::GasProperties{PerfectGas}
+    gas::GasProperties
 end
 
 function ConstantVolumeChamberG(; volume_m3=1e-3, port_count=1, area_A_m2=0.01, area_B_m2=0.01,
@@ -580,7 +581,7 @@ end
     chamber_pressure_Pa = state(point, view, 1)
     chamber_temperature_K = state(point, view, 2)
     chamber_density = gas_density(gas, chamber_temperature_K, chamber_pressure_Pa)
-    chamber_enthalpy = gas_enthalpy(gas, chamber_temperature_K)
+    chamber_enthalpy = gas_enthalpy(gas, chamber_temperature_K, chamber_pressure_Pa)
     internals = view.internals
     for k in 1:chamber_port_count(component)
         mass_port = 2 * k - 1
@@ -622,19 +623,13 @@ end
 """
     gas_chamber_rates(gas, volume_m3, pressure_Pa, temperature_K, mass_inflow_kg_s, energy_inflow_W)
 
-완전 기체 체적실의 (ṗ [Pa/s], Ṫ [K/s])를 2 × 2 선형식으로 푼다.
-[Vρ/p, −Vρ/T; V (h/(Z R T) − 1), Vρ (c_p − h/T)] [ṗ; Ṫ] = [Σṁ; ΣΦ + Q].
+기체 체적실의 (ṗ [Pa/s], Ṫ [K/s])를 2 × 2 선형식으로 푼다.
+V [∂ρ/∂p, ∂ρ/∂T; ∂(ρu)/∂p, ∂(ρu)/∂T] [ṗ; Ṫ] = [Σṁ; ΣΦ + Q] (`gas_volume_slopes`).
 첫 행은 m = ρV, 둘째 행은 U = (ρh − p)V의 시간 미분이다.
 """
 function gas_chamber_rates(gas::GasProperties, volume_m3, pressure_Pa, temperature_K, mass_inflow_kg_s,
         energy_inflow_W)
-    model = gas.model
-    density = gas_density(gas, temperature_K, pressure_Pa)
-    enthalpy = gas_enthalpy(gas, temperature_K)
-    mass_p = volume_m3 * density / pressure_Pa
-    mass_T = -volume_m3 * density / temperature_K
-    energy_p = volume_m3 * (enthalpy / (specific_gas_constant(model) * temperature_K) - 1)
-    energy_T = volume_m3 * density * (model.specific_heat_J_kgK - enthalpy / temperature_K)
+    mass_p, mass_T, energy_p, energy_T = volume_m3 .* gas_volume_slopes(gas.model, temperature_K, pressure_Pa)
     determinant = mass_p * energy_T - mass_T * energy_p
     pressure_rate = (energy_T * mass_inflow_kg_s - mass_T * energy_inflow_W) / determinant
     temperature_rate = (mass_p * energy_inflow_W - energy_p * mass_inflow_kg_s) / determinant

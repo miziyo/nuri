@@ -68,7 +68,7 @@ struct CompressorG <: Component
     mechanical_efficiency::Float64
     area_a_m2::Float64
     area_b_m2::Float64
-    gas::GasProperties{PerfectGas}
+    gas::GasProperties
 end
 
 function CompressorG(; parameterization=:analytical, design_speed_rpm=10000, design_pressure_ratio=7.5,
@@ -146,7 +146,7 @@ struct TurbineG <: Component
     reference_temperature_K::Float64
     area_a_m2::Float64
     area_b_m2::Float64
-    gas::GasProperties{PerfectGas}
+    gas::GasProperties
 end
 
 const TURBINE_FLOW_SMOOTHING = 1e-3
@@ -213,7 +213,7 @@ struct FanG <: Component
     orientation::Float64
     area_a_m2::Float64
     area_b_m2::Float64
-    gas::GasProperties{PerfectGas}
+    gas::GasProperties
 end
 
 function FanG(; nominal_flow_rate_m3_s=0.12, nominal_pressure_Pa=5400, nominal_efficiency=0.4, maximum_pressure_Pa=6400,
@@ -347,7 +347,7 @@ struct PositiveDisplacementCompressorG <: Component
     mechanical_efficiency::Float64
     area_a_m2::Float64
     area_b_m2::Float64
-    gas::GasProperties{PerfectGas}
+    gas::GasProperties
 end
 
 function PositiveDisplacementCompressorG(; displacement_m3_rev=130e-6, thermodynamic_model=:polytropic,

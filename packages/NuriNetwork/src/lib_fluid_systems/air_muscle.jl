@@ -85,7 +85,7 @@ struct AirMuscleActuatorG <: Component
     stop_damping_N_s_m::Float64
     initial_pressure_Pa::Float64
     initial_temperature_K::Float64
-    gas::GasProperties{PerfectGas}
+    gas::GasProperties
 end
 
 function AirMuscleActuatorG(; braid_length_m=0.65, turn_count=4.7, thickness_m=7.5e-4, initial_length_m=0.575,

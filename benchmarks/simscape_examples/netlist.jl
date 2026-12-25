@@ -113,7 +113,8 @@ function read_block_line!(blocks, path, line)
 end
 
 # 값의 글을 읽는다. 이미 계산한 값이 ` = ` 뒤에 있으면 그것을 쓴다. 숫자가 아니면 nothing이다.
-function try_value(text, names, folder)
+# 계산한 값은 기본 작업 공간 `workspace`로 구한 것이다. 식의 이름을 마스크가 다른 값으로 가리면 식을 다시 계산한다.
+function try_value(text, names, folder; workspace=names)
     found = match(DATA_FILE_PATTERN, text)
     if found !== nothing
         values = read_table(joinpath(folder, something(found[2], found[3])))
@@ -127,6 +128,9 @@ function try_value(text, names, folder)
     end
     equal = findlast(" = ", text)
     candidates = isnothing(equal) ? [text] : [text[last(equal)+1:end], text[1:first(equal)-1]]
+    if length(candidates) == 2 && is_masked(candidates[2], names, workspace)
+        reverse!(candidates)
+    end
     for candidate in candidates
         try
             return evaluate_expression(candidate, names)
@@ -137,6 +141,14 @@ function try_value(text, names, folder)
         end
     end
     return nothing
+end
+
+# 식에 나오는 이름 가운데 마스크의 값이 기본 작업 공간의 값과 다른 것이 있는지 본다.
+function is_masked(expression, names, workspace)
+    return any(eachmatch(r"(?<![\w.])[A-Za-z]\w*", expression)) do found
+        name = found.match
+        haskey(names, name) && haskey(workspace, name) && !isequal(names[name], workspace[name])
+    end
 end
 
 """
@@ -171,13 +183,17 @@ function physical_value(netlist, block, text)
     elseif (found = match(r"^(true|false) = [01]$", body)) !== nothing
         value = found[1] == "true"
     else
-        value = try_value(body, block_names(netlist, block.path), netlist.folder)
+        value = try_value(body, block_names(netlist, block.path), netlist.folder; netlist.workspace)
         if !isnothing(value)
             value = to_si(value, unit)
         end
     end
     return PhysicalValue(value, target, priority, text)
 end
+
+# 마스크의 초기화 코드가 만드는 값. 코드는 자료에 없어서 뜻으로 정했다. 실린더의 안지름 D는 피스톤 면적 A에서 나온다.
+const MASK_CODE_VALUES = Dict(
+    "ActuationCircuitWithCustomPneumaticComponents/Double-Acting Pneumatic Actuator" => ("D" => "2*sqrt(A/pi)"))
 
 # 블록이 볼 수 있는 이름: 기본 작업 공간과 바깥 마스크의 매개변수. 안쪽 마스크가 바깥 것을 가린다.
 function block_names(netlist, path)
@@ -192,10 +208,14 @@ function block_names(netlist, path)
     end
     inner = copy(names)
     for (key, text) in mask.parameters
-        value = try_value(text, names, netlist.folder)
+        value = try_value(text, names, netlist.folder; netlist.workspace)
         if !isnothing(value)
             inner[key] = value
         end
+    end
+    if haskey(MASK_CODE_VALUES, outer)
+        name, text = MASK_CODE_VALUES[outer]
+        inner[name] = try_value(text, inner, netlist.folder)
     end
     return inner
 end

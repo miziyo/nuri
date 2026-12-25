@@ -35,7 +35,9 @@ function find_steady_start!(rhs, x, t_end; ranges=())
             accepted = all(isfinite, trial) && try_steady_rate!(trial_rate, rhs, trial, ranges)
             if accepted
                 small = all(abs.(step) .<= STEADY_START_TOLERANCE .* (abs.(trial) .+ maximum(abs, trial) .* 1e-6 .+ 1e-12))
-                growth = clamp(sqrt(sum(abs2, rate) / max(sum(abs2, trial_rate), floatmin(Float64))), 0.5, 5.0)
+                # 미분이 정확히 0이면 이미 정상 상태다. 0/0을 피하고 간격만 키워 끝낸다.
+                growth = all(iszero, trial_rate) ? 5.0 :
+                    clamp(sqrt(sum(abs2, rate) / max(sum(abs2, trial_rate), floatmin(Float64))), 0.5, 5.0)
                 copyto!(x, trial)
                 copyto!(rate, trial_rate)
                 if small && pseudo_step_s >= t_end

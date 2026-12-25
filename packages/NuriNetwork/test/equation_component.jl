@@ -181,6 +181,27 @@ import NuriNetwork: EquationComponent, LocalView, NetworkPoint, evaluate!, compo
         @test (value, slope) == (2.0, 0.25)
     end
 
+    @testset "10. 상태만 있는 비선형 제약식: 직교 좌표의 진자" begin
+        # 같은 진자를 각도로 적은 식과 견준다. 길이 제약 x² + y² = l²를 두 번 미분해야 장력 F가 나온다.
+        shared = Dict("m" => 1.0, "l" => 1.0, "d" => 0.1, "g" => 9.81)
+        cartesian = EquationComponent(; ports=String[], parameters=shared, variables=Dict("F" => 0.0),
+            states=Dict("x" => 1.0, "y" => 0.0, "u" => 0.0, "v" => 0.0), outputs=Dict("angle" => "atan2(x, -y)", "tension" => "F"),
+            equations=["der(x) == u", "der(y) == v", "m*der(u) == -(x/l)*F - d*u", "m*der(v) == -(y/l)*F - m*g - d*v",
+                "x^2 + y^2 == l^2"])
+        polar = EquationComponent(; ports=String[], parameters=shared, states=Dict("theta" => pi / 2, "omega" => 0.0),
+            outputs=Dict("angle" => "theta", "tension" => "m*l*omega^2 + m*g*cos(theta)"),
+            equations=["der(theta) == omega", "m*l*der(omega) == -m*g*sin(theta) - l*d*omega"])
+        _, outputs = solve_parts(("cartesian", cartesian), ("polar", polar); t_end=5.0, n_steps=50)
+        @test maximum(abs, outputs[1, :] .- outputs[3, :]) < 1e-7
+        @test maximum(abs, outputs[2, :] .- outputs[4, :]) < 1e-6
+        # 일차 제약과 대수 미지수가 있는 식은 바꾸지 않는다.
+        states = Dict("x" => 1.0, "y" => 2.0)
+        for text in ("x == 2*y", "x^2 == F", "der(x) == y")
+            node = NuriNetwork.read_expression(text)
+            @test NuriNetwork.differentiate_constraints([node], states, Dict{String, Any}(), Dict{String, Any}()) == [node]
+        end
+    end
+
     @testset "8. 케이스 파일의 글로 같은 부품을 만든다" begin
         params = Dict{String, Any}("name" => "net", "type" => "physical_network", "component" => [
             Dict{String, Any}("name" => "C1", "type" => "equation_component", "nodes" => ["a", "ground"],

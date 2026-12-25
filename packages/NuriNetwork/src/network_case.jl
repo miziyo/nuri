@@ -36,7 +36,7 @@ const WORM_GEAR_KEYS = (;
 const NETWORK_COMPONENT_TYPES = (
     equation_component=(EquationComponent, (ports=:ports, parameters=:parameters, states=:states, variables=:variables,
         definitions=:definitions, flows=:flows, inputs=:inputs, outputs=:outputs, starts=:starts, equations=:equations,
-        separate_fluids=:separate_fluids)),
+        modes=:modes, transitions=:transitions, separate_fluids=:separate_fluids)),
     resistor=(Resistor, (R=:resistance_Ohm,)),
     capacitor=(Capacitor, (c=:capacitance_F, r=:series_resistance_Ohm, g=:parallel_conductance_S, vc=:initial_voltage_V)),
     inductor=(Inductor, (l=:inductance_H, r=:series_resistance_Ohm, g=:parallel_conductance_S, i_L=:initial_current_A)),
@@ -211,7 +211,10 @@ const NETWORK_COMPONENT_TYPES = (
         h_ref=:reference_enthalpy_J_kg, cp_ref=:specific_heat_J_kgK, mu_ref=:dynamic_viscosity_Pa_s,
         k_ref=:thermal_conductivity_W_mK, T_min=:minimum_temperature_K, T_max=:maximum_temperature_K,
         p_min=:minimum_pressure_Pa, p_max=:maximum_pressure_Pa, T_atm=:atmospheric_temperature_K,
-        p_atm=:atmospheric_pressure_Pa, Mach_rev=:reversal_mach)),
+        p_atm=:atmospheric_pressure_Pa, Mach_rev=:reversal_mach, gas_spec=:gas_model, T_TLU=:temperatures_K,
+        p_TLU=:pressures_Pa, h_TLU=:enthalpies_J_kg, cp_TLU=:specific_heats_J_kgK, mu_TLU=:viscosities_Pa_s,
+        k_TLU=:conductivities_W_mK, rho_TLU=:densities_kg_m3, s_TLU=:entropies_J_kgK, beta_TLU=:bulk_moduli_Pa,
+        alpha_TLU=:expansion_coefficients_1_K)),
     reservoir_g=(ReservoirG, (pressure_spec=:pressure_spec, reservoir_pressure=:reservoir_pressure_Pa,
         pressure_input=:pressure_input, reservoir_temperature=:reservoir_temperature_K,
         temperature_input=:temperature_input, area_A=:area_m2)),
@@ -1015,7 +1018,7 @@ function network_component_from_params(params; mixture=requests_moist_air_mixtur
                 :wall_type, :cross_section, :power_spec, :volumetric_flow_conditions, :temperature_spec,
                 :humidity_spec, :trace_gas_spec, :enthalpy_reference, :measurement_basis, :moisture_trace_gas_source,
                 :moisture_source_spec, :moisture_temperature_spec, :trace_gas_temperature_spec, :energy_spec,
-                :density_measure, :vapor_fraction_spec) ||
+                :density_measure, :vapor_fraction_spec, :gas_model) ||
                 (constructor === SaturationPropertiesSensor2P && key === :energy_measure) ||
                 (constructor in (PressureTemperatureSensorTL, PressureTemperatureSensorG, PressureTemperatureSensorMA,
                     PressureInternalEnergySensor2P) &&
@@ -1036,16 +1039,23 @@ function network_component_from_params(params; mixture=requests_moist_air_mixtur
     return component
 end
 
-# input_filter [s]는 입력이 있는 모든 부품에 줄 수 있는 키다. 주면 입력을 1차 필터에 통과시킨다.
+# 입력이 있는 모든 부품에 줄 수 있는 키다. input_filter [s]는 입력을 1차 필터에 통과시킨다.
+# input_values는 입력 신호 대신 쓰는 일정한 값이다 (SI). 그러면 부품에 입력 포트가 없다.
+const INPUT_WRAPPER_KEYS = ("input_filter", "input_values")
+
 function filtered_component_from_params(params; mixture=requests_moist_air_mixture(params))
-    if !haskey(params, "input_filter")
+    keys_given = filter(key -> haskey(params, key), INPUT_WRAPPER_KEYS)
+    if isempty(keys_given)
         return network_component_from_params(params; mixture)
+    elseif length(keys_given) > 1
+        throw(ArgumentError("input_filter and input_values cannot be used together"))
     end
-    component = network_component_from_params(filter(entry -> first(entry) != "input_filter", params); mixture)
+    key = only(keys_given)
+    component = network_component_from_params(filter(entry -> first(entry) != key, params); mixture)
     if !isa(component, Component)
-        throw(ArgumentError("input_filter does not support composite components"))
+        throw(ArgumentError("$key does not support composite components"))
     end
-    return FilteredInputs(component, params["input_filter"])
+    return key == "input_filter" ? FilteredInputs(component, params[key]) : FixedInputs(component, params[key])
 end
 
 # input_nodes와 output_nodes는 신호 번호의 차례로 적은 절점 이름이다. 빈 이름은 절점이 아니라 블록의 신호로 남는다.

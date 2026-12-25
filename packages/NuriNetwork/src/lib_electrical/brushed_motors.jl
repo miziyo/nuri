@@ -68,6 +68,26 @@ function dc_motor_rated_parameters(rated_power_W, rated_speed_rad_s, no_load_spe
 end
 
 """
+    dc_motor_rated_current_parameters(rated_power_W, rated_speed_rad_s, no_load_speed_rad_s, voltage_V, no_load_current_A)
+
+Rated load·speed 매개변수화에서 감쇠 대신 무부하 전류 i₀를 줄 때 (R, k, B)를 구한다. 무부하 때 V = R i₀ + k ω₀와
+k i₀ = B ω₀, 정격 때 (k/R)(V − k ω_r) = T_r + B ω_r다. 세 식에서 k² 항이 지워져
+k = T_r ω₀ V/(T_r ω₀² + i₀ V (ω₀ − ω_r))다.
+"""
+function dc_motor_rated_current_parameters(rated_power_W, rated_speed_rad_s, no_load_speed_rad_s, voltage_V, no_load_current_A)
+    if rated_speed_rad_s >= no_load_speed_rad_s
+        throw(ArgumentError("rated speed must be less than no-load speed"))
+    elseif no_load_current_A <= 0
+        throw(ArgumentError("no_load_current_A must be positive"))
+    end
+    rated_torque_N_m = rated_power_W / rated_speed_rad_s
+    constant = rated_torque_N_m * no_load_speed_rad_s * voltage_V /
+        (rated_torque_N_m * no_load_speed_rad_s^2 + no_load_current_A * voltage_V * (no_load_speed_rad_s - rated_speed_rad_s))
+    resistance_Ohm = (voltage_V - constant * no_load_speed_rad_s) / no_load_current_A
+    return resistance_Ohm, constant, constant * no_load_current_A / no_load_speed_rad_s
+end
+
+"""
     EEDCMotor(; field_type=:permanent_magnet, parameterization=:equivalent_circuit, armature_resistance_Ohm=3.9,
               armature_inductance_H=12e-6, constant_spec=:back_emf, back_emf_constant_V_s_rad=0.072e-3·30/π,
               torque_constant_N_m_A=6.876e-4, stall_torque_N_m=0.24e-3, no_load_speed_rad_s=19100·π/30,
@@ -85,7 +105,8 @@ Simscape Electrical DC Motor다. 포트는 (+, −, C, R)이고, 권선 계자 (
 
 매개변수화 (`:equivalent_circuit`, `:stall_torque`, `:rated_load`)는 영구 자석에만 쓴다.
 `dc_motor_stall_parameters`, `dc_motor_rated_parameters`를 본다. `damping_spec=:no_load_current`는 등가 회로에서
-무부하 전류 i₀ (전압 V_m)로 ω₀ = (V_m − R i₀)/k, B = k i₀/ω₀를 쓴다. 열 포트와 고장은 없다.
+무부하 전류 i₀ (전압 V_m)로 ω₀ = (V_m − R i₀)/k, B = k i₀/ω₀를 쓴다. `:rated_load`에서는 정격 전압의 무부하 전류를
+써서 `dc_motor_rated_current_parameters`로 구한다. 열 포트와 고장은 없다.
 """
 struct EEDCMotor <: Component
     wound::Bool
@@ -120,8 +141,8 @@ function EEDCMotor(; field_type=:permanent_magnet, parameterization=:equivalent_
     if wound && parameterization != :equivalent_circuit
         throw(ArgumentError("wound field supports only :equivalent_circuit"))
     end
-    if damping_spec == :no_load_current && parameterization != :equivalent_circuit
-        throw(ArgumentError("damping_spec=:no_load_current needs parameterization=:equivalent_circuit"))
+    if damping_spec == :no_load_current && parameterization == :stall_torque
+        throw(ArgumentError("damping_spec=:no_load_current needs parameterization=:equivalent_circuit or :rated_load"))
     end
     if parameterization == :equivalent_circuit
         resistance_Ohm = ee_positive_parameter(armature_resistance_Ohm, :armature_resistance_Ohm)
@@ -136,6 +157,14 @@ function EEDCMotor(; field_type=:permanent_magnet, parameterization=:equivalent_
         resistance_Ohm, constant = dc_motor_stall_parameters(ee_positive_parameter(stall_torque_N_m, :stall_torque_N_m),
             ee_positive_parameter(no_load_speed_rad_s, :no_load_speed_rad_s),
             ee_positive_parameter(rated_voltage_V, :rated_voltage_V), damping)
+    elseif parameterization == :rated_load && damping_spec == :no_load_current
+        if no_load_voltage_V != rated_voltage_V
+            throw(ArgumentError("no_load_voltage_V must equal rated_voltage_V for :rated_load"))
+        end
+        resistance_Ohm, constant, damping = dc_motor_rated_current_parameters(
+            ee_positive_parameter(rated_power_W, :rated_power_W), ee_positive_parameter(rated_speed_rad_s, :rated_speed_rad_s),
+            ee_positive_parameter(no_load_speed_rad_s, :no_load_speed_rad_s),
+            ee_positive_parameter(rated_voltage_V, :rated_voltage_V), ee_positive_parameter(no_load_current_A, :no_load_current_A))
     elseif parameterization == :rated_load
         resistance_Ohm, constant = dc_motor_rated_parameters(ee_positive_parameter(rated_power_W, :rated_power_W),
             ee_positive_parameter(rated_speed_rad_s, :rated_speed_rad_s),
@@ -147,7 +176,7 @@ function EEDCMotor(; field_type=:permanent_magnet, parameterization=:equivalent_
     if damping_spec == :no_load_current && wound
         throw(ArgumentError("damping_spec=:no_load_current needs a permanent magnet field"))
     end
-    if damping_spec == :no_load_current
+    if damping_spec == :no_load_current && parameterization == :equivalent_circuit
         current_A = ee_nonnegative_parameter(no_load_current_A, :no_load_current_A)
         voltage_V = ee_positive_parameter(no_load_voltage_V, :no_load_voltage_V)
         speed_rad_s = (voltage_V - resistance_Ohm * current_A) / constant

@@ -8,7 +8,7 @@
 """
 @inline function isentropic_entropy_difference(gas, T_1, p_1, T_2, p_2)
     difference = gas_entropy(gas, T_1, p_1) - gas_entropy(gas, T_2, p_2)
-    return difference * gas.atmospheric_temperature_K / gas_specific_heat(gas)
+    return difference * gas.atmospheric_temperature_K / gas_enthalpy_scale(gas)
 end
 
 """
@@ -37,11 +37,11 @@ P는 ṁ = 0에서 기울기가 끊긴다 (Simscape도 사건 없이 가른다).
         pressure_b)
     if mass_flow > 0
         inlet_velocity = mass_flow / (area_a_m2 * gas_density(gas, inlet_temperature_a, pressure_a))
-        inlet_total_enthalpy = gas_enthalpy(gas, inlet_temperature_a) + inlet_velocity^2 / 2
+        inlet_total_enthalpy = gas_enthalpy(gas, inlet_temperature_a, pressure_a) + inlet_velocity^2 / 2
         power = mass_flow * (inner_total_enthalpy - inlet_total_enthalpy)
     elseif mass_flow < 0
         inlet_velocity = mass_flow / (area_b_m2 * gas_density(gas, inlet_temperature_b, pressure_b))
-        inlet_total_enthalpy = gas_enthalpy(gas, inlet_temperature_b) + inlet_velocity^2 / 2
+        inlet_total_enthalpy = gas_enthalpy(gas, inlet_temperature_b, pressure_b) + inlet_velocity^2 / 2
         power = -mass_flow * (inner_total_enthalpy - inlet_total_enthalpy)
     else
         power = zero(mass_flow)
@@ -113,7 +113,7 @@ struct PressureSourceG <: Component
     isentropic::Bool
     area_a_m2::Float64
     area_b_m2::Float64
-    gas::GasProperties{PerfectGas}
+    gas::GasProperties
 end
 
 function PressureSourceG(; source_type=:controlled, pressure_differential_Pa=0, power_spec=:isentropic,
@@ -174,7 +174,7 @@ struct FlowRateSourceG <: Component
     isentropic::Bool
     area_a_m2::Float64
     area_b_m2::Float64
-    gas::GasProperties{PerfectGas}
+    gas::GasProperties
 end
 
 function FlowRateSourceG(; source_type=:controlled, flow_type=:mass, mass_flow_kg_s=0, volumetric_flow_m3_s=0,
@@ -256,7 +256,7 @@ struct FlowRateSensorG <: Component
     actual_conditions::Bool
     standard_pressure_Pa::Float64
     standard_temperature_K::Float64
-    gas::GasProperties{PerfectGas}
+    gas::GasProperties
 end
 
 function FlowRateSensorG(; mass_flow=true, volumetric_flow=false, energy_flow=true,
@@ -341,7 +341,7 @@ p_A = p_B, T_A = T_B를 유지하며 A에서 B로 흐르는 질량 유량 ṁ과
 """
 struct MachNumberSensorG <: Component
     area_m2::Float64
-    gas::GasProperties{PerfectGas}
+    gas::GasProperties
 end
 
 MachNumberSensorG(; area_m2=0.01) = MachNumberSensorG(positive_liquid_parameter(area_m2, :area_m2), DEFAULT_GAS)
@@ -363,7 +363,7 @@ evaluate!(residual, jacobian, ::MachNumberSensorG, view, point, mode) =
     pressure_Pa = across(point, view, 1)
     temperature_K = across(point, view, 2)
     density = gas_density(gas, temperature_K, pressure_Pa)
-    sound_speed = gas_sound_speed(gas, temperature_K)
+    sound_speed = gas_sound_speed(gas, temperature_K, pressure_Pa)
     mach = abs(internal(point, view, 1)) / (density * sound_speed * component.area_m2)
     y[view.outputs[1]] = min(mach, 1.0)
     return nothing
@@ -381,7 +381,7 @@ struct PressureTemperatureSensorG <: Component
     gauge::Bool
     pressure::Bool
     temperature::Bool
-    gas::GasProperties{PerfectGas}
+    gas::GasProperties
 end
 
 function PressureTemperatureSensorG(; reference=:absolute, pressure=true, pressure_spec=:absolute,
@@ -443,7 +443,7 @@ struct ThermodynamicPropertiesSensorG <: Component
     reference_entropy_J_kgK::Float64
     reference_pressure_Pa::Float64
     reference_temperature_K::Float64
-    gas::GasProperties{PerfectGas}
+    gas::GasProperties
 end
 
 function ThermodynamicPropertiesSensorG(; enthalpy=false, density=true, specific_heat=false, entropy=false,
@@ -477,9 +477,9 @@ evaluate!(residual, jacobian, ::ThermodynamicPropertiesSensorG, view, point, mod
     entropy_offset = component.reference_entropy_J_kgK -
         gas_entropy(gas, component.reference_temperature_K, component.reference_pressure_Pa)
     values = (
-        gas_enthalpy(gas, temperature_K),
+        gas_enthalpy(gas, temperature_K, pressure_Pa),
         gas_density(gas, temperature_K, pressure_Pa),
-        gas_specific_heat(gas),
+        gas_specific_heat(gas, temperature_K, pressure_Pa),
         entropy_offset + gas_entropy(gas, temperature_K, pressure_Pa),
     )
     output = 0
@@ -502,7 +502,7 @@ end
 """
 struct TransportPropertiesSensorG <: Component
     measures::NTuple{4, Bool}
-    gas::GasProperties{PerfectGas}
+    gas::GasProperties
 end
 
 function TransportPropertiesSensorG(; dynamic_viscosity=true, kinematic_viscosity=false,
@@ -529,13 +529,13 @@ evaluate!(residual, jacobian, ::TransportPropertiesSensorG, view, point, mode) =
     gas = component.gas
     pressure_Pa = across(point, view, 1)
     temperature_K = across(point, view, 2)
-    viscosity = gas_dynamic_viscosity(gas)
-    conductivity = gas_conductivity(gas)
+    viscosity = gas_dynamic_viscosity(gas, temperature_K, pressure_Pa)
+    conductivity = gas_conductivity(gas, temperature_K, pressure_Pa)
     values = (
         viscosity,
         viscosity / gas_density(gas, temperature_K, pressure_Pa),
         conductivity,
-        gas_specific_heat(gas) * viscosity / conductivity,
+        gas_prandtl(gas, temperature_K, pressure_Pa),
     )
     output = 0
     for k in 1:4

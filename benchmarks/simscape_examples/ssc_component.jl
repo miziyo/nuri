@@ -66,6 +66,8 @@ mutable struct SscInstance
     children::Vector{SscInstance}
     passed::Set{String}         # 하위 부품이 값을 정하는 출력 포트
     targets::Set{String}        # 시작값을 꼭 지키는 변수 (priority.high)
+    modes::Vector{String}
+    transitions::Vector{String}
 end
 
 "`.ssc` 파일을 찾는 폴더들과 읽은 파일의 기억, 합칠 마디 짝의 목록이다."
@@ -456,6 +458,8 @@ function evaluate_call(expression, environment)
         return derivative_text!(environment.instance, evaluate_node(arguments[1], environment))
     elseif name == "tablelookup"
         return lookup_text!(environment.instance, arguments, environment)
+    elseif name == "delay"
+        return delay_text(arguments, environment)
     elseif name == "value"
         unit = evaluate_node(arguments[2], environment)
         value = evaluate_node(arguments[1], environment)
@@ -473,6 +477,16 @@ function evaluate_call(expression, environment)
     end
     builtin = builtin_function(name, values)
     return builtin === nothing ? call_function(name, values, environment) : builtin
+end
+
+# delay(식, 지연 시간, History = 시작 전의 값, MaximumDelay = 최대 지연).
+function delay_text(arguments, environment)
+    named = Dict(argument.args[1].args[1] => evaluate_node(argument.args[2], environment)
+        for argument in arguments if argument.kind == :named)
+    operand, delay = (evaluate_node(argument, environment) for argument in arguments if argument.kind != :named)
+    maximum_delay = get(named, "MaximumDelay", delay)
+    parts = haskey(named, "History") ? [operand, delay, maximum_delay, named["History"]] : [operand, delay, maximum_delay]
+    return SscText("delay($(join(value_text.(parts), ", ")))")
 end
 
 # 유효 범위 밖의 점을 다시 채우는 Simscape 내장 함수. 모든 점이 유효하면 표를 그대로 돌려준다.
@@ -674,7 +688,7 @@ end
 # 부품에 줄 값: 이름 => 값, `이름.priority` 같은 키는 시작값의 뜻만 바꾼다.
 function build_instance(library, file, path, overrides)
     environment = SscEnvironment(Dict{String, Any}("#functions" => file.functions, "#imports" => file.imports), nothing, Ref{Any}())
-    instance = SscInstance(path, library, environment, [], Dict(), Dict(), Dict(), Set(), Dict(), Dict(), Dict(), [], 0, [], Set(), Set())
+    instance = SscInstance(path, library, environment, [], Dict(), Dict(), Dict(), Set(), Dict(), Dict(), Dict(), [], 0, [], Set(), Set(), [], [])
     environment = SscEnvironment(environment.names, nothing, instance)
     instance.environment = environment
     collect_sections!(instance, file, environment, overrides)
@@ -694,12 +708,14 @@ function collect_sections!(instance, file, environment, overrides)
     # 포트의 개수처럼 뒤에 적은 매개변수를 쓰는 선언이 있어 매개변수를 먼저 읽는다.
     walk_sections!(instance, file.sections, environment, overrides, nothing)
     walk_sections!(instance, file.sections, environment, overrides, later)
-    order = Dict("branches" => 1, "connections" => 2, "equations" => 3)
+    order = Dict("branches" => 1, "connections" => 2, "equations" => 3, "modecharts" => 4)
     for (section, scope) in sort!(later; by=entry -> order[first(entry).kind])
         if section.kind == "branches"
             foreach(item -> add_branch!(instance, item, scope), section.items)
         elseif section.kind == "connections"
             foreach(item -> add_connection!(instance, item, scope), section.items)
+        elseif section.kind == "modecharts"
+            foreach(chart -> add_mode_chart!(instance, chart, scope), section.items)
         else
             foreach(pair -> add_equation!(instance, pair...), statement_equations(instance, section.items, scope))
         end
@@ -728,14 +744,15 @@ function walk_sections!(instance, sections, environment, overrides, later)
             if position <= length(items)
                 walk_sections!(instance, items[position < length(items) ? position + 1 : position], environment, overrides, later)
             end
-        elseif kind in ("branches", "connections", "equations")
+        elseif kind in ("branches", "connections", "equations", "modecharts")
             push!(later, (section, environment))
         elseif kind == "annotations"
             read_sides!(instance, section.items[1])
         elseif kind in SSC_DECLARATIONS
             # 온도의 차이인 매개변수 (Conversion = relative)는 섭씨의 0도를 더하지 않는다.
             values = contains(section.attributes, "relative") ? difference_values(overrides) : overrides
-            foreach(item -> declare_member!(instance, kind, item, environment, values), section.items)
+            member_kind = kind == "variables" && contains(section.attributes, "Event=true") ? "event_variables" : kind
+            foreach(item -> declare_member!(instance, member_kind, item, environment, values), section.items)
         else
             throw(ArgumentError(".ssc: '$kind' 절은 옮기지 않습니다"))
         end
@@ -776,6 +793,8 @@ function declare_member!(instance, kind, item, environment, overrides)
         end
     elseif kind == "intermediates"
         declare_lazy!(instance.environment, item, :definition)
+    elseif kind == "event_variables"
+        return nothing    # 모드에 들어갈 때 값을 받는다 (`add_mode_chart!`).
     elseif kind == "nodes"
         path = evaluate_node_type(item.value, environment)
         names[name] = map_value(path) do suffix, type
@@ -1030,6 +1049,56 @@ function branch_equations(instance, items, environment)
     return [(choose_value(condition, combine_values("-", a...), combine_values("-", b...)), 0.0) for (a, b) in zip(yes, no)]
 end
 
+"""
+    add_mode_chart!(instance, chart, environment)
+
+모드 차트를 식 부품의 모드와 전환으로 바꾼다. 모드마다 다른 식은 모드 번호로 고르는 식 하나로 모은다.
+`A -> B -> C`처럼 순간만 지나는 모드 B는 그 식 `속도 == 값`을 전환의 속도로 쓴다. 속도가 일정한 값으로 묶이는 모드로
+들어가는 전환도 속도를 그 값에 맞춘다.
+"""
+function add_mode_chart!(instance, chart, environment)
+    if !isempty(instance.modes)
+        throw(ArgumentError(".ssc: 모드 차트는 하나만 옮깁니다"))
+    end
+    modes = Dict(mode[1] => mode for mode in chart.modes)
+    passing = Set(name for (path, _) in chart.transitions for name in path[2:end-1])
+    append!(instance.modes, first.(chart.modes))
+    flow_texts = Set(chopprefix(text, "-") for texts in values(instance.flows) for text in texts)
+    # 모드의 식 `왼쪽 == 오른쪽`에서 오른쪽을 전환의 속도로 읽는다. 왼쪽이 흐름량이면 속도가 아니다.
+    function fixed_velocity(name, scope)
+        pairs = statement_equations(instance, modes[name][3], scope)
+        if length(pairs) != 1 || value_text(pairs[1][1]) in flow_texts || value_text(pairs[1][1]) ∉ keys(instance.starts)
+            return nothing
+        end
+        return value_text(pairs[1][2])
+    end
+    for (path, condition) in chart.transitions
+        velocity = nothing
+        for name in path[2:end]
+            entries = Dict{String, Any}(entry.target.args[1] => evaluate_node(entry.value, environment) for entry in modes[name][2])
+            found = fixed_velocity(name, SscEnvironment(entries, environment, instance))
+            velocity = found === nothing ? velocity : found
+        end
+        text = "$(path[1]) -> $(path[end]): $(value_text(evaluate_node(condition, environment)))"
+        push!(instance.transitions, velocity === nothing ? text : "$text; velocity = $velocity")
+    end
+    lasting = [k for (k, mode) in enumerate(chart.modes) if mode[1] ∉ passing]
+    combined = nothing
+    for k in reverse(lasting)
+        gaps = [combine_values("-", pair...) for pair in statement_equations(instance, chart.modes[k][3], environment)]
+        if combined !== nothing && length(gaps) != length(combined)
+            throw(ArgumentError(".ssc: 모드마다 식의 수가 다릅니다"))
+        end
+        combined = combined === nothing ? gaps : choose_value.(Ref(SscText("mode == $k")), gaps, combined)
+    end
+    if length(lasting) == 1
+        # 속도를 맞추는 순간에는 이 식을 끈다. Nuri는 `mode`가 있는 식을 끈다.
+        combined = [SscText("mode > 0 ? $(value_text(gap)) : 0") for gap in combined]
+    end
+    foreach(gap -> add_equation!(instance, gap, 0.0), combined)
+    return nothing
+end
+
 function add_equation!(instance, left, right)
     push!(instance.equations, "$(value_text(left)) == $(value_text(right))")
     return nothing
@@ -1073,6 +1142,9 @@ const PART_TABLES = ("states", "variables", "starts", "definitions", "flows", "p
 
 # 부품들의 이름 앞에 번호를 붙여 한 부품으로 모은다. 마지막 부품 (바깥)의 이름은 그대로 둔다.
 function merge_parts(path, parts)
+    if any(part -> haskey(part.params, "modes"), parts)
+        throw(ArgumentError(".ssc: 모드가 있는 부품은 합치지 않습니다"))
+    end
     params = Dict{String, Any}("type" => "equation_component", "ports" => String[], "equations" => String[],
         "outputs" => Dict{String, String}(), (key => Dict{String, Any}() for key in PART_TABLES)...)
     nodes = String[]
@@ -1198,6 +1270,9 @@ function own_part(instance)
             outputs["$(terminal.name).$variable"] = name * ending
         end
     end
+    if !isempty(instance.modes)
+        outputs["internal_mode_var_m__"] = "mode"
+    end
     # 압력 차가 유량 × |유량|에 비례하면 유량 0에서 기울기가 없다. 대수 미지수인 유량은 작은 값에서 풀이를 시작한다.
     variables = Dict(name => start == 0 && startswith(name, "mdot") ? FLOW_GUESS_KG_S : start
         for (name, start) in instance.starts if name ∉ instance.states)
@@ -1214,6 +1289,9 @@ function own_part(instance)
         "definitions" => instance.definitions, "flows" => Dict(flow => replace(join(texts, " + "), "+ -" => "- ")
             for (flow, texts) in instance.flows),
         "parameters" => Dict(name => case_table(table) for (name, table) in instance.tables), "outputs" => outputs)
+    if !isempty(instance.modes)
+        params["modes"], params["transitions"] = instance.modes, instance.transitions
+    end
     return SscPart(instance.path, params, nodes, sort!(collect(keys(outputs))))
 end
 

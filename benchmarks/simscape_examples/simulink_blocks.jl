@@ -565,7 +565,8 @@ function compare_library!(builder, block, port)
     end
 end
 
-# 연속 PID: P + I/s + D N s/(s + N). Ideal 형식은 P가 I와 D에도 곱해진다.
+# 연속 PID: P + I/s + D N s/(s + N). Ideal 형식은 P (1 + I/s + D N s/(s + N))이고, P를 합 뒤에 곱한다. 그래서 적분기의
+# 처음 값과 되감기 (back-calculation)의 신호에도 P가 곱해진다.
 function pid_library!(builder, block, port)
     text(key) = get(block.parameters, key, "")
     if text("TimeDomain") != "Continuous-time"
@@ -580,11 +581,9 @@ function pid_library!(builder, block, port)
     P = contains(controller, "P") ? value("P") : 0.0
     integral = contains(controller, "I") ? value("I") : 0.0
     derivative = contains(controller, "D") ? value("D") : 0.0
-    if text("Form") == "Ideal"
-        integral, derivative = P * integral, P * derivative
-    end
+    ideal = text("Form") == "Ideal"
     error = only(source_signal(builder, block.path, 1))
-    parts = [signal_block!(builder, "$name P", "gain", [error]; k=P)]
+    parts = [signal_block!(builder, "$name P", "gain", [error]; k=ideal ? 1.0 : P)]
     if derivative != 0
         N = value("N")
         push!(parts, signal_block!(builder, "$name D", "state_space", [error]; A=[[-N]], B=[1.0], C=[-derivative * N^2],
@@ -603,7 +602,10 @@ function pid_library!(builder, block, port)
             xl=value("LowerIntegratorSaturationLimit")) : (;)
         push!(parts, signal_block!(builder, "$name I", "integrator", [rate]; x0=value("InitialConditionForIntegrator"), limits...))
     end
-    signal_block!(builder, raw, "sum", parts; signs=fill(1, length(parts)))
+    total = signal_block!(builder, ideal ? "$name total" : raw, "sum", parts; signs=fill(1, length(parts)))
+    if ideal
+        signal_block!(builder, raw, "gain", [total]; k=P)
+    end
     if limited
         signal_block!(builder, name, "saturation", ["$raw:1"]; upper_limit=value("UpperSaturationLimit"),
             lower_limit=value("LowerSaturationLimit"))

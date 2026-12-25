@@ -99,21 +99,28 @@ end
 
 # 변수의 크기가 기본 절대 허용 오차 1e-8보다 작은 예제. 전기화학 전지의 물질량은 1e-10 mol까지 줄어든다.
 const SMALL_QUANTITY_TOLERANCES = Dict("BatteryCellWithCustomElectrochemicalDomain" => 1e-11,
-    "AircraftEnvironmentalControlSystem" => 1e-9, "BoilingWaterin2PDomain" => 1e-4)
+    "AircraftEnvironmentalControlSystem" => 1e-9, "BoilingWaterin2PDomain" => 1e-4, "PEMFuelCellSystem" => 1e-7)
 
 # 기본 상대 허용 오차 1e-8로는 유량이 0에 가까운 조임을 지날 때 걸음이 1 ns 밑으로 줄어 끝나지 않는 예제.
 # 1e-7과 1e-6의 답이 서로 1e-6 안에서 같다.
 # 항공기 공조는 거꾸로 줄여야 한다. 1e-8에서는 물의 양이 2.3e-4 다르고 1e-9에서는 5.2e-5 다르다.
-# 끓는 물은 뚜껑이 물의 압축성 때문에 약 2 kHz로 떤다. 1e-5에서는 이 떨림을 50초 내내 따라가 사건이 10만 번을 넘는다.
-# 정답도 1e-3으로 풀어 떨림을 따라가지 않은 값이다.
+# 끓는 물은 뚜껑이 물의 압축성 때문에 약 2 kHz로 떤다. 멈춤 장치의 감쇠는 벽 쪽으로 갈 때만 있어서, 뚜껑이 떠오르는
+# 속도 (1e-4 m/s)보다 작은 떨림은 줄지 않는다. 1e-5에서는 이 떨림을 계속 따라가 사건이 10만 번을 넘는다.
+# 1e-4에서는 적분기가 떨림을 지운다. 정답 (1e-8)에서도 처음 몇 초 뒤에는 떨림이 없다.
+# 수격은 1e-8에서 짧은 압력 봉우리의 값이 1.3 %까지 다르고 1e-9에서 0.13 % 안이다.
+# 연료 전지는 1e-8에서 44분, 1e-7에서 29분 걸린다. 정답을 1e-6으로 풀었으므로 1e-7이면 충분하다.
 const RELATIVE_TOLERANCES = Dict("EngineCoolingSystem" => 1e-7, "AircraftEnvironmentalControlSystem" => 1e-9,
-    "BoilingWaterin2PDomain" => 1e-4)
+    "BoilingWaterin2PDomain" => 1e-4, "PEMFuelCellSystem" => 1e-7,
+    "WaterHammerEffect" => 1e-9)
 
 # 신호를 처음부터 회로와 함께 푸는 예제. 회로에서 나온 신호가 같은 회로로 돌아온다.
 # HydraulicFluidWarmingDueToLosses: 시작 순간의 식에 답이 둘 있다 (감압 밸브 앞의 압력 0.2 MPa와 1.06 MPa).
 # 신호를 따로 풀면 Simscape와 다른 답에서 시작해 압력이 21 % 다르다. 나머지는 신호를 따로 풀면 매우 느리다.
 const JOINT_SIGNAL_EXAMPLES = ("HydraulicFluidWarmingDueToLosses", "PEMElectrolysisSystem", "PEMFuelCellSystem",
     "VehicleHVACSystem", "AircraftEnvironmentalControlSystem")
+
+# 일정한 신호가 움직임을 바로 정하는 예제. 신호를 부품의 값으로 바꾸어 푼다.
+const FIXED_INPUT_EXAMPLES = ("Camshaft", "InterfacingRotationalAndTranslationalCarOnSlope")
 
 """
     run_example(folder; relative_tolerance=1e-8, absolute_tolerance=1e-8) -> NamedTuple
@@ -126,7 +133,8 @@ function run_example(folder; relative_tolerance=nothing, absolute_tolerance=noth
     relative_tolerance = something(relative_tolerance, get(RELATIVE_TOLERANCES, netlist.model, 1e-8))
     absolute_tolerance = something(absolute_tolerance, get(SMALL_QUANTITY_TOLERANCES, netlist.model, 1e-8))
     reference = read_reference(joinpath(folder, "$(netlist.model).ref.csv"))
-    builder = build_case(netlist, reference.names, reference.values[1, :]; inline_signals)
+    builder = build_case(netlist, reference.names, reference.values[1, :]; inline_signals,
+        fixed_inputs=netlist.model in FIXED_INPUT_EXAMPLES)
     maximum_step = min(something(tryparse(Float64, netlist.settings["MaxStep"]), Inf), get(MAXIMUM_STEPS_S, netlist.model, Inf))
     case = case_dictionary(builder; t_end=reference.times[end] - reference.times[1], n_steps=length(reference.times) - 1,
         relative_tolerance, absolute_tolerance, maximum_step)

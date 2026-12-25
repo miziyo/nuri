@@ -3,7 +3,7 @@
 # 신호를 회로망 안의 마디로 두면 센서에서 신호 블록을 지나 원천으로 돌아오는 대수 고리를 회로 식과 함께 푼다.
 
 is_custom_block(block) = haskey(block.parameters, "#ssc") && (!isempty(block.library) || block.type == "SimscapeComponentBlock") &&
-    !startswith(block.parameters["#ssc"], "foundation.") && !startswith(block.library, r"fl_lib/|ee_lib/|sdl_lib/|nesl_utility/|batt_lib/|fluids_lib/|SimscapeFluids_lib/")
+    !startswith(block.parameters["#ssc"], "foundation.") && !startswith(block.library, r"fl_lib/|ee_lib/|sdl_lib/|nesl_utility/|batt_lib/|batteryecm_lib/|fluids_lib/|SimscapeFluids_lib/")
 
 # 신호를 회로망 안에서 풀 라이브러리 부품: 기억이 없는 신호 함수, 전기·열·기계의 센서와 조절 원천.
 const INLINE_LIBRARY = r"^foundation\.(signal\.(functions|sources\.constant|nonlinear|lookup_tables\.(one|two)_dimensional$)|(electrical|thermal|mechanical)\.(sources\.controlled|sensors)|mechanical\.(rotational|translational)\.(sources|sensors))"
