@@ -1,0 +1,43 @@
+# 180° 꺾인 관 (square_bend.toml)의 가운데를 자른 2D 흐름. 안쪽 벽 옆의 칸만 두 번 나눈다. 약 1분 걸리는 `[wall_refinement]`의 예제다.
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/thin_bend.toml
+[case]
+name = "thin_bend"
+solver = "flow3d"
+
+[fluid]
+viscosity = 1.5e-5      # m²/s
+
+[geometry]
+step = "examples/openfoam_tutorials/shapes/thin_bend.step"
+
+[[port]]
+name = "inlet"
+faces = ["inlet.side.left"]
+type = "inflow"
+velocity = 10.0
+profile = "uniform"
+
+[[port]]
+name = "outlet"
+faces = ["outlet.side.left"]
+type = "pressure"
+
+# 두께 방향의 두 면
+[symmetry]
+faces = ["inlet.start", "bend.side.low", "outlet.start", "inlet.end", "bend.side.high", "outlet.end"]
+
+[turbulence]
+intensity = 0.05
+mixing_length = 0.005
+
+[grid]
+type = "uniform"
+cell_size = 3.125e-3
+
+# 흐름은 안쪽 벽에서 떨어진다. 떨어지기 전의 느린 층이 칸 하나보다 얇으므로 그 벽의 옆만 나눈다.
+[wall_refinement]
+levels = 2
+faces = ["bend.side.inner"]
+
+[time]
+steady_tolerance = 1e-3

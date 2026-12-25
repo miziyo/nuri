@@ -13,30 +13,32 @@ k와 ε은 관 유동의 평균쯤에서 시작한다. 들어오는 흐름에 �
 function start_turbulence!(simulation, intensity, mixing_length, is_standard::Bool=false, is_shear_stress::Bool=false)
     grid, cuts = simulation.grid, simulation.cuts
     h = grid.h
-    solved = simulation.poisson.levels[1].inverse_diagonal
+    level = simulation.refined
     distance = fill(-1.0, array_size(grid))
     free_cells = CartesianIndex{3}[]
     wall_cells = Tuple{CartesianIndex{3}, NTuple{3, Float64}, NTuple{3, Float64}}[]
+    halo_wall_cells = empty(wall_cells)
     for cell in interior_cells(grid)
-        if solved[cell] == 0
+        if !has_pressure(simulation.poisson, cell)
             continue
         end
         pairs = ntuple(d -> (cuts.distance[cell, d], cuts.distance[cell + unit_offset(d), d]), 3)
         mean_distance = sum(sum, pairs) / 6
         # 중심이 벽 속에 있는 칸도 열린 면이 있으면 유체다.
         distance[cell] = max(mean_distance, SMALLEST_CELL_GAP * h)
-        if mean_distance >= WALL_LAYER_CELLS * h
+        is_solved_here = level === nothing || level.is_own[cell]
+        if mean_distance >= WALL_LAYER_CELLS * h && is_solved_here
             push!(free_cells, cell)
             # SST는 벽까지의 정확한 거리를 쓴다. 먼 칸의 `mean_distance`는 어림값이다.
             if is_shear_stress && mean_distance > (WALL_REACH_CELLS - 1) * h
                 distance[cell] = max(wall_distance(simulation.region, cell_center(grid, cell), WALL_REACH_CELLS * h), WALL_LAYER_CELLS * h)
             end
         end
-        if mean_distance < FRICTION_VELOCITY_CELLS * h
+        if mean_distance < FRICTION_VELOCITY_CELLS * h && (level === nothing || level.is_near[cell])
             slope = map(pair -> pair[2] - pair[1], pairs)
             normal = scale3(slope, 1 / max(norm3(slope), 1e-6 * h))
             sample = add3(cell_center(grid, cell), scale3(normal, WALL_SAMPLE_CELLS * h - mean_distance))
-            push!(wall_cells, (cell, normal, sample))
+            push!(is_solved_here ? wall_cells : halo_wall_cells, (cell, normal, sample))
         end
     end
     speed, length_scale = simulation.reference_velocity, simulation.reference_length
@@ -49,10 +51,15 @@ function start_turbulence!(simulation, intensity, mixing_length, is_standard::Bo
         end
     end
     pockets = side_pockets(grid, cuts)
+    near_cells = cells_near_fluid(cuts.distance, h)
+    if level !== nothing
+        filter!(index -> level.is_near[index[1], index[2], index[3]], pockets)
+        filter!(cell -> level.is_near[cell], near_cells)
+    end
     pocket_velocity = fill(NaN, (array_size(grid)..., 3))
     pocket_velocity[pockets] .= 0.0
     model = TurbulenceModel(intensity, mixing_length, k, epsilon, copy(k), copy(epsilon), zeros(array_size(grid)), zeros(array_size(grid)), zeros(array_size(grid)), distance,
-                            free_cells, cells_near_fluid(cuts.distance, h), wall_cells, side_areas(grid, cuts), fill(simulation.nu, (array_size(grid)..., 3, 3)), fill(simulation.nu, (array_size(grid)..., 3)),
+                            free_cells, near_cells, wall_cells, halo_wall_cells, side_areas(grid, cuts), fill(simulation.nu, (array_size(grid)..., 3, 3)), fill(simulation.nu, (array_size(grid)..., 3)),
                             [], copy(simulation.u), (cuts.aperture .> 0) .| (cuts.distance .> 0), area_jumps(grid, simulation.region, cuts),
                             flux_shares(cuts.aperture), zeros(array_size(grid)..., 3, 3),
                             pockets, pocket_velocity, is_standard, is_shear_stress ? FrequencyModel(array_size(grid)) : nothing, nothing, nothing)
@@ -65,6 +72,14 @@ function start_turbulence!(simulation, intensity, mixing_length, is_standard::Bo
         epsilon[distance .> 0] .= calm.epsilon
     end
     simulation.turbulence = model
+    if level !== nothing && level.finer !== nothing
+        start_turbulence!(level.finer, intensity, mixing_length, is_standard, false)
+        if calm !== nothing
+            is_fluid = level.finer.turbulence.wall_distance .> 0
+            level.finer.turbulence.k[is_fluid] .= calm.k
+            level.finer.turbulence.epsilon[is_fluid] .= calm.epsilon
+        end
+    end
     foreach(close_outside!, simulation.openings)
     match_frequency!(model, model.frequency)
     update_viscosity!(simulation, model)
@@ -340,7 +355,9 @@ function measure_flux!(model::TurbulenceModel, simulation)
         end
     end
     subtract_frame_flux!(model.flux, simulation.rotating_frame)
+    take_finer_flux!(model.flux, simulation.refined)
     share_flux!(model)
+    balance_border_flux!(model, simulation.refined)
     mix_pockets!(model, simulation.u)
     return nothing
 end
@@ -470,10 +487,42 @@ end
 지금 속도, k, ε에서 마찰 속도, 벽 층의 k와 ε, ν_t, 면 사이의 점성을 구한다.
 """
 function update_viscosity!(simulation, model::TurbulenceModel)
+    if simulation.refined !== nothing
+        return update_refined_viscosity!(simulation, model)
+    end
+    update_cell_viscosity!(simulation, model)
+    return update_face_viscosity!(simulation, model)
+end
+
+# 칸마다의 ν_t와, 벽 층의 마찰 속도와 ε
+function update_cell_viscosity!(simulation, model::TurbulenceModel)
+    settle_wall_layer!(simulation, model, model.wall_cells)
+    settle_wall_layer!(simulation, model, model.halo_wall_cells)
+    fill_port_turbulence!(simulation, model)
+    if model.frequency === nothing
+        h = simulation.grid.h
+        Threads.@threads for cell in model.free_cells
+            k, epsilon = model.k[cell], model.epsilon[cell]
+            cmu = model.is_standard ? LOG_LAYER_CMU : realizable_cmu(strain_measures(simulation.u, cell, h), k / epsilon)
+            model.eddy_viscosity[cell] = cmu * k^2 / epsilon
+        end
+    else
+        update_frequency!(simulation, model, model.frequency)
+    end
+    for (opening, entries) in zip(simulation.openings, model.inlets), (outer, inner, _, _) in entries
+        is_entering = brings_turbulence(opening.port) && inlet_speed(simulation, opening) > 0
+        model.eddy_viscosity[outer] = is_entering ? LOG_LAYER_CMU * model.k[outer]^2 / max(model.epsilon[outer], floatmin()) :
+                                      model.eddy_viscosity[inner]
+    end
+    return model
+end
+
+# 벽 근처의 칸 `cells`에서 마찰 속도와 벽 응력을 구하고, 벽에서 1칸 안의 ε과 ν_t를 벽 법칙으로 정한다.
+function settle_wall_layer!(simulation, model::TurbulenceModel, cells)
     nu = simulation.nu
     h = simulation.grid.h
     floor_speed = 1e-4 * simulation.reference_velocity
-    Threads.@threads for (cell, normal, sample) in model.wall_cells
+    Threads.@threads for (cell, normal, sample) in cells
         speed = law_speed(simulation, model.frequency, normal, sample, sliding_speed(simulation, normal, sample))
         scale, stress = wall_scales(speed, WALL_SAMPLE_CELLS * h, max(model.k[cell], floor_speed^2), nu)
         model.friction_velocity[cell] = max(scale, floor_speed)
@@ -491,22 +540,6 @@ function update_viscosity!(simulation, model::TurbulenceModel)
             end
         end
     end
-    fill_port_turbulence!(simulation, model)
-    if model.frequency === nothing
-        Threads.@threads for cell in model.free_cells
-            k, epsilon = model.k[cell], model.epsilon[cell]
-            cmu = model.is_standard ? LOG_LAYER_CMU : realizable_cmu(strain_measures(simulation.u, cell, h), k / epsilon)
-            model.eddy_viscosity[cell] = cmu * k^2 / epsilon
-        end
-    else
-        update_frequency!(simulation, model, model.frequency)
-    end
-    for (opening, entries) in zip(simulation.openings, model.inlets), (outer, inner, _, _) in entries
-        is_entering = brings_turbulence(opening.port) && inlet_speed(simulation, opening) > 0
-        model.eddy_viscosity[outer] = is_entering ? LOG_LAYER_CMU * model.k[outer]^2 / max(model.epsilon[outer], floatmin()) :
-                                      model.eddy_viscosity[inner]
-    end
-    update_face_viscosity!(simulation, model)
     return model
 end
 
@@ -685,6 +718,11 @@ k와 ε을 한 단계 전진하고 점성을 새로 구한다. 대류와 확산�
 줄이지 않게 변화를 `transport_damping`만큼 줄인다 (정상 해는 같다). 그래서 두 값이 늘 양수다.
 """
 function advance_turbulence!(simulation, model::TurbulenceModel, dt::Real)
+    advance_scalars!(simulation, model, dt)
+    return update_viscosity!(simulation, model)
+end
+
+function advance_scalars!(simulation, model::TurbulenceModel, dt::Real)
     u, nu, h = simulation.u, simulation.nu, simulation.grid.h
     k_floor = 1e-10 * simulation.reference_velocity^2
     epsilon_floor = 1e-10 * simulation.reference_velocity^3 / simulation.reference_length
@@ -732,7 +770,7 @@ function advance_turbulence!(simulation, model::TurbulenceModel, dt::Real)
             @inbounds model.frequency.omega[cell] = model.frequency.omega_next[cell]
         end
     end
-    return update_viscosity!(simulation, model)
+    return model
 end
 
 # 이웃 칸과의 확산 계수의 합 (1/s)
@@ -795,8 +833,12 @@ end
 벽 법칙을 읽은 점의 y⁺ (벽 넓이의 가운데 값). `LOG_LAYER_START`보다 작으면 k-ε 모형의 정확도가 낮다.
 """
 function wall_y_plus(simulation)
-    values = sort([simulation.turbulence.friction_velocity[cell] for (cell, _, _) in simulation.turbulence.wall_cells])
-    return WALL_SAMPLE_CELLS * simulation.grid.h * values[cld(length(values), 2)] / simulation.nu
+    # 칸마다 칸 크기 × 마찰 속도와 벽 넓이. 넓이로 무게를 준 가운데 값을 읽는다.
+    values = sort([level.grid.h * level.turbulence.friction_velocity[cell] => level.grid.h^2
+                   for level in flow_levels(simulation) for (cell, _, _) in level.turbulence.wall_cells])
+    half = sum(last, values) / 2
+    middle = findfirst(>=(half * (1 - 1e-9)), cumsum(last.(values)))
+    return WALL_SAMPLE_CELLS * first(values[middle]) / simulation.nu
 end
 
 # 점 하나의 점성 (ν + ν_t). 검사 체적의 힘이 읽는다.

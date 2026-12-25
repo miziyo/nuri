@@ -43,9 +43,15 @@ end
 # 처음 상태로 돌아가 절반의 시간 단계로 다시 시작한다. 발산이 보일 때는 앞의 상태도 이미 나빠져 있어서 중간 상태로는 돌아가지 않는다.
 function restart_march!(simulation)
     march = current_march(simulation)
-    foreach(copyto!, marched_fields(simulation), march.start_fields)
-    for (opening, pressure) in zip(simulation.openings, last(march.start_fields))
-        opening.boundary_pressure = pressure
+    if is_refined(simulation) && march.cfl <= SMALLEST_MARCH_CFL
+        throw(ErrorException("internal flow with wall refinement diverged at t = $(simulation.time) s; use a smaller cell size"))
+    end
+    for level in flow_levels(simulation)
+        start_fields = current_march(level).start_fields
+        foreach(copyto!, marched_fields(level), start_fields)
+        for (opening, pressure) in zip(level.openings, last(start_fields))
+            opening.boundary_pressure = pressure
+        end
     end
     march.best_residual = Inf
     halve_march!(simulation, march)
@@ -56,10 +62,12 @@ end
 can_march(simulation) = false
 can_march(simulation::InternalFlowSimulation) = simulation.turbulence !== nothing && simulation.heat === nothing
 
-# 정상 해를 찾기 시작할 때 음해 전진을 켠다. `simulation.cfl`이 작으면 앞의 풀이를 쓴다.
+# 정상 해를 찾기 시작할 때 음해 전진을 켠다. `simulation.cfl`이 작으면 앞의 풀이를 쓴다. 벽 옆을 나눈 격자이면 모든 단계에서 켠다.
 function start_march!(simulation)
     if can_march(simulation) && simulation.cfl >= SMALLEST_MARCH_CFL
-        simulation.turbulence.march = ImplicitMarch(simulation, simulation.turbulence, simulation.cfl)
+        for level in flow_levels(simulation)
+            level.turbulence.march = ImplicitMarch(level, level.turbulence, simulation.cfl)
+        end
     end
     return nothing
 end
@@ -73,7 +81,9 @@ end
 stop_march!(simulation) = nothing
 function stop_march!(simulation::InternalFlowSimulation)
     if simulation.turbulence !== nothing
-        simulation.turbulence.march = nothing
+        for level in flow_levels(simulation)
+            level.turbulence.march = nothing
+        end
     end
     return nothing
 end
@@ -110,13 +120,21 @@ function halve_march!(simulation, march::ImplicitMarch)
     march.lowest_residual = Inf
     march.stalled_checks = 0
     if march.cfl < SMALLEST_MARCH_CFL
-        stop_march!(simulation)
+        if is_refined(simulation)
+            # 벽 옆을 나눈 격자는 음해 전진으로만 푼다.
+            march.cfl = SMALLEST_MARCH_CFL
+        else
+            stop_march!(simulation)
+        end
     end
     return nothing
 end
 
 # 한 단계 전진: 속도, 투영, 압력, k와 ε. 정상 해만 구하므로 두 번 전진하지 않는다.
 function march_step!(simulation, dt::Real)
+    if is_refined(simulation)
+        return march_levels!(simulation, dt)
+    end
     simulation.last_poisson_iterations = 0
     advance_stage!(simulation, simulation.u_next, dt)
     project_internal!(simulation, simulation.u_next)

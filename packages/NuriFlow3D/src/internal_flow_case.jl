@@ -19,6 +19,7 @@ const STANDARD_MODEL = "k_epsilon"
 const SHEAR_STRESS_MODEL = "k_omega_sst"
 const TURBULENCE_KEYS = Set(["model", "intensity", "energy", "mixing_length"])
 const SYMMETRY_KEYS = Set(["faces"])
+const WALL_REFINEMENT_KEYS = Set(["levels", "faces", "layer_cells", "boxes"])
 # 벽 법칙에서 로그 층이 시작하는 y⁺
 const LOG_LAYER_START = 30.0
 # 맥동 흐름의 한 주기에 쓰는 가장 적은 시간 단계 수
@@ -74,6 +75,9 @@ const ROTATING_ZONE_KEYS = Set(["center", "angular_velocity", "radius", "length"
   벽 사이의 폭에 칸이 `cells_across`개 (기본 16) 놓이게 칸 크기를 자리마다 정한다. `buffer_cells` (기본 4)는 크기가 다른
   칸 사이에 두는 겹 수다. `flow_refinement` ("auto", true, false)는 정상 해에서 속도가 급히 휘는 자리의 칸을 더 나눠
   다시 푼다 (넓은 곳을 지나는 제트). 정상 흐름에서 자동으로 켜진다. "auto"는 균일 격자의 칸이 너무 많을 때만 "octree"를 고른다.
+- `[wall_refinement]` (선택): 벽 옆의 칸만 더 가늘게 나눈다. `levels` (절반으로 나누는 횟수, 기본 2), `faces` (나눌 벽의 번호나 이름, 기본 모든 벽),
+  `layer_cells` (단계마다 벽에서 앞 단계 칸의 몇 배까지 나눌지, 기본 4), `[[wall_refinement.boxes]]` (벽과 관계없이 함께 나눌 상자, `lower`와 `upper`).
+  균일 격자에서 k-ε 난류의 정상 흐름에만 쓴다. 얇은 경계층이 벽에서 떨어지는 굽은 관 등에 필요하다.
 - `[time]`: `mode` ("auto", "steady", "transient"), `cfl`, `scheme` ("auto", "quick", "central", "bounded_quick"), `end_time` (s), `steady_tolerance`.
   "auto"는 `time_profile`이 있으면 "transient", 없으면 "steady"다.
   "steady"의 중간 상태는 실제 시간의 흐름이 아니다. 앞의 상태들을 섞어 정상 해로 건너뛴다 (`run_until_steady!`).
@@ -115,10 +119,14 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
     if zone !== nothing && (octree !== nothing || transient || !turbulence.model)
         throw(ArgumentError("[rotating_zone] works only for a steady turbulent flow on a uniform grid: set grid.type = \"uniform\", time.mode = \"steady\" and turbulence.model = \"$(STANDARD_MODEL)\""))
     end
+    refinement = wall_refinement_from_table(catalog, get(params, "wall_refinement", nothing))
+    if refinement !== nothing && (octree !== nothing || transient || heat !== nothing || !isempty(porous_zones) || initial_field !== nothing || adjustable_inflow)
+        throw(ArgumentError("[wall_refinement] works only for a steady turbulent flow on a uniform grid, without heat, porous zones, an initial field or a 1D circuit"))
+    end
     if octree === nothing
         simulation = InternalFlowSimulation(region, Float64(cell_size); turbulence=turbulence.model, turbulence_intensity=turbulence.intensity,
                                             turbulence_length=turbulence.mixing_length, standard_turbulence=turbulence.is_standard,
-                                            shear_stress_turbulence=turbulence.is_shear_stress, rotating_zone=zone, settings...)
+                                            shear_stress_turbulence=turbulence.is_shear_stress, rotating_zone=zone, refinement=refinement, settings...)
         if !isempty(porous_zones)
             add_porosity!(simulation, porous_zones)
         end
@@ -132,6 +140,11 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
         end
         push!(log, NuriCore.SettingDecision("grid.dims", simulation.grid.dims, :auto,
             "형상의 상자를 두 칸 넘게 넓혀 덮음. 유체가 지나는 면 $(sum(length, simulation.cuts.faces))개"))
+        if refinement !== nothing
+            levels = flow_levels(simulation)
+            text = join(["$(round(level.grid.h; sigdigits=4)) m 칸 $(length(cells))개" for (level, cells) in zip(levels, simulation.poisson.cells)], ", ")
+            push!(log, NuriCore.SettingDecision("wall_refinement.cells", sum(length, simulation.poisson.cells), :auto, "벽 옆을 나눈 뒤 유체가 있는 칸: $(text)"))
+        end
     else
         simulation = InternalOctreeSimulation(region, octree.tree; settings...)
     end
@@ -606,6 +619,21 @@ function symmetry_from_table(catalog::FaceCatalog, table, log::NuriCore.Decision
     numbers = NuriGeometry.face_numbers(catalog, table["faces"])
     push!(log, NuriCore.SettingDecision("symmetry.faces", table["faces"], :user, faces_text(catalog, numbers)))
     return numbers
+end
+
+# `[wall_refinement]` 표
+function wall_refinement_from_table(catalog::FaceCatalog, table)
+    if table === nothing
+        return nothing
+    end
+    unknown = sort([key for key in keys(table) if key ∉ WALL_REFINEMENT_KEYS])
+    if !isempty(unknown)
+        throw(ArgumentError("[wall_refinement] has unknown keys $(join(unknown, ", ")); available: $(join(sort(collect(WALL_REFINEMENT_KEYS)), ", "))"))
+    end
+    faces = haskey(table, "faces") ? FaceRegion(catalog, table["faces"]).numbers : nothing
+    corner(box, name) = ntuple(a -> Float64(box[name][a]), 3)
+    boxes = [(corner(box, "lower"), corner(box, "upper")) for box in get(table, "boxes", Any[])]
+    return WallRefinement(; levels=get(table, "levels", 2), faces=faces, layer_cells=get(table, "layer_cells", 4), boxes=boxes)
 end
 
 """
