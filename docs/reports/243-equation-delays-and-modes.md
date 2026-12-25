@@ -38,8 +38,9 @@
 | `BraytonCycleGasTurbineWithCustomComponents` | 1.9e-7 | 163 s |
 | `ParameterizedMOSFET` | 3.2e-13 | 35 s |
 | `InterpretingAngleDiscsOnCompliantShaft` | 2.7e-6 | 21 s |
+| `OpAmpCircuitDifferentiator` | 7.2e-5 | 37 s |
 
-추가 제품 없이 열리는 128개 가운데 116개가 맞고, 11개는 풀리지만 다르고, 1개는 아직 풀지 못한다.
+추가 제품 없이 열리는 128개 가운데 117개가 맞고, 10개는 풀리지만 다르고, 1개는 아직 풀지 못한다.
 
 ## 명세와 다른 점
 
@@ -55,6 +56,8 @@
   힘이나 토크 목표를 풀지 않는다.
 - `ConfiguringHardStopsPreloadedSpring`의 차이는 1.0에서 2.8e-3으로 줄었다. 남은 차이는 정답 쪽의 오차다. 감쇠 없는 진동의 위상을 정확한
   진동수 √(k/m)과 견주면 7초 동안 정답은 2.9e-3 rad, Nuri는 1.3e-3 rad (허용 오차 1e-10이면 5e-6 rad) 밀린다.
+- `OpAmpCircuitDifferentiator`는 허용 오차 1e-13으로 풀어야 맞는다. 기본값 1e-8에서는 Nuri의 출력이 7배 틀린다. Simscape는 1e-9로 풀어도 맞는다.
+  이런 회로에서 Nuri의 기본 허용 오차는 믿을 수 없다. 고치지 않았다.
 - 남은 예제: `OxygenConcentrator`는 상태 기계 (Stateflow)가 필요하다.
 
 ## 질문

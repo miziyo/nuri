@@ -23,8 +23,8 @@
 
 | 상태 | 수 |
 |---|---|
-| 맞음 | 116 |
-| 풀리지만 다름 | 11 |
+| 맞음 | 117 |
+| 풀리지만 다름 | 10 |
 | 아직 풀지 못함 | 1 |
 
 ## 맞음
@@ -110,6 +110,7 @@
 |  (`NonlinearBipolarTransistor`) | 7.0e-07 | 25/119 |  |
 | Nonlinear Electromechanical Circuit with Partitioning Solver (`NonlinearElectromechanicalCircuitWithPartitioningSolver`) | 1.0e-06 | 11/41 |  |
 | Nonlinear Inductor (`NonlinearInductor`) | 2.0e-06 | 38/53 |  |
+| Manage Block Data Sets with JSON Files (`OpAmpCircuitDifferentiator`) | 7.2e-05 | 16/34 |  |
 | Manage Block Data Sets with JSON Files (`OpAmpCircuitInvertingAmplifier`) | 2.4e-13 | 12/33 |  |
 | Manage Block Data Sets with JSON Files (`OpAmpCircuitNoninvertingAmplifier`) | 2.1e-12 | 12/33 |  |
 | Operating Point RLC Transient Response (`OperatingPointRLCTransientResponse`) | 5.3e-07 | 10/37 |  |
@@ -159,7 +160,6 @@
 | Engine Cooling System (`EngineCoolingSystem`) | 1.3e-04 | 원인을 아직 모름. Nuri의 허용 오차를 1e-7에서 1e-6으로 바꾸어도 차이가 같음 |
 | Gamma Stirling Engine (`GammaStirlingEngine`) | 6.1e-04 | 정답 쪽의 허용 오차 (1e-7)로 보임. Nuri를 1e-9와 1e-10으로 풀어도 차이가 같음 |
 | Medical Ventilator with Lung Model (`MedicalVentilatorWithLungModel`) | 6.4e-04 | 압축기가 켜지는 짧은 순간의 온도만 약 0.002 K 다름. 원인을 아직 모름 |
-| Manage Block Data Sets with JSON Files (`OpAmpCircuitDifferentiator`) | 7.0e+00 | 커패시터의 직렬 저항 1e-6 Ω이 상태의 작은 오차를 출력에서 키움 |
 | PEM Fuel Cell System (`PEMFuelCellSystem`) | 2.2e-04 | 정답을 허용 오차 1e-6으로 풀었음. 29분 걸림 |
 | Permanent Magnet Attached to Iron Wall (`PermanentMagnetOnWall`) | 9.2e-01 | 불안정한 평형에서 벗어나는 순간이 약 0.06초 다름. 자라는 비율은 같음 |
 | Water Hammer Effect (`WaterHammerEffect`) | 2.1e-04 | 온도의 6e-7 K. 허용 오차 1e-9로 풂 |
@@ -179,3 +179,5 @@
 - `Camshaft`, `InterfacingRotationalAndTranslationalCarOnSlope`는 일정한 신호를 부품의 값 (`input_values`)으로 바꾼다. 이 둘과
   `ConfiguringHardStopsPreloadedSpring`, `InterpretingAngleDiscsOnCompliantShaft`는 시작 속도와 길이에 정답의 첫 값을 쓴다. Nuri는 시작
   순간의 힘이나 토크 목표를 풀지 않는다.
+- `OpAmpCircuitDifferentiator`는 허용 오차 1e-13으로 푼다. 커패시터의 직렬 저항 1e-6 Ω이 상태의 작은 오차를 출력에서 키운다. 기본값 1e-8에서는
+  출력이 7배 다르다.
