@@ -1161,6 +1161,8 @@ case_table(table) = size(table, 1) == 1 || size(table, 2) == 1 ? Float64.(vec(ta
     [Float64.(table[row, :]) for row in axes(table, 1)]
 
 """
+    ordered_terminals(instance)
+
 포트를 Simscape의 L, R 차례로 늘어놓는다. L은 왼쪽 다음에 위, R은 오른쪽 다음에 아래다.
 같은 쪽에서는 선언한 차례를 지킨다.
 """
