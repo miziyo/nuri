@@ -19,6 +19,7 @@
 - **전동기 정격값** (`packages/NuriNetwork/src/lib_electrical/brushed_motors.jl`): DC Motor의 정격 부하 방식에서 감쇠 대신 무부하 전류를
   받는다. 저항, 역기전력 상수, 감쇠를 세 식에서 바로 구한다.
 - **예제 옮기기** (`benchmarks/simscape_examples/`): 자체 부품의 모드 표와 지연을 옮긴다. Probe 블록, Battery (무한 용량), DC Motor를 옮긴다.
+  PID 제어기의 Ideal 형식은 비례 이득을 합 뒤에 곱한다. 전에는 앞에서 곱해 되감기 신호와 적분기의 처음 값이 틀렸다.
 
 케이스 파일에는 새 키 `modes`, `transitions`, 기체 물성의 `gas_spec`과 표 (`T_TLU` 등), 식 안의 `delay`, `mode`만 늘었다. 전에 쓰던 케이스 파일은 그대로 읽는다.
 
@@ -33,6 +34,9 @@
 | `NonlinearInductor` | 2.0e-6 | 16 s |
 | `CircuitBreakerWithProbeBlock` | 1.5e-7 | 41 s |
 | `SimpleMotorArmatureWindingFault` | 1.3e-7 | 34 s |
+| `BraytonCycleGasTurbineWithCustomComponents` | 1.9e-7 | 163 s |
+
+추가 제품 없이 열리는 128개 가운데 114개가 맞고, 12개는 풀리지만 다르고, 2개는 아직 풀지 못한다.
 
 ## 명세와 다른 점
 

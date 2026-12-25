@@ -18,13 +18,14 @@
   신호 블록은 검증하지 않는다. 라이브러리의 `.ssc` 폴더를 환경 변수 `SIMSCAPE_LIBRARY`로 주어야 한다. 저장소에는 없다.
 - 보고서: `docs/reports/223-simscape-examples.md`, `docs/reports/228-simscape-custom-components.md`,
   `docs/reports/235-sampled-blocks-and-relay.md`, `docs/reports/236-input-steps-and-couplers.md`,
-  `docs/reports/237-moist-air-systems-and-linear-differences.md`, `docs/reports/238-varying-constraints.md`.
+  `docs/reports/237-moist-air-systems-and-linear-differences.md`, `docs/reports/238-varying-constraints.md`,
+  `docs/reports/243-equation-delays-and-modes.md`.
 
 | 상태 | 수 |
 |---|---|
-| 맞음 | 108 |
+| 맞음 | 114 |
 | 풀리지만 다름 | 12 |
-| 아직 풀지 못함 | 8 |
+| 아직 풀지 못함 | 2 |
 
 ## 맞음
 
@@ -35,6 +36,7 @@
 | Discrete-Time PWM Voltage Source (`AsynchronousPWMVoltageSource`) | 9.9e-13 | 9/78 |  |
 | Ball on a Slope (`BallOnSlope`) | 1.7e-07 | 27/52 |  |
 | Battery Cell with Custom Electrochemical Domain (`BatteryCellWithCustomElectrochemicalDomain`) | 9.3e-07 | 40/46 |  |
+| Brayton Cycle (Gas Turbine) with Custom Components (`BraytonCycleGasTurbineWithCustomComponents`) | 1.9e-07 | 103/209 |  |
 | Building Ventilation (`BuildingVentilation`) | 5.0e-06 | 61/116 | 2 |
 | Calculating Pi Using Colliding Masses (`CalculatingPiUsingCollidingMasses`) | 1.9e-08 | 8/40 |  |
 | Camshaft (`Camshaft`) | 6.6e-07 | 116/207 |  |
@@ -43,6 +45,7 @@
 | Cavitation in Two-Phase Fluid (`CavitationInTwoPhaseFluid`) | 2.0e-05 | 28/89 |  |
 | Choked Flow in Gas Orifice (`ChokedFlowInGasOrifice`) | 3.3e-10 | 17/42 |  |
 | Circuit Breaker (`CircuitBreaker`) | 1.5e-07 | 16/43 | 1 |
+| Circuit Breaker with Probe Block (`CircuitBreakerWithProbeBlock`) | 1.5e-07 | 15/33 | 1 |
 |  (`ClosedLoopCompressibility`) | 6.1e-06 | 22/63 |  |
 | A Comparison of the Mutual Inductor and Ideal Transformer Library Blocks (`CompareCircuits`) | 2.4e-07 | 58/198 |  |
 | Configuring Angle-Dependent Behavior in the Angle-Based Rotational Domain (`ConfiguringAngleDependentBrakeIrregularity`) | 5.2e-05 | 41/106 | 1 |
@@ -95,6 +98,7 @@
 | Lithium-Ion Battery Pack with Fault Using Arrays (`LithiumIonBatteryPackWithFaultUsingArrays`) | 8.6e-07 | 7/72 |  |
 | Lithium Pack Thermal Runaway (`LithiumPackThermalRunaway`) | 2.5e-07 | 26/115 |  |
 | Mask Workspace Variable in Variant Connector Block (`MaskWorkspaceVariableInVariantConnectorBlock`) | 0.0e+00 | 7/20 |  |
+| Mass on Cart Using an Ideal Hard Stop (`MassOnCartUsingAnIdealHardStop`) | 3.1e-07 | 16/33 |  |
 | Mass-Spring-Damper in Simulink and Simscape (`MassSpringDamperInSimulinkAndSimscape`) | 8.2e-07 | 6/22 |  |
 | Mass-Spring-Damper with Controller (`MassSpringDamperWithController`) | 6.4e-08 | 5/25 |  |
 | Mechanical Rotational System with Stick-Slip Motion (`MechanicalRotationalSystemWithStickSlipMotion`) | 7.7e-05 | 10/43 |  |
@@ -104,6 +108,7 @@
 |  (`MyResistorModel`) | 3.3e-13 | 7/25 |  |
 |  (`NonlinearBipolarTransistor`) | 7.0e-07 | 25/119 |  |
 | Nonlinear Electromechanical Circuit with Partitioning Solver (`NonlinearElectromechanicalCircuitWithPartitioningSolver`) | 1.0e-06 | 11/41 |  |
+| Nonlinear Inductor (`NonlinearInductor`) | 2.0e-06 | 38/53 |  |
 | Manage Block Data Sets with JSON Files (`OpAmpCircuitInvertingAmplifier`) | 2.4e-13 | 12/33 |  |
 | Manage Block Data Sets with JSON Files (`OpAmpCircuitNoninvertingAmplifier`) | 2.1e-12 | 12/33 |  |
 | Operating Point RLC Transient Response (`OperatingPointRLCTransientResponse`) | 5.3e-07 | 10/37 |  |
@@ -124,6 +129,7 @@
 | Shunt Motor (`ShuntMotor`) | 1.8e-07 | 16/78 |  |
 | Model a Simple Dehumidifier (`SimpleDehumidifier`) | 2.5e-06 | 26/188 |  |
 | Simple Mechanical System (`SimpleMechanicalSystem`) | 1.2e-06 | 23/73 |  |
+| Simple Motor Armature Winding Fault (`SimpleMotorArmatureWindingFault`) | 1.3e-07 | 18/42 |  |
 | Simscape Functions (`SimscapeFunctions`) | 8.2e-13 | 20/20 |  |
 | Small-Signal Bipolar Transistor (`SmallSignalBipolarTransistor`) | 5.8e-06 | 10/51 |  |
 | Solenoid (`Solenoid`) | 8.3e-06 | 14/108 |  |
@@ -134,6 +140,7 @@
 | Two-Phase Fluid Refrigeration (`TwoPhaseFluidRefrigeration`) | 3.3e-05 | 39/101 |  |
 | Ultracapacitor Energy Storage with Custom Component (`UltracapacitorEnergyStorageWithCustomComponent`) | 1.9e-07 | 13/28 |  |
 |  (`VanDerPolOscillatorWithOperatingPoint`) | 6.0e-05 | 11/40 |  |
+| Variable Transport Delay (`VariableTransportDelay`) | 2.0e-05 | 9/12 |  |
 | Variant Bounded Region in Electrical Circuit (`VariantBoundedRegionInElectricalCircuit`) | 6.2e-14 | 10/31 |  |
 | Variant Connector Block with Simscape Bus Block (`VariantConnectorBlockWithSimscapeBusBlock`) | 0.0e+00 | 6/26 |  |
 | Variant Leaf Region in Mechanical System (`VariantLeafRegionInMechanicalSystem`) | 1.1e-07 | 10/43 |  |
@@ -160,18 +167,12 @@
 
 | 필요한 것 | 예제 | 수 |
 |---|---|---|
-| 실제 기체의 물성표 (Nuri의 기체는 이상 기체만 있음) | `BraytonCycleGasTurbineWithCustomComponents` | 1 |
-| 탐침 블록이 읽는 부품과 값이 자료에 없음 | `CircuitBreakerWithProbeBlock` | 1 |
-| 자체 부품의 모드 차트 (modechart) | `MassOnCartUsingAnIdealHardStop` | 1 |
-| 신호와 회로를 함께 풀 때 정상 상태의 풀이가 수렴하지 않음 | `NonlinearInductor` | 1 |
 | 상태 기계 (Stateflow)를 옮기지 않음 | `OxygenConcentrator` | 1 |
-| 예제가 고른 MOSFET 포트 구성 | `ParameterizedMOSFET` | 1 |
-| 본문을 읽을 수 없는 Simscape Electrical·Battery 부품 | `SimpleMotorArmatureWindingFault` | 1 |
-| 자체 부품의 시간 지연 (delay) | `VariableTransportDelay` | 1 |
+| 온도와 전류의 손실 표가 있는 이상 MOSFET | `ParameterizedMOSFET` | 1 |
 
 - 푸는 데 1분이 넘는 예제 (첫 번역 시간이 들어 있음): `PEMFuelCellSystem` (29분), `FluidVaporizationInPipe` (279 s), `TwoPhaseFluidRefrigeration` (226 s),
   `GammaStirlingEngine` (168 s), `HydraulicFluidWarmingDueToLosses` (295 s),
-  `AircraftEnvironmentalControlSystem` (292 s), `PEMElectrolysisSystem` (264 s), `VehicleHVACSystem` (107 s),
+  `AircraftEnvironmentalControlSystem` (292 s), `PEMElectrolysisSystem` (264 s), `BraytonCycleGasTurbineWithCustomComponents` (163 s), `VehicleHVACSystem` (107 s),
   `MedicalVentilatorWithLungModel` (264 s), `PneumaticActuatorWithHumidity` (약 140 s), `EngineCoolingSystem` (120 s),
   `PneumaticActuationCircuit` (88 s), `BuildingVentilation` (78 s).
 - `PEMElectrolysisSystem`의 차이 9.99e-5는 기준 1e-4의 바로 안쪽이다.
