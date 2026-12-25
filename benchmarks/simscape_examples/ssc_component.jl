@@ -367,8 +367,10 @@ function terminal_field(instance, terminal, name)
         return SscText(port_label(terminal.name) * domain.variables[name])
     end
     source = get(instance.library.terminal_sources, terminal.id, "")
-    if haskey(instance.library.domain_values, (domain.name, name, source))
-        return force_value(instance.library.domain_values[(domain.name, name, source)])
+    # 습기·미량 기체 원천의 분야는 이어진 습공기 체적의 물성 값을 그대로 쓴다.
+    owner = replace(domain.name, "moist_air_mixture_source" => "moist_air_mixture")
+    if haskey(instance.library.domain_values, (owner, name, source))
+        return force_value(instance.library.domain_values[(owner, name, source)])
     elseif haskey(domain.parameters, name)
         return force_value(domain.parameters[name])
     end
@@ -641,7 +643,8 @@ function domain_of(library, name)
                 "foundation.mechanical.rotational.rotational" => "rotational", "foundation.gas.gas" => "gas",
                 "foundation.mechanical.translational.translational" => "translational",
                 "foundation.magnetic.magnetic" => "magnetic", "foundation.thermal_liquid.thermal_liquid" => "thermal_liquid",
-                "foundation.two_phase_fluid.two_phase_fluid" => "two_phase", "foundation.moist_air.moist_air" => "moist_air_mixture")
+                "foundation.two_phase_fluid.two_phase_fluid" => "two_phase", "foundation.moist_air.moist_air" => "moist_air_mixture",
+                "foundation.moist_air.moist_air_source" => "moist_air_mixture_source")
             if name == path
                 rows = NuriNetwork.EQUATION_PORT_KINDS[kind]
                 return SscDomain(kind, [("", kind)], Dict(row[2] => "." * row[2] for row in rows),
@@ -796,7 +799,9 @@ function declare_member!(instance, kind, item, environment, overrides)
     elseif kind == "variables"
         value = haskey(overrides, name) ? overrides[name] : haskey(overrides, "$name.value") ? overrides["$name.value"] :
             evaluate_node(item.value, instance.environment)
-        fixed = haskey(overrides, "$name.value") || has_high_priority(item.value)
+        # 블록에서 고른 우선순위가 `.ssc`의 우선순위를 대신한다.
+        fixed = haskey(overrides, "#priority $name") ? overrides["#priority $name"] == "High" :
+            haskey(overrides, "$name.value") || has_high_priority(item.value)
         names[name] = map_value(force_value(value)) do suffix, start
             label = port_label(name) * suffix
             fixed && push!(instance.targets, label)
@@ -1119,7 +1124,62 @@ end
 
 const FLOW_GUESS_KG_S = 1e-3
 
+names_in(text) = Set(found.match for found in eachmatch(r"(?<![\w.])[A-Za-z_]\w*(?![\w.]*\()(?:\.\w+)?", text))
+
+# 식에 쓴 이름을 중간 값의 식까지 따라가 모은다.
+function names_behind(instance, text)
+    found = Set{String}()
+    waiting = collect(names_in(text))
+    while !isempty(waiting)
+        name = pop!(waiting)
+        if name ∉ found
+            push!(found, name)
+            haskey(instance.definitions, name) && append!(waiting, names_in(instance.definitions[name]))
+        end
+    end
+    return found
+end
+
+"""
+    match_start_targets!(instance)
+
+꼭 지킬 시작값이 상태가 아닌 변수 (예: 상대 습도)에 있으면, 그 값이 되도록 꼭 지키지 않아도 되는 상태의 시작값을 정한다.
+그 변수와 상태만 있는 대수식을 모아 상태를 푼다. 식과 상태의 수가 다르면 시작값을 바꾸지 않는다.
+"""
+function match_start_targets!(instance)
+    wanted = [name for name in instance.targets if name ∉ instance.states && haskey(instance.starts, name)]
+    known = union(instance.states, wanted, keys(instance.definitions), keys(instance.tables))
+    equations = filter(instance.equations) do text
+        names = names_behind(instance, text)
+        return !contains(text, "der(") && any(in(names), wanted) && all(name -> name in known || name == "linear", names)
+    end
+    if isempty(equations)
+        return nothing
+    end
+    used = union((names_behind(instance, text) for text in equations)...)
+    free = sort!([name for name in instance.states if name in used && name ∉ instance.targets])
+    if length(free) != length(equations)
+        return nothing
+    end
+    values(names) = Dict{String, Any}(name => instance.starts[name] for name in names)
+    fixed = values(name for name in used if name in instance.states && name ∉ free)
+    tables = Dict{String, Any}(name => case_table(table) for (name, table) in instance.tables if name in used)
+    component = NuriNetwork.EquationComponent(; ports=String[], equations, variables=values(free),
+        definitions=Dict(name => text for (name, text) in instance.definitions if name in used),
+        parameters=merge(fixed, values(wanted), tables), outputs=Dict(name => name for name in free))
+    network = NuriNetwork.PhysicalNetwork()
+    NuriNetwork.add_component!(network, "start", component)
+    block = NuriNetwork.NetworkBlock(network)
+    solution = zeros(NuriSystem.n_outputs(block))
+    NuriSystem.outputs!(solution, block, Float64[], Float64[], 0.0)
+    for (name, value) in zip(free, solution)
+        instance.starts[name] = value
+    end
+    return nothing
+end
+
 function own_part(instance)
+    match_start_targets!(instance)
     ports, nodes = String[], String[]
     outputs = Dict{String, String}()
     for terminal in instance.terminals

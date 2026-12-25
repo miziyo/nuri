@@ -73,22 +73,53 @@ function length_target(netlist, block, type)
     return something(target, Target(0.0, 4))
 end
 
+# 길이를 신호로 받는 액추에이터 => 시작 길이의 Nuri 키
+const ACTUATOR_LENGTH_KEYS = Dict("length_actuator_pb" => "length", "relative_angle_actuator_ab" => "theta_rel")
+
+# Simscape는 길이 신호를 식으로 미분하고 Nuri는 2차 필터로 미분한다. 필터의 늦음이 비교 한계보다 작도록 짧게 둔다.
+const ACTUATOR_FILTER_TIME_CONSTANT_S = 1e-8
+
+# 신호 마디의 시작 순간 값 (SI). 시작값이 매개변수로 정해지는 블록만 안다. 모르면 nothing이다.
+function initial_signal(builder, node)
+    if !haskey(builder.drivers, node)
+        return nothing
+    end
+    block = builder.netlist.blocks[first(builder.drivers[node])]
+    key = get(Dict("PS Constant" => "constant", "PS Transfer Function" => "y0", "PS Step" => "initial_value"),
+        title(block), nothing)
+    leads = contains(get(block.parameters, "transfer_function_type", ""), "leadlag")
+    external = contains(get(block.parameters, "initial_condition_spec", ""), "External")
+    return key === nothing || leads || external ? nothing : physical_parameter(builder, block, key)
+end
+
 """
     set_initial_lengths!(builder, groups, placed)
 
-마디 위치를 정하고 PB·AB 부품의 시작 길이와 스프링의 자연 길이를 적는다. 캠과 길이 액추에이터는 위치를 따로 정하므로
-그것이 있는 모델은 그대로 둔다.
+마디 위치를 정하고 PB·AB 부품의 시작 길이와 스프링의 자연 길이를 적는다. 길이 액추에이터는 시작 순간의 입력 신호가 길이다.
+캠이 있거나 액추에이터의 시작 신호를 모르는 모델은 그대로 둔다.
 """
 function set_initial_lengths!(builder, groups, placed)
     netlist = builder.netlist
-    if any(component -> component.params["type"] in ("cam_and_follower_ab_pb", "length_actuator_pb",
-            "relative_angle_actuator_ab", "slider_crank_ab_pb"), placed)
+    if any(component -> component.params["type"] in ("cam_and_follower_ab_pb", "slider_crank_ab_pb"), placed)
         return nothing
+    end
+    actuators = filter(component -> haskey(ACTUATOR_LENGTH_KEYS, component.params["type"]), placed)
+    starts = Dict(component.path => initial_signal(builder, last(only(component.inputs))) for component in actuators)
+    if any(isnothing, values(starts))
+        return nothing
+    end
+    for component in actuators
+        component.params[ACTUATOR_LENGTH_KEYS[component.params["type"]]] = starts[component.path]
+        component.params["filter_time_constant"] = ACTUATOR_FILTER_TIME_CONSTANT_S
     end
     links = Tuple{Int, String, String, Float64, String}[]
     for component in placed
         type = component.params["type"]
-        if !haskey(LENGTH_TARGETS, type) && type ∉ RIGID_LENGTHS
+        if haskey(starts, component.path)
+            first_node, second_node = [group_root(groups, node) for node in component.nodes[1:2]]
+            push!(links, (0, first_node, second_node, starts[component.path], component.path))
+            continue
+        elseif !haskey(LENGTH_TARGETS, type) && type ∉ RIGID_LENGTHS
             continue
         end
         first_node, second_node = [group_root(groups, node) for node in component.nodes[1:2]]
@@ -156,4 +187,32 @@ function solve_positions(links)
         union!(kept, moved)
     end
     return positions
+end
+
+"""
+    set_initial_speeds!(builder, groups, placed)
+
+바퀴 (`wheel_and_axle_ab_pb`)에 이은 질량과 관성의 시작 속도를 v = o R ω로 맞춘다.
+한쪽 몸체의 속도 목표만 우선순위가 높으면 다른 쪽을 그 속도에서 구한다. 둘 다 높거나 낮으면 그대로 둔다.
+"""
+function set_initial_speeds!(builder, groups, placed)
+    netlist = builder.netlist
+    roots(component) = [group_root(groups, node) for node in component.nodes]
+    bodies(type, node) = filter(component -> component.params["type"] == type && first(roots(component)) == node, placed)
+    for wheel in filter(component -> component.params["type"] == "wheel_and_axle_ab_pb", placed)
+        axle, follower, rim = roots(wheel)
+        inertias = [bodies("inertia_ab", axle); axle == follower ? [] : bodies("inertia_ab", follower)]
+        masses = bodies("mass_pb", rim)
+        radius_m = wheel.params["R"] * (get(wheel.params, "or", "positive") == "negative" ? -1 : 1)
+        fixes_speed(name) = component -> is_active(initial_target(netlist, netlist.blocks[component.path], name)) &&
+            is_high_priority(netlist, netlist.blocks[component.path], name)
+        driving_mass = findfirst(fixes_speed("v"), masses)
+        driving_inertia = findfirst(fixes_speed("w"), inertias)
+        if driving_mass !== nothing && driving_inertia === nothing
+            foreach(body -> body.params["w"] = masses[driving_mass].params["v"] / radius_m, inertias)
+        elseif driving_mass === nothing && driving_inertia !== nothing
+            foreach(body -> body.params["v"] = inertias[driving_inertia].params["w"] * radius_m, masses)
+        end
+    end
+    return nothing
 end

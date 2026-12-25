@@ -33,6 +33,7 @@ mutable struct NetworkWorkspace
     previous_step::Vector{Float64}
     # 모드를 마지막으로 정리한 시각 [s]. 그때의 감시 함수 값은 guard_values에 남아 있다.
     settled_time_s::Float64
+    linearization::NetworkLinearization
 end
 
 function NetworkWorkspace(initial_algebraic::Vector{Float64}, initial_modes, state_count, input_count, guard_count)
@@ -42,7 +43,8 @@ function NetworkWorkspace(initial_algebraic::Vector{Float64}, initial_modes, sta
         zeros(unknowns, unknowns), factorization, zeros(unknowns), falses(length(initial_modes)),
         zeros(guard_count), false, NaN, zeros(state_count), zeros(input_count), copy(initial_modes),
         zeros(unknowns), false, NaN, zeros(state_count), zeros(input_count), copy(initial_modes),
-        false, copy(initial_modes), 0, nothing, Float64[], zeros(unknowns), zeros(unknowns), NaN)
+        false, copy(initial_modes), 0, nothing, Float64[], zeros(unknowns), zeros(unknowns), NaN,
+        NetworkLinearization(unknowns, state_count, input_count))
 end
 
 @inline function assemble_network!(residual, jacobian, block, point, modes)
@@ -139,6 +141,24 @@ function is_newton_finished(z, step, scale, last_step)
     return size <= 1e-12 * limit || (scale == 1.0 && size >= last_step && size <= 1e-10 * limit)
 end
 
+# 이 반복 뒤에는 보정량이 배정도의 절반 자릿수까지 작아졌으면 끝낸다.
+const NEWTON_STALL_ITERATION = 20
+const NEWTON_STALL_MINIMUM_SIZE = 1e-3
+
+"""
+    is_newton_stalled(z, step, iteration)
+
+막힘 유동으로 넘어가는 점처럼 식의 기울기가 0인 곳에서는 F의 반올림 ε이 해에 √ε만큼 나타난다. 그러면 보정량이 더 줄지
+않고 해 근처를 맴돈다. 20번 넘게 반복했고 모든 미지수의 보정량이 그 미지수 크기의 √ε배 안이면 답으로 본다.
+"""
+function is_newton_stalled(z, step, iteration)
+    if iteration < NEWTON_STALL_ITERATION
+        return false
+    end
+    limit = sqrt(eps(Float64))
+    return all(i -> abs(step[i]) <= limit * max(abs(z[i]), NEWTON_STALL_MINIMUM_SIZE), eachindex(z, step))
+end
+
 # 이 반복부터 보정량을 앞 반복과 견준다.
 const NEWTON_CYCLE_ITERATION = 10
 
@@ -166,6 +186,9 @@ end
 function solve_network_once!(work::NetworkWorkspace, block, x, u, t)
     if work.cached && t == work.cache_time_s && x == work.cache_x && u == work.cache_u && work.modes == work.cache_modes
         return nothing
+    end
+    if work.linearization.active
+        return solve_linearized_network!(work, block, x, u, t)
     end
     work.cached = false
     # 실패하면 다음 시도가 발산한 값에서 시작하지 않도록 시작값을 되돌린다.
@@ -203,7 +226,7 @@ function solve_network_once!(work::NetworkWorkspace, block, x, u, t)
         scale = group_step_scale(block.groups, p, work.step) *
             cycle_step_scale!(work.previous_step, work.step, iteration)
         work.z .-= scale .* work.step
-        if is_newton_finished(work.z, work.step, scale, last_step)
+        if is_newton_finished(work.z, work.step, scale, last_step) || is_newton_stalled(work.z, work.step, iteration)
             break
         end
         last_step = scale == 1.0 ? maximum(abs, work.step; init=0.0) : Inf

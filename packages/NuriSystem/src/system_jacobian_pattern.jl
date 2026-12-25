@@ -106,6 +106,12 @@ function block_output_columns!(output_columns, seen, mark, i, state_rows, input_
     return mark
 end
 
+# 상태만으로 정해지는 출력은 그 블록의 상태에만 의존한다. 블록을 평가하는 차례가 오면 모든 포트의 목록을 다시 쓴다.
+function propagate_output_columns!(output_columns, seen, mark, system, step::StateOutputs, ranges, input_sources)
+    output_columns[step.block] = fill(collect(ranges[step.block]), n_outputs(system.blocks[step.block]))
+    return mark
+end
+
 function propagate_output_columns!(output_columns, seen, mark, system,
                                    loop::AlgebraicLoop, ranges, input_sources)
     mark += 1

@@ -68,7 +68,13 @@ mutable struct SparseNetworkWorkspace
     previous_step::Vector{Float64}
     # 모드를 마지막으로 정리한 시각 [s]. 그때의 감시 함수 값은 guard_values에 남아 있다.
     settled_time_s::Float64
+    # 희소 LU의 피벗이 열의 최댓값의 이 비율 이하이면 특이하다고 본다.
+    pivot_tolerance::Float64
+    linearization::NetworkLinearization
 end
+
+# 처음에는 종속 상태를 찾을 만큼 크게 둔다. 조밀 경로가 종속 상태가 없다고 확인하면 0으로 바꾼다.
+const SPARSE_PIVOT_TOLERANCE = 1e-12
 
 function SparseNetworkWorkspace(block)
     N = block.unknowns
@@ -77,7 +83,8 @@ function SparseNetworkWorkspace(block)
         falses(length(modes)), zeros(length(block.directions)),
         false, NaN, zeros(length(block.initial)), zeros(block.input_count), copy(modes),
         zeros(N), false, NaN, zeros(length(block.initial)), zeros(block.input_count), copy(modes),
-        copy(modes), nothing, nothing, false, nothing, false, 0, 0, 0, zeros(N), zeros(N), NaN)
+        copy(modes), nothing, nothing, false, nothing, false, 0, 0, 0, zeros(N), zeros(N), NaN, SPARSE_PIVOT_TOLERANCE,
+        NetworkLinearization(N, length(block.initial), block.input_count))
 end
 
 function symbolic_network_factorization(pattern)
@@ -107,6 +114,7 @@ function prepare_sparse_mode!(work, block)
     work.writer = SparseJacobianWriter(matrix, false)
     work.factorization = symbolic_network_factorization(matrix)
     work.factorized = false
+    work.pivot_tolerance = SPARSE_PIVOT_TOLERANCE
     copyto!(work.prepared_modes, work.modes)
     return nothing
 end
@@ -144,6 +152,15 @@ end
     return dense
 end
 
+# 종속 상태가 없으면 작은 피벗은 유량이 0에 가까운 부품의 크기 차이 때문이다. 다음부터 희소 LU를 그대로 쓴다.
+function leave_dense_path!(work, block)
+    if !block.linear && work.dense.reduction === nothing && work.factorization !== nothing
+        work.pivot_tolerance = 0.0
+        work.using_dense = false
+    end
+    return nothing
+end
+
 function solve_sparse_step!(work, block, point)
     writer = work.writer
     assemble_network!(work.residual, writer, block, point, work.modes)
@@ -151,9 +168,11 @@ function solve_sparse_step!(work, block, point)
         writer = rebuild_sparse_network!(work, block, point)
     end
     factorization = work.factorization
-    if factorization === nothing || !NuriCore.factorize_block_triangular!(factorization, writer.matrix)
+    if factorization === nothing ||
+            !NuriCore.factorize_block_triangular!(factorization, writer.matrix; pivot_tolerance=work.pivot_tolerance)
         dense = prepare_dense_fallback!(work, block, point, writer.matrix)
         solve_network!(dense, block, point.x, point.u, point.t)
+        leave_dense_path!(work, block)
         return false
     end
     if work.using_dense
@@ -169,6 +188,9 @@ function solve_network_once!(work::SparseNetworkWorkspace, block, x, u, t)
     if work.cached && t == work.cache_time_s && x == work.cache_x && u == work.cache_u && work.modes == work.cache_modes
         return nothing
     end
+    if work.linearization.active
+        return solve_linearized_network!(work, block, x, u, t)
+    end
     work.cached = false
     # 실패하면 다음 시도가 발산한 값에서 시작하지 않도록 시작값을 되돌린다.
     copyto!(work.z_start, work.z)
@@ -177,6 +199,7 @@ function solve_network_once!(work::SparseNetworkWorkspace, block, x, u, t)
         prepare_sparse_mode!(work, block)
     elseif work.using_dense
         solve_network!(work.dense, block, x, u, t)
+        leave_dense_path!(work, block)
         cache_sparse_solution!(work, point)
         return nothing
     end
@@ -197,7 +220,7 @@ function solve_network_once!(work::SparseNetworkWorkspace, block, x, u, t)
         scale = group_step_scale(block.groups, point, work.step) *
             cycle_step_scale!(work.previous_step, work.step, iteration)
         work.z .-= scale .* work.step
-        if is_newton_finished(work.z, work.step, scale, last_step)
+        if is_newton_finished(work.z, work.step, scale, last_step) || is_newton_stalled(work.z, work.step, iteration)
             break
         end
         last_step = scale == 1.0 ? maximum(abs, work.step; init=0.0) : Inf
@@ -234,6 +257,8 @@ function solve_network!(work::Union{NetworkWorkspace, SparseNetworkWorkspace}, b
         if !isa(failure, Union{NuriCore.ConvergenceError, ArgumentError})
             rethrow()
         end
+        # 특이 행렬로 멈추면 z에 발산한 값이 남는다. 다음 풀이가 거기서 시작하지 않게 한다.
+        copyto!(work.z, all(isfinite, work.z_start) ? work.z_start : block.initial_algebraic)
         if !block.linear && follow_inputs!(work, block, x, u, t)
             return nothing
         end

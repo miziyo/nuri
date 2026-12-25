@@ -144,6 +144,10 @@ import NuriNetwork: EquationComponent, LocalView, NetworkPoint, evaluate!, compo
         @test !finished(z, [1e-3, 0.0], 1.0, 1e-3)    # 줄지 않지만 반올림보다 크다.
         @test finished(z, [5e-7, 0.0], 0.5, Inf)      # 줄이기 전의 보정량이 반올림 크기면 걸음 비율과 관계없이 끝이다.
         @test !finished(z, [3e-6, 0.0], 0.5, 3e-6)    # 걸음을 줄인 때는 줄지 않는 보정량을 답으로 보지 않는다.
+        stalled = NuriNetwork.is_newton_stalled
+        @test stalled(z, [1e-2, 1e-8], 20)
+        @test !stalled(z, [1e-2, 1e-8], 19)
+        @test !stalled(z, [1e-2, 1e-7], 20)           # 작은 미지수도 그 크기의 √ε배 안이어야 한다.
     end
 
     @testset "7. 틀린 글은 이유를 알린다" begin
