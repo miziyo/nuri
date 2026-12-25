@@ -79,9 +79,27 @@ function probe_start_state!(state_probe, rhs, state, t, delta_s)
     return t + 3 * delta_s
 end
 
+# 모드가 바뀌면 회로망의 답과 블록의 입력도 바뀐다 (예: 흩어진 점의 표가 압축기의 유량을 정하는 고리).
+# 그래서 출력이 더 바뀌지 않을 때까지 되풀이한다. 두 모드를 오가면 마지막 모드에서 시작한다.
+const START_MODE_PASSES = 20
+
+function settle_start_modes!(rhs, ranges, state, t)
+    outputs_before = nothing
+    for _ in 1:START_MODE_PASSES
+        refresh_event_modes!(rhs, ranges, state, t)
+        evaluate_all_outputs!(rhs, state, t)
+        outputs = copy_event_outputs(rhs)
+        if isequal(outputs, outputs_before)
+            break
+        end
+        outputs_before = outputs
+    end
+    return nothing
+end
+
 function start_event_modes!(rhs, ranges, state, t, t_end)
     # 상류 블록의 초기 모드가 맞아야 탐침점의 입력도 올바르다.
-    refresh_event_modes!(rhs, ranges, state, t)
+    settle_start_modes!(rhs, ranges, state, t)
     state_probe = copy(state)
     t_probe = probe_start_state!(state_probe, rhs, state, t, 1e-9 * (t_end - t))
     probe_inputs = Vector{Float64}[]
@@ -109,7 +127,17 @@ function event_ode_problem(method::DormandPrince, rhs, x, times; clock=identity)
 end
 
 clocked_rhs(rhs, ::typeof(identity)) = rhs
-clocked_rhs(rhs, clock) = (dx, state, t) -> rhs(dx, state, clock(t))
+clocked_rhs(rhs, clock) = ClockedRHS(rhs, clock)
+
+"적분기의 시각 t를 `clock(t)`로 바꾸어 우변을 구한다."
+struct ClockedRHS{RHS, Clock}
+    rhs::RHS
+    clock::Clock
+end
+
+(clocked::ClockedRHS)(dx, state, t) = clocked.rhs(dx, state, clocked.clock(t))
+NuriODE.start_linearization!(clocked::ClockedRHS) = NuriODE.start_linearization!(clocked.rhs)
+NuriODE.finish_linearization!(clocked::ClockedRHS) = NuriODE.finish_linearization!(clocked.rhs)
 
 function copy_event_outputs(rhs)
     return Dict(name => copy(values) for (name, values) in zip(rhs.system.names, rhs.y))

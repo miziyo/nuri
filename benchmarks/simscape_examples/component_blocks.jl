@@ -249,6 +249,12 @@ function component_parameters(netlist, block, type, warnings)
             push!(used, "f")
         end
     end
+    for bound in ("upper_bnd", "lower_bnd")
+        # 무한히 먼 벽은 없는 벽이다. Nuri의 멈춤 장치는 유한한 값만 받는다.
+        if get(params, bound, nothing) in (Inf, -Inf)
+            params[bound] = copysign(DISTANT_BOUND, params[bound])
+        end
+    end
     for (key, text) in block.parameters
         if key ∉ used && !haskey(LENGTH_TARGETS, type) && contains(text, "(specify on")
             push!(warnings, "$(block.path): 켜진 초기 목표 $(key)을 옮길 곳이 없음: $text")
@@ -256,6 +262,9 @@ function component_parameters(netlist, block, type, warnings)
     end
     return params
 end
+
+# 닿지 않는 벽의 위치 [m] 또는 [rad].
+const DISTANT_BOUND = 1e6
 
 # Simscape의 번호 차례가 Nuri가 받는 이름의 차례와 다른 선택값.
 const NUMBERED_CHOICES = Dict("volumetric_flow_conditions" => ["actual", "standard"])

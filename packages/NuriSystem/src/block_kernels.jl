@@ -13,6 +13,17 @@ struct LoopKernel
     loop::AlgebraicLoop
 end
 
+struct StateOutputKernel{BlockType}
+    index::Int
+    block::BlockType
+    state_range::UnitRange{Int}
+end
+
+function kernel_output!(kernel::StateOutputKernel, context, state, t, dx)
+    state_outputs!(context.y[kernel.index], kernel.block, view(state, kernel.state_range), t)
+    return nothing
+end
+
 function kernel_output!(kernel::BlockKernel, context, state, t, dx)
     i = kernel.index
     # 현재 입력이 출력에 직접 영향을 주는 블록만 연결된 출력을 읽는다.
@@ -82,7 +93,7 @@ function place_kernel!(kernel_types, members, kernel)
 end
 
 kernel_step(i::Int, block_steps, loop_steps) = block_steps[i]
-kernel_step(loop::AlgebraicLoop, block_steps, loop_steps) = loop_steps[loop]
+kernel_step(group::Union{AlgebraicLoop, StateOutputs}, block_steps, loop_steps) = loop_steps[group]
 
 function build_kernel_groups(blocks, groups, rhs_groups, ranges, internal_states, workspaces)
     kernel_types = DataType[]
@@ -95,11 +106,14 @@ function build_kernel_groups(blocks, groups, rhs_groups, ranges, internal_states
         block_steps[i] = place_kernel!(kernel_types, members, kernel)
     end
 
-    # 대수 루프마다 하나의 커널을 넣고 루프 객체로 위치를 찾을 수 있게 한다.
-    loop_steps = IdDict{AlgebraicLoop, Tuple{Int, Int}}()
+    # 대수 루프와 상태 출력 단계마다 하나의 커널을 넣고 그 객체로 위치를 찾을 수 있게 한다.
+    loop_steps = IdDict{Any, Tuple{Int, Int}}()
     for group in groups
         if group isa AlgebraicLoop
             loop_steps[group] = place_kernel!(kernel_types, members, LoopKernel(group))
+        elseif group isa StateOutputs
+            loop_steps[group] = place_kernel!(kernel_types, members,
+                StateOutputKernel(group.block, blocks[group.block], ranges[group.block]))
         end
     end
 

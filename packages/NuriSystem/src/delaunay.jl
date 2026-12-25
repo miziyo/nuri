@@ -97,7 +97,35 @@ function delaunay_in_sphere(points, simplex::NTuple{VertexCount, Int}, point) wh
     vertices = map(vertex -> points[vertex], simplex)
     # 양의 방향으로 놓인 단체에서 내부의 행렬식 부호는 2D에서 +, 3D에서 −다.
     inside_sign = isodd(VertexCount) ? 1 : -1
-    return delaunay_predicate_sign(vertices, point, true) == inside_sign
+    sign_at_point = delaunay_predicate_sign(vertices, point, true)
+    if sign_at_point == 0 && VertexCount == 3
+        return delaunay_tie_inside(vertices, point)
+    end
+    return sign_at_point == inside_sign
+end
+
+"""
+    delaunay_tie_inside(triangle, point) -> Bool
+
+네 점이 한 원 위에 있으면 (예: 격자의 직사각형) 삼각형을 나누는 방법이 둘이다. 좌표를 (x, y) 차례로 견주어 큰 점일수록
+원 밖으로 더 밀어 하나를 고른다 (Devillers와 Teillaud의 기호 섭동, CGAL의 규칙). 점을 넣는 차례가 달라도 결과가 같다.
+Simscape는 칸마다 다르게 고른다. CompressorMapWithScatteredLookup에서 알 수 있는 7칸 가운데 5칸이 이 규칙과 같다.
+`triangle`은 반시계 방향이다. 직사각형에서는 (x 최대, y 최대)인 점과 (x 최소, y 최소)인 점을 잇지 않는다.
+"""
+function delaunay_tie_inside(triangle, point)
+    orientation(a, b, c) = delaunay_predicate_sign((b, c), a, false)
+    a, b, c = triangle
+    for largest in sort([a, b, c, point]; rev=true)
+        if largest == point
+            return false
+        end
+        side = largest == c ? orientation(a, b, point) : largest == b ? orientation(a, point, c) :
+            orientation(point, b, c)
+        if side != 0
+            return side > 0
+        end
+    end
+    return false
 end
 
 function delaunay_face(simplex::NTuple{VertexCount, Int}, opposite) where {VertexCount}

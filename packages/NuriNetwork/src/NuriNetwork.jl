@@ -9,12 +9,14 @@ include("initial_displacements.jl")
 include("domain_parameters.jl")
 include("composite_component.jl")
 include("dependent_states.jl")
+include("network_linearization.jl")
 include("algebraic_solve.jl")
 include("jacobian_sinks.jl")
 include("sparse_algebraic_solve.jl")
 include("network_dependencies.jl")
 include("mode_settling.jl")
 include("network_block.jl")
+include("linearized_solve.jl")
 include("filtered_inputs.jl")
 include("impulse_reset.jl")
 include("electrical_passive.jl")
@@ -124,10 +126,11 @@ include("magnetic_sources_sensors.jl")
 include("reluctance_force_actuator.jl")
 include("equation_tape.jl")
 include("equation_component.jl")
+include("signal_ports.jl")
 include("moist_air_mixture/mixture_case.jl")
 include("network_case.jl")
 
-export Domain, Electrical, Component, LocalView, NetworkPoint, PhysicalNetwork, NetworkBlock, add_component!, FilteredInputs
+export Domain, Electrical, Component, LocalView, NetworkPoint, PhysicalNetwork, NetworkBlock, add_component!, FilteredInputs, SignalPorts
 export NetworkLinearSolver, DenseNetworkSolver, SparseNetworkSolver
 export MechanicalTranslational, MechanicalRotational, Thermal, Magnetic
 export MechanicalRotationalAB, has_displacement, initial_displacement_links, derived_displacement_links

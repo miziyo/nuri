@@ -267,4 +267,32 @@ end
             end
         end
     end
+
+    @testset "직사각형 칸은 점의 차례와 관계없이 같은 대각선으로 나눈다" begin
+        corners = [(Float64(i), Float64(j)) for i in 1:4 for j in 1:3]
+        cut(points) = Set(Set(points[k] for k in simplex) for simplex in NuriSystem.delaunay_mesh(points).simplices)
+        expected = cut(corners)
+        @test length(expected) == 12
+        @test Set([(1.0, 1.0), (2.0, 1.0), (1.0, 2.0)]) in expected
+        for shift in 1:11
+            @test cut(circshift(corners, shift)) == expected
+            @test cut(reverse(circshift(corners, shift))) == expected
+        end
+    end
+
+    @testset "대수 고리 안의 표는 답이 있는 단체에서 시작한다" begin
+        # u = g(u), g(u) = u − (u² − 30)을 정수 점에서 잇는다. 답은 5와 6 사이의 5 + 5/11이다.
+        # 단체를 고를 때마다 u가 바뀌므로 (30, 6.3, 5.54, 5.4545) 한두 번만 고르면 틀린 단체에 머문다.
+        grid = repeat(0.0:10.0, 2)
+        table = ScatteredLookupTable((grid, repeat([0.0, 1.0]; inner=11)), @. grid - (grid^2 - 30))
+        system = BlockSystem()
+        add_block!(system, "row", Constant(0.25))
+        add_block!(system, "unit", Gain(1.0))
+        add_block!(system, "table", table)
+        connect!(system, ("table", 1), ("unit", 1))
+        connect!(system, ("unit", 1), ("table", 1))
+        connect!(system, ("row", 1), ("table", 2))
+        result = simulate(system, DormandPrince(; relative_tolerance=1e-8, absolute_tolerance=1e-10); t_end=1.0, n_steps=10)
+        @test maximum(abs, result.outputs["table"] .- (5 + 5 / 11)) < 1e-8
+    end
 end

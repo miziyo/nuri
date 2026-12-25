@@ -63,11 +63,34 @@ function evaluate_jacobian!(work, problem, x, t, floor)
     return project_state_constraints!(work.jacobian, work, problem)
 end
 
+"""
+    start_linearization!(rhs!)
+
+야코비안을 차분하기 직전에, 기준점의 우변을 구한 뒤 부른다. 우변이 안에서 대수식을 푸는 경우에는
+`finish_linearization!`까지 그 식을 기준점에서 선형으로 바꾼 식으로 풀 수 있다. 기본 메서드는 아무 일도 하지 않는다.
+"""
+start_linearization!(rhs!) = nothing
+
+"차분이 끝나면 부른다. 우변은 다시 원래의 대수식을 푼다."
+finish_linearization!(rhs!) = nothing
+
+function difference_linearized!(difference!, rhs!)
+    start_linearization!(rhs!)
+    try
+        difference!()
+    finally
+        finish_linearization!(rhs!)
+    end
+    return nothing
+end
+
 function evaluate_jacobian!(jacobian::Matrix, work, problem, x, t, floor)
     if isnothing(problem.jacobian!)
         evaluate_rhs!(work.base_rhs, work, problem, x, t)
         evaluate(trial) = evaluate_rhs!(work.rhs, work, problem, trial, t)
-        NuriCore.finite_difference_jacobian(evaluate, jacobian, work.trial, x, work.base_rhs; floor)
+        difference_linearized!(problem.rhs!) do
+            NuriCore.finite_difference_jacobian(evaluate, jacobian, work.trial, x, work.base_rhs; floor)
+        end
     else
         evaluate_callback!(problem.jacobian!, jacobian, x, t, "jacobian!")
     end
@@ -79,7 +102,9 @@ function evaluate_jacobian!(jacobian::ColoredJacobian, work, problem, x, t, floo
     if isnothing(problem.jacobian!)
         evaluate_rhs!(work.base_rhs, work, problem, x, t)
         evaluate(trial) = evaluate_rhs!(work.rhs, work, problem, trial, t)
-        NuriCore.colored_difference!(matrix, evaluate, x, work.base_rhs, jacobian.differences; floor)
+        difference_linearized!(problem.rhs!) do
+            NuriCore.colored_difference!(matrix, evaluate, x, work.base_rhs, jacobian.differences; floor)
+        end
     else
         fill!(nonzeros(matrix), 0.0)
         evaluate_callback!(problem.jacobian!, matrix, x, t, "jacobian!")

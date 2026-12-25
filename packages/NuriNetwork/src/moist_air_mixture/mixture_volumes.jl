@@ -82,6 +82,10 @@ function initial_states(component::MixtureVolume)
     return states
 end
 
+# 습공기 포트의 절점은 체적의 시작 상태에서 Newton을 시작한다. 공칭값 (1기압)에서 시작하면 고압 탱크에 이은 밸브가 수렴하지 못한다.
+initial_across(component::MixtureVolume) =
+    repeat(initial_states(component)[1:5], mixture_port_count(component.base))
+
 initial_internals(component::MixtureVolume) = zeros(component_internals(component))
 
 function initial_internals(component::MixtureComponent{PipeMA})
@@ -374,6 +378,18 @@ function mixture_volume_outputs(air::MoistAirMixtureProperties, removed_kg_s, p,
     y_w, y_g = mixture_mole_fractions(air, x)
     return (removed_kg_s, p, T, y_w * saturation_pressure_ratio(air.moist_air, p, T), x[1], y_w,
         moist_air_humidity_ratio(x), x[2], y_g, x[3])
+end
+
+# 출력 2번부터는 상태의 값이다. 1번 (응결수)만 유량에 달린다.
+state_output_range(component::MixtureVolume) = 2:component_outputs(component)
+
+function state_component_outputs!(y, component::MixtureVolume, view, point, mode)
+    values = mixture_volume_outputs(component.air, 0.0, state(point, view, 1), state(point, view, 2),
+        volume_fractions(point, view))
+    for k in state_output_range(component)
+        y[view.outputs[k]] = values[k]
+    end
+    return nothing
 end
 
 function component_outputs!(y, component::MixtureVolume, view, point, mode)

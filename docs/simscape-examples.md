@@ -1,4 +1,4 @@
-# Simscape 공식 예제를 Nuri로 풀기 (2026-12-24)
+# Simscape 공식 예제를 Nuri로 풀기 (2026-12-25)
 
 - **목표 (사용자, 2026-12-24):** 다른 1D 툴의 기본 튜토리얼을 Nuri가 모두 풀 수 있어야 한다. 안 되는 것은 차례로 채운다.
 - 예제는 MATLAB R2026a의 것이다. 이름은 MathWorks의 모델 이름이다.
@@ -17,30 +17,33 @@
   조절 원천도 Simscape 라이브러리의 `.ssc` 식으로 옮긴다. 그래서 이 예제들은 Nuri의 식 부품과 풀이를 검증하고, Nuri의 센서와
   신호 블록은 검증하지 않는다. 라이브러리의 `.ssc` 폴더를 환경 변수 `SIMSCAPE_LIBRARY`로 주어야 한다. 저장소에는 없다.
 - 보고서: `docs/reports/223-simscape-examples.md`, `docs/reports/228-simscape-custom-components.md`,
-  `docs/reports/235-sampled-blocks-and-relay.md`, `docs/reports/236-input-steps-and-couplers.md`.
+  `docs/reports/235-sampled-blocks-and-relay.md`, `docs/reports/236-input-steps-and-couplers.md`,
+  `docs/reports/237-moist-air-systems-and-linear-differences.md`.
 
 | 상태 | 수 |
 |---|---|
-| 맞음 | 97 |
-| 풀리지만 다름 | 8 |
-| 아직 풀지 못함 | 23 |
+| 맞음 | 103 |
+| 풀리지만 다름 | 10 |
+| 아직 풀지 못함 | 15 |
 
 ## 맞음
 
 | 예제 | 가장 큰 차이 | 견준 열 | 뺀 사건 점 |
 |---|---|---|---|
+| Aircraft Environmental Control System (`AircraftEnvironmentalControlSystem`) | 5.2e-05 | 96/297 |  |
 | Discrete-Time PWM Voltage Source (`AsynchronousPWMVoltageSource`) | 9.9e-13 | 9/78 |  |
 | Ball on a Slope (`BallOnSlope`) | 1.7e-07 | 27/52 |  |
 | Battery Cell with Custom Electrochemical Domain (`BatteryCellWithCustomElectrochemicalDomain`) | 9.3e-07 | 40/46 |  |
-| Building Ventilation (`BuildingVentilation`) | 4.8e-06 | 61/116 | 2 |
+| Building Ventilation (`BuildingVentilation`) | 5.0e-06 | 61/116 | 2 |
 | Calculating Pi Using Colliding Masses (`CalculatingPiUsingCollidingMasses`) | 1.9e-08 | 8/40 |  |
 | Cascaded RC Circuit in Simulink and Simscape (`CascadedRCCircuitInSimulinkAndSimscape`) | 2.4e-07 | 10/34 |  |
 | Cavitation Cycle (`CavitationCycle`) | 2.2e-05 | 10/46 |  |
-| Cavitation in Two-Phase Fluid (`CavitationInTwoPhaseFluid`) | 2.3e-05 | 28/89 |  |
+| Cavitation in Two-Phase Fluid (`CavitationInTwoPhaseFluid`) | 2.0e-05 | 28/89 |  |
 | Choked Flow in Gas Orifice (`ChokedFlowInGasOrifice`) | 3.3e-10 | 17/42 |  |
 | Circuit Breaker (`CircuitBreaker`) | 1.5e-07 | 16/43 | 1 |
 |  (`ClosedLoopCompressibility`) | 6.1e-06 | 22/63 |  |
 | A Comparison of the Mutual Inductor and Ideal Transformer Library Blocks (`CompareCircuits`) | 2.4e-07 | 58/198 |  |
+| Configuring Angle-Dependent Behavior in the Angle-Based Rotational Domain (`ConfiguringAngleDependentBrakeIrregularity`) | 5.2e-05 | 41/106 | 1 |
 | Gravity and Friction in the Position-Based Translational Domain (`ConfiguringGravityFrictionHorizontalRail`) | 5.6e-07 | 4/21 |  |
 | Gravity and Friction in the Position-Based Translational Domain (`ConfiguringGravityFrictionInclinedPlane`) | 6.1e-09 | 4/21 |  |
 | Gravity and Friction in the Position-Based Translational Domain (`ConfiguringGravityFrictionVerticalRail`) | 9.8e-06 | 8/27 |  |
@@ -55,7 +58,7 @@
 | Fanno Flow Gas Pipe Validation (`FannoFlowGasPipeValidation`) | 1.6e-06 | 30/67 |  |
 | Fanno Flow Gas Pipe Validation (`FannoFlowGasPipeValidationSegmented`) | 1.2e-06 | 54/147 |  |
 | Op-Amp Circuit - Noninverting Amplifier (`FiniteGainOpAmp`) | 1.5e-12 | 13/46 |  |
-| Fluid Vaporization in Pipe (`FluidVaporizationInPipe`) | 3.9e-05 | 22/60 |  |
+| Fluid Vaporization in Pipe (`FluidVaporizationInPipe`) | 3.6e-05 | 22/60 |  |
 | Full-Wave Bridge Rectifier (`FullWaveBridgeRectifier`) | 4.9e-08 | 16/49 |  |
 | Heat Conduction Through Iron Rod (`HeatConductionThroughInsulatedIronRod`) | 5.2e-13 | 6/16 |  |
 | Heat Conduction Through Iron Rod (`HeatConductionThroughIronRodLumped`) | 1.0e-06 | 16/31 |  |
@@ -71,6 +74,7 @@
 | Hydraulic Actuator with Analog Position Controller and Dashboard Blocks (`HydraulicActuatorWithAnalogControlWithDashboardH`) | 3.7e-06 | 12/52 |  |
 | Hydraulic Actuator Configured for HIL Testing (`HydraulicActuatorWithDigitalPositionController`) | 6.7e-05 | 23/113 |  |
 | Hydraulic Actuator Configured for HIL Testing (`HydraulicActuatorWithDigitalPositionControllerH`) | 6.6e-05 | 18/85 |  |
+| Hydraulic Fluid Warming Due to Losses (`HydraulicFluidWarmingDueToLosses`) | 4.6e-06 | 16/45 |  |
 | Interpreting Angle in the Angle-Based Rotational Domain (`InterpretingAngleFreeDiscs`) | 1.1e-11 | 20/32 |  |
 | Interpreting Angle in the Angle-Based Rotational Domain (`InterpretingAnglePendulum`) | 3.1e-07 | 14/31 |  |
 | Force Flow in the Position-Based Translational Domain (`InterpretingForceFlowActuation`) | 1.0e-06 | 22/66 |  |
@@ -82,32 +86,33 @@
 | Lead-Acid Battery (`LeadAcidBattery`) | 1.3e-05 | 63/85 |  |
 | Lead-Acid Battery with Dashboard Blocks (`LeadAcidBatteryWithDashboardBlocks`) | 1.3e-05 | 63/85 |  |
 | Linkage Mechanism (`LinkageMechanism`) | 9.4e-07 | 21/84 |  |
-| Lithium Battery Cell - One RC-Branch Equivalent Circuit (`LithiumBatteryCellOneRCBranchEquivalentCircuit`) | 3.2e-05 | 59/73 |  |
+| Lithium Battery Cell - One RC-Branch Equivalent Circuit (`LithiumBatteryCellOneRCBranchEquivalentCircuit`) | 1.4e-06 | 59/73 |  |
 | Lithium Battery Cell - Two RC-Branch Equivalent Circuit (`LithiumBatteryCellTwoRCBranchEquivalentCircuit`) | 1.2e-05 | 75/93 |  |
-| Lithium-Ion Battery Pack with Fault (`LithiumIonBatteryPackWithFault`) | 3.1e-06 | 52/58 |  |
-| Lithium-Ion Battery Pack with Fault Using Arrays (`LithiumIonBatteryPackWithFaultUsingArrays`) | 8.0e-07 | 7/72 |  |
-| Lithium Pack Thermal Runaway (`LithiumPackThermalRunaway`) | 5.1e-07 | 26/115 |  |
+| Lithium-Ion Battery Pack with Fault (`LithiumIonBatteryPackWithFault`) | 2.2e-06 | 52/58 |  |
+| Lithium-Ion Battery Pack with Fault Using Arrays (`LithiumIonBatteryPackWithFaultUsingArrays`) | 8.6e-07 | 7/72 |  |
+| Lithium Pack Thermal Runaway (`LithiumPackThermalRunaway`) | 2.5e-07 | 26/115 |  |
 | Mask Workspace Variable in Variant Connector Block (`MaskWorkspaceVariableInVariantConnectorBlock`) | 0.0e+00 | 7/20 |  |
 | Mass-Spring-Damper in Simulink and Simscape (`MassSpringDamperInSimulinkAndSimscape`) | 8.2e-07 | 6/22 |  |
 | Mass-Spring-Damper with Controller (`MassSpringDamperWithController`) | 6.4e-08 | 5/25 |  |
-| Mechanical Rotational System with Stick-Slip Motion (`MechanicalRotationalSystemWithStickSlipMotion`) | 7.8e-05 | 10/43 |  |
+| Mechanical Rotational System with Stick-Slip Motion (`MechanicalRotationalSystemWithStickSlipMotion`) | 7.7e-05 | 10/43 |  |
 | Mechanical System with Translational Friction (`MechanicalSystemWithTranslationalFriction`) | 2.2e-07 | 9/42 |  |
 | Mechanical System with Translational Hard Stop (`MechanicalSystemWithTranslationalHardStop`) | 9.1e-07 | 12/50 |  |
 | Motor Thermal Circuit (`MotorThermalCircuit`) | 5.9e-06 | 35/89 |  |
 |  (`MyResistorModel`) | 3.3e-13 | 7/25 |  |
-|  (`NonlinearBipolarTransistor`) | 1.9e-06 | 62/119 |  |
+|  (`NonlinearBipolarTransistor`) | 7.0e-07 | 25/119 |  |
 | Nonlinear Electromechanical Circuit with Partitioning Solver (`NonlinearElectromechanicalCircuitWithPartitioningSolver`) | 1.0e-06 | 11/41 |  |
 | Manage Block Data Sets with JSON Files (`OpAmpCircuitInvertingAmplifier`) | 2.4e-13 | 12/33 |  |
 | Manage Block Data Sets with JSON Files (`OpAmpCircuitNoninvertingAmplifier`) | 2.1e-12 | 12/33 |  |
 | Operating Point RLC Transient Response (`OperatingPointRLCTransientResponse`) | 5.3e-07 | 10/37 |  |
 | Optimal Pipeline Geometry for Heated Oil Transportation (`OptimalPipelineGeometryForHeatedOilTransportation`) | 3.4e-06 | 26/82 |  |
 | Model Oscillation Sensor Using Permanent Magnet Block (`OscillationSensor`) | 1.1e-05 | 23/89 |  |
+| PEM Electrolysis System (`PEMElectrolysisSystem`) | 1.0e-04 | 41/137 | 7 |
 | Partition a Model By Using a Network Coupler Block (`PartitionAModelUsingANetworkCouplerBlock`) | 4.6e-08 | 10/37 |  |
 |  (`PermanentMagnetDCMotor`) | 1.8e-07 | 12/47 |  |
 | Pipe Flow with Entrained Water Droplets (`PipeFlowWithEntrainedWaterDroplets`) | 1.1e-06 | 22/200 |  |
-| Actuation Circuit with Custom Pneumatic Components (`PneumaticActuationCircuit`) | 2.4e-06 | 11/63 |  |
-| Pneumatic Actuator with Humidity (`PneumaticActuatorWithHumidity`) | 1.4e-05 | 9/73 |  |
-| Pneumatic Motor Circuit (`PneumaticMotorCircuit`) | 9.3e-06 | 12/50 |  |
+| Actuation Circuit with Custom Pneumatic Components (`PneumaticActuationCircuit`) | 1.9e-06 | 11/63 |  |
+| Pneumatic Actuator with Humidity (`PneumaticActuatorWithHumidity`) | 2.8e-06 | 9/73 |  |
+| Pneumatic Motor Circuit (`PneumaticMotorCircuit`) | 9.4e-06 | 12/50 |  |
 | RC Circuit in Simulink and Simscape (`RCCircuitInSimulinkAndSimscape`) | 2.0e-07 | 7/23 |  |
 | Reduce Zero Crossings (`ReduceZeroCrossings`) | 0.0e+00 | 13/46 |  |
 |  (`RefrigerantChargeProperties`) | 6.9e-13 | 6/17 |  |
@@ -117,6 +122,7 @@
 | Simple Mechanical System (`SimpleMechanicalSystem`) | 1.2e-06 | 23/73 |  |
 | Simscape Functions (`SimscapeFunctions`) | 8.2e-13 | 20/20 |  |
 | Small-Signal Bipolar Transistor (`SmallSignalBipolarTransistor`) | 5.8e-06 | 10/51 |  |
+| Solenoid (`Solenoid`) | 8.3e-06 | 14/108 |  |
 | Solenoid with Magnetic Blocks (`SolenoidWithMagneticBlocks`) | 7.1e-05 | 19/71 |  |
 | Spring-Loaded Clutch (`SpringLoadedClutch`) | 2.6e-05 | 75/126 |  |
 | Heat Conduction Through Iron Rod (`ThermalMassIronRod`) | 1.6e-10 | 4/11 |  |
@@ -126,38 +132,43 @@
 | Variant Bounded Region in Electrical Circuit (`VariantBoundedRegionInElectricalCircuit`) | 6.2e-14 | 10/31 |  |
 | Variant Connector Block with Simscape Bus Block (`VariantConnectorBlockWithSimscapeBusBlock`) | 0.0e+00 | 6/26 |  |
 | Variant Leaf Region in Mechanical System (`VariantLeafRegionInMechanicalSystem`) | 1.1e-07 | 10/43 |  |
+| Vehicle HVAC System (`VehicleHVACSystem`) | 7.2e-05 | 39/116 |  |
 
 ## 풀리지만 다름
 
 | 예제 | 가장 큰 차이 | 원인 |
 |---|---|---|
 | Manage Block Data Sets with JSON Files (`BandLimitedOpAmp`) | 3.6e-01 | Simscape는 교류의 주기 정상 상태에서 시작함. Nuri는 0에서 시작함 |
+| Compressor Map with Scattered Lookup (`CompressorMapWithScatteredLookup`) | 3.6e-02 | 401점 가운데 40점만 다름. 표의 점이 직사각형을 이루는데 Simscape는 칸마다 대각선을 다르게 고름 |
 | Hard Stops in the Position-Based Translational Domain (`ConfiguringHardStopsPreloadedSpring`) | 1.0e+00 | 시작 힘의 평형 (질량의 f = 0 목표)을 풀지 않음 |
 | Engine Cooling System (`EngineCoolingSystem`) | 1.3e-04 | 정답 쪽의 허용 오차 (1e-3)로 보임. Nuri의 허용 오차를 1e-7에서 1e-6으로 바꾸어도 차이가 같음 |
 | Interpreting Angle in the Angle-Based Rotational Domain (`InterpretingAngleDiscsOnCompliantShaft`) | 1.1e+00 | 시작 토크 목표 (관성의 t = 10 N·m)를 풀지 않음 |
 | Medical Ventilator with Lung Model (`MedicalVentilatorWithLungModel`) | 6.4e-04 | 압축기가 켜지는 짧은 순간의 온도만 약 0.002 K 다름. 원인을 아직 모름 |
 | Manage Block Data Sets with JSON Files (`OpAmpCircuitDifferentiator`) | 7.0e+00 | 커패시터의 직렬 저항 1e-6 Ω이 상태의 작은 오차를 출력에서 키움 |
+| PEM Fuel Cell System (`PEMFuelCellSystem`) | 5.9e-03 | 압축기 제어 신호의 2점만 5.9e-3 다름. 원인을 아직 모름 |
 | Permanent Magnet Attached to Iron Wall (`PermanentMagnetOnWall`) | 9.2e-01 | 불안정한 평형에서 벗어나는 순간이 약 0.06초 다름. 자라는 비율은 같음 |
-| Water Hammer Effect (`WaterHammerEffect`) | 2.6e-04 | 원인을 아직 모름 |
+| Water Hammer Effect (`WaterHammerEffect`) | 2.1e-04 | 원인을 아직 모름 |
 
 ## 아직 풀지 못함
 
 | 필요한 것 | 예제 | 수 |
 |---|---|---|
-| 회로와 신호 블록을 도는 대수 고리의 수렴 | `CompressorMapWithScatteredLookup`, `HydraulicFluidWarmingDueToLosses`, `Solenoid` | 3 |
 | 제약이 대수 미지수에 달린 종속 상태 | `ActuationCircuitWithCustomPneumaticComponents`, `Camshaft` | 2 |
-| 30분 안에 끝나지 않음 | `AircraftEnvironmentalControlSystem`, `VehicleHVACSystem` | 2 |
-| 200초 안에 끝나지 않음 (원인 확인 전) | `GammaStirlingEngine`, `TwoPhaseFluidRefrigeration` | 2 |
 | 제약이 상태에 비선형인 종속 상태 (직교 좌표의 진자, 질량 없는 마디의 접촉) | `InterfacingRotationalAndTranslationalCarOnSlope`, `PendulumInCartesianAndPolarCoordinates` | 2 |
-| 풀이 도중 오류 (원인 확인 전) | `BoilingWaterin2PDomain` | 1 |
+| 뚜껑이 멈춤 장치에서 되튀는 사건이 10만 번 넘게 되풀이됨 | `BoilingWaterin2PDomain` | 1 |
 | 실제 기체의 물성표 (Nuri의 기체는 이상 기체만 있음) | `BraytonCycleGasTurbineWithCustomComponents` | 1 |
 | 탐침 블록이 읽는 부품과 값이 자료에 없음 | `CircuitBreakerWithProbeBlock` | 1 |
-| 길이 액추에이터의 시작 길이를 옮기지 않음 | `ConfiguringAngleDependentBrakeIrregularity` | 1 |
+| 걸음이 약 1e-7 s로 작아 끝나지 않음 (원인 확인 전) | `GammaStirlingEngine` | 1 |
 | 자체 부품의 모드 차트 (modechart) | `MassOnCartUsingAnIdealHardStop` | 1 |
 | 신호와 회로를 함께 풀 때 정상 상태의 풀이가 수렴하지 않음 | `NonlinearInductor` | 1 |
 | 상태 기계 (Stateflow)를 옮기지 않음 | `OxygenConcentrator` | 1 |
-| 풀이의 시간 걸음이 매우 작아 끝나지 않음 (원인 확인 전) | `PEMElectrolysisSystem` | 1 |
-| 700기압 수소 탱크의 감압 밸브가 시작 순간에 풀리지 않음 | `PEMFuelCellSystem` | 1 |
 | 예제가 고른 MOSFET 포트 구성 | `ParameterizedMOSFET` | 1 |
 | 본문을 읽을 수 없는 Simscape Electrical·Battery 부품 | `SimpleMotorArmatureWindingFault` | 1 |
+| 시작 순간의 회로 식 (2상 유체의 조임과 관)을 풀지 못함 | `TwoPhaseFluidRefrigeration` | 1 |
 | 자체 부품의 시간 지연 (delay) | `VariableTransportDelay` | 1 |
+
+- 푸는 데 1분이 넘는 예제 (첫 번역 시간이 들어 있음): `PEMFuelCellSystem` (44분), `HydraulicFluidWarmingDueToLosses` (295 s),
+  `AircraftEnvironmentalControlSystem` (292 s), `PEMElectrolysisSystem` (264 s), `VehicleHVACSystem` (107 s),
+  `MedicalVentilatorWithLungModel` (264 s), `PneumaticActuatorWithHumidity` (약 140 s), `EngineCoolingSystem` (120 s),
+  `PneumaticActuationCircuit` (88 s), `BuildingVentilation` (78 s).
+- `PEMElectrolysisSystem`의 차이 9.99e-5는 기준 1e-4의 바로 안쪽이다.

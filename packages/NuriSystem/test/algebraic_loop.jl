@@ -1,5 +1,7 @@
 # 강결합 성분, 찢기 변수와 루프 풀이의 성공·실패 경로를 검증한다.
 
+using NuriODE: BDF, DormandPrince
+
 struct DiscontinuousLoopBlock <: Block end
 
 function NuriSystem.n_inputs(::DiscontinuousLoopBlock)
@@ -136,8 +138,9 @@ end
     add_block!(self_loop, "probe", probe)
     connect!(self_loop, ("probe", 1), ("probe", 1))
     result = simulate(self_loop, Euler(); t_end=1.0, n_steps=1)
-    # 두 기록 시각과 Euler 기울기 계산에서 각각 0으로 시작해 z = 0.5z + 1을 푼다.
-    @test count(iszero, probe.trials) == 3
+    # 처음에는 0에서 시작해 z = 0.5z + 1을 푼다. 그다음 풀이는 마지막 해와 그때의 야코비안에서 시작한다.
+    @test count(iszero, probe.trials) == 1
+    @test length(probe.trials) <= 10
     @test probe.trials[end] == 2.0
     @test signal(result, "probe") == [2.0, 2.0]
 
@@ -164,4 +167,51 @@ end
     delete!(params["block"][3], "inputs")
     missing_inputs = Case("missing_inputs", "system", params)
     @test_throws ArgumentError("block square missing key inputs") run_case(missing_inputs)
+end
+
+# 출력 1은 상태 x, 출력 2는 입력 u다. dx/dt = −u.
+struct HalfDirectBlock <: NuriSystem.Block end
+NuriSystem.n_inputs(::HalfDirectBlock) = 1
+NuriSystem.n_outputs(::HalfDirectBlock) = 2
+NuriSystem.n_states(::HalfDirectBlock) = 1
+NuriSystem.initial_state(::HalfDirectBlock) = [1.0]
+NuriSystem.has_direct_feedthrough(::HalfDirectBlock) = true
+NuriSystem.derivatives!(dx, ::HalfDirectBlock, x, u, t) = (dx[1] = -u[1]; nothing)
+NuriSystem.outputs!(y, ::HalfDirectBlock, x, u, t) = (y[1] = x[1]; y[2] = u[1]; nothing)
+NuriSystem.state_only_outputs(::HalfDirectBlock) = [1]
+NuriSystem.state_outputs!(y, ::HalfDirectBlock, x, t) = (y[1] = x[1]; nothing)
+
+@testset "상태만으로 정해지는 출력은 고리를 끊는다" begin
+    # 상태 출력만 돌아오면 고리가 없다: dx/dt = −2x.
+    system = BlockSystem()
+    add_block!(system, "gain", Gain(2.0))
+    add_block!(system, "half", HalfDirectBlock())
+    connect!(system, ("half", 1), ("gain", 1))
+    connect!(system, ("gain", 1), ("half", 1))
+    @test NuriSystem.split_loop(system, only(evaluation_groups(system))) == [NuriSystem.StateOutputs(2), 1, 2]
+    for method in (BDF(; relative_tolerance=1e-10, absolute_tolerance=1e-12),
+            DormandPrince(; relative_tolerance=1e-10, absolute_tolerance=1e-12))
+        result = simulate(system, method; t_end=1.0, n_steps=4)
+        @test signal(result, "half") ≈ exp.(-2 .* result.t) rtol = 1e-8
+        @test signal(result, "half", 2) ≈ 2 .* exp.(-2 .* result.t) rtol = 1e-8
+    end
+
+    # 직접 전달 출력도 돌아오면 그 고리만 남는다: u = 2x − u/2 이므로 u = 4x/3.
+    system = BlockSystem()
+    add_block!(system, "half", HalfDirectBlock())
+    add_block!(system, "sum", Sum([1, 1]))
+    add_block!(system, "gain", Gain(2.0))
+    add_block!(system, "back", Gain(-0.5))
+    connect!(system, ("half", 1), ("gain", 1))
+    connect!(system, ("half", 2), ("back", 1))
+    connect!(system, ("gain", 1), ("sum", 1))
+    connect!(system, ("back", 1), ("sum", 2))
+    connect!(system, ("sum", 1), ("half", 1))
+    steps = NuriSystem.split_loop(system, only(evaluation_groups(system)))
+    @test steps[1:2] == [NuriSystem.StateOutputs(1), 3]
+    @test steps[3].blocks == [1, 2, 4]
+    # 상태에서 오는 입력 (2, 1)은 고리의 미지수가 아니다.
+    @test steps[3].tearing_inputs == [(1, 1), (2, 2), (4, 1)]
+    result = simulate(system, BDF(; relative_tolerance=1e-10, absolute_tolerance=1e-12); t_end=1.0, n_steps=4)
+    @test signal(result, "half") ≈ exp.(-4 .* result.t ./ 3) rtol = 1e-8
 end

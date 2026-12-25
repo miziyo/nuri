@@ -74,6 +74,30 @@ end
 function has_direct_feedthrough end
 
 """
+    state_only_outputs(block::Block) -> Vector{Int}
+
+입력 없이 상태만으로 정해지는 출력 포트의 번호다. 입력이 출력에 영향을 주는 블록에도 이런 출력이 있을 수 있다
+(예: 회로 안 체적의 압력). 기본값은 빈 목록이다. 이 목록을 내는 블록은 `state_outputs!`도 구현한다.
+이 출력만 거쳐 돌아오는 신호는 대수 고리가 아니므로 반복 없이 차례로 푼다.
+"""
+state_only_outputs(::Block) = Int[]
+
+"""
+    state_outputs!(y, block::Block, x, t)
+
+`state_only_outputs(block)`의 출력만 저장소에 쓴다. 다른 출력은 바꾸지 않는다.
+"""
+function state_outputs! end
+
+"""
+    starting_outputs!(y, block::Block, x, u, t)
+
+대수 고리의 풀이를 시작할 출력의 어림값을 쓴다. 정확한 출력이 아니어도 된다.
+기본 동작은 `y`를 그대로 두는 것이다. 0에서 식이 정해지지 않는 블록 (예: 압력 비를 구하는 회로)이 공칭값을 준다.
+"""
+starting_outputs!(y, ::Block, x, u, t) = nothing
+
+"""
     derivatives!(dx, block::Block, x, u, t)
 
 블록의 상태 시간 미분을 저장소에 쓴다. `nothing`을 반환한다.
@@ -129,3 +153,14 @@ end
 function restore_recording_state!(internal_state)
     return nothing
 end
+
+"""
+    start_block_linearization!(internal_state, block)
+
+적분기가 우변의 야코비안을 차분하기 직전에 부른다. 안에서 대수식 F(z;x,u,t) = 0을 푸는 블록은 마지막으로 푼 점에서
+선형으로 바꾼 식을 `finish_block_linearization!`까지 쓴다. 기본 메서드는 아무 일도 하지 않는다.
+"""
+start_block_linearization!(internal_state, block) = nothing
+
+"차분이 끝나면 부른다. 블록은 다시 원래의 대수식을 푼다. 기본 메서드는 아무 일도 하지 않는다."
+finish_block_linearization!(internal_state) = nothing

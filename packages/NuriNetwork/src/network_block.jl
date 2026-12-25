@@ -56,6 +56,10 @@ function NetworkBlock(network::PhysicalNetwork; linear_solver=:auto)
         end
         initial_algebraic[layout.views[i].internals] .= initial_internals(component)
     end
+    start_point = NetworkPoint(initial_algebraic, layout.initial, zeros(layout.input_end), 0.0)
+    for (i, component) in enumerate(network_copy.components)
+        refine_starts!(initial_algebraic, component, layout.views[i], start_point, layout.modes[i])
+    end
     block = NetworkBlock(groups, network_copy.components, network_copy.names, layout.views,
         layout.initial, initial_algebraic, layout.directions, layout.rest_directions, layout.owners, layout.modes,
         layout.internal_end, layout.input_end, layout.output_end, all(is_linear, network_copy.components),
@@ -205,6 +209,28 @@ function NuriSystem.simulation_output!(y, block::NetworkBlock, x, u, t,
         work::Union{NetworkWorkspace, SparseNetworkWorkspace}, workspace)
     solve_network!(work, block, x, u, t)
     visit_groups!(component_outputs!, (y,), block.groups, NetworkPoint(work.z, x, u, t), work.modes)
+    return nothing
+end
+
+function NuriSystem.state_only_outputs(block::NetworkBlock)
+    ports = Int[]
+    for (component, view) in zip(block.components, block.views)
+        append!(ports, view.outputs[state_output_range(component)])
+    end
+    return ports
+end
+
+function NuriSystem.state_outputs!(y, block::NetworkBlock, x, t)
+    # 이 출력은 상태만 읽으므로 대수 미지수와 입력의 자리에는 처음 값과 빈 목록을 둔다.
+    point = NetworkPoint(block.initial_algebraic, x, Float64[], t)
+    visit_groups!(state_component_outputs!, (y,), block.groups, point, block.initial_modes)
+    return nothing
+end
+
+# 회로망을 풀지 않고 처음 시작값 (분야의 공칭값)에서 읽은 출력이다.
+function NuriSystem.starting_outputs!(y, block::NetworkBlock, x, u, t)
+    point = NetworkPoint(block.initial_algebraic, x, zeros(block.input_count), t)
+    visit_groups!(component_outputs!, (y,), block.groups, point, block.initial_modes)
     return nothing
 end
 
