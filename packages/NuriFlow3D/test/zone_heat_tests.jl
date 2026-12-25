@@ -86,6 +86,33 @@ end
         @test zone_mean_temperature(flow, 2) > 300
     end
 
+    @testset "열이 빨리 퍼지는 고체: 긴 시간 간격과 짧은 간격의 답이 같다" begin
+        # 멈춘 액체와 닿은 구리 같은 고체. 고체의 명시적 한계는 유체의 40배쯤 짧다. 한쪽 끝을 갑자기 데운다.
+        function warmed_block(; step_scale=1.0, dt=nothing, end_time=2.0)
+            liquid = ZoneMaterial("liquid"; density=1000.0, conductivity=0.6, specific_heat=4000.0, viscosity=2e-3)
+            copper = zone_solid("block"; k=400.0, density=8900.0, c=385.0)
+            grid = StaggeredGrid((0.0, 0.0, 0.0), 1e-3, (32, 4, 4))
+            flow = ZoneFlow(grid, x -> x[1] < 8e-3 ? 1 : 2, [liquid, copper];
+                              sides=[ZoneSide(1, :upper, :heat_flux; zone=2, value=1e5)], initial_temperature=300.0)
+            while flow.time < end_time * (1 - 1e-12)
+                step!(flow; dt=min(dt === nothing ? step_scale * stable_time_step(flow) : dt, end_time - flow.time))
+            end
+            return flow
+        end
+        exact = warmed_block(dt=5e-4)
+        long = warmed_block()
+        @test long.steps < exact.steps / 20
+        rise = maximum(exact.temperature[2:33, 2:5, 2:5]) - 300
+        difference(flow) = maximum(abs, flow.temperature[2:33, 2:5, 2:5] - exact.temperature[2:33, 2:5, 2:5]) / rise
+        @test difference(long) < 1e-3
+        # 준 열이 모두 쌓인다. 켤레 기울기법의 오차만 남는다.
+        stored = 1000.0 * 4000 * 8e-3 * (zone_mean_temperature(long, 1) - 300) + 8900.0 * 385 * 24e-3 * (zone_mean_temperature(long, 2) - 300)
+        @test stored ≈ 1e5 * 2.0 rtol = 1e-7
+        # 같은 간격으로 나누면 오차가 간격의 제곱에 비례한다.
+        coarse, fine = difference(warmed_block(dt=0.1)), difference(warmed_block(dt=0.05))
+        @test 3 < coarse / fine < 5
+    end
+
     @testset "잘못된 입력" begin
         grid = StaggeredGrid((0.0, 0.0, 0.0), 0.25, (4, 4, 4))
         gas = ZoneMaterial("gas"; gas_mass=0.0289, conductivity=0.03, specific_heat=1000.0, viscosity=2e-5)

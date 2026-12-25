@@ -83,6 +83,7 @@ end
 - `reach`: 속도 면에서 옆 면까지의 관계. 1: 옆 면의 속도를 쓴다, 2: 반 칸 거리의 멈춘 벽, 0: 기울기 0
 - `conductance`: 면마다 단위 넓이의 열전도 k/거리 (W/(m² K)), 바깥 면에서는 `outer_temperature`와의 사이
 - `outer_flux`: 바깥 면으로 들어오는 열 (W/m²)
+- `solid_conduction`: 고체의 전도를 암시적으로 푸는 데 쓰는 값 (`SolidConduction`)
 - `u` (m/s), `temperature` (K), `pressure` (Pa, 구역의 기준 밀도로 잰 정수압을 뺀 값)
 """
 mutable struct ZoneFlow
@@ -105,6 +106,7 @@ mutable struct ZoneFlow
     temperature_rate::Array{Float64, 3}
     conduction::Array{Float64, 3}
     pressure::Array{Float64, 3}
+    solid_conduction::SolidConduction
     source::Array{Float64, 3}
     coefficient::Array{Float64, 4}
     poisson::MultigridPoisson
@@ -210,7 +212,8 @@ function ZoneFlow(grid::StaggeredGrid, zone_at, materials::Vector{ZoneMaterial};
     tolerance = poisson_tolerance === nothing ? 1e-5 * max(speed, 1e-3) : Float64(poisson_tolerance)
     flow = ZoneFlow(grid, materials, zone, open_faces, neighbour_reach(grid, zone, open_faces, slip), conductance, outer_temperature, outer_flux,
                       outflow_faces, Tuple(Float64.(gravity)), reference_density, u, similar(u), vector_field(grid),
-                      temperature, similar(temperature), scalar_field(grid), scalar_field(grid), scalar_field(grid), scalar_field(grid), coefficient,
+                      temperature, similar(temperature), scalar_field(grid), scalar_field(grid), scalar_field(grid),
+                      SolidConduction(grid, materials, zone, conductance), scalar_field(grid), coefficient,
                       poisson, tolerance, Float64(cfl), 0.0, 0, 0.0, 0)
     heat_rates!(flow)
     project_zones!(flow, 1.0)
@@ -460,43 +463,58 @@ end
 """
     stable_time_step(flow::ZoneFlow) -> Float64
 
-명시적 전진의 시간 간격 (s): `cfl` / max(Σ|u_d|/h + 전도와 점성의 변화율).
+시간 간격 (s): `cfl` / max(Σ|u_d|/h + 전도와 점성의 변화율). 유체는 이 간격을 넘지 못한다.
+유체가 함께 있으면 고체의 전도는 간격을 막지 않는다. 고체에 긴 간격은 암시적으로 풀기 때문이다 (`solve_conduction!`).
 """
 function stable_time_step(flow::ZoneFlow)
     grid, h = flow.grid, flow.grid.h
     fastest = 0.0
     for cell in interior_cells(grid)
         material = flow.materials[flow.zone[cell]]
+        is_fluid(material) || continue
         density = density_at(material, flow.temperature[cell])
-        exchange, carried = 0.0, 0.0
+        carried = 0.0
         for d in 1:3
-            above = cell + unit_offset(d)
-            exchange += flow.conductance[cell, d] + flow.conductance[above, d]
-            carried += max(abs(flow.u[cell, d]), abs(flow.u[above, d]))
+            carried += max(abs(flow.u[cell, d]), abs(flow.u[cell + unit_offset(d), d]))
         end
-        heat = exchange / (density * material.specific_heat * h)
+        heat = exchange_rate(flow.conductance, cell, density * material.specific_heat * h)
         # 벽 옆 면은 반 칸 거리라 6보다 크다: 두 방향에 벽이 하나씩 있으면 8
         drag = 8 * material.viscosity / (density * h^2)
         fastest = max(fastest, carried / h + max(heat, drag))
     end
-    return flow.cfl / fastest
+    solid = flow.solid_conduction
+    explicit_step = flow.cfl / solid.fastest_rate
+    if fastest == 0
+        return explicit_step
+    end
+    return min(flow.cfl / fastest, explicit_step * solid.stretch)
 end
 
 """
     step!(flow::ZoneFlow; dt=stable_time_step(flow)) -> flow
 
 한 시간 간격 전진 (Heun 예측-보정, 단계마다 투영). 온도와 속도를 함께 전진한다.
+간격이 고체의 명시적 한계보다 길면 고체의 전도를 암시적으로 푼다 (`solid_conduction.jl`).
 """
 function step!(flow::ZoneFlow; dt::Real=stable_time_step(flow))
     flow.u_start .= flow.u
     flow.temperature_start .= flow.temperature
+    solid = flow.solid_conduction
+    is_implicit = dt * solid.fastest_rate > flow.cfl * (1 + 1e-9)
+    if is_implicit
+        prepare_conduction!(solid, flow, dt)
+    end
     for stage in 1:2
         heat_rates!(flow)
         velocity_rates!(flow)
+        if is_implicit
+            solve_conduction!(solid, flow.temperature_rate, stage)
+        end
         advance_fields!(flow, dt, stage)
         heat_rates!(flow)
         project_zones!(flow, stage == 1 ? dt : dt / 2)
     end
+    solid.stretch = min(STRETCH_GROWTH * solid.stretch, LARGEST_STRETCH)
     flow.time += dt
     flow.steps += 1
     flow.last_dt = dt
