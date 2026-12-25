@@ -24,10 +24,13 @@ middle_z(simulation) = simulation.grid.origin[3] + thickness(simulation) / 2
 # 바람의 방향이 x가 되게 돌린 벡터
 turned(x, y) = (x * WIND[1] + y * WIND[2], -x * WIND[2] + y * WIND[1]) ./ hypot(WIND...)
 
+# 날개를 둘러싼 상자를 지나는 운동량으로 잰 양력과 저항 계수. 앞끝이 칸보다 가늘어 벽의 압력을 모은 힘 (`wall_lift`, `wall_drag`)은 많이 틀린다.
 function airfoil_coefficients(simulation)
-    force = wall_force(simulation, WallForceSampler(simulation))
-    scale = sum(abs2, WIND) / 2 * CHORD * thickness(simulation)
-    return (lift=force.pressure[2] / scale, drag=(force.pressure[1] + force.friction[1]) / scale)
+    lower, upper = simulation.grid.origin[3], simulation.grid.origin[3] + thickness(simulation)
+    force = enclosed_force(simulation, (-CHORD, -CHORD, lower), (CHORD, CHORD, upper), "airfoil")
+    wall = wall_force(simulation, WallForceSampler(simulation))
+    scale = simulation.density * sum(abs2, WIND) / 2 * CHORD * thickness(simulation)
+    return (lift=force[2] / scale, drag=force[1] / scale, wall_lift=wall.pressure[2] / scale, wall_drag=(wall.pressure[1] + wall.friction[1]) / scale)
 end
 
 # 오래 걸리므로 500단계마다 계수를 적는다. 양력이 멈췄는지도 이것으로 본다.
@@ -45,8 +48,9 @@ function compare_airfoil()
         simulation = result.simulation
         dynamic = sum(abs2, WIND) / 2
         faces = read_cells("airfoil")
-        reference = sum(turned(face.p * face.area_x, face.p * face.area_y)[2] for face in faces) / (dynamic * CHORD * 0.05)
-        (; lift, drag) = airfoil_coefficients(simulation)
+        reference_drag, reference_lift = turned(sum(face.p * face.area_x + face.friction_x for face in faces),
+                                                sum(face.p * face.area_y + face.friction_y for face in faces)) ./ (dynamic * CHORD * 0.05)
+        (; lift, drag, wall_lift, wall_drag) = airfoil_coefficients(simulation)
         total, squares = 0.0, 0.0
         for face in faces
             area = hypot(face.area_x, face.area_y)
@@ -56,9 +60,9 @@ function compare_airfoil()
             total += area
             squares += area * difference^2
         end
-        @printf("OPENFOAM airfoil steady=%s lift=%.4f reference=%.4f pressure_difference=%.4f drag=%.4f seconds=%.0f\n",
-                result.run_status.steady, lift, reference, sqrt(squares / total), drag, elapsed)
-        @test abs(lift / reference - 1) <= 0.05
+        @printf("OPENFOAM airfoil steady=%s lift=%.4f reference=%.4f drag=%.4f reference=%.4f pressure_difference=%.4f wall_lift=%.4f wall_drag=%.4f seconds=%.0f\n",
+                result.run_status.steady, lift, reference_lift, drag, reference_drag, sqrt(squares / total), wall_lift, wall_drag, elapsed)
+        @test abs(lift / reference_lift - 1) <= 0.05
         @test sqrt(squares / total) <= 0.1
     end
 end

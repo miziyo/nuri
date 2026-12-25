@@ -314,4 +314,26 @@ const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "st
         @test !plan(; adjustable_inflow=true).turbulence.model
         @test plan(; adjustable_inflow=true).cell_size < diameter / 40
     end
+
+    @testset "거친 칸의 답에서 시작하기" begin
+        settings = (nu=nu, reference_velocity=speed, reference_length=diameter)
+        coarse = InternalFlowSimulation(region, diameter / 6; turbulence=true, settings...)
+        run_until_steady!(coarse; end_time=0.02, cfl=1.0)
+        fine = start_from!(InternalFlowSimulation(region, diameter / 10; turbulence=true, settings...), coarse)
+        center = (0.02, 0.0, 0.0)
+        still = InternalFlowSimulation(region, diameter / 10; turbulence=true, settings...)
+        @test abs(velocity_at(fine, center)[1] / velocity_at(coarse, center)[1] - 1) < 0.02
+        @test NuriFlow3D.fluid_pressure(fine, center) ≈ NuriFlow3D.fluid_pressure(coarse, center) rtol = 0.02
+        # 두 포트의 유량이 맞는다 (발산이 없다).
+        @test port_flow_rate(fine, 1) ≈ -port_flow_rate(fine, 2) rtol = 1e-4
+        # 난류도 옮긴다.
+        middle = CartesianIndex(ntuple(a -> floor(Int, (center[a] - fine.grid.origin[a]) / fine.grid.h) + 2, 3))
+        @test fine.turbulence.k[middle] != still.turbulence.k[middle]
+        @test fine.turbulence.k[middle] in coarse.turbulence.k
+        # 같은 시간만 풀면 멈춘 유체에서 시작한 풀이보다 정상에 가깝다.
+        from_coarse = run_until_steady!(fine; end_time=0.01, cfl=1.0)
+        from_rest = run_until_steady!(still; end_time=0.01, cfl=1.0)
+        @test from_coarse.residual < from_rest.residual
+        @test_throws ArgumentError start_from!(InternalFlowSimulation(region, diameter / 10; settings...), coarse)
+    end
 end

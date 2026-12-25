@@ -42,7 +42,7 @@ export InternalOctreeGrid, InternalOctreeSimulation, internal_octree, cells_to_r
 export FluidVolume, fluid_volume, fluid_pressure, fluid_speed, fastest_point, fastest_moment, largest_reynolds, coarser_flow_change, wall_pressures
 export IdealGas, GasInflow, GasOutflow, CompressibleSimulation, stable_gas_time_step, gas_state_at, gas_totals, gas_body_force, run_flow3d_compressible
 export PortState, port_states, adjustable_port, set_port!
-export ConstantSignal, SineSignal, TableSignal, AdjustableFactor, WallForceSampler, wall_force, InternalFlowRecorder, run_internal_transient!, port_histories, pressure_drops
+export ConstantSignal, SineSignal, TableSignal, AdjustableFactor, WallForceSampler, wall_force, InternalFlowRecorder, run_internal_transient!, port_histories, pressure_drops, start_from!, enclosed_force
 export HeatStorage, FlowPattern, flow_pattern, with_flow, heat_cell_volumes
 export InternalHeatSolver, WallTemperatureField, wall_patches
 export FixedWallTemperature, WallHeatFlux, WallConvection, HeatBoundary, HeatSolution, solve_internal_heat, temperature_at, thermal_layer_cells
@@ -86,6 +86,7 @@ include("internal_octree_grid.jl")
 include("internal_octree_levels.jl")
 include("internal_octree_flow.jl")
 include("internal_octree_refinement.jl")
+include("internal_start.jl")
 include("internal_transient.jl")
 include("compressible.jl")
 include("krylov.jl")

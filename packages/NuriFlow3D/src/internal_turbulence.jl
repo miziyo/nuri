@@ -701,3 +701,7 @@ function wall_y_plus(simulation)
     values = sort([simulation.turbulence.friction_velocity[cell] for (cell, _, _) in simulation.turbulence.wall_cells])
     return WALL_SAMPLE_CELLS * simulation.grid.h * values[cld(length(values), 2)] / simulation.nu
 end
+
+# 점 하나의 점성 (ν + ν_t). 검사 체적의 힘이 읽는다.
+viscosity_at(simulation::InternalFlowSimulation, position) =
+    simulation.nu + (solves_turbulence(simulation) ? trilinear(simulation.turbulence.eddy_viscosity, simulation.grid, position, 0, nothing) : 0.0)

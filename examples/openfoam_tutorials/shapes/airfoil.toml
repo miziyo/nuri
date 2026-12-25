@@ -1,4 +1,4 @@
-# simpleFoam/airFoil2D의 유체 (두께 546.875 mm = 시위 35 m의 64분의 1). 날개의 점 78개는 튜토리얼 격자의 벽이다.
+# simpleFoam/airFoil2D의 유체 (두께 1093.75 mm = 시위 35 m의 32분의 1). 날개의 점 78개는 튜토리얼 격자의 벽이다.
 # 튜토리얼은 바람을 8.0° 기울인다. 여기서는 날개를 그만큼 돌려 바람이 x 방향으로 들어온다. 영역의 크기는 튜토리얼과 같다 (앞뒤 472.5 m, 위아래 446 m).
 [model]
 name = "airfoil"
@@ -7,12 +7,12 @@ name = "airfoil"
 id = "flow"
 type = "extrude"
 plane = "xy"
-distance = "546.875 mm"
+distance = "1093.75 mm"
 lines = [
-    { id = "bottom", to = ["236250 mm", "-223125 mm"] },
-    { id = "outlet", to = ["236250 mm", "223125 mm"] },
-    { id = "top", to = ["-236250 mm", "223125 mm"] },
-    { id = "inlet", to = ["-236250 mm", "-223125 mm"] },
+    { id = "bottom", to = ["236250.0 mm", "-223125.0 mm"] },
+    { id = "outlet", to = ["236250.0 mm", "223125.0 mm"] },
+    { id = "top", to = ["-236250.0 mm", "223125.0 mm"] },
+    { id = "inlet", to = ["-236250.0 mm", "-223125.0 mm"] },
 ]
 
 [[feature]]
@@ -20,7 +20,7 @@ id = "airfoil"
 type = "extrude"
 operation = "cut"
 plane = "xy"
-distance = "546.875 mm"
+distance = "1093.75 mm"
 lines = [
     { id = "s1", to = ["17329.6 mm", "-2436.2 mm"] },
     { id = "s2", to = ["14136.2 mm", "-1228.2 mm"] },

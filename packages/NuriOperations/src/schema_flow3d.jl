@@ -155,7 +155,9 @@ function internal_flow_keys()
         ], "난류"),
         table("report", [
             report_point_keys();
-            tables("forces", [key("name", :string, "이름"), faces_key(), vector3("center", "m", "토크의 중심"; default=[0.0, 0.0, 0.0])], "벽이 받는 힘과 토크")
+            tables("forces", [key("name", :string, "이름"), faces_key(), vector3("center", "m", "토크의 중심"; default=[0.0, 0.0, 0.0]),
+                             vector3("box_lower", "m", "상자의 작은 쪽 꼭짓점. 적으면 벽 대신 상자를 지나는 운동량으로 힘만 잰다. 날개처럼 모서리가 가는 몸에 쓴다. 정상 흐름에서만 된다"),
+                             vector3("box_upper", "m", "상자의 큰 쪽 꼭짓점")], "벽이 받는 힘과 토크")
         ], "보고할 값"),
         table("criteria", [number("max_pressure_drop", "Pa", "압력 강하가 넘으면 안 되는 값"; positive=true)], "결과를 판정하는 기준. 풀이에는 쓰지 않는다"),
         table("output", [vtk_key(), history_key("단계마다 유량, 압력, 힘을 적을 CSV의 경로 (transient에서만)")], "결과 파일"),

@@ -63,6 +63,6 @@ solve_mixer() {
 for job in $(jobs -p); do wait "$job"; done
 
 last_time() { find "$WORK/$1" -maxdepth 1 -name '[1-9]*' -printf '%f\n' | sort -g | tail -n 1; }
-julia --startup-file=no "$TOOLS/export_wall_pressure.jl" "$WORK/airfoil" "$OUTPUT/airfoil.csv" "$(last_time airfoil)" walls
+julia --startup-file=no "$TOOLS/export_wall_pressure.jl" "$WORK/airfoil" "$OUTPUT/airfoil.csv" "$(last_time airfoil)" walls 1e-5
 julia --startup-file=no "$TOOLS/export_cells.jl" "$WORK/mixer" "$WORK/mixer.csv" "$(last_time mixer)" U k nut
 python3 -I "$TOOLS/mixer_profile.py" "$WORK/mixer.csv" "$OUTPUT/mixer_blades.csv"

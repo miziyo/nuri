@@ -55,7 +55,7 @@ Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 
 | 튜토리얼 | 내용 | OpenFOAM과의 차이 | 주의 |
 |---|---|---|---|
-| `simpleFoam/airFoil2D` | 받음각 8°인 날개 둘레의 난류, Re 9천만 | @AF@ | **저항은 맞지 않는다** (약 @DR@배). 튜토리얼은 Spalart-Allmaras 모형을 쓰고, 두 툴 모두 realizable k-ε으로 풀었다 |
+| `simpleFoam/airFoil2D` | 받음각 8°인 날개 둘레의 난류, Re 9천만 | @AF@ | 힘은 날개를 둘러싼 상자의 운동량으로 잰다. 벽의 압력을 모은 힘은 저항이 약 2배로 틀린다. 튜토리얼은 Spalart-Allmaras 모형을 쓰고, 두 툴 모두 realizable k-ε으로 풀었다 |
 | `simpleFoam/mixerVessel2D` | 방해판이 있는 통에서 도는 날개, 도는 영역 (MRF), 표준 k-ε | 토크 −4.6 %, 평균 회전 속도 1.9 % (날개 끝 속도로 나눔) | 튜토리얼의 날개는 두께가 0이다. 두 툴 모두 같은 두께를 주었다 |
 
 `BenardCells`는 정상 해가 하나가 아니다. OpenFOAM에서는 소용돌이가 12개, Nuri의 자동 설정에서는 13개가 된다.

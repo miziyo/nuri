@@ -11,6 +11,9 @@ const AUTO_INTERNAL_STEADY_TOLERANCE = 1e-4
 const PIPE_TRANSITION_REYNOLDS = 2300.0
 const PORT_KEYS = Set(["name", "faces", "type", "velocity", "flow_rate", "profile", "pressure", "total_pressure", "time_profile", "temperature"])
 const FORCE_KEYS = Set(["name", "faces", "center"])
+const BOX_FORCE_KEYS = Set(["name", "box_lower", "box_upper"])
+
+is_box_force(entry) = haskey(entry, "box_lower") || haskey(entry, "box_upper")
 const TURBULENCE_MODEL = "realizable_k_epsilon"
 const STANDARD_MODEL = "k_epsilon"
 const TURBULENCE_KEYS = Set(["model", "intensity", "mixing_length"])
@@ -70,6 +73,8 @@ const ROTATING_ZONE_KEYS = Set(["center", "angular_velocity", "radius", "length"
   "auto"는 레이놀즈 수가 $(round(Int, PIPE_TRANSITION_REYNOLDS))보다 크면 난류 모형을 켠다. 지금은 균일 격자의 정상 흐름에서만 쓸 수 있고, 온도와 함께 쓸 수 없다.
 - `[report]` (선택): `[[report.probes]]` (`name`, `point`), `[[report.pressure_differences]]` (`name`, `first`, `second`),
   `[[report.forces]]` (`name`, `faces`: 벽 면 목록, 기본 모든 벽, `center`: 토크를 재는 점, 기본 원점).
+  `box_lower`와 `box_upper` (상자의 두 꼭짓점, m)를 적으면 벽 대신 그 상자의 면을 지나는 운동량과 압력으로 상자 안의 벽이 받는 힘을 잰다 (`enclosed_force`). 정상 흐름에서만 된다.
+  날개처럼 모서리가 칸보다 가는 몸에서는 이쪽이 훨씬 정확하다.
 - `[output]` (선택): `vtk`, `history` ("transient"에서 단계마다 유량, 압력, 힘을 적는 CSV).
 
 보고값: 포트마다 유량 (`<이름>_flow_rate_m3_s`, 들어오면 양수)과 면 평균 압력 (`<이름>_pressure_Pa`),
@@ -104,9 +109,12 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
     end
     refines = octree !== nothing && octree_refines(grid_table, transient, log)
     report_table = get(params, "report", Dict{String, Any}())
-    forces = [force_from_table(simulation, entry, index) for (index, entry) in enumerate(get(report_table, "forces", Any[]))]
+    forces = [force_from_table(simulation, entry, index) for (index, entry) in enumerate(get(report_table, "forces", Any[])) if !is_box_force(entry)]
     recorder = nothing
     limits = nothing
+    if transient && any(is_box_force, get(report_table, "forces", Any[]))
+        throw(ArgumentError("[[report.forces]] with a box works only for a steady flow"))
+    end
     if transient
         recorder, status = solve_transient!(simulation, forces, schedule; monitor=monitor)
         if !status.is_start_steady
@@ -120,7 +128,7 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
         limits = (end_time=schedule.end_time, steady_tolerance=Float64(steady_tolerance), cfl=Float64(cfl), monitor=monitor)
         if refines
             simulation, status = refined_solution(simulation, octree, limits, log)
-            forces = [force_from_table(simulation, entry, index) for (index, entry) in enumerate(get(report_table, "forces", Any[]))]
+            forces = [force_from_table(simulation, entry, index) for (index, entry) in enumerate(get(report_table, "forces", Any[])) if !is_box_force(entry)]
         else
             status = run_until_steady!(simulation; limits...)
         end
@@ -443,6 +451,56 @@ function force_from_table(simulation::AbstractInternalFlow, entry::AbstractDict,
     return String(get(entry, "name", "wall$(index)")) => WallForceSampler(simulation, get(entry, "faces", nothing); center=center)
 end
 
+"""
+    enclosed_force(simulation, box_lower, box_upper, name) -> NTuple{3, Float64}
+
+상자 [`box_lower`, `box_upper`] (m) 안의 벽이 받는 힘 (N). 상자의 면은 모두 유체를 지나거나 대칭면에 닿아야 한다.
+정상 흐름의 운동량 균형 (`control_volume_force`)이므로 벽 옆의 압력을 읽지 않는다.
+"""
+function enclosed_force(simulation::InternalFlowSimulation, box_lower, box_upper, name)
+    grid, aperture = simulation.grid, simulation.cuts.aperture
+    lower, upper = box_plane_indices(grid, box_lower, box_upper)
+    for axis in 1:3, plane in (lower[axis], upper[axis])
+        side = plane == lower[axis] ? -1 : 1
+        if any(symmetry -> symmetry.axis == axis && symmetry.side == side, simulation.region.symmetry) && plane in (0, grid.dims[axis])
+            continue
+        end
+        ranges = ntuple(a -> a == axis ? (plane + 2:plane + 2) : (lower[a] + 2:upper[a] + 1), 3)
+        if any(<(1), view(aperture, ranges..., axis))
+            throw(ArgumentError("report force $(repr(name)): the box side at $(("x", "y", "z")[axis]) = $(grid.origin[axis] + plane * grid.h) m cuts a wall or leaves the fluid; the box must enclose the walls in fluid"))
+        end
+    end
+    return control_volume_force(simulation, box_lower, box_upper)
+end
+
+# 상자로 재는 힘. 도는 영역에서는 힘 −Ω × u가 상자 안에 있어 이 균형이 맞지 않는다.
+function box_forces(simulation::AbstractInternalFlow, entries)
+    quantities = Pair{String, Float64}[]
+    for (index, entry) in enumerate(entries)
+        if !is_box_force(entry)
+            continue
+        end
+        unknown = setdiff(keys(entry), BOX_FORCE_KEYS)
+        if !isempty(unknown)
+            throw(ArgumentError("report.forces $(index) with a box has unknown keys $(join(sort!(collect(unknown)), ", ")); available: box_lower, box_upper, name"))
+        end
+        for key in ("box_lower", "box_upper")
+            corner = get(entry, key, nothing)
+            if !isa(corner, AbstractVector) || length(corner) != 3
+                throw(ArgumentError("report.forces $(index): $(key) needs three components, got $(repr(corner))"))
+            end
+        end
+        if !isa(simulation, InternalFlowSimulation) || simulation.rotating_frame !== nothing
+            throw(ArgumentError("report.forces $(index): box works only on a uniform grid without a rotating zone"))
+        end
+        name = String(get(entry, "name", "wall$(index)"))
+        for (label, value) in zip(AXIS_NAMES, enclosed_force(simulation, entry["box_lower"], entry["box_upper"], name))
+            push!(quantities, "$(name)_force_$(label)_N" => value)
+        end
+    end
+    return quantities
+end
+
 function sliding_wall_from_table(catalog::FaceCatalog, entry::AbstractDict, index::Integer, log::NuriCore.DecisionLog)
     check_entry_keys(entry, SLIDING_WALL_KEYS, "wall $(index)")
     if haskey(entry, "angular_velocity") && !haskey(entry, "center")
@@ -713,6 +771,7 @@ end
 function internal_flow_report(simulation::AbstractInternalFlow, forces, table::AbstractDict)
     report = Pair{String, Float64}["max_divergence_1_per_s" => max_divergence(simulation)]
     append!(report, flow_quantities(simulation, forces))
+    append!(report, box_forces(simulation, get(table, "forces", Any[])))
     for probe in get(table, "probes", Any[])
         point = fluid_point(simulation, probe["point"], probe["name"])
         push!(report, "$(probe["name"])_pressure" => simulation.density * pressure_at(simulation, point))
