@@ -1008,12 +1008,14 @@ end
 
 dt = CFL / (Σ_d max|u_d| / h + 6 ν / h²). 벽 마찰은 음해법으로 풀므로 벽에 가까운 면이 dt를 줄이지 않는다.
 난류에서는 정상 해만 구하고 점성을 음해법으로 더하므로 (`side_damping`), dt = C h / max Σ_d |u_d|이다.
-C는 CFL과 `TURBULENT_CFL` 가운데 작은 값이다.
+C는 CFL과 `TURBULENT_CFL` 가운데 작은 값이다. 정상 해를 음해 전진으로 찾을 때는 `ImplicitMarch`의 `cfl`이다.
 """
 function stable_time_step(simulation::InternalFlowSimulation)
     h = simulation.grid.h
     if simulation.turbulence !== nothing
-        return min(simulation.cfl, TURBULENT_CFL) * h / max(fastest_speed_sum(simulation), slowest_speed(simulation))
+        march = simulation.turbulence.march
+        cfl = march === nothing ? min(simulation.cfl, TURBULENT_CFL) : march.cfl
+        return cfl * h / max(fastest_speed_sum(simulation), slowest_speed(simulation))
     end
     speed_sum = 0.0
     for d in 1:3
@@ -1104,8 +1106,13 @@ function advance_stage!(simulation::InternalFlowSimulation, result, dt::Real, vi
             end
         end
     end
-    sweep_velocity!(simulation, result, dt, viscosity)
-    apply_porous_drag!(simulation, simulation.porosity, result, dt, viscosity)
+    march = current_march(simulation)
+    if march === nothing
+        sweep_velocity!(simulation, result, dt, viscosity)
+        apply_porous_drag!(simulation, simulation.porosity, result, dt, viscosity)
+    else
+        march_velocity!(simulation, march, result, dt, viscosity)
+    end
     for opening in simulation.openings
         if is_inflow(opening.port)
             set_inflow!(result, opening, simulation.time + dt)
@@ -1231,8 +1238,13 @@ end
 
 1. u¹ = P[E(u⁰)],  p ← p + φ/dt
 2. u = P[(u⁰ + E(u¹)) / 2],  p ← p + 2 φ/dt
+
+난류의 정상 해를 찾는 동안에는 큰 dt로 한 번만 전진한다 (`march_step!`).
 """
 function step!(simulation::AbstractInternalFlow; dt::Real=stable_time_step(simulation))
+    if current_march(simulation) !== nothing
+        return march_step!(simulation, dt)
+    end
     simulation.last_poisson_iterations = 0
     simulation.u_start .= simulation.u
     advance_stage!(simulation, simulation.u_next, dt)
@@ -1268,7 +1280,10 @@ function finish_step!(simulation::InternalFlowSimulation, dt::Real)
 end
 
 const STEADY_CFL = 0.9
-steady_cfl(simulation::AbstractInternalFlow) = max(simulation.cfl, STEADY_CFL)
+# 난류의 정상 해를 음해법으로 찾을 때 (`march_step!`). 이보다 크면 답이 흔들리고, `SMALLEST_MARCH_CFL`보다 작으면 음해법이 더 빠르지 않다.
+const MARCH_CFL = 5.0
+const SMALLEST_MARCH_CFL = 1.0
+steady_cfl(simulation::AbstractInternalFlow) = max(simulation.cfl, can_march(simulation) ? MARCH_CFL : STEADY_CFL)
 
 """
     run_until_steady!(simulation::AbstractInternalFlow; end_time, steady_tolerance=1e-4, check_every=10, cfl, accelerate=true, confirm=true, monitor=nothing)
@@ -1280,6 +1295,8 @@ steady_cfl(simulation::AbstractInternalFlow) = max(simulation.cfl, STEADY_CFL)
 흐름이 아니다. `confirm`이면, 정상이 된 뒤에 섞지 않고 min(L/U, L²/(100 ν)) 동안 더 전진한다. 그동안 변화율이 다시 커지면
 시간에 따라 흔들리는 흐름으로 보고, 그 뒤로는 섞지 않는다.
 정상 해는 시간 단계와 관계없으므로 `cfl`은 `simulation.cfl`과 $(STEADY_CFL) 가운데 큰 값이다. 풀이가 끝나면 `simulation.cfl`은 그대로다.
+온도를 풀지 않는 난류에서는 $(STEADY_CFL) 대신 $(MARCH_CFL)이고, $(SMALLEST_MARCH_CFL) 이상이면 음해법으로 전진한다. 그때 `end_time`은 음해법을 쓰지 않는
+풀이가 같은 수의 단계로 가는 시간이다. 그래서 결과의 `time`은 `end_time`보다 클 수 있다.
 """
 function run_until_steady!(simulation::AbstractInternalFlow; end_time::Real, steady_tolerance::Real=1e-4,
                            check_every::Integer=10, cfl::Real=steady_cfl(simulation), accelerate::Bool=true, confirm::Bool=true, monitor=nothing)
@@ -1289,6 +1306,7 @@ function run_until_steady!(simulation::AbstractInternalFlow; end_time::Real, ste
         return march_to_steady!(simulation, Float64(end_time), Float64(steady_tolerance), check_every, accelerate, confirm, monitor)
     finally
         simulation.cfl = transient_cfl
+        stop_march!(simulation)
     end
 end
 
@@ -1298,22 +1316,29 @@ function march_to_steady!(simulation::AbstractInternalFlow, end_time::Float64, s
         throw(ArgumentError("a port changes with time, so the flow has no steady state; use run_internal_transient!"))
     end
     forget_time!(simulation)
+    start_march!(simulation)
     U, L = simulation.reference_velocity, simulation.reference_length
     rate_scale = max(U^2 / L, simulation.nu * U / L^2)
     confirmation_time = min(L / U, L^2 / (100 * simulation.nu))
     mixer = accelerate ? SteadyMixer(simulation) : nothing
     confirmed_at = Inf
     residual = Inf
-    while simulation.time < end_time * (1 - 1e-12)
+    start_time = counted_time = simulation.time
+    while counted_time < end_time * (1 - 1e-12)
         snapshot = copy(simulation.u)
         snapshot_time = simulation.time
         if mixer !== nothing
             mixer.start = flow_state(simulation, mixer.speed)
         end
         for _ in 1:check_every
-            if simulation.time < end_time * (1 - 1e-12)
-                step!(simulation; dt=min(stable_time_step(simulation), end_time - simulation.time))
-                check_divergence(simulation)
+            if counted_time < end_time * (1 - 1e-12) && !has_diverged(simulation)
+                share = counted_time_share(simulation)
+                dt = min(stable_time_step(simulation), (end_time - counted_time) / share)
+                step!(simulation; dt=dt)
+                counted_time += share * dt
+                if current_march(simulation) === nothing
+                    check_divergence(simulation)
+                end
             end
         end
         residual = maximum(index -> abs(simulation.u[index] - snapshot[index]), eachindex(snapshot)) /
@@ -1321,6 +1346,13 @@ function march_to_steady!(simulation::AbstractInternalFlow, end_time::Float64, s
         residual = max(residual, heat_change_rate(simulation) / (rate_scale / U))
         if monitor !== nothing
             monitor(simulation, residual)
+        end
+        if is_blowing_up(simulation, residual)
+            restart_march!(simulation)
+            simulation.time = counted_time = start_time
+            confirmed_at = Inf
+            mixer = accelerate ? SteadyMixer(simulation) : nothing
+            continue
         end
         if simulation.time >= confirmed_at
             if residual < steady_tolerance
@@ -1336,6 +1368,9 @@ function march_to_steady!(simulation::AbstractInternalFlow, end_time::Float64, s
         elseif mixer !== nothing && confirmed_at == Inf && residual < mixing_start(simulation) && keeps_mixing!(mixer, simulation, residual)
             mix_states!(simulation, mixer, residual)
         end
+        if confirmed_at == Inf && slow_march!(simulation, residual) && mixer !== nothing
+            forget!(mixer)
+        end
     end
     return (steady=false, time=simulation.time, steps=simulation.steps, residual=residual)
 end
@@ -1346,9 +1381,10 @@ const TURBULENT_MIXING_START = 0.05
 mixing_start(simulation::AbstractInternalFlow) = Inf
 mixing_start(simulation::InternalFlowSimulation) = simulation.turbulence === nothing ? Inf : TURBULENT_MIXING_START
 
+has_diverged(simulation::AbstractInternalFlow) = !(maximum(abs, simulation.u) <= 1e3 * simulation.reference_velocity)
+
 function check_divergence(simulation::AbstractInternalFlow)
-    largest = maximum(abs, simulation.u)
-    if !isfinite(largest) || largest > 1e3 * simulation.reference_velocity
+    if has_diverged(simulation)
         throw(ErrorException("internal flow diverged at t = $(simulation.time) s; use a smaller cell size or cfl"))
     end
     return nothing

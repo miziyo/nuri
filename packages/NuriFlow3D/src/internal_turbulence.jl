@@ -55,7 +55,7 @@ function start_turbulence!(simulation, intensity, mixing_length, is_standard::Bo
                             free_cells, cells_near_fluid(cuts.distance, h), wall_cells, side_areas(grid, cuts), fill(simulation.nu, (array_size(grid)..., 3, 3)), fill(simulation.nu, (array_size(grid)..., 3)),
                             [], copy(simulation.u), (cuts.aperture .> 0) .| (cuts.distance .> 0), area_jumps(grid, simulation.region, cuts),
                             flux_shares(cuts.aperture), zeros(array_size(grid)..., 3, 3),
-                            pockets, pocket_velocity, is_standard, is_shear_stress ? FrequencyModel(array_size(grid)) : nothing, nothing)
+                            pockets, pocket_velocity, is_standard, is_shear_stress ? FrequencyModel(array_size(grid)) : nothing, nothing, nothing)
     for opening in simulation.openings
         push!(model.inlets, brings_turbulence(opening.port) ? inlet_turbulence(simulation, opening, model) : open_turbulence(simulation, opening))
     end
@@ -716,7 +716,7 @@ function advance_turbulence!(simulation, model::TurbulenceModel, dt::Real)
         end
     end
     advance_wall_energy!(simulation, model, carrier, dt, k_floor)
-    if model.sweeps !== nothing
+    if model.sweeps !== nothing || model.march !== nothing
         sweep_turbulence!(simulation, model, dt)
     end
     for (cell, _, _) in model.wall_cells

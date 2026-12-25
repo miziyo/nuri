@@ -109,7 +109,8 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
     grid_table = get(params, "grid", Dict{String, Any}())
     time_table = get(params, "time", Dict{String, Any}())
     output = get(params, "output", Dict{String, Any}())
-    settings = (nu=nu, density=density, scheme=scheme, cfl=Float64(cfl),
+    # 음해 전진의 CFL은 `limits`로 준다. 음해 전진을 쓰지 않는 단계의 CFL은 1을 넘을 수 없다.
+    settings = (nu=nu, density=density, scheme=scheme, cfl=turbulence.model ? min(Float64(cfl), STEADY_CFL) : Float64(cfl),
                 reference_velocity=reference_velocity, reference_length=length_scale)
     if zone !== nothing && (octree !== nothing || transient || !turbulence.model)
         throw(ArgumentError("[rotating_zone] works only for a steady turbulent flow on a uniform grid: set grid.type = \"uniform\", time.mode = \"steady\" and turbulence.model = \"$(STANDARD_MODEL)\""))
@@ -307,8 +308,12 @@ function plan_internal_flow(params::AbstractDict; base_directory::AbstractString
         throw(ArgumentError("the temperature can be solved only for steady flow, or together with the flow by [fluid] expansion"))
     end
     cfl = NuriCore.decide_setting!(log, time_table, "cfl"; name="time.cfl") do
-        transient ? (AUTO_CFL, "명시적 2단 전진의 대류·확산 안정 한계의 절반") :
-                    (STEADY_CFL, "정상 해는 시간 단계와 관계없으므로 안정 한계의 90 %")
+        if transient
+            return (AUTO_CFL, "명시적 2단 전진의 대류·확산 안정 한계의 절반")
+        elseif turbulence.model && !is_buoyant
+            return (MARCH_CFL, "난류의 정상 해는 음해법으로 찾으므로 시간 단계가 커도 답이 같음")
+        end
+        return (STEADY_CFL, "정상 해는 시간 단계와 관계없으므로 안정 한계의 90 %")
     end
     output = get(params, "output", Dict{String, Any}())
     if !transient && !NuriCore.is_auto_value(get(time_table, "initial", "auto"))
