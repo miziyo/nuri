@@ -126,6 +126,9 @@ function internal_flow_keys()
                       "outflow" => variant(; optional=["pressure", "total_pressure"])]),
         tables("wall", [faces_key(; required=true), vector3("velocity", "m/s", "미끄러지는 속도"), vector3("angular_velocity", "rad/s", "도는 속도"),
                         vector3("center", "m", "도는 중심")], "움직이는 벽. 적지 않은 면은 멈춘 벽이다"; needs=["angular_velocity" => ["center"]]),
+        table("rotating_zone", [vector3("center", "m", "축 위의 가운데 점"; required=true), vector3("angular_velocity", "rad/s", "축 방향의 도는 속도"; required=true),
+                                number("radius", "m", "영역의 반지름"; required=true, positive=true), number("length", "m", "축 방향 길이. 적지 않으면 형상의 끝까지"; positive=true)],
+              "날개가 도는 원기둥 영역. 안의 벽은 모두 함께 돈다. 날개를 멈춰 두고 회전 좌표로 정상 흐름을 푼다 (MRF). 난류, 균일 격자에서만 쓴다"),
         table("symmetry", [faces_key(; required=true)],
               "흐름이 거울처럼 대칭인 면. 마찰이 없다. 축에 수직이고 형상의 끝에 있어야 한다. 얇은 판의 앞면과 뒷면을 모두 적으면 2D 흐름을 푼다. 온도와 함께 쓸 수 없다"),
         tables("heat", [
@@ -146,13 +149,15 @@ function internal_flow_keys()
             cfl_key(), end_time_key(), number("steady_tolerance", "", "정상으로 보는 변화의 크기"; auto=true, positive=true), scheme_key(),
         ], "시간"),
         table("turbulence", [
-            choice("model", ["auto", "realizable_k_epsilon", "none"], "난류 모형. 자동: 정상 흐름, 균일 격자이고 레이놀즈 수가 2300보다 크면 켠다"; default="auto"),
+            choice("model", ["auto", "realizable_k_epsilon", "k_epsilon", "none"], "난류 모형. 자동: 정상 흐름, 균일 격자이고 레이놀즈 수가 2300보다 크면 켠다. 도는 영역이 있으면 표준 k-ε (k_epsilon), 없으면 realizable_k_epsilon"; default="auto"),
             number("intensity", "", "고른 속도로 들어오는 포트의 난류 세기 (0보다 크고 1보다 작다). 자동: 0.16 Re^(-1/8)"; positive=true),
             number("mixing_length", "m", "고른 속도로 들어오는 포트의 섞임 길이. 자동: 수력 지름의 0.07배"; positive=true),
         ], "난류"),
         table("report", [
             report_point_keys();
-            tables("forces", [key("name", :string, "이름"), faces_key(), vector3("center", "m", "토크의 중심"; default=[0.0, 0.0, 0.0])], "벽이 받는 힘과 토크")
+            tables("forces", [key("name", :string, "이름"), faces_key(), vector3("center", "m", "토크의 중심"; default=[0.0, 0.0, 0.0]),
+                             vector3("box_lower", "m", "상자의 작은 쪽 꼭짓점. 적으면 벽 대신 상자를 지나는 운동량으로 힘만 잰다. 날개처럼 모서리가 가는 몸에 쓴다. 정상 흐름에서만 된다"),
+                             vector3("box_upper", "m", "상자의 큰 쪽 꼭짓점")], "벽이 받는 힘과 토크")
         ], "보고할 값"),
         table("criteria", [number("max_pressure_drop", "Pa", "압력 강하가 넘으면 안 되는 값"; positive=true)], "결과를 판정하는 기준. 풀이에는 쓰지 않는다"),
         table("output", [vtk_key(), history_key("단계마다 유량, 압력, 힘을 적을 CSV의 경로 (transient에서만)")], "결과 파일"),

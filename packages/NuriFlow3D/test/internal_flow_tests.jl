@@ -2,8 +2,8 @@
 const PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "step", "straight_pipe.step")
 
 # 한 변이 `side`인 정육면체 (`offsets`의 x 위치마다 하나)의 STL. 면 번호는 z_min, z_max, y_min, y_max, x_min, x_max 순서다.
-# `lifts`는 정육면체마다의 y 이동이다. `turn`은 z축으로 돌린 각도 (rad)다.
-function write_cube_stl(path, side; offsets=(0.0,), lifts=zero.(offsets), turn=0.0)
+# `lifts`는 정육면체마다의 y 이동이다. `turn`은 z축으로 돌린 각도 (rad)이고, `depth`는 z 방향 두께다.
+function write_cube_stl(path, side; offsets=(0.0,), lifts=zero.(offsets), turn=0.0, depth=side)
     quads = [((0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 0)), ((0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)),
              ((0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)), ((0, 1, 0), (0, 1, 1), (1, 1, 1), (1, 1, 0)),
              ((0, 0, 0), (0, 0, 1), (0, 1, 1), (0, 1, 0)), ((1, 0, 0), (1, 1, 0), (1, 1, 1), (1, 0, 1))]
@@ -12,12 +12,43 @@ function write_cube_stl(path, side; offsets=(0.0,), lifts=zero.(offsets), turn=0
         for (offset, lift) in zip(offsets, lifts), (a, b, c, d) in quads, triangle in ((a, b, c), (a, c, d))
             println(io, "facet normal 0 0 0\nouter loop")
             for corner in triangle
-                x, y, z = corner .* side
+                x, y, z = corner .* (side, side, depth)
                 println(io, "vertex ", join((x * cos(turn) - y * sin(turn) + offset, x * sin(turn) + y * cos(turn) + lift, z), " "))
             end
             println(io, "endloop\nendfacet")
         end
         println(io, "endsolid cube")
+    end
+    return path
+end
+
+# 네모난 통로 (0부터 `lengths`까지) 안에 네모난 기둥이 선 2D 흐름의 STL
+function write_post_stl(path, lengths, post_lower, post_upper)
+    xs, ys = (0.0, post_lower[1], post_upper[1], lengths[1]), (0.0, post_lower[2], post_upper[2], lengths[2])
+    depth = lengths[3]
+    quads = Vector{NTuple{3, Float64}}[]
+    is_fluid(i, j) = 1 <= i <= 3 && 1 <= j <= 3 && (i, j) != (2, 2)
+    side(a, b) = push!(quads, [(a..., 0.0), (b..., 0.0), (b..., depth), (a..., depth)])
+    for i in 1:3, j in 1:3
+        if !is_fluid(i, j)
+            continue
+        end
+        corners = [(xs[i], ys[j]), (xs[i + 1], ys[j]), (xs[i + 1], ys[j + 1]), (xs[i], ys[j + 1])]
+        push!(quads, [(corner..., 0.0) for corner in reverse(corners)], [(corner..., depth) for corner in corners])
+        for (number, (di, dj)) in enumerate(((0, -1), (1, 0), (0, 1), (-1, 0)))
+            if !is_fluid(i + di, j + dj)
+                side(corners[number], corners[mod1(number + 1, 4)])
+            end
+        end
+    end
+    open(path, "w") do io
+        println(io, "solid post")
+        for quad in quads, triangle in (quad[[1, 2, 3]], quad[[1, 3, 4]])
+            println(io, "facet normal 0 0 0\nouter loop")
+            foreach(vertex -> println(io, "vertex ", join(vertex, " ")), triangle)
+            println(io, "endloop\nendfacet")
+        end
+        println(io, "endsolid post")
     end
     return path
 end
@@ -53,6 +84,44 @@ end
         @test_throws ArgumentError FluidRegion(pipe, [inlet, FlowPort("again", pipe, [3]; pressure=0.0)])
     end
 
+    @testset "몸을 둘러싼 상자로 잰 힘" begin
+        # 위아래와 앞뒤가 대칭면인 통로 안의 네모난 기둥. 기둥이 받는 저항은 두 포트의 압력과 운동량의 차이와 같다.
+        speed, viscosity, h = 0.01, 1e-5, 0.001
+        path = write_post_stl(tempname() * ".stl", (0.06, 0.03, h), (0.02, 0.01, 0.0), (0.03, 0.02, h))
+        catalog = boundary_faces(read_stl(path))
+        # 축에 수직인 자리 하나에 있는 면의 번호
+        facing(axis, place) = unique(face for (triangle, face) in zip(catalog.triangles, catalog.triangle_face)
+                                     if all(vertex -> abs(catalog.vertices[vertex][axis] - place) < 1e-9, triangle))
+        inlet, outlet = facing(1, 0.0), facing(1, 0.06)
+        mirrors = [facing(3, 0.0); facing(3, h); facing(2, 0.0); facing(2, 0.03)]
+        params = Dict("case" => Dict("solver" => "flow3d"), "fluid" => Dict("viscosity" => viscosity, "density" => density), "geometry" => Dict("stl" => path),
+                      "port" => [Dict("name" => "in", "faces" => inlet, "type" => "inflow", "velocity" => speed, "profile" => "uniform"),
+                                 Dict("name" => "out", "faces" => outlet, "type" => "pressure")],
+                      "symmetry" => Dict("faces" => mirrors), "grid" => Dict("cell_size" => h), "time" => Dict("end_time" => 200.0),
+                      "report" => Dict("forces" => [Dict("name" => "small", "box_lower" => [0.017, 0.007, 0.0], "box_upper" => [0.033, 0.023, h]),
+                                                    Dict("name" => "large", "box_lower" => [0.01, 0.004, 0.0], "box_upper" => [0.045, 0.026, h]),
+                                                    Dict("name" => "wall")]))
+        result = run_flow3d(params)
+        @test result.run_status.steady
+        report = Dict(result.report)
+        simulation = result.simulation
+        area = 0.03 * h
+        momentum(x) = sum(y -> velocity_at(simulation, (x, y, h / 2))[1]^2, (h / 2):h:0.03) * h^2 * density
+        drag = (port_pressure(simulation, 1) - port_pressure(simulation, 2)) * area + momentum(0.0) - momentum(0.06)
+        @test report["small_force_x_N"] ≈ drag rtol = 0.02
+        @test report["large_force_x_N"] ≈ drag rtol = 0.02
+        @test abs(report["large_force_y_N"]) < 1e-3 * drag
+        @test report["wall_force_x_N"] ≈ drag rtol = 0.15
+        # 상자의 면이 벽을 자르거나 유체를 벗어나면 오류다.
+        @test_throws ArgumentError enclosed_force(simulation, (0.025, 0.004, 0.0), (0.045, 0.026, h), "cut")
+        @test_throws ArgumentError enclosed_force(simulation, (-1.0, 0.004, 0.0), (0.045, 0.026, h), "outside")
+        for wrong in (Dict("name" => "a", "box_lower" => [0.0, 0.0, 0.0]), Dict("name" => "a", "box_lower" => [0.01, 0.004, 0.0], "box_upper" => [0.045, 0.026, h], "faces" => [1]))
+            params["report"]["forces"] = [wrong]
+            params["time"]["end_time"] = 0.01
+            @test_throws ArgumentError run_flow3d(params)
+        end
+    end
+
     @testset "대칭면으로 푸는 2D 흐름과 전압력" begin
         # 두 판 사이의 층류: 평균 속도 = Δp H² / (12 ν L). z의 두 면이 대칭이고 y의 두 면이 벽이다.
         side, speed, viscosity = 0.01, 0.01, 1e-5
@@ -65,6 +134,18 @@ end
         @test hydraulic_diameter(plain.region.ports[1]) ≈ 2 * side
         @test run_until_steady!(plain; end_time=100.0).steady
         @test mean_speed(plain) ≈ speed rtol = 0.02
+        # 두 벽이 받는 마찰은 두 포트의 압력 차이와 같다. 두께에 칸이 하나뿐이어도 같은 값이 나온다.
+        @test wall_force(plain, WallForceSampler(plain)).friction[1] ≈ drop * side^2 rtol = 0.03
+        @test_throws ArgumentError WallForceSampler(plain, [1])
+        slab = boundary_faces(read_stl(write_cube_stl(tempname() * ".stl", side; depth=side / 10)))
+        ports = [FlowPort("in", slab, [5]; pressure=drop, symmetry_faces=[1, 2]), FlowPort("out", slab, [6]; pressure=0.0, symmetry_faces=[1, 2])]
+        thin = InternalFlowSimulation(FluidRegion(slab, ports, SlidingWall[], [1, 2]), side / 10; nu=viscosity, reference_velocity=speed, reference_length=side)
+        @test thin.grid.dims[3] == 1
+        run_until_steady!(thin; end_time=100.0)
+        lower = wall_force(thin, WallForceSampler(thin, [3]))
+        @test lower.friction[1] ≈ drop * side^2 / 20 rtol = 0.03
+        # 아래 벽을 미는 압력: 평균 압력 Δp/2
+        @test lower.pressure[2] ≈ -drop / 2 * side^2 / 10 rtol = 0.03
         inside = NuriFlow3D.interior_cells(plain.grid)
         @test maximum(cell -> abs(plain.u[cell, 3]), inside) < 1e-6 * speed
         # 발달한 유입 속도도 대칭면에서 기울기가 0이다. 두 판 사이의 포물선이면 가운데가 평균의 1.5배다.

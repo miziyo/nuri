@@ -7,9 +7,9 @@
 
 | 상태 | 수 |
 |---|---|
-| 맞음 | 25 |
-| 풀었지만 맞지 않음 | 1 |
-| 안 됨 (기능이 빠짐) | 15 |
+| 맞음 | 26 |
+| 풀었지만 맞지 않음 | 2 |
+| 안 됨 (기능이 빠짐) | 13 |
 
 ## 맞음
 
@@ -51,6 +51,12 @@ Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 | `pisoFoam/RAS/cavity` | 뚜껑이 미끄러지는 공동의 난류 | 속도 4.2 % | |
 | `pimpleFoam/RAS/TJunction` | 전압력으로 들어와 둘로 갈라지는 관 | 관마다의 유량 +4.8, +3.4, +5.7 % | 압력을 올린 뒤의 정상 흐름만 비교함 |
 
+도는 영역 (작업 195i). 벤치마크: `benchmarks/long_openfoam_aerodynamic.jl`. OpenFOAM은 같은 난류 모형을 쓰고 튜토리얼의 칸을 방향마다 4배로 나눴다. 자세한 것은 [보고서 195i](reports/195i-airfoil-and-mixer.md).
+
+| 튜토리얼 | 내용 | OpenFOAM과의 차이 | 주의 |
+|---|---|---|---|
+| `simpleFoam/mixerVessel2D` | 방해판이 있는 통에서 도는 날개, 도는 영역 (MRF), 표준 k-ε | 토크 −4.6 %, 평균 회전 속도 1.9 % (날개 끝 속도로 나눔) | 튜토리얼의 날개는 두께가 0이다. 두 툴 모두 같은 두께를 주었다 |
+
 `BenardCells`는 정상 해가 하나가 아니다. OpenFOAM에서는 소용돌이가 12개, Nuri의 자동 설정에서는 13개가 된다.
 위의 비교는 Nuri도 12개로 시작하게 한 것이다.
 
@@ -84,6 +90,7 @@ Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 | 튜토리얼 | 차이 | 원인 |
 |---|---|---|
 | `simpleFoam/squareBend` (180° 꺾인 관) | 압력 강하가 35 % 작다 (한계 10 %) | 매끈하게 굽은 벽에서 흐름이 늦게 떨어진다. 이 자리는 벽 옆 칸의 크기에 민감하다. OpenFOAM도 칸에 따라 값이 12 % 넘게 오르내린다 (2D 시험) |
+| `simpleFoam/airFoil2D` (받음각 8°인 날개, Re 9천만) | 시위에 칸 64개에서 양력이 5.6 % 크고 (한계 5 %) 저항이 35 % 작다. 칸 32개에서는 양력은 1.7 % 안이지만 벽 압력이 한계를 넘는다 (0.129, 한계 0.1) | 아직 모른다. 벽 옆의 느린 층이 얇게 풀리는 것이 의심된다. 두 툴 모두 realizable k-ε으로 풀었다 (튜토리얼은 Spalart-Allmaras). [보고서 195i](reports/195i-airfoil-and-mixer.md) |
 
 ## 안 됨 (기능이 빠짐)
 
@@ -92,18 +99,18 @@ Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 | 빠진 기능 | 이 기능이 필요한 튜토리얼 | 수 |
 |---|---|---|
 | 1. 난류와 다공질 저항 함께 풀기 | `porousSimpleFoam/angledDuct`, `straightDuctImplicit` (다공질 저항은 있다) | 2 |
-| 2. 상자 유동의 난류, 난류의 시간 변화, 되풀이 경계 | `pimpleFoam/RAS/pitzDaily`, `simpleFoam/airFoil2D`, `pipeCyclic`. 풀어 볼 수 있는 긴 2D 관로: `backwardFacingStep2D`, `turbulentFlatPlate`, 층류인 `icoFoam/elbow` | 6 |
+| 2. 상자 유동의 난류, 난류의 시간 변화, 되풀이 경계 | `pimpleFoam/RAS/pitzDaily`, `pipeCyclic`. 풀어 볼 수 있는 긴 2D 관로: `backwardFacingStep2D`, `turbulentFlatPlate`, 층류인 `icoFoam/elbow` | 5 |
 | 3. 난류와 부력 함께 풀기 | `buoyantBoussinesqSimpleFoam/hotRoom`, `buoyantBoussinesqPimpleFoam/hotRoom`, `buoyantPimpleFoam/hotRoom`, `buoyantSimpleFoam/buoyantCavity`, `circuitBoardCooling` | 5 |
 | 4. 난류, 부력, 복사 함께 풀기 | `buoyantSimpleFoam/hotRadiationRoom` | 1 |
-| 5. 도는 영역의 난류 (도는 몸과 멈춘 몸은 있다) | `simpleFoam/mixerVessel2D` | 1 |
 
-1~3번, `simpleFoam/mixerVessel2D`, `simpleFoam/squareBend`는 난류를 맡은 작업 (작업 196)이 한다.
+이 표와 `simpleFoam/squareBend`는 난류를 맡은 작업 (작업 196)이 한다.
 
 ## 기준 자료 다시 만들기
 
 ```
 apt-get install openfoam
 benchmarks/openfoam/tutorials.sh /tmp/tutorials benchmarks/data/openfoam_tutorials
+benchmarks/openfoam/aerodynamic_tutorials.sh /tmp/aerodynamic benchmarks/data/openfoam_tutorials
 benchmarks/openfoam/floating_object.sh /tmp/floating <OpenFOAM 2412 conda 환경> benchmarks/data/openfoam_tutorials
 ```
 

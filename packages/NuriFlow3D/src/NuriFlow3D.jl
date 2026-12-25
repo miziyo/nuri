@@ -37,12 +37,12 @@ export plane_volume, plane_offset, slab_volume, interface_normal, FluidPair, Fre
 export liquid_volume, liquid_height, liquid_front, liquid_energy, body_pressure_force
 export FreeSurfaceRecorder, record!, recorded_column, run_free_surface!, run_flow3d_free_surface
 export SteadyFactor, SineFactor, ParabolicChannelProfile, FlowCaseResult, run_flow3d, run_flow3d_case, flow3d_summary
-export FlowPort, SlidingWall, FluidRegion, InternalFlowSimulation, hydraulic_diameter, wall_distance, port_flow_rate, port_pressure, run_flow3d_internal
+export FlowPort, SlidingWall, RotatingZone, zone_wall, FluidRegion, InternalFlowSimulation, hydraulic_diameter, wall_distance, port_flow_rate, port_pressure, run_flow3d_internal
 export InternalOctreeGrid, InternalOctreeSimulation, internal_octree, cells_to_refine, solve_refined_octree
 export FluidVolume, fluid_volume, fluid_pressure, fluid_speed, fastest_point, fastest_moment, largest_reynolds, coarser_flow_change, wall_pressures
 export IdealGas, GasInflow, GasOutflow, CompressibleSimulation, stable_gas_time_step, gas_state_at, gas_totals, gas_body_force, run_flow3d_compressible
 export PortState, port_states, adjustable_port, set_port!
-export ConstantSignal, SineSignal, TableSignal, AdjustableFactor, WallForceSampler, wall_force, InternalFlowRecorder, run_internal_transient!, port_histories, pressure_drops
+export ConstantSignal, SineSignal, TableSignal, AdjustableFactor, WallForceSampler, wall_force, InternalFlowRecorder, run_internal_transient!, port_histories, pressure_drops, start_from!, enclosed_force
 export HeatStorage, FlowPattern, flow_pattern, with_flow, heat_cell_volumes
 export InternalHeatSolver, WallTemperatureField, wall_patches
 export FixedWallTemperature, WallHeatFlux, WallConvection, HeatBoundary, HeatSolution, solve_internal_heat, temperature_at, thermal_layer_cells
@@ -76,6 +76,7 @@ include("octree_poisson.jl")
 include("octree_flow.jl")
 include("octree_forces.jl")
 include("turbulence_model.jl")
+include("rotating_zone.jl")
 include("internal_flow.jl")
 include("steady_acceleration.jl")
 include("internal_slanted_port.jl")
@@ -85,6 +86,7 @@ include("internal_octree_grid.jl")
 include("internal_octree_levels.jl")
 include("internal_octree_flow.jl")
 include("internal_octree_refinement.jl")
+include("internal_start.jl")
 include("internal_transient.jl")
 include("compressible.jl")
 include("krylov.jl")
