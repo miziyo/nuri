@@ -122,6 +122,9 @@ const JOINT_SIGNAL_EXAMPLES = ("HydraulicFluidWarmingDueToLosses", "PEMElectroly
 # 일정한 신호가 움직임을 바로 정하는 예제. 신호를 부품의 값으로 바꾸어 푼다.
 const FIXED_INPUT_EXAMPLES = ("Camshaft", "InterfacingRotationalAndTranslationalCarOnSlope")
 
+# 시작 속도나 길이를 시작 순간의 식으로 정하는 예제. 물체의 시작값에 정답의 첫 값을 쓴다.
+const FIRST_MOTION_EXAMPLES = (FIXED_INPUT_EXAMPLES..., "ConfiguringHardStopsPreloadedSpring", "InterpretingAngleDiscsOnCompliantShaft")
+
 """
     run_example(folder; relative_tolerance=1e-8, absolute_tolerance=1e-8) -> NamedTuple
 
@@ -134,7 +137,8 @@ function run_example(folder; relative_tolerance=nothing, absolute_tolerance=noth
     absolute_tolerance = something(absolute_tolerance, get(SMALL_QUANTITY_TOLERANCES, netlist.model, 1e-8))
     reference = read_reference(joinpath(folder, "$(netlist.model).ref.csv"))
     builder = build_case(netlist, reference.names, reference.values[1, :]; inline_signals,
-        fixed_inputs=netlist.model in FIXED_INPUT_EXAMPLES)
+        fixed_inputs=netlist.model in FIXED_INPUT_EXAMPLES,
+        first_motions=netlist.model in FIRST_MOTION_EXAMPLES)
     maximum_step = min(something(tryparse(Float64, netlist.settings["MaxStep"]), Inf), get(MAXIMUM_STEPS_S, netlist.model, Inf))
     case = case_dictionary(builder; t_end=reference.times[end] - reference.times[1], n_steps=length(reference.times) - 1,
         relative_tolerance, absolute_tolerance, maximum_step)

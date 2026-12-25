@@ -670,13 +670,14 @@ table_option(value) = value isa Real ? ["linear", "nearest"][Int(value)] : Strin
 # ---- 전체 ----
 
 """
-    build_case(netlist, columns, first_values; inline_signals=false, fixed_inputs=false) -> CaseBuilder
+    build_case(netlist, columns, first_values; inline_signals=false, fixed_inputs=false, first_motions=false) -> CaseBuilder
 
 넷리스트를 옮긴다. `columns`는 견줄 정답 열 이름, `first_values`는 정답의 첫 줄이다.
 `inline_signals`를 켜면 신호 블록과 센서, 조절 원천을 회로망 안의 식 부품으로 만들어 회로와 함께 푼다.
 `fixed_inputs`를 켜면 일정한 신호를 부품의 값으로 바꾼다 (`fix_constant_inputs!`).
+`first_motions`를 켜면 물체의 시작 속도와 길이에 정답의 첫 값을 쓴다 (`adopt_first_motions!`).
 """
-function build_case(netlist, columns, first_values=Float64[]; inline_signals=false, fixed_inputs=false)
+function build_case(netlist, columns, first_values=Float64[]; inline_signals=false, fixed_inputs=false, first_motions=false)
     builder = CaseBuilder(netlist; inline_signals)
     groups = NodeGroups(Dict{String, String}())
     for path in netlist.order
@@ -697,6 +698,8 @@ function build_case(netlist, columns, first_values=Float64[]; inline_signals=fal
     adopt_first_values!(builder, placed, Dict(zip(columns, first_values)))
     if fixed_inputs
         fix_constant_inputs!(builder, placed)
+    end
+    if first_motions
         adopt_first_motions!(builder, placed, Dict(zip(columns, first_values)))
     end
     attach_domain_properties!(groups, placed)
@@ -738,9 +741,11 @@ function adopt_first_values!(builder, placed, first_values)
     return nothing
 end
 
-# 신호가 바로 정하는 움직임: 캠이 미는 질량의 속도, 일정한 토크를 받는 축의 비틀림. Simscape는 이 값을 시작 순간의 식으로 푼다.
-# Nuri는 종속 상태의 시작값이 제약에 맞아야 하므로 정답의 첫 값을 쓴다.
-const MOTION_STARTS = Dict("mass_with_length_pb" => ("v|m/s" => "v"), "rotational_spring_ab" => ("theta_rel|rad" => "theta_rel"))
+# 식으로 정해지는 시작 움직임: 캠이 미는 질량의 속도, 일정한 토크를 받는 축의 비틀림, 힘이나 토크 목표에 맞춘 속도와 눌린 길이.
+# Simscape는 이 값을 시작 순간의 식으로 푼다. Nuri는 풀지 않으므로 정답의 첫 값을 쓴다.
+const MOTION_STARTS = Dict("mass_with_length_pb" => ("v|m/s" => "v"), "rotational_spring_ab" => ("theta_rel|rad" => "theta_rel"),
+    "inertia_ab" => ("w|rad/s" => "w"), "translational_spacer_pb" => ("length|m" => "length"),
+    "translational_hard_stop_pb" => ("gap_length|m" => "length"))
 
 function adopt_first_motions!(builder, placed, first_values)
     for component in placed

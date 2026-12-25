@@ -37,8 +37,9 @@
 | `SimpleMotorArmatureWindingFault` | 1.3e-7 | 34 s |
 | `BraytonCycleGasTurbineWithCustomComponents` | 1.9e-7 | 163 s |
 | `ParameterizedMOSFET` | 3.2e-13 | 35 s |
+| `InterpretingAngleDiscsOnCompliantShaft` | 2.7e-6 | 21 s |
 
-추가 제품 없이 열리는 128개 가운데 115개가 맞고, 12개는 풀리지만 다르고, 1개는 아직 풀지 못한다.
+추가 제품 없이 열리는 128개 가운데 116개가 맞고, 11개는 풀리지만 다르고, 1개는 아직 풀지 못한다.
 
 ## 명세와 다른 점
 
@@ -50,6 +51,10 @@
 - 지연 시간은 0보다 커야 정확하다. 걸음 안의 값이 필요하면 지금 값과 이어서 구한다.
 - `ParameterizedMOSFET`은 마디의 전압과 온도만 견주었다. MOSFET의 스위칭 에너지는 옮기지 않았다. 그래서 열 포트가 온도원에 바로 이어진
   회로만 받는다. 이 MOSFET은 Nuri의 새 블록이 아니라 예제 도구가 만드는 식 부품이다.
+- `InterpretingAngleDiscsOnCompliantShaft`와 `ConfiguringHardStopsPreloadedSpring`은 시작 속도와 길이에 정답의 첫 값을 쓴다. Nuri는 시작 순간의
+  힘이나 토크 목표를 풀지 않는다.
+- `ConfiguringHardStopsPreloadedSpring`의 차이는 1.0에서 2.8e-3으로 줄었다. 남은 차이는 정답 쪽의 오차다. 감쇠 없는 진동의 위상을 정확한
+  진동수 √(k/m)과 견주면 7초 동안 정답은 2.9e-3 rad, Nuri는 1.3e-3 rad (허용 오차 1e-10이면 5e-6 rad) 밀린다.
 - 남은 예제: `OxygenConcentrator`는 상태 기계 (Stateflow)가 필요하다.
 
 ## 질문

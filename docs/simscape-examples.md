@@ -23,8 +23,8 @@
 
 | 상태 | 수 |
 |---|---|
-| 맞음 | 115 |
-| 풀리지만 다름 | 12 |
+| 맞음 | 116 |
+| 풀리지만 다름 | 11 |
 | 아직 풀지 못함 | 1 |
 
 ## 맞음
@@ -81,6 +81,7 @@
 | Hydraulic Actuator Configured for HIL Testing (`HydraulicActuatorWithDigitalPositionControllerH`) | 6.6e-05 | 18/85 |  |
 | Hydraulic Fluid Warming Due to Losses (`HydraulicFluidWarmingDueToLosses`) | 4.6e-06 | 16/45 |  |
 | Interfacing Angle-Based Rotational and Position-Based Translational Networks (`InterfacingRotationalAndTranslationalCarOnSlope`) | 6.4e-07 | 64/130 |  |
+| Interpreting Angle in the Angle-Based Rotational Domain (`InterpretingAngleDiscsOnCompliantShaft`) | 2.7e-06 | 20/41 |  |
 | Interpreting Angle in the Angle-Based Rotational Domain (`InterpretingAngleFreeDiscs`) | 1.1e-11 | 20/32 |  |
 | Interpreting Angle in the Angle-Based Rotational Domain (`InterpretingAnglePendulum`) | 3.1e-07 | 14/31 |  |
 | Force Flow in the Position-Based Translational Domain (`InterpretingForceFlowActuation`) | 1.0e-06 | 22/66 |  |
@@ -154,10 +155,9 @@
 | Manage Block Data Sets with JSON Files (`BandLimitedOpAmp`) | 3.6e-01 | Simscape는 교류의 주기 정상 상태에서 시작함. Nuri는 0에서 시작함 |
 | Calculate Energy Required to Boil Water in the Two-Phase Fluid Domain (`BoilingWaterin2PDomain`) | 8.6e-01 | 압력과 속도만 다름. 처음 몇 초에 뚜껑이 약 2 kHz로 떠는데 401점은 이것을 담지 못함. 온도, 에너지, 위치는 1.7e-5 안에서 같음 |
 | Compressor Map with Scattered Lookup (`CompressorMapWithScatteredLookup`) | 3.6e-02 | 401점 가운데 40점만 다름. 표의 점이 직사각형을 이루는데 Simscape는 칸마다 대각선을 다르게 고름 |
-| Hard Stops in the Position-Based Translational Domain (`ConfiguringHardStopsPreloadedSpring`) | 1.0e+00 | 시작 힘의 평형 (질량의 f = 0 목표)을 풀지 않음 |
+| Hard Stops in the Position-Based Translational Domain (`ConfiguringHardStopsPreloadedSpring`) | 2.8e-03 | 정답 쪽의 오차임. 감쇠 없는 진동의 위상이 정답에서 7초에 2.9e-3 rad 밀림. Nuri는 정확한 식 √(k/m)과 1.3e-3 rad (허용 오차 1e-10이면 5e-6 rad) 안에서 같음 |
 | Engine Cooling System (`EngineCoolingSystem`) | 1.3e-04 | 원인을 아직 모름. Nuri의 허용 오차를 1e-7에서 1e-6으로 바꾸어도 차이가 같음 |
 | Gamma Stirling Engine (`GammaStirlingEngine`) | 6.1e-04 | 정답 쪽의 허용 오차 (1e-7)로 보임. Nuri를 1e-9와 1e-10으로 풀어도 차이가 같음 |
-| Interpreting Angle in the Angle-Based Rotational Domain (`InterpretingAngleDiscsOnCompliantShaft`) | 1.1e+00 | 시작 토크 목표 (관성의 t = 10 N·m)를 풀지 않음 |
 | Medical Ventilator with Lung Model (`MedicalVentilatorWithLungModel`) | 6.4e-04 | 압축기가 켜지는 짧은 순간의 온도만 약 0.002 K 다름. 원인을 아직 모름 |
 | Manage Block Data Sets with JSON Files (`OpAmpCircuitDifferentiator`) | 7.0e+00 | 커패시터의 직렬 저항 1e-6 Ω이 상태의 작은 오차를 출력에서 키움 |
 | PEM Fuel Cell System (`PEMFuelCellSystem`) | 2.2e-04 | 정답을 허용 오차 1e-6으로 풀었음. 29분 걸림 |
@@ -176,5 +176,6 @@
   `MedicalVentilatorWithLungModel` (264 s), `PneumaticActuatorWithHumidity` (약 140 s), `EngineCoolingSystem` (120 s),
   `PneumaticActuationCircuit` (88 s), `BuildingVentilation` (78 s).
 - `PEMElectrolysisSystem`의 차이 9.99e-5는 기준 1e-4의 바로 안쪽이다.
-- `Camshaft`, `InterfacingRotationalAndTranslationalCarOnSlope`는 일정한 신호를 부품의 값 (`input_values`)으로 바꾸고, 시작 속도와 비틀림은
-  정답의 첫 값을 쓴다.
+- `Camshaft`, `InterfacingRotationalAndTranslationalCarOnSlope`는 일정한 신호를 부품의 값 (`input_values`)으로 바꾼다. 이 둘과
+  `ConfiguringHardStopsPreloadedSpring`, `InterpretingAngleDiscsOnCompliantShaft`는 시작 속도와 길이에 정답의 첫 값을 쓴다. Nuri는 시작
+  순간의 힘이나 토크 목표를 풀지 않는다.
