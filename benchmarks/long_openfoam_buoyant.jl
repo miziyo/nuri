@@ -1,6 +1,6 @@
 # 난류 자연 대류와 도는 흐름의 OpenFOAM 튜토리얼: 데운 방, 높고 얇은 틈, 회로 기판, 돌면서 들어오는 관.
 # 쓰임: julia -t 2 --project=. benchmarks/long_openfoam_buoyant.jl [room] [cavity] [cavity_experiment] [board] [pipe]   (인수가 없으면 cavity_experiment와 board를 뺀 모두)
-# cavity_experiment와 board는 지금 불합격이다 (cavity_experiment: 벽의 열이 실험보다 17 % 크다. 보고서 137f. board: 기판의 온도는 새 기준과 4 % 안이지만, 뜨거운 공기 기둥이 흔들려서 정상 판정을 받지 못한다. 튜토리얼 격자의 기준과도 다르다. 보고서 137l). 고친 뒤에 확인하려고 남겼다.
+# cavity_experiment와 board는 지금 불합격이다 (cavity_experiment: 벽의 열이 실험보다 17 % 크다. 보고서 137f. board: 정상 판정과 새 기준은 4 % 안으로 합격하고, 튜토리얼 격자의 기준과는 두꺼운 기판이 46 % 달라 불합격이다. 보고서 137l). 고친 뒤에 확인하려고 남겼다.
 # room의 기준은 데운 수평판의 식 (Lloyd와 Moran 1974)이다. 튜토리얼의 칸에서는 OpenFOAM의 열이 대류 식에 따라 10배 넘게 달라서 기준으로 쓸 수 없다.
 # cavity의 기준은 같은 난류 모형 (kOmegaSST)을 쓴 튜토리얼 그대로의 OpenFOAM이다. 만드는 명령: benchmarks/openfoam/buoyant_cavity.sh. 이 모형은 두 툴 모두 실험과 다르다 (보고서 137i).
 # cavity_experiment의 기준은 실험 (Betts와 Bokhari 2000)이고, Nuri의 기본 모형 (Realizable k-ε)으로 푼다. 속도의 최댓값은 튜토리얼에 든 실험 자료에서, 누셀 수는 ERCOFTAC UFR 4-10에서 읽었다.
