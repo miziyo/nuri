@@ -15,13 +15,15 @@ using Test
 include(joinpath(@__DIR__, "heat_exchanger_fixtures.jl"))
 const WATER = air_free_water()
 
-# Q 상대 오차 한계 (측정 최대의 약 1.3~3배). 명목 Nu 식은 문서에 있지만 낮은 유량의 층류 섞음은 문서에 없어
-# Nu = (3^2 + (a Re^b Pr^c)^2)^(1/2)로 맞춘 추정이다. 측정 (2026-12-23):
-# - 두 쪽 모두 명목 유량·입구 온도: G-G 9.1e-5 (포트 면적 4배), TL-TL 1.5e-5.
-# - 한 쪽이라도 명목의 5% 이상 다른 유량: G-G 8.2e-3 (b = 0.6), TL-TL 2.3e-2 (m₁ = 10, m₂ = 0.03).
-# - 명목의 5% 아래 (층류 바닥): G-G 1.1e-1, TL-TL 3.5e-2.
-const NOMINAL_LIMIT = 3e-4
-const OFF_NOMINAL_LIMIT = 3e-2
+# Q 상대 오차 한계 (측정 최대의 약 1.3~2배). 층류 바닥 Nu = (3.66^2.5 + (a Re^b Pr^c)^2.5)^(1/2.5)과 D = √(4 S / π)는
+# 문서에 없어 기록으로 정했다 (docs/reports/255-system-level-two-phase-accuracy.md). 측정 (2026-12-25):
+# - 두 쪽 모두 명목 유량·입구 온도: G-G 9.1e-5 (포트 면적 4배), TL-TL 1.1e-5.
+# - 명목의 15% 이상 유량: G-G 5.1e-3, TL-TL 2.4e-3 (둘 다 b = 0.6), b = 0.8이면 모두 7.2e-4 이하.
+# - 명목의 5~15% 유량: G-G 1.5e-3, TL-TL 1.3e-2.
+# - 명목의 5% 아래: G-G 1.2e-1, TL-TL 6.4e-2 (명목의 1%).
+const NOMINAL_LIMIT = 1.5e-4
+const OFF_NOMINAL_LIMIT = 8e-3
+const LOW_FLOW_LIMIT = 2e-2
 const LAMINAR_LIMIT = 0.15
 
 # CSV 한 줄을 이름 → 값 사전으로 읽는다 (문자열 열 tag, params는 그대로).
@@ -116,7 +118,8 @@ function steady_heat(record, gas)
     return result.outputs["net"][:, end]
 end
 
-# 행의 오차 한계: 두 쪽 유량과 입구 온도가 명목이면 NOMINAL_LIMIT, 명목의 5% 아래 유량이 있으면 LAMINAR_LIMIT.
+# 행의 오차 한계: 두 쪽 유량과 입구 온도가 명목이면 NOMINAL_LIMIT, 명목의 5% 아래 유량이 있으면 LAMINAR_LIMIT,
+# 15% 아래면 LOW_FLOW_LIMIT.
 function heat_limit(record)
     keywords = block_keywords(record)
     ratios = [abs(record["in_m$side"]) / get(keywords, Symbol("mdot_nominal_$(side)_kg_s"), 0.1) for side in 1:2]
@@ -127,12 +130,14 @@ function heat_limit(record)
     end
     if minimum(ratios) < 0.05
         return LAMINAR_LIMIT
+    elseif minimum(ratios) < 0.15
+        return LOW_FLOW_LIMIT
     end
     return OFF_NOMINAL_LIMIT
 end
 
 function compare(names, gas, label)
-    worst = Dict(NOMINAL_LIMIT => (0.0, ""), OFF_NOMINAL_LIMIT => (0.0, ""), LAMINAR_LIMIT => (0.0, ""))
+    worst = Dict(limit => (0.0, "") for limit in (NOMINAL_LIMIT, OFF_NOMINAL_LIMIT, LOW_FLOW_LIMIT, LAMINAR_LIMIT))
     for name in names
         for record in csv_records(name)
             # 교차 흐름 배치는 아직 없다 (docs/tasks/508b 미룬 것).
@@ -148,7 +153,7 @@ function compare(names, gas, label)
             @test error <= limit
         end
     end
-    for limit in (NOMINAL_LIMIT, OFF_NOMINAL_LIMIT, LAMINAR_LIMIT)
+    for limit in (NOMINAL_LIMIT, OFF_NOMINAL_LIMIT, LOW_FLOW_LIMIT, LAMINAR_LIMIT)
         @printf("System-Level %s (한계 %.2g) Q=%.3e (%s)\n", label, limit, worst[limit]...)
     end
     return nothing

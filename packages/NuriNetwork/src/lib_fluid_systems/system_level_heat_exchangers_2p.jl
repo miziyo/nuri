@@ -7,16 +7,20 @@
 # - 영역 (액 L, 혼합 M, 증기 V)마다 UA: 액·증기 UA = G a Re^b Pr^c k / N, 물성은 영역으로 자른 두 끝 상태
 #   (액은 min(u, u_SL), 증기는 max(u, u_SV))의 T, μ, k, Pr 평균. 혼합은 UA_M = G a_M Re_SL^b CZ Pr_SL^c k_SL / N,
 #   CZ = [(A x_o + 1)^(1+b) − (A x_i + 1)^(1+b)] / ((1 + b) A (x_o − x_i)), A = √(v_SV/v_SL) − 1, x = clamp(ũ, 0, 1).
-#   Re = |ṁ̄| D_ref / (S_ref μ) (508b와 같은 기준 길이), 층류 바닥은 없다 (기록과 가장 잘 맞음).
+#   영역마다 Nu에 층류 바닥 (3.66^2.5 + Nu^2.5)^(1/2.5)을 씌운다. Re = |ṁ̄| D / (S μ), D = √(4 S / π) (508b와 같음).
 # - 영역 무게: Δ_L = |min(h_o, h_SL) − min(h_i, h_SL)| UA_M UA_V, Δ_M = |clamp(h_o) − clamp(h_i)| UA_L UA_V,
 #   Δ_V = |max(h_o, h_SV) − max(h_i, h_SV)| UA_L UA_M, w = Δ / ΣΔ (ΣΔ = 0이면 구간 상태의 영역 하나).
-# - UA_j = Σ w UA, T̄_j = Σ w UA T / UA_j (혼합 T = 포화 온도), Q_j = UA_j (T_w − T̄_j).
-# - 압력 손실·포트 안쪽 상태는 508b 꼴: p_X − p = K ṁ √(ṁ² + ṁ_th²) / (4 ρ̄), ρ̄ = 포트 안쪽 두 상태 밀도 평균,
-#   h(u_X, p) = s h_node + (1 − s) h(u_end, p), s = (M + ṁ)/(2M), M = √(ṁ² + R²) (R: 2상 포트 대류 역류 문턱).
-#   포트 대류는 Foundation 2P 식 (부품 쪽 전엔탈피 h(u_X, p) + (ṁ v_X / S)²/2).
+# - w는 영역 길이의 몫이다. UA_j = Σ w UA, T̄_j = Σ w T (혼합 T = 포화 온도), Q_j = UA_j (T_w − T̄_j).
+# - 압력 손실은 508b 꼴: p_X − p = K ṁ √(ṁ² + ṁ_th²) / (4 ρ̄), ρ̄ = 두 포트 밀도의 평균
+#   (들어오면 절점, 나가면 끝 구간의 밀도).
+# - 포트 안쪽 상태 u_X: 들어오면 h(u_X, p) = s h_node + (1 − s) h(u_end, p), 나가면 h(u_end, p)
+#   (s = (M + ṁ)/(2M), M = √(ṁ² + R²), R: 2상 포트 대류 역류 문턱). 포트 대류는 Foundation 2P 식이고
+#   부품 쪽 전엔탈피는 h(u_X, p) + (ṁ v_X / S)²/2다.
+# - 구간 사이에도 포트와 같은 역류 섞임이 있다: F_k = (M + ṁ_k)/2 h_k − (M − ṁ_k)/2 h_(k+1).
 # - 보존식: 구간 질량 m_j = V/(N v_j), d(m_j u_j)/dt = E_j, Σ dm_j/dt = ṁ_A + ṁ_B (밀도 기울기는 2상 표).
-# - G는 명목점 정상 3구간 모델 (포트 섞임 없음)에서 |Q| = Q_nominal이 되게 맞춘다 (두 쪽 명목 입구 UA 같음).
-# 포트 면적이 기본 0.01 m²이고 유량이 1 g/s 정도면 포트 역류 섞임 (R ≈ 14 g/s)이 열량을 크게 줄인다. Simscape도 같다.
+# - G는 명목점 정상 3구간 모델 (역류 섞임 없음)에서 |Q| = Q_nominal이 되게 맞춘다. 두 쪽의 비는 블록 전체를
+#   명목 입구 → 출구의 한 구간으로 본 UA가 같게 정한다.
+# 포트 면적이 기본 0.01 m²이고 유량이 1 g/s 정도면 역류 섞임 (R ≈ 14 g/s)이 열량을 크게 줄인다. Simscape도 같다.
 
 """
     SystemLevelTwoPhase
@@ -95,7 +99,10 @@ function system_level_2p_segment(side::SystemLevelSide2P, mass_flow, upstream_u,
         pressure)
     vapor = system_level_2p_zone(medium, system_level_max(upstream_u, vapor_u), system_level_max(segment_u, vapor_u),
         pressure)
-    single(a, zone) = scale * a * system_level_reynolds(mass_flow, zone[2])^b * zone[4]^c * zone[3]
+    # 영역 Nu에 층류 바닥을 씌운 UA (508b와 같은 꼴).
+    floored(turbulent) = scale * (side.laminar_nusselt^side.blend_exponent +
+                                  turbulent^side.blend_exponent)^(1 / side.blend_exponent)
+    single(a, zone) = floored(a * system_level_reynolds(side, mass_flow, zone[2])^b * zone[4]^c) * zone[3]
     liquid_UA = single(side.nusselt_a, liquid)
     vapor_UA = single(medium.nusselt_a_vapor, vapor)
     # 혼합 영역: 포화 액 물성과 Cavallini–Zecchin 적분.
@@ -109,8 +116,8 @@ function system_level_2p_segment(side::SystemLevelSide2P, mass_flow, upstream_u,
     integral = abs(span) > 1e-7 ?
         ((ratio * outlet_x + 1)^(1 + b) - (ratio * inlet_x + 1)^(1 + b)) / ((1 + b) * ratio * span) :
         (ratio * (inlet_x + outlet_x) / 2 + 1)^b
-    mixture_UA = scale * medium.nusselt_a_mixture * system_level_reynolds(mass_flow, saturated_mu)^b * integral *
-                 saturated_pr^c * saturated_k
+    mixture_UA = floored(medium.nusselt_a_mixture * system_level_reynolds(side, mass_flow, saturated_mu)^b *
+                         integral * saturated_pr^c) * saturated_k
     saturation_K = two_phase_temperature(fluid, 0.0, pressure)
     # 영역 무게.
     liquid_change = abs(system_level_min(outlet_h, liquid_h) - system_level_min(inlet_h, liquid_h))
@@ -132,18 +139,34 @@ function system_level_2p_segment(side::SystemLevelSide2P, mass_flow, upstream_u,
     mixture_weight /= total
     vapor_weight /= total
     conductance = liquid_weight * liquid_UA + mixture_weight * mixture_UA + vapor_weight * vapor_UA
-    mean_K = (liquid_weight * liquid_UA * liquid[1] + mixture_weight * mixture_UA * saturation_K +
-              vapor_weight * vapor_UA * vapor[1]) / conductance
+    mean_K = liquid_weight * liquid[1] + mixture_weight * saturation_K + vapor_weight * vapor[1]
     return conductance, mean_K
 end
 
-# 2상 쪽 구간 값 ((UA_j, T̄_j) 묶음): 구간 입구 상태는 풍상 쪽 값 (508b와 같은 매끈한 무게).
+# 2상 쪽의 유량 문턱 (명목 유량의 몫). 상변화로 유량이 0을 지나는 일이 잦다. 문턱이 508b의 1e-4면 압력의 작은
+# 오차가 유량 부호를 바꾸어 적분 걸음이 막힌다.
+const SYSTEM_LEVEL_2P_FLOW_THRESHOLD = 0.01
+# 포트로 들어오는 흐름의 무게가 바뀌는 폭 (역류 문턱 R의 몫).
+const SYSTEM_LEVEL_2P_INFLOW_BAND = 0.05
+
+# 양의 방향 흐름의 무게 (0: 음, 1: 양). |ṁ| < band에서 3차 식으로 매끈하게 바뀐다.
+@inline function system_level_2p_direction(mass_flow, band)
+    x = two_phase_clamp(mass_flow / band, -1.0, 1.0)
+    return (2 + 3 * x - x^3) / 4
+end
+
+# 포트로 들어오는 흐름의 무게 (0: 나감, 1: 들어옴).
+@inline system_level_2p_inflow_weight(side::SystemLevelSide2P, mass_flow, reversal) =
+    system_level_2p_direction(mass_flow, sqrt((SYSTEM_LEVEL_2P_INFLOW_BAND * reversal)^2 +
+                                              (SYSTEM_LEVEL_2P_FLOW_THRESHOLD * side.nominal_mass_flow_kg_s)^2))
+
+# 2상 쪽 구간 값 ((UA_j, T̄_j) 묶음): 구간 입구 상태는 풍상 쪽 값이다.
 function system_level_2p_segments(side::SystemLevelSide2P, flow_A, flow_B, port_A_u, port_B_u, energies, pressure)
     n = SYSTEM_LEVEL_SEGMENTS
     boundary(k) = flow_A - (k / n) * (flow_A + flow_B)
     return ntuple(Val(SYSTEM_LEVEL_SEGMENTS)) do segment
         mean_flow = (boundary(segment - 1) + boundary(segment)) / 2
-        weight = system_level_weight(side, mean_flow)
+        weight = system_level_2p_direction(mean_flow, SYSTEM_LEVEL_2P_FLOW_THRESHOLD * side.nominal_mass_flow_kg_s)
         upstream_A = segment == 1 ? port_A_u : zero(port_A_u) + energies[segment - 1]
         upstream_B = segment == n ? port_B_u : zero(port_B_u) + energies[segment + 1]
         inlet = weight * upstream_A + (1 - weight) * upstream_B
@@ -185,12 +208,19 @@ function system_level_side_rows!(residual, jacobian, side::SystemLevelSide2P, vi
     pressure, energies = system_level_2p_states(view, point, state_offset)
     local_offset = length(columns) - length(view.internals) + internal_offset
     values = ntuple(k -> variables[local_offset + k], Val(SYSTEM_LEVEL_2P_INTERNALS))
-    # 손실 밀도 ρ̄ = (1/v(u_X,A, p) + 1/v(u_X,B, p)) / 2.
-    mean_density = (1 / system_level_2p_volume(fluid, values[3], pressure) +
-                    1 / system_level_2p_volume(fluid, values[6], pressure)) / 2
-    threshold = 1e-4 * side.nominal_mass_flow_kg_s
+    ports = ((1, side.area_A_m2, 1), (2, side.area_B_m2, n))
+    # 손실 밀도 ρ̄: 두 포트 밀도의 평균. 포트 밀도는 들어오는 흐름이면 절점, 나가는 흐름이면 끝 구간 값이다.
+    # 섞인 상태 u_X의 밀도를 쓰면 포화 액 근처에서 유량 식의 해가 둘이 되어 풀이가 멈춘다.
+    port_densities = map(ports) do (k, area, end_segment)
+        inflow = system_level_2p_inflow_weight(side, values[3k - 2],
+            two_phase_reversal_flow(fluid, area, pressure))
+        inflow / system_level_2p_volume(fluid, variables[node_offset + 2k], pressure) +
+            (1 - inflow) / system_level_2p_volume(fluid, energies[end_segment], pressure)
+    end
+    mean_density = (port_densities[1] + port_densities[2]) / 2
+    threshold = SYSTEM_LEVEL_2P_FLOW_THRESHOLD * side.nominal_mass_flow_kg_s
     rows = Vector{eltype(variables)}(undef, SYSTEM_LEVEL_2P_INTERNALS)
-    for (k, area, end_segment) in ((1, side.area_A_m2, 1), (2, side.area_B_m2, n))
+    for (k, area, end_segment) in ports
         mass_flow = values[3k - 2]
         energy_flow = values[3k - 1]
         port_u = values[3k]
@@ -202,14 +232,14 @@ function system_level_side_rows!(residual, jacobian, side::SystemLevelSide2P, vi
         rows[3k - 2] = node_pressure - pressure - loss
         port_volume = system_level_2p_volume(fluid, port_u, pressure)
         port_h = port_u + pressure * port_volume
-        end_volume = system_level_2p_volume(fluid, energies[end_segment], pressure)
-        inner_total = energies[end_segment] + pressure * end_volume + (mass_flow * end_volume / area)^2 / 2
+        # 나가는 흐름과 역류 섞임은 포트 안쪽 섞인 상태 h(u_X, p)를 나른다.
+        inner_total = port_h + (mass_flow * port_volume / area)^2 / 2
         rows[3k - 1] = two_phase_port_convection(fluid, area, node_pressure, node_u, mass_flow, energy_flow,
             inner_total) / 1000
-        # 포트 안쪽 상태: 들어오는 몫 s로 절점 엔탈피와 끝 구간 엔탈피를 섞는다.
+        # 포트 안쪽 상태: 들어오는 흐름이면 몫 s로 절점과 끝 구간 엔탈피를 섞고, 나가는 흐름이면 끝 구간 값이다.
         reversal = two_phase_reversal_flow(fluid, area, node_pressure)
         magnitude = sqrt(mass_flow^2 + reversal^2)
-        share = (magnitude + mass_flow) / (2 * magnitude)
+        share = system_level_2p_inflow_weight(side, mass_flow, reversal) * (magnitude + mass_flow) / (2 * magnitude)
         node_h = system_level_2p_enthalpy(fluid, node_u, node_pressure)
         end_h = system_level_2p_enthalpy(fluid, energies[end_segment], pressure)
         rows[3k] = (port_h - (share * node_h + (1 - share) * end_h)) / 1000
@@ -234,8 +264,9 @@ end
 
 2상 쪽의 (ṗ, u̇_j)다. 구간 질량 m_j = V/(N v_j)의 변화율 r_j = V/N (ρ_p ṗ + ρ_u u̇_j) (2상 표의 밀도 기울기)로
 구간 경계 유량을 질량 보존에서 정한다: ṁ_k = ṁ_A − Σ_(i≤k) r_i (A → B가 양), Σ r_j = ṁ_A + ṁ_B.
-경계 k의 에너지 유량은 ṁ_k h̃_k, h̃_k = w h_k + (1 − w) h_(k+1) (풍상 무게 w는 선형 보간 유량
-ṁ_A − (k/N)(ṁ_A + ṁ_B)로 고른다). 구간 에너지 식 m_j u̇_j + u_j r_j = 들어옴 − 나감 + Q_j와 질량 식을 함께 풀면
+경계 k의 에너지 유량은 포트처럼 역류 섞임이 있다: F_k = (M + ṁ_k)/2 h_k − (M − ṁ_k)/2 h_(k+1), M = √(ṁ_k² + R²).
+선형 보간 유량 e = ṁ_A − (k/N)(ṁ_A + ṁ_B)에서 ṁ_k에 대해 1차로 펴면 F_k = ṁ_k h̃_k + R²/(2 M_e) (h_k − h_(k+1)),
+h̃_k = s h_k + (1 − s) h_(k+1), s = (M_e + e)/(2 M_e)다. 구간 에너지 식 m_j u̇_j + u_j r_j = 들어옴 − 나감 + Q_j와 질량 식을 함께 풀면
 (ṗ, u̇_1, …, u̇_N)의 (N + 1)차 선형 연립이다. 구간 사이 유량을 선형 보간으로만 두면 구간 질량이 보존되지 않아
 작은 증기 구간에 가짜 에너지가 쌓인다.
 """
@@ -249,11 +280,14 @@ function system_level_side_derivatives!(dx, side::SystemLevelSide2P, view, point
     flow_B = value(4)
     heats = system_level_side_heats(side, view, point, offsets, walls)
     enthalpies = map(u -> system_level_2p_enthalpy(fluid, u, pressure), energies)
-    # 경계 k (1..N−1)의 풍상 엔탈피.
-    interface_enthalpies = ntuple(Val(SYSTEM_LEVEL_SEGMENTS - 1)) do k
+    # 경계 k (1..N−1)의 섞인 엔탈피 h̃_k와 역류 섞임 열 R²/(2 M) (h_k − h_(k+1)).
+    reversal = two_phase_reversal_flow(fluid, (side.area_A_m2 + side.area_B_m2) / 2, pressure)
+    interfaces = ntuple(Val(SYSTEM_LEVEL_SEGMENTS - 1)) do k
         estimate = flow_A - (k / n) * (flow_A + flow_B)
-        weight = system_level_weight(side, estimate)
-        weight * enthalpies[k] + (1 - weight) * enthalpies[k + 1]
+        magnitude = sqrt(estimate^2 + reversal^2)
+        share = (magnitude + estimate) / (2 * magnitude)
+        (share * enthalpies[k] + (1 - share) * enthalpies[k + 1],
+            reversal^2 / (2 * magnitude) * (enthalpies[k] - enthalpies[k + 1]))
     end
     segment_volume = side.volume_m3 / n
     # 미지수 (ṗ, u̇_1, …, u̇_N). 행 1..N: 구간 에너지 식, 행 N+1: 질량 식.
@@ -286,8 +320,8 @@ function system_level_side_derivatives!(dx, side::SystemLevelSide2P, view, point
         if segment == 1
             rhs[row] += value(2)
         else
-            enthalpy = interface_enthalpies[segment - 1]
-            rhs[row] += flow_A * enthalpy
+            enthalpy, mixing = interfaces[segment - 1]
+            rhs[row] += flow_A * enthalpy + mixing
             for i in 1:(segment - 1)
                 add_rate!(row, i, enthalpy)
             end
@@ -296,8 +330,8 @@ function system_level_side_derivatives!(dx, side::SystemLevelSide2P, view, point
         if segment == n
             rhs[row] += value(5)
         else
-            enthalpy = interface_enthalpies[segment]
-            rhs[row] -= flow_A * enthalpy
+            enthalpy, mixing = interfaces[segment]
+            rhs[row] -= flow_A * enthalpy + mixing
             for i in 1:segment
                 add_rate!(row, i, -enthalpy)
             end
@@ -318,7 +352,6 @@ end
 # ---- 정상 3구간 모델 (명목점 맞춤). 2상 쪽 입구는 (u_in, T_in), 미지수는 구간 u_j다.
 
 system_level_inlet_temperature(side::SystemLevelSide2P, inlet) = inlet[2]
-system_level_warm_fit(side::SystemLevelSide2P) = false
 # 2상 구간 u의 Newton 걸음 한도 [J/kg] (영역 경계를 건너뛰지 않게).
 system_level_steady_step_limits(side::SystemLevelSide2P) = fill(2e4, SYSTEM_LEVEL_SEGMENTS)
 
@@ -337,8 +370,28 @@ function system_level_steady_side!(rows, heats, side::SystemLevelSide2P, unknown
     return rows
 end
 
-system_level_unit_conductance(side::SystemLevelSide2P, flow, inlet, pressure) =
-    first(system_level_2p_segment(with_geometry(side, 1.0), flow, inlet[1], inlet[1], pressure))
+# 2상 쪽의 상한은 표가 정한다 (아래에서 엔탈피를 표 안으로 자른다).
+system_level_heat_limit(side::SystemLevelSide2P, flow, inlet, pressure, difference_K) = Inf
+
+# 명목 UA / N (G = 1): 명목 입구에서 h_in + Q/ṁ까지의 한 구간 (영역 무게와 층류 바닥 포함).
+function system_level_unit_conductance(side::SystemLevelSide2P, flow, inlet, heat_W, pressure)
+    fluid = side.fluid.fluid
+    outlet_h = system_level_2p_enthalpy(fluid, inlet[1], pressure) + heat_W / flow
+    # 표 밖의 엔탈피는 표의 끝 상태로 둔다.
+    lowest = system_level_2p_enthalpy(fluid, fluid.minimum_internal_energy_J_kg, pressure)
+    highest = system_level_2p_enthalpy(fluid, fluid.maximum_internal_energy_J_kg, pressure)
+    outlet_u = system_level_2p_energy(fluid, pressure, :enthalpy, clamp(outlet_h, lowest, highest))
+    return first(system_level_2p_segment(side, flow, inlet[1], outlet_u, pressure))
+end
+
+# 2P-TL 블록은 명목 UA를 셀 때 2상 쪽 출구를 응축에서도 h_in + Q/ṁ로 둔다. 물리로는 부호가 반대지만
+# Simscape 블록이 이렇게 크기를 정한다 (docs/reports/508e-two-phase-system-level.md).
+function system_level_nominal_heats(side_1::SystemLevelSide2P, side_2::SystemLevelSideTL, heat_W, inlets)
+    if system_level_inlet_temperature(side_1, inlets[1]) > system_level_inlet_temperature(side_2, inlets[2])
+        return (heat_W, heat_W)
+    end
+    return (heat_W, -heat_W)
+end
 
 # 명목 유량 용량 ṁ c_p [W/K] (이분법 범위, c_p = k Pr/μ).
 function system_level_capacity(side::SystemLevelSide2P, flow, inlet, pressure)
@@ -358,7 +411,7 @@ function with_loss_fit(side::SystemLevelSide2P, nominal_pressure_drop_Pa, middle
     flow = side.nominal_mass_flow_kg_s
     density = (1 / system_level_2p_volume(fluid, inlet_u, middle_pressure_Pa) +
                1 / system_level_2p_volume(fluid, outlet_u, middle_pressure_Pa)) / 2
-    threshold = 1e-4 * flow
+    threshold = SYSTEM_LEVEL_2P_FLOW_THRESHOLD * flow
     loss_coefficient = 2 * density * nominal_pressure_drop_Pa / (flow * sqrt(flow^2 + threshold^2))
     return SystemLevelSide(side.volume_m3, side.area_A_m2, side.area_B_m2, flow, loss_coefficient, side.nusselt_a,
         side.nusselt_b, side.nusselt_c, side.laminar_nusselt, side.blend_exponent, side.geometry_factor,
@@ -423,21 +476,23 @@ function system_level_2p_keywords_side(fluid::TwoPhaseFluid, index, keywords, de
         positive_liquid_parameter(pick("area_B#_m2", 0.01), :area_B_m2),
         positive_liquid_parameter(pick("mdot_nominal_#_kg_s", 0.001), :mdot_nominal_kg_s), 0.0,
         positive_liquid_parameter(pick("a_liq_#", 0.023), :a_liq), liquid_parameter(pick("b_#", 0.8), :b),
-        liquid_parameter(pick("c_#", 0.33), :c), 0.0, 1.0, 1.0, pressure,
+        liquid_parameter(pick("c_#", 0.33), :c),
+        positive_liquid_parameter(get(keywords, :laminar_nusselt, 3.66), :laminar_nusselt),
+        positive_liquid_parameter(get(keywords, :blend_exponent, 2.5), :blend_exponent), 1.0, pressure,
         system_level_2p_temperature(fluid, inlet_u, pressure), medium)
     return side, (inlet_u, system_level_2p_temperature(fluid, inlet_u, pressure - drop / 2)), pressure, drop
 end
 
 # 공통 키워드와 블록마다 받는 키워드 (2P-2P: 두 쪽 2상, 2P-TL: 쪽 1 2상과 쪽 2 열액체).
 const SYSTEM_LEVEL_2P_COMMON_KEYWORDS = [:flow_arrangement, :heat_nominal_W, :outlet_spec_1, :h_out_nominal_1_J_kg,
-    :x_out_nominal_1, :delta_T_sub_nominal_1_K, :delta_T_sup_nominal_1_K]
+    :x_out_nominal_1, :delta_T_sub_nominal_1_K, :delta_T_sup_nominal_1_K, :laminar_nusselt, :blend_exponent]
 const SYSTEM_LEVEL_2P2P_KEYWORDS = Set(vcat(SYSTEM_LEVEL_2P_COMMON_KEYWORDS,
     [side_keyword(name, index) for index in 1:2 for name in SYSTEM_LEVEL_2P_SIDE_KEYWORDS]))
-const SYSTEM_LEVEL_2PTL_KEYWORDS = Set(vcat(SYSTEM_LEVEL_2P_COMMON_KEYWORDS, [:laminar_nusselt, :blend_exponent],
+const SYSTEM_LEVEL_2PTL_KEYWORDS = Set(vcat(SYSTEM_LEVEL_2P_COMMON_KEYWORDS,
     [side_keyword(name, 1) for name in SYSTEM_LEVEL_2P_SIDE_KEYWORDS],
     [side_keyword(name, 2) for name in SYSTEM_LEVEL_SIDE_KEYWORDS]))
 
-const SYSTEM_LEVEL_2PG_KEYWORDS = Set(vcat(SYSTEM_LEVEL_2P_COMMON_KEYWORDS, [:laminar_nusselt, :blend_exponent],
+const SYSTEM_LEVEL_2PG_KEYWORDS = Set(vcat(SYSTEM_LEVEL_2P_COMMON_KEYWORDS,
     [side_keyword(name, 1) for name in SYSTEM_LEVEL_2P_SIDE_KEYWORDS],
     [side_keyword(name, 2) for name in SYSTEM_LEVEL_SIDE_KEYWORDS]))
 const SYSTEM_LEVEL_2PMA_KEYWORDS = Set(vcat(collect(SYSTEM_LEVEL_2PG_KEYWORDS),
@@ -549,7 +604,7 @@ end
 System-Level Condenser Evaporator (2P-TL)다 (쪽 1 2상, 쪽 2 열액체). 쪽 1 키워드는
 `SystemLevelHeatExchanger2P2P`와 같다. 쪽 2 키워드는 `SystemLevelHeatExchangerTLTL`의 쪽 키워드
 (`mdot_nominal_2_kg_s=0.1`, `delta_p_nominal_2_Pa=10000`, `p_in_nominal_2_Pa=101325`, `T_in_nominal_2_K=293.15`,
-`volume_2_m3=0.001`, `a_2`, `b_2`, `c_2` 등)다. 열액체 쪽은 Nu = (3² + (a Re^b Pr^c)²)^½ (508b와 같음).
+`volume_2_m3=0.001`, `a_2`, `b_2`, `c_2` 등)다. 열액체 쪽 Nu는 508b와 같다.
 """
 function SystemLevelCondenserEvaporator2PTL(; fluid=two_phase_predefined_fluid(:r134a),
         liquid=water_thermal_liquid_predefined(), keywords...)

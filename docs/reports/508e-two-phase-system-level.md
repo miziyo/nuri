@@ -1,5 +1,8 @@
 # 508e System-Level 2상 열교환기 (2P-2P, Condenser Evaporator 2P-TL, 2P-G, 2P-MA)
 
+> 2026-12-25에 식을 고쳤다. 지금의 식과 비교 결과는 [보고서 255](255-system-level-two-phase-accuracy.md)에 있다.
+> 아래에서 구간 온도, 층류 바닥, Re의 기준 길이, 구간 사이의 섞임, 명목 맞춤, 비교 표, 남은 문제 1~3은 옛 내용이다.
+
 날짜: 2026-12-24. 파일: `packages/NuriNetwork/src/lib_fluid_systems/system_level_heat_exchangers_2p.jl`.
 비교: `benchmarks/lib_fluid_systems/bench_system_level_two_phase.jl`, 기록 `benchmarks/data/simscape_lib_fluid_systems_508e_*`.
 

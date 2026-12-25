@@ -140,7 +140,7 @@
 | 510a 고정·가변 용량 펌프 (2P) | 2 | 병합 | 기준해 Q1 2.6e-10, Q2 3.9e-10; Simscape Q1 5.0e-7, Q2 4.8e-7 (평균 꼴은 PR 237에서 고침) |
 | 510b 원심 펌프 (2P) | 1 | 병합 | 기준해 Q3 6.7e-10 (BDF, NDF); Simscape Q3 1.2e-6 |
 | 510c 압축기·용적형 압축기·터빈 (2P) | 3 | PR | Simscape K1 5.3e-8, K2 7.4e-8, K3 3.9e-8 (블록 안 입구 상태 u_in, 압축기 지도·효율 꼴은 PC simlog로 찾음) |
-| 508e System-Level Heat Exchanger (2P-2P), System-Level Condenser Evaporator (2P-TL, 2P-G, 2P-MA) | 4 | PR | Simscape 162행 (docs/reports/508e): 작은 포트 명목 3.7e-4·5e-5, 탈명목 대부분 ≤1e-1; 기본 포트 증발 명목 5e-3, 응축 명목 0.10~0.33 (포트 역류 섞임 차이) |
+| 508e System-Level Heat Exchanger (2P-2P), System-Level Condenser Evaporator (2P-TL, 2P-G, 2P-MA) | 4 | PR | Simscape 162행 (docs/reports/508e): 255에서 식을 고침 (docs/reports/255): 기본 포트 명목 ≤7.7e-3, 탈명목 ≤3.3e-2, 작은 포트 ≤4.4e-2 |
 | 508e Condenser Evaporator (2P-G) + 2상 열교환기 인터페이스 | 1 | PR | Simscape 37행 (docs/reports/508e-condenser-evaporator.md): 36행 ≤ 3.6e-3, 2상 0.01 kg/s 행 2.3e-2 (포트 역류 섞임) |
 | 508e Condenser Evaporator (TL-2P) | 1 | PR | Simscape 37행 (docs/reports/508e-condenser-evaporator.md): 33행 ≤ 4.5e-3, 2상 작은 유량 3행 ≤ 4.2e-2 (포트 역류 섞임), 열액체 관군 2.4e-2 (원인 모름) |
 | 508e Condenser Evaporator (2P-MA) | 1 | PR | Simscape 39행 (docs/reports/508e-condenser-evaporator.md): 마른 31행 ≤ 4.7e-3, 젖은 증발 10행 ≤ 1.4e-2 (원인 모름), 2상 0.01 kg/s 2.2e-2 |
@@ -160,7 +160,7 @@
 
 ## 인수인계 (다음 AI가 이것만 읽고 시작한다)
 
-마지막 갱신: 2026-12-24, 508e Plate Condenser Evaporator (TL-2P)로 508e 끝 (아래 506·507·508 절). 그 전: 508e Condenser Evaporator (2P-G, TL-2P, 2P-MA). 그 전: 508e System-Level 2상 열교환기. 그 전: 501k Fluids Pipe (TL) 남은 선택지 (tl_pipe_sections.jl, 식은 PC 탐침 보고 docs/reports/501k-tl-pipe-probe.md).
+마지막 갱신: 2026-12-25, 255 System-Level 열교환기 9종의 정확도 (아래 508e 절). 그 전: 508e Plate Condenser Evaporator (TL-2P)로 508e 끝 (아래 506·507·508 절). 그 전: 508e Condenser Evaporator (2P-G, TL-2P, 2P-MA). 그 전: 508e System-Level 2상 열교환기. 그 전: 501k Fluids Pipe (TL) 남은 선택지 (tl_pipe_sections.jl, 식은 PC 탐침 보고 docs/reports/501k-tl-pipe-probe.md).
 501k: `FluidsPipeTL`이 선택지에 따라 `PipeTL` (기본), `FluidsPipeSegmentTL` (마찰·높이), `FluidsPipeSectionTL` (다른 열전달, 유연한 벽, 비원형 층류 값), `FluidsPipeIncompressibleTL` (압축성 없음)로 갈린다.
 501k 결정: Simscape가 방식 조합에 따라 무시하는 매개변수 (거칠기, 공칭 열전달 유량, Re_lam/Re_tur)를 Nuri는 준 값대로 쓴다. 공칭 열전달 유량은 `heat_nominal_mass_flow_kg_s`로 따로 받는다. 기본 거칠기는 commercial 1.52e-6 m (Simscape 기본).
 501k 주의: 압축성 없는 관의 숨은 압력 p*는 `initial_pressure_Pa`에서 시작한다 (Simscape는 시작 시각 p_I). `FluidsPipeIL`의 직사각형 층류 표와 면적 표 아래 끝 외삽은 TL과 다를 수 있다 (IL은 확인 안 함).
@@ -232,12 +232,13 @@ test/lib_fluid_systems/case_registry.jl 표에도 더한다.
    남은 것: 습공기 포트 방식 (공기 체적 24 m³; Nuri 표 기록 508d_cooling_tower_nuri.csv 16행 있음).
    508e System-Level 2P-2P, Condenser Evaporator (2P-TL, 2P-G, 2P-MA) 끝 (docs/reports/508e-two-phase-system-level.md,
    system_level_heat_exchangers_2p.jl). 2상 쪽 = `SystemLevelSide{SystemLevelTwoPhase}` (상태 p, u₁..₃, 영역 가중 UA,
-   4 × 4 질량 일관 동역학). 공통 훅 추가: system_level_steady_initial, system_level_inlet_temperature, system_level_warm_fit,
-   system_level_steady_step_limits (G·TL·MA 결과 그대로). 벤치 bench_system_level_two_phase.jl은 93행에 약 2시간 걸린다
+   4 × 4 질량 일관 동역학). 공통 훅 추가: system_level_steady_initial, system_level_inlet_temperature,
+   system_level_steady_step_limits (G·TL·MA 결과 그대로). 벤치 bench_system_level_two_phase.jl은 약 15분 걸린다
    (BENCH_TAGS, BENCH_PRINT_ROWS, BENCH_ROWS_ONLY 환경 변수로 행만 돌린다).
-   508e 핵심: Simscape 기본 2P 포트 (0.01 m²)는 역류 문턱 (1 MPa 13.7 g/s)이 명목 유량 1 g/s보다 커서 포트 섞임이 지배한다.
-   식은 PC의 작은 포트 (1e-5 m²) 기록으로 맞췄다. 기본 포트 응축 행 차이 10~80 %와 큰 Q_N 맞춤 포화는 보고서 "남은 문제".
-   기본 포트 차이를 줄이려면 PC에 포트 면적 스윕 (1e-5 ~ 0.01 m²) 명목 행 기록을 요청한다 (증발 행은 이미 맞음).
+   255 (2026-12-25): System-Level 9종의 식을 Simscape 기록으로 확정했다 (docs/reports/255-system-level-two-phase-accuracy.md).
+   핵심: Re는 포트 면적 S와 D = √(4S/π), 층류 바닥 (3.66^2.5 + Nu^2.5)^(1/2.5), 두 쪽의 비는 명목 입구 → 출구 한 구간의 UA,
+   2상은 구간 사이에도 역류 섞임. 2상 유량 문턱은 명목의 1e-2 (1e-4면 적분이 멈춘다). 비교 회로의 유량원은 `power_spec=:none`.
+   남은 것: 명목의 1~3%인 유량 (G 11.5%, TL 6.3%), 2P-TL 출구 지정 행 3.3%, 교차 흐름, 벽 열용량, 응결수 날림.
    508e Condenser Evaporator (2P-G) 끝 (condenser_evaporators_2p.jl, docs/reports/508e-condenser-evaporator.md).
    2상 쪽 = 새 2상 인터페이스 `TwoPhaseHeatExchangerInterface` (heat_exchanger_interface_2p.jl, 507 틀: 상태 p, u, ρ_c,
    운동량 p_X − p_I = Δp/2, 열 포트 T_H = T_I). 기체 쪽 = 507 기체 인터페이스에 508d 쪽 기하. 블록이 TL-MA처럼
