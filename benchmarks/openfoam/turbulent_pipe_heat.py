@@ -21,9 +21,10 @@ STATIONS = flow.STATIONS
 SPECIFIC_HEAT = 1e6
 
 
-def run(case, program):
-    with open(case / f"log.{program}", "w") as log:
-        subprocess.run([program], cwd=case, stdout=log, stderr=subprocess.STDOUT, check=True)
+def run(case, program, *options):
+    name = program + (options[0] if options else "")
+    with open(case / f"log.{name}", "w") as log:
+        subprocess.run([program, *options], cwd=case, stdout=log, stderr=subprocess.STDOUT, check=True)
 
 
 def last_folder(case):
