@@ -1,6 +1,6 @@
 # 137c. 난류가 필요한 OpenFOAM 튜토리얼을 Nuri로 풀어 OpenFOAM 1912의 결과와 비교한다. 오래 걸려서 run.jl에 넣지 않는다.
 # 쓰임: julia -t 2 --project=. benchmarks/long_openfoam_turbulent.jl [pitz] [start] [cavity] [junction] [step] [plate] [elbow]   (인수가 없으면 plate를 뺀 모두)
-# plate는 지금 불합격이다 (마찰 계수가 13~25 % 크다. 보고서 137d). 고친 뒤에 확인하려고 남겼다.
+# plate는 마찰은 맞지만 정상 판정이 불합격이다 (보고서 137i). 약 한 시간 걸린다.
 # 기준은 같은 난류 모형 (realizableKE)을 쓰고 칸을 더 가늘게 나눈 OpenFOAM 풀이다. 만드는 명령: benchmarks/openfoam/turbulent_tutorials.sh
 # step과 plate의 기준은 튜토리얼의 난류 모형 (kOmegaSST) 그대로 벽까지 푼 OpenFOAM이다. 만드는 명령: benchmarks/openfoam/boundary_layer_tutorials.sh
 # elbow는 같은 2D 관로지만 층류다. 기준은 칸을 방향마다 8배로 나눈 OpenFOAM이다. 만드는 명령: benchmarks/openfoam/elbow.sh
@@ -130,11 +130,13 @@ end
 
 # turbulentFlatPlate. 벽까지 푸는 OpenFOAM (kOmegaSST)을 튜토리얼보다 방향마다 2배 가늘게 나눈 풀이와 비교한다. 튜토리얼 격자의 마찰은 2.5 % 작다.
 # 0.2 m에서 경계층은 4 mm다. 칸 2.5 mm에서는 벽 법칙이 읽는 점이 그 밖에 있으므로, 예제의 답에서 시작해 칸 1.25 mm로 다시 푼다.
+# 칸 2.5 mm와 1.25 mm로 푸는 시간 (s). 바람은 0.03초에 평판을 지난다. 둘째 풀이에서 0.016초 뒤에는 마찰이 0.3 % 안에서만 변한다.
+const PLATE_TIMES = (0.06, 0.02)
 function compare_plate()
     @testset "평판 (simpleFoam turbulentFlatPlate)" begin
         params = TOML.parsefile(joinpath(ROOT, "examples", "openfoam_tutorials", "flat_plate.toml"))
         elapsed = @elapsed begin
-            coarse = solve_tutorial("flat_plate")
+            coarse = solve_tutorial("flat_plate"; time=Dict("end_time" => PLATE_TIMES[1]))
             params["geometry"]["step"] = "examples/openfoam_tutorials/shapes/flat_plate_thin.step"
             params["grid"]["cell_size"] = 0.00125
             plan = NuriFlow3D.plan_internal_flow(params; base_directory=ROOT)
@@ -142,7 +144,7 @@ function compare_plate()
                                                 turbulence_length=plan.turbulence.mixing_length, shear_stress_turbulence=true, nu=plan.nu, density=plan.density,
                                                 scheme=plan.scheme, cfl=Float64(plan.cfl), reference_velocity=plan.reference_velocity, reference_length=plan.length_scale)
             start_from!(simulation, coarse.simulation)
-            status = run_until_steady!(simulation; end_time=plan.schedule.end_time, cfl=Float64(plan.cfl))
+            status = run_until_steady!(simulation; end_time=PLATE_TIMES[2], cfl=Float64(plan.cfl))
         end
         differences, tutorial = friction_differences(simulation, read_cells("flat_plate_friction_x2")), friction_differences(simulation, read_cells("flat_plate_friction"))
         @printf("OPENFOAM plate steady=%s friction=%.4f to %.4f (tutorial grid %.4f to %.4f) seconds=%.0f\n", status.steady, extrema(differences)..., extrema(tutorial)..., elapsed)
