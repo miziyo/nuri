@@ -42,7 +42,9 @@
 | 열이 빨리 퍼지는 고체 (구리)와 유체를 가는 칸으로 함께 풀기 | 느려진다. 시간은 재지 않았다. 튜토리얼 multiRegionHeater는 느리지 않다 (97 s, 스레드 2개 대 OpenFOAM의 프로세서 시간 211 s) | 고체의 전도도 명시적으로 풀어서 시간 간격이 칸 크기의 제곱에 비례해 준다 | 고칠 것 | 195f |
 | 1D PID 제어 예제 | Simscape의 2.7~4.1배 (같은 PC, 작업 054) | 밀집 풀이 회로망은 입력이 있으면 출력이 입력에 바로 의존한다고 본다. 그래서 필요 없는 반복을 한다. 희소 풀이로 바꾸면 9.4 ms가 1.25 ms가 된다 | 고칠 것. 2026-12-24에도 코드가 같다 | `problems/054` 0.16 |
 | 1D 전동기 열 예제 | Simscape의 1.1~2.3배 (작업 054) | 반복 표 신호의 꺾인 점마다 적분을 다시 시작한다. 손실을 상수로 두면 22 ms가 1.5 ms가 된다 | 고칠 것. 그 뒤 다시 재지 않음 | `problems/054` 0.17 |
-| Simscape 예제 2개 (GammaStirlingEngine, PneumaticActuatorWithHumidity) | 200초 안에 끝나지 않아 멈췄다. Simscape의 시간은 재지 않았다 | | 원인 모름 | simscape-examples.md, 228 |
+| Simscape 예제, 끝나지 않는 것 4개 (GammaStirlingEngine, TwoPhaseFluidRefrigeration, VehicleHVACSystem, AircraftEnvironmentalControlSystem) | GammaStirlingEngine은 280초, TwoPhaseFluidRefrigeration은 200초, 나머지 둘은 약 30분 안에 끝나지 않아 멈췄다. Simscape의 시간은 재지 않았다 | | 원인 모름 | simscape-examples.md, 236 |
+| Simscape 예제, 1분 넘게 걸리는 것 | MedicalVentilatorWithLungModel 242 s (대부분 첫 번역 시간), PneumaticActuatorWithHumidity 약 130~154 s, EngineCoolingSystem 88 s, PneumaticActuationCircuit 88 s, BuildingVentilation 78 s. Simscape의 시간은 재지 않았다 | | 원인 모름 | 235, 236 |
+| 1D, 표본 블록 (정한 간격마다 값을 읽는 블록)이 있는 회로 | 표본 간격 1 ms로 10초를 푸는 유압 예제가 약 30 s. Simscape의 시간은 재지 않았다 | 표본마다 적분을 다시 시작한다 | 고칠 것 | 235 |
 | 다이오드 회로 `c21_shockley` | Simscape 시간의 1.10배 (같은 정확도에서 가장 나쁜 점) | 기록 단계의 보간 | 받아들임 | `tasks/050b` |
 
 큰 1D 모델과 충돌 해석의 속도는 다른 툴과 비교하지 않았다.
@@ -187,11 +189,11 @@
 | 기어 변속기 C7 | 3.2e-5 | Simscape의 기본 안정화 강성. 강성을 키운 기록과는 4e-9 | 받아들임 | 219b |
 | Simple Gear BL8, 신호 지연 D3 | 9.7e-3, 3.5e-3 | Simscape 쪽의 오차. 독립 기준해와는 2e-9, 1.5e-8 | 받아들임 | 1절 |
 | Cam and Follower (AB-PB) | 토크의 부호가 반대 | Simscape의 일률이 맞지 않음 | 받아들임 (사용자 결정) | 1절 |
-| Simscape 예제, 떠다니는 물방울 (SimpleDehumidifier, PipeFlowWithEntrainedWaterDroplets) | 1.2, 8.6e-2 | 습공기에 떠다니는 물방울이 없다 | 고칠 것 | simscape-examples.md, 228 |
+| Simscape 예제, 조금 다른 것 (EngineCoolingSystem, WaterHammerEffect, MedicalVentilatorWithLungModel) | 1.3e-4, 2.6e-4, 6.4e-4 (한계 1e-4). 인공호흡기는 압축기가 켜지는 짧은 순간의 온도만 약 0.002 K 다르다 | 엔진 냉각은 정답 쪽의 허용 오차 1e-3 탓으로 보이지만 확인하지 않았다. 나머지 둘은 모름 | 원인 모름 | simscape-examples.md, 236 |
 | Simscape 예제, 시작 상태 (BandLimitedOpAmp, ConfiguringHardStopsPreloadedSpring, InterpretingAngleDiscsOnCompliantShaft) | 0.36, 1.0, 1.1 | 교류의 주기 정상 상태나 정한 힘과 토크에서 시작하지 못한다 | 고칠 것 | simscape-examples.md, 228 |
 | Simscape 예제, 미분 회로 (OpAmpCircuitDifferentiator) | 7.0 | 커패시터의 직렬 저항이 1e-6 Ω이라 상태의 작은 오차가 출력에서 커진다 | 고칠 것 | simscape-examples.md, 228 |
 | Simscape 예제, 철벽에 붙는 자석 (PermanentMagnetOnWall) | 0.92. 불안정한 평형에서 벗어나는 순간이 약 0.06초 다름. 자라는 비율은 같다 | 아주 작은 처음 차이가 순간을 정한다고 본다 | 받아들임 | simscape-examples.md, 228 |
-| Simscape 예제, 아직 풀지 못한 36개 | 비교하지 못함. 이 가운데 2개는 위의 느린 예제다 | 실제 기체의 물성표, 습공기의 미량 기체, 시작 순간의 풀이 등. 까닭마다의 이름은 `simscape-examples.md`에 있다 | 고칠 것 | simscape-examples.md, 228 |
+| Simscape 예제, 아직 풀지 못한 23개 | 비교하지 못함. 이 가운데 4개는 위의 끝나지 않는 예제다 | 실제 기체의 물성표, 대수 고리의 수렴, 종속 상태 등. 까닭마다의 이름은 `simscape-examples.md`에 있다 | 고칠 것 | simscape-examples.md, 236 |
 
 ## 1. 1D 블록
 
@@ -209,7 +211,7 @@
 
 끝난 1095개 가운데 **1067개를 Simscape와 직접 비교했고, 그 가운데 69개는 아직 다르다.** System-Level Heat Exchanger (TL-G)는 Simscape 기록이 없다. 나머지 28개에는 기준식이나 이미 맞춘 블록이 있다.
 
-**모델 전체의 비교 (작업 223, 228):** Simscape의 기본 예제 128개 가운데 85개가 맞고 (열마다 변화 폭의 1e-4 안), 7개는 풀리지만 다르고, 36개는 아직 풀지 못한다 ([표](simscape-examples.md)). 전압, 속도, 압력, 온도와 그래프의 신호를 견주었다. 부품 안의 전류와 힘은 아직 견주지 않았다.
+**모델 전체의 비교 (작업 223, 228, 235, 236):** Simscape의 기본 예제 128개 가운데 97개가 맞고 (열마다 변화 폭의 1e-4 안), 8개는 풀리지만 다르고, 23개는 아직 풀지 못한다 ([표](simscape-examples.md)). 전압, 속도, 압력, 온도와 그래프의 신호를 견주었다. 부품 안의 전류와 힘은 아직 견주지 않았다.
 
 읽을 때 주의:
 
