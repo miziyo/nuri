@@ -21,7 +21,21 @@ const kindOf = (material = {}) => {
 };
 const curveEdits = (curve) => Object.entries(curve).map(([key, value]) => ({ set: `material.${key}`, value }));
 
-export const isYielding = (app) => app.case.solver === 'solid3d_static' && kindOf(app.case.data.material) !== 'none';
+export const isYielding = (app) => ['solid3d_static', 'solid3d_contact'].includes(app.case.solver) && kindOf(app.case.data.material) !== 'none';
+
+// 조립품에서 재질을 따로 정한 부품은 모든 부품의 항복 곡선을 물려받지 않는다. 그래서 그 재질의 항복 강도로 만든 곡선을 함께 적는다. 직접 적은 곡선은 재질 하나의 시험 값이므로 물려주지 않고 식을 쓴다.
+export function partMaterialWithCurve(shared, material) {
+  const kind = kindOf(shared);
+  return kind === 'none' ? material : { ...material, ...curveOf(kind in MODELS ? kind : 'hardening', material) };
+}
+const hasOwnMaterial = ({ material }) => material && ['name', 'youngs_modulus'].some((key) => key in material);
+
+// 모든 부품의 재질이 `shared`로 바뀔 때, 재질을 따로 정한 부품의 곡선을 고친다.
+const partEdits = ({ part: parts = [] }, shared) => parts.flatMap(({ material, ...entry }, at) => {
+  if (!hasOwnMaterial({ ...entry, material })) return [];
+  const { plastic_stress: stresses, plastic_strain: strains, ...rest } = material, value = partMaterialWithCurve(shared, rest);
+  return same(value, material) ? [] : [{ set: `part[${at + 1}].material`, value }];
+});
 
 // 재질을 고치는 `edits`에, 항복 곡선을 새 항복 강도와 영률에 맞추는 고치기를 더한다. 직접 적은 곡선은 그대로 둔다.
 export function withYielding(before = {}, edits) {
@@ -45,23 +59,24 @@ export function missingYielding(app) {
 }
 
 export function yieldingSection(app) {
-  const file = app.case;
+  const file = app.case, isAssembly = file.solver === 'solid3d_contact';
   let isWriting = false; // 직접 적는 중에는 곡선이 두 모형 가운데 하나와 같아져도 표를 그대로 보인다.
   const requiredFactor = () => file.data.criteria?.safety_factor ?? DEFAULT_SAFETY_FACTOR;
 
   function choose(kind) {
     isWriting = kind === 'points';
     if (kind === 'none') {
-      return file.edit(({ material = {}, analysis = {} }) => [...['plastic_stress', 'plastic_strain'].filter((key) => key in material).map((key) => ({ remove: `material.${key}` })),
+      return file.edit(({ material = {}, analysis = {}, ...data }) => [...partEdits(data, {}), ...['plastic_stress', 'plastic_strain'].filter((key) => key in material).map((key) => ({ remove: `material.${key}` })),
         ...['load_factors', 'load_steps'].filter((key) => key in analysis).map((key) => ({ remove: `analysis.${key}` }))]);
     }
     const { material = {} } = file.data;
     if (!curveOf('flat', material)) return app.notice('재질의 항복 강도를 먼저 적으십시오.', true);
     // 직접 적기는 지금의 곡선에서 점 하나를 더해 시작한다.
-    return file.edit(({ material: now }) => {
-      if (kind in MODELS) return curveEdits(curveOf(kind, now));
+    return file.edit(({ material: now, ...data }) => {
+      const withParts = (curve) => [...curveEdits(curve), ...partEdits(data, { ...now, ...curve })];
+      if (kind in MODELS) return withParts(curveOf(kind, now));
       const { plastic_stress: stresses, plastic_strain: strains } = curveOf('hardening', now);
-      return curveEdits({ plastic_stress: [...stresses, stresses.at(-1)], plastic_strain: [...strains, 0.1] });
+      return withParts({ plastic_stress: [...stresses, stresses.at(-1)], plastic_strain: [...strains, 0.1] });
     });
   }
 
@@ -93,7 +108,18 @@ export function yieldingSection(app) {
     return [make('div', { className: 'row' }, make('select', { 'aria-label': '하중을 주는 차례', className: 'grow', onchange: pick }, ...options.map(([value, text]) => make('option', { value, selected: value === kind, disabled: value === 'other' }, text)))),
       kind === 'raised' ? numberRow('하중의 배수', numberInput('하중의 배수', factors[0], { min: 0 }, save)) : null,
       weak(kind === 'raised' ? `이 배수에서도 버티면 여유가 있는 것입니다. 안전 기준은 ${short(requiredFactor())}배입니다. 결과의 변위와 응력은 키운 하중의 값입니다.`
-        : `안전한지 판정하려면 "하중을 키워서 줌"을 고르십시오.${kind === 'released' ? ' 결과는 하중을 없앤 뒤에 남는 변위와 응력입니다.' : ''}`)];
+        : `안전한지 판정하려면 "하중을 키워서 줌"을 고르십시오.${kind === 'released' ? ' 결과는 하중을 없앤 뒤에 남는 변위와 응력입니다.' : ''}${file.data.bolt?.length ? ' 볼트를 조이는 힘에는 배수를 곱하지 않습니다.' : ''}`)];
+  }
+
+  // 볼트를 조이거나 억지로 끼우기만 하는 조립품에는 배수를 곱할 하중이 없다.
+  const hasCourse = () => !isAssembly || file.data.analysis?.load_factors || ['load', 'body', 'temperature'].some((key) => file.data[key]?.length);
+
+  // 조립품: 부품마다의 재질로 따로 만든 곡선을 알린다.
+  function drawParts(material) {
+    const own = (file.data.part ?? []).filter(hasOwnMaterial), name = ({ name: given, solid }) => given ?? app.contacts.names[solid - 1] ?? solid;
+    const elastic = own.filter((entry) => !entry.material.plastic_stress).map(name);
+    return [...(own.length > elastic.length ? [weak(`재질을 따로 정한 부품은 그 재질의 항복 강도를 씁니다.${kindOf(material) === 'points' ? ' 시험 값 대신 "항복한 뒤 조금씩 단단해짐"의 식을 씁니다.' : ''}`)] : []),
+      ...(elastic.length ? [make('p', { className: 'warning' }, `항복 강도가 없어서 영구 변형을 풀지 않는 부품: ${elastic.join(', ')}`)] : [])];
   }
 
   return () => {
@@ -101,6 +127,6 @@ export function yieldingSection(app) {
     const options = [['none', '영구 변형을 풀지 않음'], ['flat', '항복하면 더 버티지 못함 (안전한 쪽)'], ['hardening', '항복한 뒤 조금씩 단단해짐'], ['points', '직접 적은 시험 값']];
     return group('영구 변형', make('div', { className: 'row' }, make('select', { 'aria-label': '항복한 뒤의 재질', className: 'grow', onchange: (event) => choose(event.target.value) }, ...options.map(([value, text]) => make('option', { value, selected: value === kind }, text)))),
       ...(kind === 'none' ? [weak('응력이 항복 강도를 넘으면 금속은 영구히 휘거나 늘어납니다. 그 뒤의 변형을 보려면 고르십시오. 풀이가 몇 분 걸립니다.')]
-        : [...(kind === 'points' ? drawPoints(material) : [weak(kind === 'flat' ? '강구조 기준 EN 1993-1-5 C.6의 식입니다. 실제 금속은 이보다 더 버팁니다.' : '강구조 기준 EN 1993-1-5 C.6의 식입니다. 기울기는 영률의 1/100입니다.')]), ...drawCourse(file.data.analysis?.load_factors)]));
+        : [...(kind === 'points' ? drawPoints(material) : [weak(kind === 'flat' ? '강구조 기준 EN 1993-1-5 C.6의 식입니다. 실제 금속은 이보다 더 버팁니다.' : '강구조 기준 EN 1993-1-5 C.6의 식입니다. 기울기는 영률의 1/100입니다.')]), ...(isAssembly ? drawParts(material) : []), ...(hasCourse() ? drawCourse(file.data.analysis?.load_factors) : [])]));
   };
 }

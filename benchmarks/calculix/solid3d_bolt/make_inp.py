@@ -1,6 +1,7 @@
 """볼트로 조인 판 두 장 (1/4 모형)의 CalculiX 입력을 만든다.
 
-사용법: python3 make_inp.py <요소 크기 mm> <하중 N (전체)> <출력.inp>
+사용법: python3 make_inp.py <요소 크기 mm> <하중 N (전체)> <출력.inp> [<볼트의 항복 강도 MPa> <굳는 기울기 dσ/dε_p MPa>]
+항복 강도를 주면 볼트를 소성으로 두고, 하중을 준 뒤에 없애는 단계를 더한다.
 길이는 mm, 힘은 N, 응력은 MPa다.
 """
 import math
@@ -12,6 +13,7 @@ HEAD_HEIGHT, PLATE_HEIGHT = 6.0, 10.0
 PRELOAD = 20e3
 
 size, load, path = float(sys.argv[1]), float(sys.argv[2]), sys.argv[3]
+yield_mpa, hardening_mpa = map(float, sys.argv[4:6]) if len(sys.argv) > 4 else (None, None)
 
 
 def grid(breaks):
@@ -117,16 +119,24 @@ with open(path, "w", encoding="ascii") as out:
     for name, faces in (("CUT", cut), ("SLAVE", upper_bottom), ("MASTER", lower_top)):
         out.write(f"*SURFACE, NAME={name}, TYPE=ELEMENT\n" + "\n".join(faces) + "\n")
     out.write(f"*MATERIAL, NAME=STEEL\n*ELASTIC\n{E}, {NU}\n*DENSITY\n1.0\n")
-    for name in ("HEX", "WEDGE"):
-        out.write(f"*SOLID SECTION, ELSET={name}, MATERIAL=STEEL\n")
+    if yield_mpa is None:
+        for name in ("HEX", "WEDGE"):
+            out.write(f"*SOLID SECTION, ELSET={name}, MATERIAL=STEEL\n")
+    else:
+        out.write(f"*MATERIAL, NAME=SOFT\n*ELASTIC\n{E}, {NU}\n*PLASTIC\n{yield_mpa}, 0.0\n{yield_mpa + hardening_mpa}, 1.0\n*DENSITY\n1.0\n")
+        for name, material in (("BOLT", "SOFT"), ("LOWER", "STEEL"), ("UPPER", "STEEL")):
+            out.write(f"*SOLID SECTION, ELSET={name}, MATERIAL={material}\n")
     out.write(f"*PRE-TENSION SECTION, SURFACE=CUT, NODE={PRETENSION_NODE}\n0, 0, -1\n")
     out.write("*SURFACE INTERACTION, NAME=TOUCH\n*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR\n1e8\n")
     out.write("*CONTACT PAIR, INTERACTION=TOUCH, TYPE=SURFACE TO SURFACE\nSLAVE, MASTER\n")
     out.write(f"*BOUNDARY\nXSYM, 1, 1\nYSYM, 2, 2\n{bottom_node}, 3, 3\n")
     # 힘으로 바로 조이면 처음에 판이 서로 밀지 않아 풀이가 발산한다. 먼저 정한 길이만큼 조인다.
     out.write(f"*STEP\n*STATIC\n*BOUNDARY\n{PRETENSION_NODE}, 1, 1, 0.01\n*END STEP\n")
-    out.write(f"*STEP\n*STATIC\n*BOUNDARY, OP=NEW\nXSYM, 1, 1\nYSYM, 2, 2\n{bottom_node}, 3, 3\n")
+    static = "*STATIC" if yield_mpa is None else "*STATIC\n0.1, 1.0"
+    out.write(f"*STEP, INC=1000\n{static}\n*BOUNDARY, OP=NEW\nXSYM, 1, 1\nYSYM, 2, 2\n{bottom_node}, 3, 3\n")
     out.write(f"*CLOAD\n{PRETENSION_NODE}, 1, {PRELOAD / 4}\n{output}*END STEP\n")
-    out.write(f"*STEP\n*STATIC\n*BOUNDARY, FIXED\n{PRETENSION_NODE}, 1, 1\n*CLOAD, OP=NEW\n")
+    out.write(f"*STEP, INC=1000\n{static}\n*BOUNDARY, FIXED\n{PRETENSION_NODE}, 1, 1\n*CLOAD, OP=NEW\n")
     out.write(f"*DLOAD\nUPPER, GRAV, {gravity:.12g}, 0, 0, 1\nLOWER, GRAV, {gravity:.12g}, 0, 0, -1\n{output}*END STEP\n")
+    if yield_mpa is not None:
+        out.write(f"*STEP, INC=1000\n{static}\n*DLOAD, OP=NEW\nUPPER, GRAV, {1e-9 * gravity:.12g}, 0, 0, 1\n{output}*END STEP\n")
 print(f"nodes {len(nodes)}, elements {number}, cut faces {len(cut)} at z = {cut_z}")

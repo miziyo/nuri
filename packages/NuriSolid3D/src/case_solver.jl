@@ -122,7 +122,7 @@ function solid_problem_from_params(params::AbstractDict; log::NuriCore.DecisionL
                              thermal_expansion_1_K=get(material_table, "thermal_expansion", 0.0))
     yield_curve = yield_curve_from_table(material_table)
     if yield_curve !== nothing && !allows_plasticity
-        throw(ArgumentError("plastic_stress works only in solid3d_static without [defeaturing]"))
+        throw(ArgumentError("plastic_stress works only in solid3d_contact and in solid3d_static without [defeaturing]"))
     end
     temperature_rise = temperature_rise_from_table(params, material_table, case_shape)
     mesh_table = get(params, "mesh", Dict{String, Any}())

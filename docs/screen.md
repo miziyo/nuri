@@ -453,7 +453,7 @@ OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정
 
 ## 금속의 영구 변형 (소성)
 
-응력이 항복 강도를 넘으면 금속은 영구히 휘거나 늘어난다. 구조 해석의 "영구 변형"에서 그 뒤의 변형을 푼다.
+응력이 항복 강도를 넘으면 금속은 영구히 휘거나 늘어난다. 구조 해석과 접촉 해석의 "영구 변형"에서 그 뒤의 변형을 푼다.
 
 1. "항복한 뒤의 재질"을 고른다.
 2. "하중을 주는 차례"를 고른다.
@@ -474,9 +474,18 @@ OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정
 - 판정: 하중을 안전 기준만큼 키워도 버티고, 영구 변형률이 허용값보다 작으면 만족한다. 허용값의 처음 값은 5%다 (EN 1993-1-5 C.8의 추천값). "결과" 패널에서 고친다. 금속이 잘 늘어나지 않으면 줄인다. 좌굴하는 하중 배수가 안전 기준보다 작아도 약하다고 판정한다.
 - 부품이 버티지 못하면 정한 하중의 몇 배까지 버텼는지 알린다.
 - 3D에서 "영구 변형률"과 "단면의 영구 변형률"을 색으로 본다. 0보다 큰 곳이 항복한 곳이다.
-- 작은 특징을 지우는 설정과 함께 쓰지 못한다. 부품이 여럿인 접촉 해석과 흔들기 해석에서는 아직 풀지 못한다.
+- 작은 특징을 지우는 설정과 함께 쓰지 못한다. 흔들기와 진동 해석에서는 풀지 못한다.
 - 압력의 방향은 면이 기울어도 처음 방향 그대로다. 많이 휘는 부품에서는 면과 함께 도는 압력과 답이 다르다.
 - 되풀이하는 하중에는 쓰지 않는다. 당긴 뒤 누를 때 더 일찍 항복하는 효과가 없다.
+
+부품이 여럿인 접촉 해석에서는 다음이 다르다.
+
+- 재질을 따로 정한 부품은 그 재질의 항복 강도를 쓴다. 항복 강도가 없는 부품은 탄성으로 푼다.
+- 볼트를 조이고 부품을 끼운 다음에 하중을 준다. 볼트를 조이는 힘에는 하중의 배수를 곱하지 않는다.
+- 볼트를 조이거나 억지로 끼우기만 하면 "하중을 주는 차례"가 없다. 하중을 키우지 않아도 판정한다.
+- 부품마다 영구 변형률을 적는다. 판정은 가장 나쁜 부품을 알린다. 탄성으로 푼 부품은 항복 강도와 응력을 견준다.
+- 작은 변형으로만 푼다. 영구 변형률이 5%를 넘으면 결과가 틀릴 수 있다고 알린다.
+- 풀이가 탄성일 때보다 5~10배 오래 걸린다. 최대 응력 근처의 요소를 저절로 나누지 않는다.
 
 ## 1D 회로 만들기
 
@@ -552,4 +561,4 @@ OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정
 - `web/small_features.js`: 작은 특징을 지우는 설정, 지운 것의 목록, 되살리기. 되살린 특징은 케이스의 `[[protect]]` (이름 `되살린 특징 N`)다.
 - `web/look/theme.css`: 색과 글자의 처음 값. 다른 파일에는 색을 적지 않는다.
 
-시험: `packages/NuriScreen/test/runtests.jl`. 브라우저 시험은 Playwright가 있는 곳에서 `node packages/NuriScreen/test/browser/screen_check.js`로 돌린다. 조건 시험은 같은 폴더의 `conditions_check.js`, 구조의 풀이와 결과 시험은 `results_check.js` (1~2분), 금속의 영구 변형은 `yielding_check.js` (약 5분), 불규칙한 진동은 `random_check.js` (약 2분), 조립품은 `contact_random_check.js` (약 2분), 열전도는 `heat_check.js` (1~2분), 시간에 따른 온도는 `heat_time_check.js` (1~2분), 조립품의 열전도와 열응력은 `heat_assembly_check.js` (약 3분), 진동은 `vibration_check.js` (1~2분), 관 속 흐름은 `flow_check.js`, `flow_time_check.js` (2~3분), 작은 특징은 `features_check.js` (1~2분)다. 1D 회로는 `diagram_check.js` (약 1분)다. CAD 화면은 `model_check.js`, `sketch_check.js`, 새 모델의 차례와 작업 이력은 `history_check.js`, 다른 CAD의 연습 부품을 마우스로 만드는 시험은 `tutorial_check.js`다 (`NURI_CAD_PYTHON` 필요). CAD 모델에서 해석으로 가는 흐름은 `model_analysis_check.js` (약 1분), 속 공간 뽑기는 `inner_space_check.js` (약 1분)다.
+시험: `packages/NuriScreen/test/runtests.jl`. 브라우저 시험은 Playwright가 있는 곳에서 `node packages/NuriScreen/test/browser/screen_check.js`로 돌린다. 조건 시험은 같은 폴더의 `conditions_check.js`, 구조의 풀이와 결과 시험은 `results_check.js` (1~2분), 금속의 영구 변형은 `yielding_check.js` (약 5분), 조립품의 영구 변형은 `contact_yielding_check.js` (약 2분), 불규칙한 진동은 `random_check.js` (약 2분), 조립품은 `contact_random_check.js` (약 2분), 열전도는 `heat_check.js` (1~2분), 시간에 따른 온도는 `heat_time_check.js` (1~2분), 조립품의 열전도와 열응력은 `heat_assembly_check.js` (약 3분), 진동은 `vibration_check.js` (1~2분), 관 속 흐름은 `flow_check.js`, `flow_time_check.js` (2~3분), 작은 특징은 `features_check.js` (1~2분)다. 1D 회로는 `diagram_check.js` (약 1분)다. CAD 화면은 `model_check.js`, `sketch_check.js`, 새 모델의 차례와 작업 이력은 `history_check.js`, 다른 CAD의 연습 부품을 마우스로 만드는 시험은 `tutorial_check.js`다 (`NURI_CAD_PYTHON` 필요). CAD 모델에서 해석으로 가는 흐름은 `model_analysis_check.js` (약 1분), 속 공간 뽑기는 `inner_space_check.js` (약 1분)다.
