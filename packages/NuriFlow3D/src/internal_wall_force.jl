@@ -90,8 +90,8 @@ function cut_triangle(triangle, axis::Integer, level::Real)
 end
 
 # 격자 종류마다 다른 것: 가장 작은 칸, 어떤 자리의 칸, 풀이 면의 집합, 값의 번호와 읽기
-smallest_cell_size(simulation::InternalFlowSimulation) = simulation.grid.h
-local_cell_size(simulation::InternalFlowSimulation, point) = simulation.grid.h
+smallest_cell_size(simulation::InternalFlowSimulation) = is_refined(simulation) ? flow_levels(simulation)[end].grid.h : simulation.grid.h
+local_cell_size(simulation::InternalFlowSimulation, point) = level_at(simulation, point).grid.h
 # 벽 옆을 나눈 격자의 첫 단계에는 가는 면의 평균이 들어 있으므로 열린 면을 모두 읽을 수 있다.
 solved_faces(simulation::InternalFlowSimulation) = is_refined(simulation) ? open_face_sets(simulation) : map(Set, simulation.cuts.faces)
 open_face_sets(simulation::InternalFlowSimulation) =

@@ -1,0 +1,59 @@
+# 180° 꺾인 관 (thin_bend.toml)의 벽이 공기를 데운다. 안쪽 벽 옆의 칸만 두 번 나누고, 모든 단계의 칸에서 온도를 함께 푼다.
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/thin_bend_heat.toml   (약 1분)
+[case]
+name = "thin_bend_heat"
+solver = "flow3d"
+
+[fluid]
+viscosity = 1.5e-5      # m²/s
+density = 1.0           # kg/m³
+specific_heat = 1000.0  # J/(kg K)
+conductivity = 0.0214286 # W/(m K), 프란틀 수 0.7
+
+[geometry]
+step = "examples/openfoam_tutorials/shapes/thin_bend.step"
+
+[[port]]
+name = "inlet"
+faces = ["inlet.side.left"]
+type = "inflow"
+velocity = 10.0
+profile = "uniform"
+temperature = 300.0     # K
+
+[[port]]
+name = "outlet"
+faces = ["outlet.side.left"]
+type = "pressure"
+
+# 두께 방향의 두 면
+[symmetry]
+faces = ["inlet.start", "bend.side.low", "outlet.start", "inlet.end", "bend.side.high", "outlet.end"]
+
+[[heat]]
+name = "inner"
+faces = ["bend.side.inner"]
+kind = "temperature"
+temperature = 310.0
+
+[[heat]]
+name = "straight_and_outer"
+faces = ["inlet.side.bottom", "inlet.side.top", "bend.side.outer", "outlet.side.bottom", "outlet.side.top"]
+kind = "temperature"
+temperature = 310.0
+
+[turbulence]
+intensity = 0.05
+mixing_length = 0.005
+
+[grid]
+type = "uniform"
+cell_size = 3.125e-3
+
+# 흐름은 안쪽 벽에서 떨어진다. 떨어지기 전의 느린 층이 칸 하나보다 얇으므로 그 벽의 옆만 나눈다.
+[wall_refinement]
+levels = 2
+faces = ["bend.side.inner"]
+
+[time]
+steady_tolerance = 1e-3
