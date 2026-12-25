@@ -1,0 +1,20 @@
+# OpenFOAM 튜토리얼 simpleFoam/turbulentFlatPlate의 유체 공간: 평판의 앞 끝에서 시작한다.
+# 튜토리얼의 높이는 1 m다. 경계층은 약 30 mm이므로 여기서는 0.25 m로 줄인다. 두께는 칸 하나다 (칸 1.25 mm로 풀 때의 형상. 2.5 mm는 flat_plate.toml).
+# 만들기: julia --project=. bin/nuri.jl model build examples/openfoam_tutorials/shapes/flat_plate_thin.toml
+[model]
+name = "flat_plate_thin"
+
+[parameters]
+thickness = "1.25 mm"
+
+[[feature]]
+id = "flow"
+type = "extrude"
+plane = "xy"
+distance = "thickness"
+lines = [
+    { id = "inlet", to = [0, 0] },
+    { id = "plate", to = ["2000 mm", 0] },
+    { id = "outlet", to = ["2000 mm", "250 mm"] },
+    { id = "top", to = [0, "250 mm"] },
+]

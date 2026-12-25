@@ -7,8 +7,8 @@
 
 | 상태 | 수 |
 |---|---|
-| 맞음 | 32 |
-| 풀었지만 맞지 않음 | 6 |
+| 맞음 | 34 |
+| 풀었지만 맞지 않음 | 4 |
 | 풀었지만 OpenFOAM을 기준으로 쓸 수 없음 | 3 |
 | 안 됨 (기능이 빠짐) | 0 |
 
@@ -53,6 +53,8 @@ Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 | `pisoFoam/RAS/cavity` | 뚜껑이 미끄러지는 공동의 난류 | 속도 4.2 % | |
 | `pimpleFoam/RAS/TJunction` | 전압력으로 들어와 둘로 갈라지는 관 | 관마다의 유량 +4.8, +3.4, +5.7 % | 압력을 올린 뒤의 정상 흐름만 비교함 |
 | `simpleFoam/backwardFacingStep2D` | 빠른 바람 속의 뒤로 꺼진 계단 | 속도 2.4 %. 바닥에 다시 붙는 자리는 실험과 −4.4 %. 정상 판정은 받지 못했다 (0.02 %의 작은 흔들림) | 이 튜토리얼과 비교한 OpenFOAM은 튜토리얼의 난류 모형 (kOmegaSST) 그대로다 |
+| `simpleFoam/turbulentFlatPlate` | 바람 속의 평판, k-ω SST | 평판의 마찰 계수 +2~+8 % (앞 끝 0.2 m부터, 칸 1.25 mm). 정상 판정은 받지 못했다 | 비교한 OpenFOAM은 튜토리얼의 칸을 방향마다 2배로 나눈 것이다. 튜토리얼 격자와는 +5~+11 % ([보고서](reports/137i-shear-stress-transport.md)) |
+| `buoyantSimpleFoam/buoyantCavity` | 옆벽 하나를 데운 높고 얇은 틈, k-ω SST | 속도 4.9 % (가장 큰 속도로 나눔), 벽의 열 +8 % | **실험과는 두 툴 모두 다르다**: 벽의 열이 Nuri −14 %, OpenFOAM −20 %. Nuri의 기본 모형 (Realizable k-ε)은 +17 %다 ([보고서](reports/137i-shear-stress-transport.md)) |
 | `pimpleFoam/RAS/pitzDaily` | 멈춘 공기가 뒤로 꺾인 턱을 지나 흐르기 시작함 | 속도 2.0 % (0.01초), 3.2 % (0.03초), 1.8 % (0.1~0.3초의 평균). 소용돌이가 떠내려가는 0.04~0.12초에는 가장 많게 10 % | [보고서](reports/137e-transient-turbulence.md) |
 | `simpleFoam/pipeCyclic` | 돌면서 들어오는 관 | 속도 3.0 %, 도는 운동량 3.6 % 안 | 튜토리얼의 격자는 축에서 가짜 난류를 만들어서, 축대칭 쐐기로 푼 OpenFOAM과 비교함 ([보고서](reports/137f-buoyant-turbulence.md)) |
 | `porousSimpleFoam/angledDuct` | 45° 꺾인 관 속의 비스듬한 벌집 | 압력 강하 −0.5 % | 튜토리얼의 explicit 쪽과 비교함. implicit 쪽은 칸마다 속도가 튀고 압력 강하가 4배다 ([보고서](reports/137g-turbulence-and-porous.md)) |
@@ -96,10 +98,8 @@ Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 
 | 튜토리얼 | 차이 | 원인 |
 |---|---|---|
-| `simpleFoam/turbulentFlatPlate` | 평판의 마찰 계수가 6~21 % 크다 (한계 10 %). 정상 판정도 받지 못한다 | 얇은 경계층에 든 칸이 적다. 칸을 절반으로 줄이면 뒤쪽의 차이가 절반쯤 된다 ([보고서](reports/137d-circuit-turbulence-and-boundary-layers.md)) |
 | `simpleFoam/squareBend` (180° 꺾인 관) | 압력 강하가 35 % 작다 (한계 10 %) | 매끈하게 굽은 벽에서 흐름이 늦게 떨어진다. 이 자리는 벽 옆 칸의 크기에 민감하다. OpenFOAM도 칸에 따라 값이 12 % 넘게 오르내린다 (2D 시험) |
 | `simpleFoam/airFoil2D` (받음각 8°인 날개, Re 9천만) | 시위에 칸 64개에서 양력이 5.6 % 크고 (한계 5 %) 저항이 35 % 작다. 칸 32개에서는 양력은 1.7 % 안이지만 벽 압력이 한계를 넘는다 (0.129, 한계 0.1) | 아직 모른다. 벽 옆의 느린 층이 얇게 풀리는 것이 의심된다. 두 툴 모두 realizable k-ε으로 풀었다 (튜토리얼은 Spalart-Allmaras). [보고서 195i](reports/195i-airfoil-and-mixer.md) |
-| `buoyantSimpleFoam/buoyantCavity` | 벽의 열이 실험보다 17 % 크다 (한계 10 %). 속도의 최댓값은 6~8 %, 온도는 2 % 안이다 | 확인하지 못했다. 짐작: 벽의 점성층 안에서 k-ε 모형이 난류를 크게 본다. 칸을 두 배로 키우면 −4 %지만 우연이다 ([보고서](reports/137f-buoyant-turbulence.md)) |
 | `buoyantSimpleFoam/circuitBoardCooling` | 두꺼운 기판의 온도 상승이 OpenFOAM보다 28 % 작다 (45.9 대 63.9 K, 한계 10 %). 정상 판정도 받지 못한다. 얇은 기판은 +2 %다 | 짐작: OpenFOAM의 벽 법칙에는 자연 대류가 없다. 세운 판의 식은 약 32 K로 두 툴보다 작다 ([보고서](reports/137f-buoyant-turbulence.md)) |
 | `buoyantSimpleFoam/hotRadiationRoom` | 상자의 복사열은 −2 %, 공기의 평균 온도는 +3.3 K로 한계 안이다. 바닥 +19 %, 천장 +33 %, 옆벽 −42 %의 복사열은 한계 (10 %) 밖이다 | OpenFOAM의 벽 법칙에는 자연 대류가 없어서 상자의 대류 열이 식의 약 4분의 1이다. Nuri에서 자연 대류 식을 끄면 −11~+7 %로 준다. 같은 공기 온도를 넣으면 복사열은 네 벽 모두 1.6 % 안에서 맞는다 ([보고서](reports/137h-gas-radiation.md)) |
 
@@ -119,6 +119,7 @@ Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 apt-get install openfoam
 benchmarks/openfoam/tutorials.sh /tmp/tutorials benchmarks/data/openfoam_tutorials
 benchmarks/openfoam/elbow.sh /tmp/elbow benchmarks/data/openfoam_tutorials
+benchmarks/openfoam/buoyant_cavity.sh /tmp/cavity benchmarks/data/openfoam_tutorials
 benchmarks/openfoam/swirl_pipe.sh /tmp/swirl benchmarks/data/openfoam_tutorials
 benchmarks/openfoam/porous_duct.sh /tmp/porous benchmarks/data/openfoam_tutorials
 benchmarks/openfoam/radiation_room.sh /tmp/radiation benchmarks/data/openfoam_tutorials

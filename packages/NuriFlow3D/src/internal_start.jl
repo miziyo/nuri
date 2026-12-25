@@ -63,6 +63,7 @@ function copy_turbulence!(simulation::InternalFlowSimulation, previous::Internal
             model.epsilon[cell] = old.epsilon[nearest]
         end
     end
+    match_frequency!(model, model.frequency)
     update_viscosity!(simulation, model)
     return model
 end

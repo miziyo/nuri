@@ -289,6 +289,7 @@ function turbulence_settings(simulation::InternalFlowSimulation)
     end
     model, frame = simulation.turbulence, simulation.rotating_frame
     return (turbulence=true, turbulence_intensity=model.intensity, turbulence_length=model.mixing_length, standard_turbulence=model.is_standard,
+            shear_stress_turbulence=model.frequency !== nothing,
             rotating_zone=frame === nothing ? nothing : frame.zone)
 end
 

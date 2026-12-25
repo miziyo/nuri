@@ -12,7 +12,8 @@ using Printf
 using Test
 
 include("openfoam_tutorial_fixtures.jl")
-using .OpenFOAMTutorialFixtures: read_cells, solve_tutorial
+using TOML
+using .OpenFOAMTutorialFixtures: ROOT, read_cells, solve_tutorial
 
 const STEP_HEIGHT = 0.0254
 # TJunction의 관마다의 평균 속도 (m/s). 1 mm 칸의 OpenFOAM 풀이다.
@@ -120,17 +121,32 @@ function compare_step()
     end
 end
 
-# turbulentFlatPlate. 평판을 따라 마찰 계수를 벽까지 푸는 OpenFOAM (kOmegaSST, 튜토리얼의 격자 가운데 y⁺가 1쯤인 것)과 비교한다. 앞 끝 0.2 m (Re 100만)까지는 뺀다.
+# 앞 끝에서 0.2 m (Re 100만)부터 1.9 m까지, 평판의 마찰 계수와 기준의 차이. 한계는 가장 큰 차이에 준다.
+function friction_differences(simulation, reference)
+    dynamic = 69.4^2 / 2
+    return [NuriFlow3D.turbulent_wall_stress(simulation, (x, 0.0, middle_z(simulation)), (0.0, -1.0, 0.0))[1] / dynamic / friction - 1
+            for (; x, friction) in reference if 0.2 < x < 1.9]
+end
+
+# turbulentFlatPlate. 벽까지 푸는 OpenFOAM (kOmegaSST)을 튜토리얼보다 방향마다 2배 가늘게 나눈 풀이와 비교한다. 튜토리얼 격자의 마찰은 2.5 % 작다.
+# 0.2 m에서 경계층은 4 mm다. 칸 2.5 mm에서는 벽 법칙이 읽는 점이 그 밖에 있으므로, 예제의 답에서 시작해 칸 1.25 mm로 다시 푼다.
 function compare_plate()
     @testset "평판 (simpleFoam turbulentFlatPlate)" begin
-        elapsed = @elapsed result = solve_tutorial("flat_plate")
-        simulation = result.simulation
-        reference = read_cells("flat_plate_friction")
-        dynamic = 69.4^2 / 2
-        differences = [NuriFlow3D.turbulent_wall_stress(simulation, (x, 0.0, middle_z(simulation)), (0.0, -1.0, 0.0))[1] / dynamic / friction - 1
-                       for (; x, friction) in reference if 0.2 < x < 1.9]
-        @printf("OPENFOAM plate steady=%s friction=%.4f to %.4f seconds=%.0f\n", result.run_status.steady, minimum(differences), maximum(differences), elapsed)
-        @test result.run_status.steady
+        params = TOML.parsefile(joinpath(ROOT, "examples", "openfoam_tutorials", "flat_plate.toml"))
+        elapsed = @elapsed begin
+            coarse = solve_tutorial("flat_plate")
+            params["geometry"]["step"] = "examples/openfoam_tutorials/shapes/flat_plate_thin.step"
+            params["grid"]["cell_size"] = 0.00125
+            plan = NuriFlow3D.plan_internal_flow(params; base_directory=ROOT)
+            simulation = InternalFlowSimulation(plan.region, 0.00125; turbulence=true, turbulence_intensity=plan.turbulence.intensity,
+                                                turbulence_length=plan.turbulence.mixing_length, shear_stress_turbulence=true, nu=plan.nu, density=plan.density,
+                                                scheme=plan.scheme, cfl=Float64(plan.cfl), reference_velocity=plan.reference_velocity, reference_length=plan.length_scale)
+            start_from!(simulation, coarse.simulation)
+            status = run_until_steady!(simulation; end_time=plan.schedule.end_time, cfl=Float64(plan.cfl))
+        end
+        differences, tutorial = friction_differences(simulation, read_cells("flat_plate_friction_x2")), friction_differences(simulation, read_cells("flat_plate_friction"))
+        @printf("OPENFOAM plate steady=%s friction=%.4f to %.4f (tutorial grid %.4f to %.4f) seconds=%.0f\n", status.steady, extrema(differences)..., extrema(tutorial)..., elapsed)
+        @test status.steady
         @test maximum(abs, differences) <= 0.10
     end
 end
