@@ -112,7 +112,8 @@ export function yieldingSection(app) {
   }
 
   // 볼트를 조이거나 억지로 끼우기만 하는 조립품에는 배수를 곱할 하중이 없다.
-  const hasCourse = () => !isAssembly || file.data.analysis?.load_factors || ['load', 'body', 'temperature'].some((key) => file.data[key]?.length);
+  const hasCourse = () => !isAssembly || file.data.analysis?.load_factors || ['load', 'body', 'temperature'].some((key) => Object.keys(file.data[key] ?? {}).length)
+    || file.data.fixed?.some(({ displacement }) => displacement?.some((value) => value !== 0));
 
   // 조립품: 부품마다의 재질로 따로 만든 곡선을 알린다.
   function drawParts(material) {

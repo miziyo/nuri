@@ -200,9 +200,19 @@ end
     weak = judge(params(), stored(0.01; hub_pa=250e6))
     @test (weak["verdict"], weak["part"]) == ("fail", "hub")
     @test judge(params("material" => Dict()), stored(0.01))["verdict"] == "unknown"
+    # 재질을 부품의 번호로 적으면 조립품의 차례로 찾는다. 사전의 차례에 따르지 않는지 여러 이름으로 본다.
+    for name in ("a", "bracket", "cover", "zinc")
+        numbered = Dict("quantities" => [amount("$(name)_max_von_mises", 125e6), amount("hub_max_von_mises", 250e6), amount("$(name)_max_plastic_strain", 0.01)], "checks" => checked())
+        parts = Any[Dict("solid" => 1, "material" => Dict("name" => "soft", "plastic_stress" => [120e6])), Dict("solid" => 2, "material" => Dict("name" => "hard", "yield_strength" => 500e6))]
+        @test judge(params("part" => parts), numbered)["verdict"] == "ok"
+    end
     # 하중이 있으면 1.5배로 키워서 풀어야 만족한다. 그때 탄성인 부품은 키운 응력으로 1배만 버티면 된다.
     loaded(factors...) = params("load" => Any[Dict("faces" => [1])], "analysis" => Dict("load_factors" => collect(Float64, factors)))
     @test judge(loaded(1.0), stored(0.01))["verdict"] == "unknown"
+    # 정한 변위로 누르거나 온도를 올리는 것도 하중이다.
+    @test judge(params("fixed" => Any[Dict("faces" => [1], "displacement" => [1e-3, 0.0, 0.0])]), stored(0.01))["verdict"] == "unknown"
+    @test judge(params("fixed" => Any[Dict("faces" => [1], "displacement" => [0.0, 0.0, 0.0])]), stored(0.01))["verdict"] == "ok"
+    @test judge(params("temperature" => Dict("rise" => 50.0)), stored(0.01))["verdict"] == "unknown"
     @test judge(loaded(1.5), stored(0.01; hub_pa=250e6))["verdict"] == "ok"
     @test judge(loaded(1.5, 0.0), stored(0.01))["verdict"] == "unknown"
     @test occursin("항복하는 부품이 없습니다", first(judge(loaded(1.0), stored(0.0))["reasons"]))

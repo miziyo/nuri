@@ -54,6 +54,10 @@ async function main() {
       await curve.selectOption('flat');
       await written((data) => data.material.plastic_stress?.[0] === YIELD_PA && data.material.plastic_strain[1] === 0.1);
       assert.equal(await conditions.getByLabel('하중을 주는 차례').count(), 0); // 억지로 끼우기만 하므로 키울 하중이 없다.
+      await page.evaluate(() => window.nuri.case.edit([{ set: 'body.gravity', value: [0, 0, -9.81] }]));
+      await conditions.getByLabel('하중을 주는 차례').waitFor();
+      await page.evaluate(() => window.nuri.case.edit([{ remove: 'body' }]));
+      await conditions.getByLabel('하중을 주는 차례').waitFor({ state: 'detached' });
       await own.selectOption('S355');
       await written((data) => outer(data)?.plastic_stress?.[0] === 355e6 && outer(data).plastic_strain[1] === 0.1);
       await conditions.getByText('재질을 따로 정한 부품은 그 재질의 항복 강도를 씁니다.').waitFor();

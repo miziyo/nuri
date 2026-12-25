@@ -700,7 +700,7 @@ function judge_contact(params, stored)
     checks = get(stored, "checks", Any[])
     strains = [chopsuffix(entry["name"], PLASTIC_STRAIN_ENDING) => entry["value"] for entry in stored["quantities"] if endswith(entry["name"], PLASTIC_STRAIN_ENDING)]
     if !isempty(strains)
-        return judge_yielding_contact(params, stored, Dict(stresses), strains)
+        return judge_yielding_contact(params, stored, stresses, strains)
     end
     strengths = part_strengths(params, first.(stresses))
     change = maximum((get(check, "change", 0.0) for check in checks if check["name"] in ("stress_convergence", "displacement_convergence")); init=0.0)
@@ -737,26 +737,29 @@ end
 const PLASTIC_STRAIN_ENDING = "_max_plastic_strain"
 
 """
-    judge_yielding_contact(params, stored, stresses, strains) -> JsonRecord
+    judge_yielding_contact(params, stored, part_stresses, strains) -> JsonRecord
 
-영구 변형을 푼 부품이 있는 조립품의 판정. `stresses`는 부품마다의 최대 응력, `strains`는 영구 변형을 푼 부품마다의 가장 큰 소성 변형률이다.
+영구 변형을 푼 부품이 있는 조립품의 판정. `part_stresses`는 조립품의 차례대로 적은 부품마다의 최대 응력, `strains`는 영구 변형을 푼 부품마다의 가장 큰 소성 변형률이다.
 
 1. 영구 변형을 푼 부품: 소성 변형률이 `plastic_limit` (`criteria.plastic_strain`)보다 작아야 한다.
 2. 나머지 부품: 항복 강도 / 최대 응력이 `required`보다 커야 한다. 하중을 키워서 풀었으면 키운 배율만큼 이미 여유를 넣었으므로 `required` / 배율과 견준다.
 3. 맞닿은 면의 평균 압력도 2번과 같이 견준다.
-4. 하중이 있으면 `required`배로 키워서 풀었어야 한다 (`analysis.load_factors`). 볼트를 조이거나 억지로 끼우기만 했으면 보지 않는다.
+4. 하중이나 정한 변위가 있으면 `required`배로 키워서 풀었어야 한다 (`analysis.load_factors`). 볼트를 조이거나 억지로 끼우기만 했으면 보지 않는다.
 
 `part`는 판정에서 가장 나쁜 부품이다. `safety_factor`는 언제나 `nothing`이다. 항복한 부품의 응력은 여유를 나타내지 않기 때문이다.
 """
-function judge_yielding_contact(params, stored, stresses, strains)
+function judge_yielding_contact(params, stored, part_stresses, strains)
     criteria = get(params, "criteria", Dict())
     required = get(criteria, "safety_factor", DEFAULT_SAFETY_FACTOR)
     limit = get(criteria, "plastic_strain", DEFAULT_PLASTIC_LIMIT)
     factors = get(get(params, "analysis", Dict()), "load_factors", [1.0])
     highest = maximum(factors; init=0.0)
-    has_load = any(key -> !isempty(get(params, key, Any[])), ("load", "body", "temperature"))
+    # 고정에 적은 변위에도 하중의 배율을 곱한다.
+    is_moved = any(entry -> any(!=(0), get(entry, "displacement", [0.0])), get(params, "fixed", Any[]))
+    has_load = is_moved || any(key -> !isempty(get(params, key, Any[])), ("load", "body", "temperature"))
     percent(value) = string(round(100 * value; sigdigits=3), "%")
-    names = collect(keys(stresses))
+    # 부품을 번호로 적은 재질은 조립품의 차례로 찾는다.
+    names, stresses = first.(part_stresses), Dict(part_stresses)
     strengths = Dict{String, Any}(name => get(material, "yield_strength", get(material, "plastic_stress", [nothing])[1]) for (name, material) in part_materials(params, names))
     strain, position = findmax(last, strains)
     worst = strains[position][1]
