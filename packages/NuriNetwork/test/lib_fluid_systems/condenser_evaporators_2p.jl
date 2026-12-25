@@ -228,6 +228,14 @@ end
         vapor = NuriNetwork.ce_2p_heat(component, 0.1, 417e3, 1e6, 417e3, 0.5, 293.15, 293.15, 2e5)
         @test vapor.heat_W > 0
         @test vapor.fractions == (0.0, 0.0, 1.0)
+        # Simscape 기록 (508e_ce_tl2p의 evap_nominal, TL_across_tube_bank 행)의 상태에서 열.
+        record = NuriNetwork.ce_2p_heat(component, 0.1, 244781.698051, 299000.016738, 259706.111985, 0.5, 293.149985576,
+            292.354874622, 100325.072821)
+        @test record.heat_W ≈ -1665.52940401 rtol = 1e-4
+        bank = ce_tl2p_component(; liquid=(; flow_geometry=:bank))
+        record = NuriNetwork.ce_2p_heat(bank, 0.1, 417015.359955, 999000.017057, 408486.428528, 0.5, 293.149985461,
+            293.592991736, 100325.0008)
+        @test record.heat_W ≈ 978.844886965 rtol = 1e-3
         evaporating = NuriNetwork.ce_2p_heat(component, 0.1, 250e3, 0.3e6, 250e3, 0.5, 293.15, 293.15, 2e5)
         @test evaporating.heat_W < 0
         # 물 쪽 열전달이 기체보다 커서 같은 조건의 열이 더 크다.
@@ -434,7 +442,7 @@ end
         @test_throws ArgumentError PlateCondenserEvaporatorTL2P(; flow_arrangement=:cross)
     end
 
-    @testset "2. 영역 걷기: 대향류와 병행류" begin
+    @testset "2. 영역 열: 대향류와 병행류, Simscape 기록" begin
         counter = plate_ce_component()
         parallel = plate_ce_component(; flow_arrangement=:parallel)
         arguments = (0.1, 417e3, 1e6, 230e3, 0.5, 293.15, 303.0, 101325.0)
@@ -442,9 +450,27 @@ end
         parallel_heat = NuriNetwork.ce_2p_heat(parallel, arguments...)
         @test counter_heat.heat_W > parallel_heat.heat_W > 0
         @test sum(counter_heat.fractions) ≈ 1
-        # 대향류 고정점: 영역마다 본 물 온도가 맞는지 영역 열로 다시 본다.
-        convection = NuriNetwork.ce_2p_convection(counter, 0.1, 417e3, 1e6, 230e3, 2090.0, 1e-4, 293.15)
+        convection = NuriNetwork.ce_2p_convection(counter, 0.1, 417e3, 1e6, 230e3, 2090.0, 1.0, 1e-4, 293.15)
         @test sum(convection.zone_heats) ≈ convection.heat_W
+        # 액, 2상, 증기 영역 열의 비는 입구에서 체적까지 엔탈피 변화의 비다 (바닥값 1 W/K만큼 다르다).
+        enthalpy(u) = NuriNetwork.ce_2p_enthalpy(CE_R134A, u, 1e6)
+        liquid_u, vapor_u = NuriNetwork.two_phase_saturation_energies(CE_R134A, 1e6)
+        changes = [enthalpy(417e3) - enthalpy(vapor_u), enthalpy(vapor_u) - enthalpy(liquid_u),
+            enthalpy(liquid_u) - enthalpy(230e3)]
+        @test convection.zone_heats ./ convection.heat_W ≈ changes ./ sum(changes) rtol = 1e-2
+        # 2상과 물의 온도 차 부호가 영역마다 다르면 대류 열은 0이다.
+        blocked = NuriNetwork.ce_2p_convection(counter, 0.1, 417e3, 1e6, 230e3, 2090.0, 1.0, 1e-4, 320.0)
+        @test blocked.heat_W == 0
+        # Simscape 기록 (508e_plate_tl2p의 nominal, m2Px0.3 행)의 상태에서 열과 영역 길이.
+        for (flow, inlet_u, pressure, volume_u, outlet_K, water_Pa, heat_W, fractions) in (
+                (0.1, 417011.733355, 999001.235186, 227281.601666, 303.378504124, 100346.974147, 21387.8444547,
+                    (0.58947598402, 0.292929879993, 0.117594135987)),
+                (0.03, 417003.458172, 999000.170115, 228942.574518, 296.465840333, 100346.347241, 6933.57281413,
+                    (0.832851630187, 0.108934634804, 0.0582137350089)))
+            record = NuriNetwork.ce_2p_heat(counter, flow, inlet_u, pressure, volume_u, 0.5, 293.15, outlet_K, water_Pa)
+            @test record.heat_W ≈ heat_W rtol = 6e-3
+            @test maximum(abs.(record.fractions .- fractions)) <= 6e-3
+        end
     end
 
     @testset "3. 야코비안 (차분 비교)" begin
