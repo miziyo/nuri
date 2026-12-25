@@ -71,6 +71,43 @@ end
         @test negative_pivot_count(factorize_stiffness(MultifrontalLDLT(leaf_size=20), shifted)) ==
               negative_pivot_count(factorize_stiffness(SkylineLDLT(), shifted))
         @test_throws ArgumentError MultifrontalLDLT(leaf_size=0)
+        # 0이 아닌 자리가 같으면 값이 달라도 소거 순서를 다시 쓴다. 자리가 바뀌면 새로 찾는다.
+        plan = NuriSolid3D.elimination_plan(solver, matrix)
+        @test NuriSolid3D.elimination_plan(solver, 2 .* matrix) === plan
+        corner = sparse([1, size(matrix, 1)], [size(matrix, 1), 1], [0.1, 0.1], size(matrix)...)
+        joined = matrix + corner
+        @test NuriSolid3D.elimination_plan(solver, joined) !== plan
+        @test solve_factored(factorize_stiffness(solver, joined), joined * exact) ≈ exact rtol = 1e-10
+    end
+
+    @testset "부분 공간에 새 방향 붙이기" begin
+        N = 200
+        mass = spdiagm(0 => 1.0 .+ (1:N) ./ 10, 1 => fill(0.3, N - 1), -1 => fill(0.3, N - 1))
+        basis, mass_basis = NuriSolid3D.orthonormal_block(NuriSolid3D.sine_vectors(N, 1:6), zeros(N, 0), zeros(N, 0), mass)
+        # 첫 벡터는 V 안에 있고, 둘째 벡터는 V에서 1e-6만 벗어난다.
+        block = [basis[:, 1] basis[:, 2] .+ 1e-6 .* cos.(1:N) cos.(2 .* (1:N))]
+        fresh, products = NuriSolid3D.orthonormal_block(block, basis, mass_basis, mass, mass * block)
+        joined = [basis fresh]
+        @test size(fresh, 2) == 2
+        @test transpose(joined) * mass * joined ≈ I(8) atol = 1e-12
+        @test products ≈ mass * fresh rtol = 1e-12
+    end
+
+    @testset "똑같이 잘린 요소는 적분점을 함께 쓴다" begin
+        # 옆에 상자가 붙은 긴 관. 축을 따라 단면이 같은 자리의 요소는 묶이고, 상자와 끝면에 닿은 요소는 따로 잰다.
+        pipe = ShapeDifference(Cylinder((0.0, 0.0, 0.5), (0.0, 0.0, 1.0), 0.05, 1.0), Cylinder((0.0, 0.0, 0.5), (0.0, 0.0, 1.0), 0.03, 1.1))
+        mesh = solid_mesh(ShapeUnion(pipe, Box((0.06, 0.0, 0.52), (0.05, 0.03, 0.07))), 0.024)
+        region = NuriSolid3D.shape_region(mesh)
+        groups = NuriSolid3D.equally_cut_elements(mesh, region, filter(element -> mesh.state[element] == :cut, mesh.active_elements))
+        @test maximum(length, groups) >= 30
+        @test length(groups) < length(mesh.active_elements) / 4
+        rules = NuriSolid3D.mesh_quadrature(mesh)
+        for group in groups, element in (group[1], group[end])
+            alone = NuriSolid3D.element_quadrature(mesh, element)
+            shared = rules[findfirst(==(element), mesh.active_elements)]
+            @test shared.weights_m3 ≈ alone.weights_m3 rtol = 1e-9
+            @test shared.is_physical == alone.is_physical
+        end
     end
 
     @testset "배경 격자와 부피 적분" begin

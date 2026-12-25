@@ -223,7 +223,7 @@ end
     mesh_quadrature(mesh; subdivision_depth=DEFAULT_SUBDIVISION_DEPTH, fictitious_weight=DEFAULT_FICTITIOUS_WEIGHT,
                     previous=nothing, has_plasticity=false) -> Vector{ElementQuadrature}
 
-`mesh.active_elements` 순서의 적분점. 크기가 같은 안 요소는 규칙 하나를 함께 쓴다. 잘린 요소는 스레드마다 나눠 계산한다.
+`mesh.active_elements` 순서의 적분점. 크기가 같은 안 요소와 똑같이 잘린 요소 (`equally_cut_elements`)는 규칙 하나를 함께 쓴다.
 `previous`는 요소를 나누기 전의 (격자, 적분점)이다. 형상이 같고 나누지 않은 잘린 요소는 그 규칙을 다시 쓴다.
 깊이와 가중치는 `previous`를 만들 때와 같아야 한다.
 `has_plasticity`면 잘린 요소에 양수 가중치만 쓴다 (`positive_quadrature`).
@@ -236,7 +236,7 @@ function mesh_quadrature(mesh::SolidMesh; subdivision_depth::Integer=DEFAULT_SUB
     kept_rules = previous === nothing ? Dict{OctreeKey, ElementQuadrature}() : reusable_rules(mesh, previous...)
     shared_inside = Dict{Int, ElementQuadrature}()
     fitting = Dict{Int, FittingPoints}()
-    missing_positions = Int[]
+    missing_elements = Int[]
     for (position, element) in enumerate(mesh.active_elements)
         key = mesh.elements[element]
         if mesh.state[element] == :inside
@@ -245,17 +245,21 @@ function mesh_quadrature(mesh::SolidMesh; subdivision_depth::Integer=DEFAULT_SUB
             rules[position] = kept_rules[key]
         else
             get!(() -> FittingPoints(element_size(mesh, element)), fitting, key.level)
-            push!(missing_positions, position)
+            push!(missing_elements, element)
         end
     end
-    Threads.@threads :greedy for position in missing_positions
-        element = mesh.active_elements[position]
-        if has_plasticity
-            rules[position] = positive_quadrature(mesh, element, region; subdivision_depth=subdivision_depth, fictitious_weight=fictitious_weight)
-            continue
+    position_of = Dict(element => position for (position, element) in enumerate(mesh.active_elements))
+    Threads.@threads :greedy for group in equally_cut_elements(mesh, region, missing_elements)
+        element = group[1]
+        rule = if has_plasticity
+            positive_quadrature(mesh, element, region; subdivision_depth=subdivision_depth, fictitious_weight=fictitious_weight)
+        else
+            element_quadrature(mesh, element; subdivision_depth=subdivision_depth, fictitious_weight=fictitious_weight,
+                               region=region, fitting=fitting[mesh.elements[element].level])
         end
-        rules[position] = element_quadrature(mesh, element; subdivision_depth=subdivision_depth, fictitious_weight=fictitious_weight,
-                                             region=region, fitting=fitting[mesh.elements[element].level])
+        for member in group
+            rules[position_of[member]] = rule
+        end
     end
     return rules
 end

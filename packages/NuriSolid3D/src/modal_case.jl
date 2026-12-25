@@ -74,12 +74,13 @@ function run_solid3d_modal_case(case::NuriCore.Case)
         step_log = NuriCore.DecisionLog()
         mesh = solid_mesh(shape, size_m; origin=bounding_box(shape).lo)
         problem = solid_problem_from_params(params; log=step_log, case_shape=shape, mesh=mesh, allow_free=true)
+        solver = MultifrontalLDLT()
         state = nothing
         if uses_load_stress
             state = solve_static(problem; geometric_nonlinearity=get(analysis, "geometric_nonlinearity", "auto"),
-                                 tolerance=get(analysis, "nonlinearity_tolerance", 0.01), buckling_check="off", log=step_log).solution
+                                 tolerance=get(analysis, "nonlinearity_tolerance", 0.01), buckling_check="off", solver=solver, log=step_log).solution
         end
-        return solve_modes(problem; mode_count=mode_count, loaded_state=state, rotation=rotation), step_log
+        return solve_modes(problem; mode_count=mode_count, loaded_state=state, rotation=rotation, solver=solver), step_log
     end
 
     modal, step_log, change = solve_with_size_check(sizes_m -> modes_with(only(sizes_m)), frequency_change, modal -> dof_count(modal.problem),

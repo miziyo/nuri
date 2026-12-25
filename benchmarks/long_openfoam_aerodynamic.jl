@@ -11,7 +11,7 @@ using Test
 include("openfoam_tutorial_fixtures.jl")
 using .OpenFOAMTutorialFixtures: read_cells, solve_tutorial
 
-# 날개는 불합격이다 (칸 32개: 양력 −1.7 %, 벽 압력 0.129. 칸 64개: 양력 +5.6 %, 벽 압력 0.049). 보고서 195i.
+# 날개: 양력 +4.4 %, 벽 압력 0.051로 합격. 저항은 20 % 작다 (한계를 정하지 않은 값). 보고서 195j.
 const CHORD = 35.05
 # OpenFOAM은 유입을 기울이고, Nuri의 형상은 날개를 그만큼 돌렸다.
 const WIND = (25.75, 3.62)
@@ -45,7 +45,11 @@ end
 
 function compare_airfoil()
     @testset "날개 둘레의 흐름 (simpleFoam airFoil2D)" begin
-        elapsed = @elapsed result = solve_tutorial("airfoil"; monitor=print_progress)
+        # 칸 64개를 멈춘 유체에서 풀면 처음 생긴 소용돌이가 떠내려갈 때까지 너무 오래 걸린다. 그래서 칸 32개의 답에서 시작한다.
+        elapsed = @elapsed begin
+            coarse = solve_tutorial("airfoil"; monitor=print_progress)
+            result = solve_tutorial("airfoil_fine"; monitor=print_progress, initial_field=coarse.simulation, time=Dict("end_time" => 16.0))
+        end
         simulation = result.simulation
         dynamic = sum(abs2, WIND) / 2
         faces = read_cells("airfoil")

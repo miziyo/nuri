@@ -7,16 +7,18 @@
 
 다중 프런트 LDLᵀ 직접 풀이. 피벗을 바꾸지 않으므로 `SkylineLDLT`와 같은 행렬에 쓰고 같은 해를 준다.
 `leaf_size`보다 작은 부분 그래프는 더 나누지 않는다.
+마지막에 쓴 소거 순서를 기억한다. 이어서 분해하는 행렬의 0이 아닌 자리가 같으면 순서를 다시 찾지 않는다.
 """
 struct MultifrontalLDLT <: AbstractLinearSolver
     leaf_size::Int
+    last_plan::Ref{Any}
 end
 
 function MultifrontalLDLT(; leaf_size::Integer=96)
     if leaf_size < 1
         throw(ArgumentError("leaf_size must be positive, got $(leaf_size)"))
     end
-    return MultifrontalLDLT(leaf_size)
+    return MultifrontalLDLT(leaf_size, Ref{Any}(nothing))
 end
 
 """
@@ -421,8 +423,26 @@ struct EliminationPlan
     top_nodes::Vector{Int}
 end
 
+# 0이 아닌 자리의 지문. 자리의 목록은 커서 (자유도 30만 개에 약 0.5 GB) 풀이가 들고 있지 않는다.
+function pattern_fingerprint(matrix::SparseMatrixCSC)
+    mix(code, position) = (code ⊻ (position % UInt64)) * 0x9e3779b97f4a7c15 ⊻ (code >> 29)
+    return size(matrix), nnz(matrix), foldl(mix, matrix.colptr; init=UInt64(1)), foldl(mix, rowvals(matrix); init=UInt64(1))
+end
+
 # `thread_count`개의 CPU로 나눠 소거한다. 나누는 방법만 바뀌고 소거 순서는 같다.
+# 바로 전의 행렬과 0이 아닌 자리가 같으면 그때 찾은 순서를 돌려준다.
 function elimination_plan(solver::MultifrontalLDLT, stiffness::SparseMatrixCSC; thread_count::Integer=Threads.nthreads())
+    key = (pattern_fingerprint(stiffness), thread_count)
+    remembered = solver.last_plan[]
+    if remembered !== nothing && remembered[1] == key
+        return remembered[2]::EliminationPlan
+    end
+    plan = find_elimination_plan(solver, stiffness, thread_count)
+    solver.last_plan[] = (key, plan)
+    return plan
+end
+
+function find_elimination_plan(solver::MultifrontalLDLT, stiffness::SparseMatrixCSC, thread_count::Integer)
     N = size(stiffness, 1)
     if size(stiffness, 2) != N
         throw(ArgumentError("stiffness matrix must be square"))

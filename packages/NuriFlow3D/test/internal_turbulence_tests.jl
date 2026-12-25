@@ -106,6 +106,30 @@ const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "st
 
     simulation = InternalFlowSimulation(region, diameter / 10; nu=nu, reference_velocity=speed, reference_length=diameter, turbulence=true)
 
+    @testset "묶은 QUICK" begin
+        bounded, quick = BoundedQuickScheme(), QuickScheme()
+        values = zeros(9, 1, 1, 1)
+        face(scheme, advecting) = NuriFlow3D.face_value(scheme, values, CartesianIndex(5, 1, 1), 1, 1, advecting, 9)
+        # 고르게 변하는 곳에서는 QUICK과 같다.
+        values[:] .= 1.0:9.0
+        @test face(bounded, 1.0) ≈ face(quick, 1.0) ≈ 4.5
+        @test face(bounded, -1.0) ≈ face(quick, -1.0) ≈ 4.5
+        # 값이 갑자기 바뀌면 QUICK의 면값은 두 칸 값의 밖으로 나가고, 묶은 QUICK은 나가지 않는다.
+        values[:] .= [0, 0, 0, 1, 1, 1, 1, 1, 1]
+        @test face(quick, 1.0) > 1
+        @test face(bounded, 1.0) == 1
+        # 얇은 층을 비스듬히 나르는 흐름에서 처음 값의 범위를 벗어나지 않는다.
+        for (scheme, is_bounded) in ((bounded, true), (quick, false))
+            line = zeros(60, 1, 1, 1)
+            line[1:20] .= 1.0
+            for _ in 1:100
+                fluxes = [NuriFlow3D.face_value(scheme, line, CartesianIndex(i, 1, 1), 1, 1, 1.0, 60) for i in 2:60]
+                line[2:59] .-= 0.1 .* diff(fluxes)
+            end
+            @test (maximum(line) < 1 + 1e-12 && minimum(line) > -1e-12) == is_bounded
+        end
+    end
+
     @testset "곧은 관의 마찰 (Prandtl)" begin
         status = run_until_steady!(simulation; end_time=0.2)
         @test status.steady
@@ -297,9 +321,15 @@ const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "st
         uniform = case(1e5)
         uniform["port"][1]["profile"] = "uniform"
         uniform["turbulence"] = table("model" => "none")
+        uniform["time"]["scheme"] = "bounded_quick"
         chosen = settings(run_flow3d(uniform))
         @test chosen["turbulence.model"] == "none"
         @test chosen["port.port1.profile"] == "uniform"
+        @test chosen["time.scheme"] == "bounded_quick"
+        uniform["grid"]["type"] = "octree"
+        @test_throws "bounded_quick" run_flow3d(uniform)
+        delete!(uniform["grid"], "type")
+        delete!(uniform["time"], "scheme")
         @test "flow.reynolds_number" in keys(chosen)
         # 난류 세기는 고른 속도의 유입에 쓴다.
         uniform["turbulence"] = table("intensity" => 0.1)
@@ -382,5 +412,18 @@ const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "st
         from_rest = run_until_steady!(still; end_time=0.01, cfl=1.0)
         @test from_coarse.residual < from_rest.residual
         @test_throws ArgumentError start_from!(InternalFlowSimulation(region, diameter / 10; settings...), coarse)
+        # 케이스 표로 풀 때는 `initial_field`로 준다. 같은 칸으로 한 단계만 풀면 그 답이 그대로 남는다.
+        case = Dict{String, Any}(
+            "fluid" => Dict{String, Any}("viscosity" => 1e-7), "geometry" => Dict{String, Any}("step" => TURBULENT_PIPE_STEP),
+            "port" => [Dict{String, Any}("faces" => [3], "type" => "inflow", "velocity" => 1.0), Dict{String, Any}("faces" => [2], "type" => "outflow")],
+            "grid" => Dict{String, Any}("cell_size" => diameter / 6), "time" => Dict{String, Any}("end_time" => 0.004))
+        first_answer = run_flow3d(case).simulation
+        case["time"]["end_time"] = 1e-5
+        started, still = run_flow3d(case; initial_field=first_answer).simulation, run_flow3d(case).simulation
+        change(answer) = maximum(abs, answer.turbulence.k - first_answer.turbulence.k) / maximum(first_answer.turbulence.k)
+        @test velocity_at(started, center)[1] ≈ velocity_at(first_answer, center)[1] rtol = 0.02
+        @test change(started) < 0.05 < change(still)
+        case["time"]["mode"] = "transient"
+        @test_throws "initial_field" run_flow3d(case; initial_field=first_answer)
     end
 end
