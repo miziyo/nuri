@@ -105,6 +105,19 @@ end
 ImplicitSweeps(size::NTuple{3, Int}) = ImplicitSweeps(zeros(size..., 3), zeros(size..., 3))
 
 """
+    FrequencyModel(size)
+
+k-ω SST에만 있는 칸마다의 값. `omega`: 난류의 진동수 ω (1/s). `omega_next`: 다음 단계의 값. `near_wall`: 벽 옆의 k-ω를 쓰는 몫 F₁ (0에서 1).
+"""
+struct FrequencyModel
+    omega::Array{Float64, 3}
+    omega_next::Array{Float64, 3}
+    near_wall::Array{Float64, 3}
+end
+
+FrequencyModel(size::NTuple{3, Int}) = FrequencyModel(zeros(size), zeros(size), ones(size))
+
+"""
     TurbulenceModel
 
 k-ε의 칸마다의 값. `is_standard`이면 표준 k-ε, 아니면 Realizable k-ε이다. `intensity`는 고른 속도로 들어오는 포트의 난류 세기 (√(⅔ k)/U)이고, 없으면 0.16 Re^(−1/8)이다.
@@ -122,6 +135,7 @@ k-ε의 칸마다의 값. `is_standard`이면 표준 k-ε, 아니면 Realizable 
 - `side_flux[칸, d, e]`: 속도 면 (칸, d)의 운동량 칸이 e 방향 아래 옆면으로 받는 유량. 대류가 읽는다. `lower_share[칸, d, e]`는 그 유량을 나누는 비율이다 (`flux_shares`).
 - `is_area_jump`: 속도 면과 d 방향 앞 면 사이에서 열린 넓이가 갑자기 바뀌는가 (`area_jumps`).
 - `pockets`: 막힌 속도 면 가운데 옆으로 유체가 지나갈 수 있는 것. `pocket_velocity`: 그곳을 지나는 유체의 속도 (`mix_pockets!`), 다른 면은 NaN이다.
+- `frequency`: k-ω SST일 때만 있는 ω (`FrequencyModel`). 그때 `epsilon`은 0.09 k ω이다.
 - `sweeps`: 시간에 따라 변하는 흐름에서 확산을 되풀이해 푸는 배열. 정상 해만 구하면 없다.
 """
 mutable struct TurbulenceModel
@@ -150,6 +164,7 @@ mutable struct TurbulenceModel
     pockets::Vector{CartesianIndex{4}}
     pocket_velocity::Array{Float64, 4}
     is_standard::Bool
+    frequency::Union{Nothing, FrequencyModel}
     sweeps::Union{Nothing, ImplicitSweeps}
 end
 

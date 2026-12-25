@@ -768,15 +768,16 @@ end
 """
     InternalFlowSimulation(region, h; nu, density=1.0, scheme=QuickScheme(), cfl=0.5, reference_velocity, reference_length,
                            turbulence=false, turbulence_intensity=nothing, turbulence_length=nothing, standard_turbulence=false,
-                           rotating_zone=nothing)
+                           shear_stress_turbulence=false, rotating_zone=nothing)
 
-칸 크기 `h` (m)로 격자를 만들고 정지 상태에서 시작한다. `turbulence`이면 Realizable k-ε 난류 모형을 켠다 (`TurbulenceModel`). `standard_turbulence`이면 그 대신 표준 k-ε을 쓴다.
+칸 크기 `h` (m)로 격자를 만들고 정지 상태에서 시작한다. `turbulence`이면 Realizable k-ε 난류 모형을 켠다 (`TurbulenceModel`). `standard_turbulence`이면 그 대신 표준 k-ε을, `shear_stress_turbulence`이면 k-ω SST를 쓴다.
 `rotating_zone` (`RotatingZone`)은 난류에서만 쓸 수 있다. 그 안의 벽은 `region.walls`에 있어야 한다 (`zone_wall`).
 """
 function InternalFlowSimulation(region::FluidRegion, h::Real; nu::Real, density::Real=1.0, scheme::ConvectionScheme=QuickScheme(),
                                 cfl::Real=0.5, reference_velocity::Real, reference_length::Real,
                                 turbulence::Bool=false, turbulence_intensity=nothing, turbulence_length=nothing,
-                                standard_turbulence::Bool=false, rotating_zone::Union{Nothing, RotatingZone}=nothing)
+                                standard_turbulence::Bool=false, shear_stress_turbulence::Bool=false,
+                                rotating_zone::Union{Nothing, RotatingZone}=nothing)
     if rotating_zone !== nothing && !turbulence
         throw(ArgumentError("a rotating zone needs the turbulence model"))
     end
@@ -837,7 +838,7 @@ function InternalFlowSimulation(region::FluidRegion, h::Real; nu::Real, density:
     simulation.potential .= 0.0
     simulation.pressure .= starting_pressure(region)
     if turbulence
-        start_turbulence!(simulation, turbulence_intensity, turbulence_length, standard_turbulence)
+        start_turbulence!(simulation, turbulence_intensity, turbulence_length, standard_turbulence, shear_stress_turbulence)
     end
     return simulation
 end

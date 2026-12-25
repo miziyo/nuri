@@ -108,7 +108,7 @@ function sweep_velocity!(simulation, result, dt::Real, model::TurbulenceModel)
 end
 
 # 이웃 칸과의 확산 ∇·((ν + ν_t/σ) ∇φ). `transport_rate`의 확산 부분과 같다.
-@inline function scalar_diffusion(field, model::TurbulenceModel, cell, h::Float64, nu::Float64, sigma::Float64)
+@inline function scalar_diffusion(field, model::TurbulenceModel, cell, h::Float64, nu::Float64, sigma)
     total = 0.0
     value = @inbounds field[cell]
     @inbounds for d in 1:3, side in (-1, 1)
@@ -116,7 +116,7 @@ end
         if model.wall_distance[neighbor] < 0 && field[neighbor] == 0
             continue
         end
-        total += (nu + (model.eddy_viscosity[cell] + model.eddy_viscosity[neighbor]) / 2 / sigma) * (field[neighbor] - value)
+        total += (nu + (scalar_mixing(model, sigma, cell) + scalar_mixing(model, sigma, neighbor)) / 2) * (field[neighbor] - value)
     end
     return total / h^2
 end
@@ -126,7 +126,7 @@ end
 
 k나 ε의 첫 어림 `first_guess`를 되풀이해 확산을 끝 시각의 값으로 센 값으로 고친다. `field`는 단계의 처음 값이고, `sinks[칸]`은 사라지는 비율 (1/s)이다.
 """
-function sweep_scalar!(field, first_guess, simulation, model::TurbulenceModel, dt::Real, sigma::Float64, sinks, cells)
+function sweep_scalar!(field, first_guess, simulation, model::TurbulenceModel, dt::Real, sigma, sinks, cells)
     nu, h = simulation.nu, simulation.grid.h
     explicit = view(model.sweeps.explicit, :, :, :, 1)
     guess = view(model.sweeps.guess, :, :, :, 1)
@@ -173,9 +173,17 @@ function sweep_turbulence!(simulation, model::TurbulenceModel, dt::Real)
         @inbounds sinks[cell] = model.epsilon[cell] / model.k[cell]
     end
     for cell in layer
-        sinks[cell] = model.friction_velocity[cell]^3 / (KARMAN * max(model.wall_distance[cell], h / 2) * model.k[cell])
+        _, sinks[cell] = wall_energy_sources(model, model.frequency, cell, max(model.wall_distance[cell], h / 2), nu)
     end
-    sweep_scalar!(model.k, model.k_next, simulation, model, dt, SIGMA_K, sinks, [model.free_cells; layer])
+    sweep_scalar!(model.k, model.k_next, simulation, model, dt, energy_mixing(model), sinks, [model.free_cells; layer])
+    if model.frequency !== nothing
+        frequency = model.frequency
+        Threads.@threads for cell in model.free_cells
+            sinks[cell] = frequency_decay(model, frequency, cell, h)
+        end
+        sweep_scalar!(frequency.omega, frequency.omega_next, simulation, model, dt, frequency_mixing(frequency), sinks, model.free_cells)
+        return model
+    end
     Threads.@threads for cell in model.free_cells
         @inbounds sinks[cell] = model.is_standard ? STANDARD_C2 * model.epsilon[cell] / model.k[cell] :
                                 REALIZABLE_C2 * model.epsilon[cell] / (model.k[cell] + sqrt(nu * model.epsilon[cell]))

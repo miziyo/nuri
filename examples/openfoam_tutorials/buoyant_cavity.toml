@@ -35,6 +35,10 @@ faces = ["flow.side.left"]
 kind = "temperature"
 temperature = 288.15
 
+# 튜토리얼과 같은 모형. 기본 모형 (Realizable k-ε)은 벽의 열이 실험보다 17 % 크고, 이 모형은 14 % 작다 (docs/reports/137i-shear-stress-transport.md).
+[turbulence]
+model = "k_omega_sst"
+
 [grid]
 cell_size = 1.9e-3
 

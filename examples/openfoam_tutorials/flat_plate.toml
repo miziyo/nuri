@@ -27,6 +27,7 @@ type = "pressure"
 faces = ["flow.start", "flow.end", "flow.side.top"]
 
 [turbulence]
+model = "k_omega_sst"   # 튜토리얼과 같은 모형
 intensity = 3.9e-4      # 튜토리얼의 k = 1.08e-3 m²/s²
 mixing_length = 6.9e-6  # 튜토리얼의 ω = 8675 1/s
 

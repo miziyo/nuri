@@ -16,6 +16,7 @@ const BOX_FORCE_KEYS = Set(["name", "box_lower", "box_upper"])
 is_box_force(entry) = haskey(entry, "box_lower") || haskey(entry, "box_upper")
 const TURBULENCE_MODEL = "realizable_k_epsilon"
 const STANDARD_MODEL = "k_epsilon"
+const SHEAR_STRESS_MODEL = "k_omega_sst"
 const TURBULENCE_KEYS = Set(["model", "intensity", "energy", "mixing_length"])
 const SYMMETRY_KEYS = Set(["faces"])
 # 벽 법칙에서 로그 층이 시작하는 y⁺
@@ -75,7 +76,7 @@ const ROTATING_ZONE_KEYS = Set(["center", "angular_velocity", "radius", "length"
 - `[time]`: `mode` ("auto", "steady", "transient"), `cfl`, `scheme` ("auto", "quick", "central", "bounded_quick"), `end_time` (s), `steady_tolerance`.
   "auto"는 `time_profile`이 있으면 "transient", 없으면 "steady"다.
   "steady"의 중간 상태는 실제 시간의 흐름이 아니다. 앞의 상태들을 섞어 정상 해로 건너뛴다 (`run_until_steady!`).
-- `[turbulence]` (선택): `model` ("auto", "realizable_k_epsilon", "k_epsilon" (표준 k-ε), "none"), `intensity` (고른 속도로 들어오는 포트의 난류 세기) 또는 `energy` (그 포트의 난류 에너지 k m²/s²),
+- `[turbulence]` (선택): `model` ("auto", "realizable_k_epsilon", "k_epsilon" (표준 k-ε), "k_omega_sst" (k-ω SST), "none"), `intensity` (고른 속도로 들어오는 포트의 난류 세기) 또는 `energy` (그 포트의 난류 에너지 k m²/s²),
   `mixing_length` (그 포트의 섞임 길이 m, 기본은 수력 지름의 0.07배).
   "auto"는 레이놀즈 수가 $(round(Int, PIPE_TRANSITION_REYNOLDS))보다 크면 난류 모형을 켠다. 균일 격자에서만 쓸 수 있다.
 - `[[porous]]` (선택): 다공질 구역. `lower`, `upper` (m), `darcy` (1/m²), `forchheimer` (1/m), `name`. 비스듬한 구역이면 `origin` (m), `direction`, `side`로
@@ -114,7 +115,8 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
     end
     if octree === nothing
         simulation = InternalFlowSimulation(region, Float64(cell_size); turbulence=turbulence.model, turbulence_intensity=turbulence.intensity,
-                                            turbulence_length=turbulence.mixing_length, standard_turbulence=turbulence.is_standard, rotating_zone=zone, settings...)
+                                            turbulence_length=turbulence.mixing_length, standard_turbulence=turbulence.is_standard,
+                                            shear_stress_turbulence=turbulence.is_shear_stress, rotating_zone=zone, settings...)
         if !isempty(porous_zones)
             add_porosity!(simulation, porous_zones)
         end
@@ -676,8 +678,8 @@ function turbulence_from_table(table::AbstractDict, reynolds::Real, obstacle, lo
             (TURBULENCE_MODEL, "레이놀즈 수 $(rounded): 관에서 난류가 생기는 $(limit)보다 크다")
         end
     end
-    if model ∉ (TURBULENCE_MODEL, STANDARD_MODEL, "none")
-        throw(ArgumentError("unknown turbulence.model $(repr(model)); available: auto, $(TURBULENCE_MODEL), $(STANDARD_MODEL), none"))
+    if model ∉ (TURBULENCE_MODEL, STANDARD_MODEL, SHEAR_STRESS_MODEL, "none")
+        throw(ArgumentError("unknown turbulence.model $(repr(model)); available: auto, $(TURBULENCE_MODEL), $(STANDARD_MODEL), $(SHEAR_STRESS_MODEL), none"))
     end
     if model != "none" && obstacle !== nothing
         throw(ArgumentError("turbulence.model = \"$(model)\" cannot be used with $(obstacle.error) yet"))
@@ -686,7 +688,8 @@ function turbulence_from_table(table::AbstractDict, reynolds::Real, obstacle, lo
         push!(log, NuriCore.SettingDecision("flow.reynolds_number", rounded, :auto,
             "주의: 관에서 난류가 생기는 $(limit)보다 크다. 난류 모형을 껐으므로 압력 강하를 믿기 어렵다"))
     end
-    return (model=model != "none", is_standard=model == STANDARD_MODEL, intensity=intensity === nothing ? nothing : Float64(intensity), energy=energy === nothing ? nothing : Float64(energy),
+    return (model=model != "none", is_standard=model == STANDARD_MODEL, is_shear_stress=model == SHEAR_STRESS_MODEL,
+            intensity=intensity === nothing ? nothing : Float64(intensity), energy=energy === nothing ? nothing : Float64(energy),
             mixing_length=mixing_length === nothing ? nothing : Float64(mixing_length))
 end
 

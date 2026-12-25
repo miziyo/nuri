@@ -168,7 +168,7 @@ function internal_flow_keys()
                           vector3("darcy", "1/m²", "구역의 축마다의 점성 저항 D. Δp = ρ (ν D U + F U²/2) L"),
                           vector3("forchheimer", "1/m", "구역의 축마다의 관성 저항 F")], "다공질 구역. 균일 격자에서만 푼다"),
         table("turbulence", [
-            choice("model", ["auto", "realizable_k_epsilon", "k_epsilon", "none"], "난류 모형. 자동: 균일 격자이고 레이놀즈 수가 2300보다 크면 켠다. 도는 영역이 있으면 표준 k-ε (k_epsilon), 없으면 realizable_k_epsilon"; default="auto"),
+            choice("model", ["auto", "realizable_k_epsilon", "k_epsilon", "k_omega_sst", "none"], "난류 모형. 자동: 균일 격자이고 레이놀즈 수가 2300보다 크면 켠다. 도는 영역이 있으면 표준 k-ε (k_epsilon), 없으면 realizable_k_epsilon"; default="auto"),
             number("intensity", "", "고른 속도로 들어오는 포트의 난류 세기 (0보다 크고 1보다 작다). 자동: 0.16 Re^(-1/8)"; positive=true),
             number("energy", "m²/s²", "고른 속도로 들어오는 포트의 난류 에너지 k. intensity 대신 쓴다"; positive=true),
             number("mixing_length", "m", "고른 속도로 들어오는 포트의 섞임 길이. 자동: 수력 지름의 0.07배"; positive=true),
