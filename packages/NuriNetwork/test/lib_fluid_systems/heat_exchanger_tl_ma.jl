@@ -121,6 +121,35 @@ end
         @test wet.heat_W < 0
         @test wet.condensation_kg_s > 0
         @test wet.wall_temperature_K < 308.0
+        # Simscape 기록 (508d_hx_tlma의 nominal, m2x0.3 행)의 상태에서 열, NTU, C_r.
+        for (air_flow, outlet_K, water_Pa, air_inlet_K, air_outlet_K, air_Pa, heat_W, ntu, ratio) in (
+                (0.3, 332.069966174, 91325.0205792, 292.840830505, 297.29720379, 101324.869441, 1354.15711348,
+                    0.116983031335, 0.241924350419),
+                (0.09, 332.661304241, 91325.0204781, 293.122121494, 299.852839935, 101324.98952, 612.440765183,
+                    0.178137338265, 0.0728314271709))
+            record = tl_ma_heat(component, 0.3, 333.149576526, outlet_K, water_Pa, air_flow, air_inlet_K,
+                0.00721071874789, air_outlet_K, 0.00721071874789, air_Pa)
+            @test record.heat_W ≈ heat_W rtol = 1e-3
+            @test record.ntu ≈ ntu rtol = 1e-5
+            @test record.ratio ≈ ratio rtol = 1e-5
+        end
+        # 5줄 관군의 압력 손실 (508d_hx_tlma의 nominal, m2x3 행, 입구·출구 평균 물성).
+        for (air_flow, temperatures, pressure, drop_Pa) in (
+                (0.3, (292.840830505, 297.29720379), 101324.869441, 0.261117),
+                (0.9, (290.413348649, 293.21639627), 101323.678058, 2.64388))
+            properties = [(pressure / (NuriNetwork.moist_air_gas_constant(component.air, 0.00721071874789) * T),
+                NuriNetwork.tl_ma_air_properties(component.air, T, 0.00721071874789)[2]) for T in temperatures]
+            density, viscosity = map((u, v) -> (u + v) / 2, properties...)
+            @test NuriNetwork.heat_exchanger_pressure_loss(component.air_geometry, air_flow, density, viscosity) ≈
+                drop_Pa rtol = 3e-3
+        end
+        # 젖은 공기의 기준 온도: 포화 공기의 엔탈피 (건조 공기 1 kg당)가 입구 엔탈피와 같다.
+        air = component.air
+        wet_bulb, equivalent = NuriNetwork.tl_ma_wet_state(air, 101325.0, 312.79, 0.0418358, 1.0)
+        @test NuriNetwork.tl_ma_saturated_enthalpy(air, 101325.0, wet_bulb, 1.0) ≈
+            NuriNetwork.tl_ma_dry_basis_enthalpy(air, 312.79, 0.0418358)
+        @test wet_bulb < 312.79
+        @test equivalent > 1005
     end
 
     @testset "3. 야코비안 (차분 비교)" begin

@@ -4,12 +4,13 @@
 # 쪽 1 (열액체)은 507 열교환기 인터페이스 (TL)를 쪽 기하 유동 모델 (`HeatExchangerGeometry`)로 부른다.
 # 쪽 2 (습공기)는 이 부품 안의 체적 (p, T, x_w)과 포트 두 개다.
 # 열 Q (열액체 → 습공기)는 E-NTU로 구한다 (식은 `tl_ma_heat`).
-# - 건조: ε C_min (T_in,1 − T_in,2). 습윤: 습구 입구 온도 T_wb와 등가 비열 c_eq = ∂h_sat/∂T (T_wb),
-#   h_sat은 응결 잠열을 넣은 포화 습공기 비엔탈피.
+# - 건조: ε C_min (T_in,1 − T_in,2). 습윤: 입구 온도 대신 h_s(T_wb) = h_in인 온도 T_wb, 비열 대신
+#   c_eq = (1 − x_w) ∂h_s/∂T (T_wb)를 쓴다 (입구와 체적 값의 평균). h_s는 응결 잠열을 넣은 포화 습공기 엔탈피
+#   [J/kg 건조 공기]다.
 #   습공기 냉각이 큰 쪽 (Q가 작은 쪽)을 쓴다.
 # - 1/UA = 1/(U_1 A_1) + F_1/A_1 + R_W + F_2/A_2 + 1/(U_2 A_2), A_i = A_W,i + η_i A_F,i.
 #   습윤이면 U_2 → U_2 c_eq/c_p,2. NTU = UA/(C_min + c₀), C_r = (C_min + c₀)/(C_max + c₀),
-#   c₀ = 1/Σ 1/(0.1 h_min A_i) (507 E-NTU와 같은 바닥값, h_min = 1 W/(m²·K)). Simscape 맞춤값은 다르다 (명목 0.45 W/K).
+#   c₀ = (k_1 S_1/D_1 + k_2 S_2/D_2)/2 (Simscape 기록의 C_r과 1e-5 안에서 같다, docs/reports/256-condenser-evaporator-accuracy.md).
 # - 전도: Q_cond = (T_I,1 − T_I,2)/R_cond, R_cond = L_1/(k_1 A_W,1) + F_1/A_1 + R_W + F_2/A_2 + L_2/(k_2 A_W,2).
 # - 벽 응결 (습윤): T_wall = T̄_1 − Q (1/(U_1 A_1) + F_1/A_1), W_wall = min(W_in, W_s(T_wall)),
 #   ṁ_cond = ṁ_dry,in (W_in − W_wall)(1 − e^(−NTU_2)), NTU_2 = U_2 A_2/(|ṁ_2| c_p,2).
@@ -29,7 +30,9 @@ const HEAT_EXCHANGER_TL_MA_ARRANGEMENTS = (:parallel, :counter, :cross)
   Gnielinski: Nu = (1 − w) Nu_lam + w Nu_T, f는 Haaland (ε/D_h). Colburn: Nu = a Re^b Pr^c.
 - 관군 (Gaddis–Gnielinski, Martin): a = l_T/D, b = l_L/D, S = n l_T W (a − 1)/a (엇갈림 b < √(2a + 1)/2이면
   n l_T W 2(c − 1)/a), Re = |ṁ| D/(S μ). Hagen Hg = ξ Re²/2, ξ = ξ_lam + ξ_T (1 − e^(−(Re + r₁)/r₂)).
+  관이 10줄보다 적으면 압력 손실의 ξ_T에 φ (1/N_R − 1/10)을 더한다 (φ = 1/a²).
   Δp = 2 μ² N_R Hg/(ρ D²) = ξ N_R ρ w² (Simscape 기록에 맞춘 꼴, VDI 꼴의 2배). Euler 방식: Δp = N_R Eu ṁ √(ṁ² + ṁ_0²)/(2 ρ S²).
+  열전달의 Re는 √(Re² + 10²)이다 (Simscape 기록, Re = 50과 2778에서 2e-5 안).
   Martin: Nu = 0.404 Lq^(1/3) (정렬은 × ((Re + 1)/(Re + 1000))^0.1), 정렬 Lq = 1.18 Hg Pr (4a/π − 1)/b,
   엇갈림 Lq = 0.92 Hg Pr (4a/π − 1)/c (b < 1이면 (4ab/π − 1)/c). Colburn: Nu = a Re^b Pr^c.
 - 일반: S, A_W, V를 준다. D_h = 4V/A_W. 손실 계수 (층류 쪽은 ξ ṁ_lam ṁ 선형과 섞음)와 Colburn 식이다.
@@ -228,19 +231,40 @@ function heat_exchanger_bank_hagen(model::HeatExchangerGeometry, reynolds)
     c = sqrt((a / 2)^2 + b^2)
     # |Re| 대신 √(Re² + 1)을 써서 Re = 0에서도 미분이 유한하다 (Re ≥ 100에서 차이 5e-5 이하).
     size = sqrt(reynolds^2 + 1)
-    narrow = model.staggered && b < sqrt(2a + 1) / 2
+    narrow = heat_exchanger_bank_narrow(model)
     laminar = 280π * ((sqrt(b) - 0.6)^2 + 0.75) / ((narrow ? c : a)^1.6 * (4a * b - π))
     if model.staggered
         factor = 2.5 + 1.2 / (a - 0.85)^1.08 + 0.4 * (b / a - 1)^3 - 0.01 * (a / b - 1)^3
         exponent = 0.25
-        blend = 1 - exp(-(size + 200) / 1000)
     else
         factor = (0.22 + 1.2 * (1 - 0.94 / b)^0.6 / (a - 0.85)^1.3) * 10^(0.47 * (b / a - 1.5)) +
             0.03 * (a - 1) * (b - 1)
         exponent = 0.1 * b / a
-        blend = 1 - exp(-(size + 1000) / 2000)
     end
+    blend = heat_exchanger_bank_blend(model, size)
     return (laminar * reynolds + factor * size^(1 - exponent) * reynolds * blend) / 2
+end
+
+# 엇갈림 관군에서 가장 좁은 틈이 대각선 방향인가 (b < √(2a + 1)/2).
+heat_exchanger_bank_narrow(model::HeatExchangerGeometry) =
+    model.staggered && model.longitudinal_ratio < sqrt(2 * model.transverse_ratio + 1) / 2
+
+# 난류 항의 무게 1 − e^(−(Re + r₁)/r₂).
+heat_exchanger_bank_blend(model::HeatExchangerGeometry, reynolds) =
+    model.staggered ? 1 - exp(-(reynolds + 200) / 1000) : 1 - exp(-(reynolds + 1000) / 2000)
+
+# 관이 10줄보다 적을 때 압력 손실에만 더하는 Hagen 수 (Gaddis–Gnielinski의 입구·출구 손실):
+# ξ_n = φ (1/N_R − 1/10), φ = 1/a² (대각선 틈이 좁으면 (2(c − 1)/(a(a − 1)))²). Simscape 기록과 1e-3 안에서 같다.
+function heat_exchanger_bank_row_hagen(model::HeatExchangerGeometry, reynolds)
+    a = model.transverse_ratio
+    if heat_exchanger_bank_narrow(model)
+        c = sqrt((a / 2)^2 + model.longitudinal_ratio^2)
+        contraction = (2 * (c - 1) / (a * (a - 1)))^2
+    else
+        contraction = 1 / a^2
+    end
+    size = sqrt(reynolds^2 + 1)
+    return contraction * max(1 / model.rows - 0.1, 0) * size * reynolds * heat_exchanger_bank_blend(model, size) / 2
 end
 
 """
@@ -255,8 +279,9 @@ function heat_exchanger_pressure_loss(model::HeatExchangerGeometry, mass_flow, d
     if model.kind === :bank
         if model.loss_spec === :martin
             reynolds = mass_flow * diameter / (area * viscosity)
-            # Δp = ξ N ρ w² (= 2 Hg μ² N/(ρ D²)): Simscape 기록은 VDI의 1/2이 없는 꼴에 맞는다 (남는 4~6%는 미확인).
-            return 2 * viscosity^2 * model.rows * heat_exchanger_bank_hagen(model, reynolds) / (density * diameter^2)
+            # Δp = ξ N ρ w² (= 2 Hg μ² N/(ρ D²)): Simscape 기록은 VDI의 1/2이 없는 꼴에 맞는다.
+            hagen = heat_exchanger_bank_hagen(model, reynolds) + heat_exchanger_bank_row_hagen(model, reynolds)
+            return 2 * viscosity^2 * model.rows * hagen / (density * diameter^2)
         end
         laminar_flow = viscosity * area / diameter
         return model.rows * model.loss_coefficient * mass_flow * sqrt(mass_flow^2 + laminar_flow^2) /
@@ -286,13 +311,16 @@ function heat_exchanger_pressure_loss(model::HeatExchangerGeometry, mass_flow, d
     return (1 - weight) * laminar + weight * turbulent
 end
 
+# 열전달 계수가 유량 0 근처에서 쓰는 Reynolds 수 바닥값.
+const HEAT_EXCHANGER_REYNOLDS_THRESHOLD = 10.0
+
 """
     heat_exchanger_heat_coefficient(model::HeatExchangerGeometry, mass_flow, viscosity, conductivity, prandtl)
 
 열전달 계수 U = Nu k/D [W/(m²·K)] (하한 1)다. 식은 `HeatExchangerGeometry`.
 """
 function heat_exchanger_heat_coefficient(model::HeatExchangerGeometry, mass_flow, viscosity, conductivity, prandtl)
-    reynolds = sqrt(heat_exchanger_reynolds(model, mass_flow, viscosity)^2 + 1)
+    reynolds = sqrt(heat_exchanger_reynolds(model, mass_flow, viscosity)^2 + HEAT_EXCHANGER_REYNOLDS_THRESHOLD^2)
     a, b, c = model.colburn_coefficients
     if model.heat_spec === :colburn
         nusselt = a * reynolds^b * prandtl^c
@@ -340,7 +368,6 @@ struct HeatExchangerTLMA <: Component
     flow_arrangement::Symbol
     cross_flow_arrangement::Symbol
     wall_resistance_K_W::Float64
-    minimum_coefficient_W_m2K::Float64
     saturation_humidity::Float64
     condensation_time_constant_s::Float64
     initial_pressure_Pa::Float64
@@ -379,7 +406,7 @@ function HeatExchangerTLMA(; flow_arrangement=:cross, cross_flow_arrangement=:un
     return HeatExchangerTLMA(interface, air_geometry,
         heat_exchanger_choice(flow_arrangement, HEAT_EXCHANGER_TL_MA_ARRANGEMENTS, "flow_arrangement"),
         heat_exchanger_choice(cross_flow_arrangement, ENTU_CROSS_ARRANGEMENTS, "cross_flow_arrangement"), resistance,
-        1.0, positive_liquid_parameter(saturation_humidity, :saturation_humidity),
+        positive_liquid_parameter(saturation_humidity, :saturation_humidity),
         positive_liquid_parameter(condensation_time_constant_s, :condensation_time_constant_s),
         positive_liquid_parameter(initial_pressure_Pa, :initial_pressure_Pa),
         positive_liquid_parameter(initial_temperature_K, :initial_temperature_K), Symbol(humidity_spec),
@@ -393,7 +420,7 @@ function with_domain_parameters(component::HeatExchangerTLMA, port_parameters)
         throw(ArgumentError("HeatExchangerTLMA initial_pressure_Pa must be at least the minimum valid pressure"))
     end
     return HeatExchangerTLMA(liquid, component.air_geometry, component.flow_arrangement,
-        component.cross_flow_arrangement, component.wall_resistance_K_W, component.minimum_coefficient_W_m2K,
+        component.cross_flow_arrangement, component.wall_resistance_K_W,
         component.saturation_humidity, component.condensation_time_constant_s, component.initial_pressure_Pa,
         component.initial_temperature_K, component.humidity_spec, component.initial_humidity, air)
 end
@@ -500,29 +527,49 @@ function tl_ma_liquid_properties(fluid, T, p)
     return specific_heat, viscosity, conductivity, specific_heat * viscosity / conductivity
 end
 
-# 포화 습공기 비엔탈피 h_s(T) = (1 − x_s) h_a(T) + x_s (h_w(T) + Δh_vap,ref) [J/kg 습공기] (응결 잠열 포함)와 습구 온도.
-function tl_ma_saturated_enthalpy(air, p, T, saturation_humidity)
-    x_s = saturation_specific_humidity(air, p, T, saturation_humidity)
-    vapor = water_vapor_enthalpy(air, T) + air.phase_change_reference_enthalpy_J_kg
-    return (1 - x_s) * dry_air_enthalpy(air, T) + x_s * vapor
-end
+# 습공기 엔탈피 h_a(T) + W (h_w(T) + Δh_vap,ref) [J/kg 건조 공기] (응결 잠열 포함, W = x_w/(1 − x_w)).
+tl_ma_dry_basis_enthalpy(air, T, x_w) = dry_air_enthalpy(air, T) +
+    moist_air_humidity_ratio(x_w) * (water_vapor_enthalpy(air, T) + air.phase_change_reference_enthalpy_J_kg)
 
-function tl_ma_wet_bulb(air, p, T, x_w, saturation_humidity)
+tl_ma_saturated_enthalpy(air, p, T, saturation_humidity) =
+    tl_ma_dry_basis_enthalpy(air, T, saturation_specific_humidity(air, p, T, saturation_humidity))
+
+"""
+    tl_ma_wet_state(air, p, T, x_w, saturation_humidity) -> (T_wb, c_eq)
+
+습공기 상태 (T [K], 비습도 x_w)와 엔탈피 [J/kg 건조 공기]가 같은 포화 습공기의 온도 T_wb [K]와 등가 비열
+c_eq = (1 − x_w) ∂h_s/∂T [J/(kg·K)]다. Simscape 기록의 T_wb와 1e-4 K 안에서 같다. RH_ws < 1이면 T_wb가 T보다 클 수 있다.
+"""
+function tl_ma_wet_state(air, p, T, x_w, saturation_humidity)
+    enthalpy = tl_ma_dry_basis_enthalpy(air, T, x_w)
     lower = air.minimum_temperature_K
-    upper = T
-    if wet_bulb_specific_humidity(air, p, T, upper, saturation_humidity) <= x_w
-        return upper
-    end
-    for _ in 1:64
+    # 끓는점 (포화 비습도 1)에 가까운 쪽은 엔탈피가 끝없이 크므로 위 끝으로 둔다.
+    too_warm(temperature) = saturation_specific_humidity(air, p, temperature, saturation_humidity) > 0.99 ||
+        tl_ma_saturated_enthalpy(air, p, temperature, saturation_humidity) > enthalpy
+    upper = min(T + TL_MA_WET_BULB_RISE_K, air.maximum_temperature_K)
+    for _ in 1:TL_MA_WET_BULB_ITERATIONS
         middle = (lower + upper) / 2
-        if wet_bulb_specific_humidity(air, p, T, middle, saturation_humidity) > x_w
+        if too_warm(middle)
             upper = middle
         else
             lower = middle
         end
     end
-    return (lower + upper) / 2
+    wet_bulb = (lower + upper) / 2
+    step = 1e-3
+    slope = (tl_ma_saturated_enthalpy(air, p, wet_bulb + step, saturation_humidity) -
+             tl_ma_saturated_enthalpy(air, p, wet_bulb - step, saturation_humidity)) / (2 * step)
+    return wet_bulb, dry_air_mass_fraction(x_w) * slope
 end
+
+# T_wb 이분법: 찾는 범위의 위 끝 T + 50 K (RH_ws < 1), 횟수 (폭 약 100 K에서 1e-13 K).
+const TL_MA_WET_BULB_RISE_K = 50.0
+const TL_MA_WET_BULB_ITERATIONS = 50
+
+# 열용량률에 더하는 바닥값 c₀ = (k_1 S_1/D_1 + k_2 S_2/D_2)/2 [W/K]. NTU와 C_r에만 들어간다.
+heat_exchanger_capacity_floor(model_1, conductivity_1, model_2, conductivity_2) =
+    (conductivity_1 * model_1.area_m2 / model_1.hydraulic_diameter_m +
+     conductivity_2 * model_2.area_m2 / model_2.hydraulic_diameter_m) / 2
 
 # ε (NTU, C_r)과 C_min. side_1_minimum: 열액체가 C_min인가.
 function tl_ma_effectiveness(component::HeatExchangerTLMA, conductance, capacity_1, capacity_2, floor)
@@ -569,7 +616,7 @@ function tl_ma_heat(component::HeatExchangerTLMA, liquid_flow, liquid_inlet_K, l
     area_2 = heat_exchanger_geometry_area(air_model)
     fouling = liquid_model.fouling_m2K_W / area_1 + component.wall_resistance_K_W + air_model.fouling_m2K_W / area_2
     liquid_resistance = 1 / (u_1 * area_1) + liquid_model.fouling_m2K_W / area_1
-    floor = component.minimum_coefficient_W_m2K / (1 / (0.1 * area_1) + 1 / (0.1 * area_2))
+    floor = heat_exchanger_capacity_floor(liquid_model, k_1, air_model, k_2)
     capacity_1 = abs(liquid_flow) * cp_1
     capacity_2 = abs(air_flow) * cp_2
 
@@ -578,11 +625,10 @@ function tl_ma_heat(component::HeatExchangerTLMA, liquid_flow, liquid_inlet_K, l
     effectiveness, smaller, ntu, ratio = tl_ma_effectiveness(component, conductance, capacity_1, capacity_2, floor)
     heat = effectiveness * smaller * (liquid_inlet_K - air_inlet_K)
     wet = false
-    # 습윤 계산: 습구 입구 온도와 등가 비열 c_eq = ∂h_s/∂T (T_wb).
-    wet_bulb = tl_ma_wet_bulb(air, air_Pa, air_inlet_K, air_inlet_x, saturation)
-    step = 1e-3
-    equivalent = (tl_ma_saturated_enthalpy(air, air_Pa, wet_bulb + step, saturation) -
-                  tl_ma_saturated_enthalpy(air, air_Pa, wet_bulb - step, saturation)) / (2 * step)
+    # 습윤 계산: 입구 T_wb와 등가 비열 (입구와 체적의 평균).
+    wet_bulb, inlet_equivalent = tl_ma_wet_state(air, air_Pa, air_inlet_K, air_inlet_x, saturation)
+    _, volume_equivalent = tl_ma_wet_state(air, air_Pa, air_K, air_x, saturation)
+    equivalent = (inlet_equivalent + volume_equivalent) / 2
     wet_u_2 = u_2 * equivalent / cp_2
     wet_conductance = 1 / (1 / (u_1 * area_1) + fouling + 1 / (wet_u_2 * area_2))
     wet_effectiveness, wet_smaller, wet_ntu, wet_ratio = tl_ma_effectiveness(component, wet_conductance, capacity_1,

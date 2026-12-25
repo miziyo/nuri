@@ -1,5 +1,8 @@
 # 508e Condenser Evaporator (2P-G, TL-2P, 2P-MA), Plate Condenser Evaporator (TL-2P)
 
+> 2026-12-25에 식을 고쳤다. 지금의 식과 비교 결과는 [보고서 256](256-condenser-evaporator-accuracy.md)에 있다.
+> 아래에서 단상 물성, 열용량률의 바닥값, 습윤 입구 온도와 등가 비열, 판의 영역 걷기, 비교 표, 남은 차이는 옛 내용이다.
+
 날짜: 2026-12-24. 파일: `packages/NuriNetwork/src/lib_fluid_systems/condenser_evaporators_2p.jl` (블록),
 `packages/NuriNetwork/src/lib_fluid_systems/heat_exchanger_interface_2p.jl` (2상 인터페이스).
 비교: `benchmarks/lib_fluid_systems/bench_condenser_evaporators_2p.jl`, 기록 `benchmarks/data/simscape_lib_fluid_systems_508e_ce_{2pg,tl2p,2pma}.csv`,
