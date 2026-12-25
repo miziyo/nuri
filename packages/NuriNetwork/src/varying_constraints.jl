@@ -104,14 +104,14 @@ function prepare_varying_constraints(work, block, point, left_null, state_matrix
 end
 
 """
-    solve_nonlinear_dependent_states!(work, block, point, reduction::VaryingConstraintReduction)
+    solve_varying_constraints!(work, block, point, reduction)
 
     F_keep(z) = 0,   W(x)ᵀ (∂F/∂x ẋ(z) + ∂F/∂t) + r W(x)ᵀ F(z) = 0
 
 을 Newton 반복으로 푼다. W는 반복마다 J의 왼쪽 영공간으로 다시 구한다. 마지막 항은 적분 오차로 벌어진 제약을
-r = `CONSTRAINT_RETURN_RATE_1_S`의 빠르기로 되돌린다.
+r = `CONSTRAINT_RETURN_RATE_1_S`의 빠르기로 되돌린다. 이 풀이를 쓰는 회로망이 드물고 번역이 길어서 `Base.invokelatest`로만 부른다.
 """
-function solve_nonlinear_dependent_states!(work, block, point, reduction::VaryingConstraintReduction)
+function solve_varying_constraints!(work, block, point, reduction)
     N = length(work.z)
     count = reduction.constraint_count
     step = work.step

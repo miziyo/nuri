@@ -36,5 +36,16 @@
         @test !work.linearization.active
         @test work.z ≈ z rtol = 1e-9
         @test evaluate(x) ≈ base rtol = 1e-9
+
+        # 보정량이 부품의 한도 (온도 25 K)를 넘으면 원래의 비선형 식을 푼다. 물·습공기 열교환기의 멈춘 시작에서는
+        # 온도가 4,452 K 움직여 물성을 계산하지 못했다.
+        hot = [i == pressure + 1 ? x[i] + 60.0 : x[i] for i in 1:N]
+        expected = evaluate(hot)
+        evaluate(x)
+        NuriSystem.start_block_linearization!(work, block)
+        @test evaluate(hot) ≈ expected rtol = 1e-9
+        @test !work.linearization.active
+        NuriSystem.finish_block_linearization!(work)
+        @test evaluate(x) ≈ base rtol = 1e-9
     end
 end

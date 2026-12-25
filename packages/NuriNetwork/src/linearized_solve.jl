@@ -7,7 +7,11 @@
 """
     solve_linearized_network!(work, block, x, u, t)
 
-기준점 (z₀, x₀, u₀)의 야코비안 J = ∂F/∂z로 z = z₀ − J⁻¹ (F(z₀;x,u,t) − F(z₀;x₀,u₀,t))를 구한다.
+기준점 (z₀, x₀, u₀)의 야코비안 J = ∂F/∂z로 z = z₀ − J⁻¹ (F(z₀;x,u,t) − F(z₀;x₀,u₀,t))를 구하고 `true`를 반환한다.
+
+보정량이 부품의 한도 (`limit_newton_step!`)를 넘으면 직선으로 이은 식이 맞는 범위를 벗어난 것이다. 예를 들어 멈춘 유체의
+온도는 압력이 1e-3 Pa만 바뀌어도 직선 위에서 수천 K 움직이고, 음의 온도에서는 물성을 계산할 수 없다. 이때는 선형 풀이를 끄고
+`false`를 반환한다. 이 야코비안의 나머지 열은 원래의 비선형 식으로 차분한다.
 """
 function solve_linearized_network!(work, block, x, u, t)
     base = work.linearization
@@ -15,9 +19,17 @@ function solve_linearized_network!(work, block, x, u, t)
     assemble_network!(work.residual, NoJacobian(), block, NetworkPoint(base.z, x, u, t), work.modes)
     work.residual .-= base.residual
     solve_linear_step!(work)
+    limited_step = work.previous_step
+    copyto!(limited_step, work.step)
+    group_limit_step!(block.groups, NetworkPoint(base.z, x, u, t), limited_step)
+    if limited_step != work.step
+        base.active = false
+        copyto!(work.z, base.z)
+        return false
+    end
     work.z .= base.z .- work.step
     remember_solution!(work, x, u, t)
-    return nothing
+    return true
 end
 
 solve_linear_step!(work::NetworkWorkspace) = NuriCore.lu_solve!(work.step, work.factorization, work.residual)

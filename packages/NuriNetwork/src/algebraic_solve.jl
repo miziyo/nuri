@@ -119,7 +119,12 @@ function factorize_network!(work, block, point)
     # 선형 모드 준비가 실패하면 이전 LU도 덮어썼을 수 있으므로 다시 준비한다.
     prepare_mode = block.linear || work.factorization_count == 0 || work.modes != work.factorized_modes
     if prepare_mode
-        work.reduction = prepare_dependent_states(work, block, point)
+        left_null = left_null_space(work.jacobian)
+        work.reduction = nothing
+        if size(left_null, 2) > 0
+            # 숨은 제약이 있는 회로망만 이 함수를 쓴다. `invokelatest`로 불러 처음 쓸 때만 번역한다.
+            work.reduction = Base.invokelatest(prepare_dependent_states, work, block, point, left_null)
+        end
     end
     if work.reduction === nothing
         copyto!(work.factorization.coefficients, work.jacobian)
@@ -187,8 +192,8 @@ function solve_network_once!(work::NetworkWorkspace, block, x, u, t)
     if work.cached && t == work.cache_time_s && x == work.cache_x && u == work.cache_u && work.modes == work.cache_modes
         return nothing
     end
-    if work.linearization.active
-        return solve_linearized_network!(work, block, x, u, t)
+    if work.linearization.active && solve_linearized_network!(work, block, x, u, t)
+        return nothing
     end
     work.cached = false
     # 실패하면 다음 시도가 발산한 값에서 시작하지 않도록 시작값을 되돌린다.
@@ -210,6 +215,8 @@ function solve_network_once!(work::NetworkWorkspace, block, x, u, t)
             # 줄인 식은 선형 회로망이면 한 번에, 비선형 회로망이면 Newton 반복으로 푼다.
             if block.linear
                 solve_dependent_states!(work, block, p, reduction)
+            elseif reduction isa VaryingConstraintReduction
+                Base.invokelatest(solve_varying_constraints!, work, block, p, reduction)
             else
                 solve_nonlinear_dependent_states!(work, block, p, reduction)
             end
