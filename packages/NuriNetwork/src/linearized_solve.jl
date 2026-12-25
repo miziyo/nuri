@@ -24,8 +24,11 @@ function solve_linearized_network!(work, block, x, u, t)
     group_limit_step!(block.groups, NetworkPoint(base.z, x, u, t), limited_step)
     base.ratio = 1.0
     for index in eachindex(limited_step)
-        if limited_step[index] != work.step[index]
-            base.ratio = min(base.ratio, abs(limited_step[index] / work.step[index]))
+        limited, wanted = abs(limited_step[index]), abs(work.step[index])
+        # 부품이 보정량을 z − (z − Δz)로 다시 계산하면 z의 반올림만큼 달라진다. 이것은 한도가 아니다.
+        rounding = 8 * eps(abs(base.z[index]) + wanted)
+        if 0.0 < limited < wanted - rounding
+            base.ratio = min(base.ratio, limited / wanted)
         end
     end
     work.z .= base.z .- base.ratio .* work.step
