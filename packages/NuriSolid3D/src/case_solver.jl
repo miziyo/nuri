@@ -378,14 +378,14 @@ end
 const REFINED_STEP_TOLERANCE_RATIO = 1e-5
 
 """
-    case_problem!(log, params, shape) -> (SolidProblem, Union{Nothing, StressRefinement}, Union{Nothing, SolidSolution}, Vector{SolidProblem})
+    case_problem!(log, params, shape, solver) -> (SolidProblem, Union{Nothing, StressRefinement}, Union{Nothing, SolidSolution}, Vector{SolidProblem})
 
 케이스의 문제, 요소를 나눈 기록, 마지막 격자의 선형 해 (나누지 않으면 `nothing`), 나누기 전 단계들의 문제 (성긴 것부터, 소성이 쓴다). `stress_refinement`가 켜져 있으면 `solve_stress_refined`로 요소를 나눈 격자를 쓰고 결과를 기록한다.
 `[mesh]`: `stress_tolerance` (최대 응력의 변화 한도, 기본 0.03), `max_refinements` (기본 4), `max_dofs` (기본 300000),
 `singular_distance` (응력이 무한대인 자리에서 뺄 거리, m 또는 `"auto"`, 기본 `"auto"`: `automatic_singular_distance`).
 `shape`는 defeaturing으로 지운 형상이다 (없으면 `nothing`).
 """
-function case_problem!(log::NuriCore.DecisionLog, params::AbstractDict, shape::Union{Nothing, Shape})
+function case_problem!(log::NuriCore.DecisionLog, params::AbstractDict, shape::Union{Nothing, Shape}, solver::AbstractLinearSolver)
     mesh_table = get(params, "mesh", Dict{String, Any}())
     if !wants_stress_refinement!(log, mesh_table)
         return solid_problem_from_params(params; log=log, shape=shape, allows_plasticity=true), nothing, nothing, SolidProblem[]
@@ -410,7 +410,7 @@ function case_problem!(log::NuriCore.DecisionLog, params::AbstractDict, shape::U
                                                 singular_distance_m=singular_distance_m,
                                                 tolerance=get(mesh_table, "stress_tolerance", 0.03),
                                                 max_refinements=get(mesh_table, "max_refinements", 4),
-                                                max_dofs=get(mesh_table, "max_dofs", 300_000))
+                                                max_dofs=get(mesh_table, "max_dofs", 300_000), solver=solver)
     changes = stress_changes(refinement.steps)
     push!(log, NuriCore.SettingDecision("mesh.stress_refinements", length(refinement.steps) - 1, :auto, refinement.reason;
                                         estimate=isempty(changes) ? nothing : abs(changes[end])))
@@ -442,7 +442,8 @@ function run_solid3d_static_case(case::NuriCore.Case)
     params = with_heat_case(case.params, log)
     plan = solid_defeaturing!(log, params)
     shape = plan !== nothing && plan.applied ? plan.shape : nothing
-    problem, refinement, linear_solution, coarser_problems = case_problem!(log, params, shape)
+    solver = MultifrontalLDLT()
+    problem, refinement, linear_solution, coarser_problems = case_problem!(log, params, shape, solver)
     analysis = get(params, "analysis", Dict{String, Any}())
     result = solve_static(problem; geometric_nonlinearity=get(analysis, "geometric_nonlinearity", "auto"),
                           tolerance=get(analysis, "nonlinearity_tolerance", 0.01),
@@ -450,7 +451,7 @@ function run_solid3d_static_case(case::NuriCore.Case)
                           buckling_mode_count=get(analysis, "buckling_mode_count", 1),
                           max_buckling_load_factor=get(analysis, "max_buckling_load_factor", BUCKLING_SEARCH_LIMIT), linear_solution=linear_solution,
                           load_factors=get(analysis, "load_factors", nothing), load_steps=get(analysis, "load_steps", nothing),
-                          coarser_problems=coarser_problems, exclusion=refinement === nothing ? nothing : refinement.exclusion, log=log)
+                          coarser_problems=coarser_problems, exclusion=refinement === nothing ? nothing : refinement.exclusion, solver=solver, log=log)
     output = get(params, "output", Dict{String, Any}())
     if haskey(output, "vtk")
         write_solid_vtk(output["vtk"], result.solution)

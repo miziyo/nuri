@@ -112,13 +112,17 @@ function linear_buckling(linear_solution::SolidSolution; mode_count::Integer=1, 
 end
 
 # B φ = μ K φ의 가장 큰 양의 μ를 많아야 `count`개 구한다 (큰 것부터). `negligible`보다 작은 μ는 없는 것으로 보고,
-# 0이면 가장 큰 |μ|의 `NEGLIGIBLE_BUCKLING_RATIO`배를 쓴다. K는 양의 정부호, B는 대칭이다. 두 행렬은 자리가 같다.
+# 0이면 가장 큰 |μ|의 `NEGLIGIBLE_BUCKLING_RATIO`배를 쓴다. `negligible`을 주면 그보다 큰 μ가 있다는 것을 부르는 쪽이 이미 확인했다고 본다. K는 양의 정부호, B는 대칭이다. 두 행렬은 자리가 같다.
 function largest_positive_eigenpairs(solver::AbstractLinearSolver, stiffness::SparseMatrixCSC, load_matrix::SparseMatrixCSC, count::Integer;
                                      negligible::Real, tolerance::Real, max_iterations::Integer)
     N = size(stiffness, 1)
     factorization = factorize_stiffness(solver, stiffness)
     compact_load = dropzeros(load_matrix)
-    apply_operator(block) = solve_factored(factorization, compact_load * block)
+    # K⁻¹ B V와 그것의 K배인 B V. 0이 아닌 자리가 K는 B의 아홉 배라서 K를 다시 곱하지 않는다.
+    function apply_operator(block)
+        products = compact_load * block
+        return solve_factored(factorization, products), products
+    end
 
     start_count = 0
     function start_block()
@@ -131,15 +135,16 @@ function largest_positive_eigenpairs(solver::AbstractLinearSolver, stiffness::Sp
     count_above(limit) = negative_pivot_count(factorize_stiffness(solver, shifted_matrix(stiffness, load_matrix, -1 / limit)))
 
     basis, stiffness_basis, images = zeros(N, 0), zeros(N, 0), zeros(N, 0)
-    block = start_block()
-    counted = false
+    block, products = start_block()
+    counted = negligible > 0
     for iteration in 1:max_iterations
-        block, stiffness_block = orthonormal_block(block, basis, stiffness_basis, stiffness)
+        block, stiffness_block = orthonormal_block(block, basis, stiffness_basis, stiffness, products)
         closed = isempty(block)
         if !closed
             basis = hcat(basis, block)
             stiffness_basis = hcat(stiffness_basis, stiffness_block)
-            images = hcat(images, apply_operator(block))
+            image, products = apply_operator(block)
+            images = hcat(images, image)
         elseif isempty(basis)
             return EigenPairs(Float64[], zeros(N, 0), iteration)
         end
@@ -164,13 +169,13 @@ function largest_positive_eigenpairs(solver::AbstractLinearSolver, stiffness::Sp
             if missing_count == 0 || size(basis, 2) >= N
                 return EigenPairs(values[found], basis * combination[:, found], iteration)
             end
-            block = start_block()
+            block, products = start_block()
             continue
         end
         block = images[:, (end - size(block, 2) + 1):end]
         kept = checked + 2 * EIGEN_BLOCK_SIZE
         if size(basis, 2) >= 2 * kept + 4 * EIGEN_BLOCK_SIZE
-            block, _ = orthonormal_block(block, basis, stiffness_basis, stiffness)
+            block, products = orthonormal_block(block, basis, stiffness_basis, stiffness, products)
             basis = basis * combination[:, 1:kept]
             stiffness_basis = stiffness_basis * combination[:, 1:kept]
             images = images * combination[:, 1:kept]
