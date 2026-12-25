@@ -2,6 +2,7 @@
 
 import { isAssemblyShape } from './conditions.js';
 import { call } from './operations.js';
+import { partMaterialWithCurve } from './yielding.js';
 
 const samePair = (one, other) => one.length === 2 && [one, [one[1], one[0]]].some(([a, b]) => a === other[0] && b === other[1]);
 
@@ -80,8 +81,9 @@ export class ContactParts {
   partEntry(data, name) { return (data?.part ?? []).find(({ name: given, solid }) => (given ?? (Number.isInteger(solid) ? this.names[solid - 1] : solid)) === name); }
 
   // material이 null이면 모든 부품의 재질을 쓴다.
-  setMaterial(name, material) {
+  setMaterial(name, chosen) {
     return this.app.case.edit((data) => {
+      const material = chosen && partMaterialWithCurve(data.material, chosen);
       const entry = this.partEntry(data, name), place = `part[${(data.part ?? []).indexOf(entry) + 1}]`;
       if (!entry) return material ? [{ append: 'part', value: { solid: name, material } }] : [];
       if (material) return [{ set: `${place}.material`, value: material }];

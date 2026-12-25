@@ -19,7 +19,7 @@ const QUANTITY_TEXTS = { max_von_mises: '최대 응력 (von Mises)', max_displac
   max_peak_von_mises: '일정한 응력 + 흔들리는 응력의 3σ, 최대', max_rms_von_mises: '흔들리는 응력의 1σ, 최대', peak_point_steady_von_mises: '그 자리의 일정한 응력', max_rms_displacement: '변위의 1σ, 최대', peaks_per_second: '1초에 나오는 응력의 봉우리', base_rms_acceleration: '바닥 가속도의 1σ',
   max_contact_pressure: '최대 접촉 압력', max_pressure_drop: '가장 큰 압력 강하', max_pressure_drop_time: '압력 강하가 가장 큰 때', max_speed: '가장 빠른 속도', max_speed_time: '속도가 가장 빠른 때' };
 // 접촉 해석에서 부품이나 맞닿은 쌍마다 나오는 값: <부품>_<값>, <부품>-<부품>_<값>.
-const PART_TEXTS = { max_von_mises: '최대 응력', combined_max_von_mises: '일정한 하중과 흔들림을 합친 최대 응력', max_peak_von_mises: '일정한 응력 + 흔들리는 응력의 3σ, 최대', max_rms_von_mises: '흔들리는 응력의 1σ, 최대', max_displacement: '최대 변위', contact_force: '미는 힘', contact_area: '눌린 넓이', mean_pressure: '평균 접촉 압력', max_pressure: '최대 접촉 압력', max_tension: '당기는 응력',
+const PART_TEXTS = { max_von_mises: '최대 응력', max_plastic_strain: '최대 영구 변형률', combined_max_von_mises: '일정한 하중과 흔들림을 합친 최대 응력', max_peak_von_mises: '일정한 응력 + 흔들리는 응력의 3σ, 최대', max_rms_von_mises: '흔들리는 응력의 1σ, 최대', max_displacement: '최대 변위', contact_force: '미는 힘', contact_area: '눌린 넓이', mean_pressure: '평균 접촉 압력', max_pressure: '최대 접촉 압력', max_tension: '당기는 응력',
   slipping_area: '미끄러진 넓이', max_slip: '가장 많이 미끄러진 길이', bolt_force: '볼트의 축력', rms_displacement: '변위의 1σ', rms_acceleration: '가속도의 1σ', bolt_shortening: '볼트를 조인 길이' };
 const PART_NAME = new RegExp(`^(.+?)_(${Object.keys(PART_TEXTS).join('|')})$`);
 const UNITS = { 'm²': ['mm²', 1e-6], m: ['mm', 1e-3], Pa: ['MPa', 1e6], 'm³/s': ['L/min', LITER_PER_MINUTE] };
@@ -46,7 +46,9 @@ const weak = (text) => make('p', { className: 'weak' }, text);
 
 // 영구 변형을 풀다가 부품이 무너지면 풀이가 이 글로 멈춘다 (NuriSolid3D의 solve_plastic). 어느 하중까지 버텼는지 알린다.
 function failureText(message) {
-  const [, factor] = message.match(/no equilibrium found beyond ([\d.e+-]+) of the load/) ?? [];
+  const [, factor, cause] = message.match(/no equilibrium found beyond ([\d.e+-]+) of the (load|bolt force|press fit)/) ?? [];
+  if (cause === 'bolt force') return `볼트를 정한 힘의 약 ${short(Number(factor), 3)}배까지만 조일 수 있고, 그 뒤에는 부품이 무너집니다. 조이는 힘을 줄이거나, 볼트를 굵게 하거나, 더 강한 재질을 고르십시오.`;
+  if (cause === 'press fit') return `정한 겹침의 약 ${short(Number(factor), 3)}배까지만 끼울 수 있고, 그 뒤에는 부품이 무너집니다. 겹침을 줄이거나, 부품을 두껍게 하거나, 더 강한 재질을 고르십시오.`;
   return factor ? `부품이 정한 하중의 약 ${short(Number(factor), 3)}배까지만 버티고 무너집니다. 하중을 줄이거나, 부품을 두껍게 하거나, 더 강한 재질을 고르십시오.` : message;
 }
 
@@ -71,7 +73,7 @@ const HIDDEN = ['max_divergence_1_per_s', 'time', 'step_count', 'response_change
 // 다른 자리에 이미 보이는 값 (진동수의 목록과 오차)은 값의 표에서 뺀다.
 const isListed = ({ name, value }) => !name.startsWith('frequency_') && !(name === 'rigid_mode_count' && value === 0) && !HIDDEN.includes(name) && !name.endsWith('_max_penetration');
 function valueText({ name, value: found, unit }) {
-  if (name === 'max_plastic_strain') return `${short(100 * found, 3)} %`;
+  if (name.endsWith('max_plastic_strain')) return `${short(100 * found, 3)} %`;
   const value = Array.isArray(found) ? Math.hypot(...found) : found; // 힘은 크기만 보인다.
   if (unit === 's' && typeof value === 'number') return timeText(value);
   if (unit === 'K' && typeof value === 'number') return temperatureText(value);
@@ -153,7 +155,7 @@ export function show(body, app) {
   const canDraw = () => (file.solver in FIELDS_OF && (file.solver !== 'flow3d' || isInternalFlow(app))) || (isVibration() && modes().length > 0);
   const hasCombined = () => result.quantities.some(({ name }) => name === 'combined_max_von_mises');
   const hasYielding = () => result.quantities.some(({ name }) => name === 'max_plastic_strain');
-  const fields = () => (hasCombined() ? LOADED_STRESS : hasYielding() ? YIELDED_STRESS : FIELDS_OF[file.solver]);
+  const fields = () => (hasCombined() ? LOADED_STRESS : hasYielding() ? [...YIELDED_STRESS, ...FIELDS_OF[file.solver].filter(([, name]) => name === 'contact_pressure')] : FIELDS_OF[file.solver]);
   const firstField = () => (isVibration() ? 'mode_1' : hasYielding() && !result.quantities.find(({ name }) => name === 'max_plastic_strain').value ? 'von_mises' : fields()[0][1]);
   const modes = () => result.quantities.filter((entry) => /^frequency_\d+$/.test(entry.name));
 
