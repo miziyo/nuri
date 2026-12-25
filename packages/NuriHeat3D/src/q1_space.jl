@@ -113,7 +113,7 @@ function Q1Space(shape::Shape, tree::Octree; subdivisions::Integer=1, aggregatio
     Threads.@threads for leaf_number in eachindex(leaves)
         key = leaves[leaf_number]
         leaf_quadratures[leaf_number] = element_quadrature(region, cell_lower_corner(tree, key), cell_size(tree, key);
-                                                           subdivisions=subdivisions, partitions=partitions)
+                                                           subdivisions=subdivisions, partitions=partitions, box_gauss=2)
     end
     for (leaf_number, key) in enumerate(leaves)
         h = cell_size(tree, key)

@@ -228,3 +228,70 @@ nodes = 61567
 points.end = { position = [0.057, 0.0, 0.0], ux = 0.00705262, uy = 0.00758431 }
 points.top = { position = [0.0, 0.055, 0.0], ux = -0.000328987, uy = 0.00124009 }
 sections.cut = { area = 0.000352491, normal_force = -38658.2, shear_force = 46400.1, torsion = 0.107788, bending = 1112.27 }
+
+[nafems_le11]
+change = 1.8e-03
+nodes = 121098
+points.A = { position = [1.0, 0.0, 0.0], zz = -1.05317e+08 }
+
+[notched_angle_bend]
+change = 4.6e-03
+nodes = 23218
+points.tip = { position = [0.01, 0.03, 0.005], ux = 1.53827e-06, uy = -6.55004e-07 }
+points.leg = { position = [0.005, 0.023, 0.005], mises = 2.78241e+07, xx = 2.89977e+07 }
+points.low = { position = [0.006, 0.016, 0.005], mises = 1.82792e+07, xx = 1.75129e+07 }
+points.neck = { position = [0.004, 0.01, 0.005], yy = 716863 }
+
+[thin_plate_pull]
+change = 3.3e-03
+nodes = 17124
+points.middle = { position = [0.005, 0.005, 0.00015], ux = 4.28469e-06, xx = 1.81751e+08, yy = 2.09139e+07 }
+points.near = { position = [0.008, 0.005, 0.00015], ux = 6.65161e-06, xx = 1.57025e+08 }
+points.side = { position = [0.005, 0.01, 0.00015], uy = -1.13718e-06, xx = 2.21244e+08 }
+
+[crane_truss]
+change = 0.0e+00
+nodes = 0
+points.loaded = { position = [4.0, 0.0, 0.0], ux = -1.64264e-05, uy = 0.000212214, uz = -0.00818763 }
+points.top = { position = [5.0, 1.0, 2.0], ux = 0.000407437, uy = 6.50213e-06, uz = -0.00791646 }
+
+[crane_frame]
+change = 2.7e-04
+nodes = 0
+points.loaded = { position = [4.0, 0.0, 0.0], ux = -1.66139e-05, uy = 0.000214125, uz = -0.00827101 }
+points.top = { position = [5.0, 1.0, 2.0], ux = 0.000411631, uy = 6.5892e-06, uz = -0.00799764 }
+
+[slender_beams]
+change = 1.2e-03
+nodes = 12496
+points.square_end = { position = [0.0, 0.0, 0.1], ux = 0.0024961, ry = 0.0374552, rz = 0.00115278 }
+points.round_end = { position = [0.0, 0.01, 0.1], ux = 0.00423882, ry = 0.0636071, rz = 0.00165586 }
+
+[wrinkled_sheet]
+change = 3.6e-02
+nodes = 0
+points.middle = { position = [0.1145, 0.1145, 0.0], ux = 0, uy = -0.0005, 1t_xx = 5.27733e+06, 1t_yy = 2.46007e+06, 1t_xy = -3.61377e+06 }
+points.low = { position = [0.1145, 0.05204545455, 0.0], ux = 3.14961e-05, uy = -0.000188381, 1t_xx = 3.65188e+06, 1t_yy = 722890, 1t_xy = -1.63811e+06 }
+points.high = { position = [0.05204545455, 0.1561363636, 0.0], ux = 2.36915e-05, uy = -0.00019113, 1t_xx = 5.25109e+06, 1t_yy = 2.44916e+06, 1t_xy = -3.59685e+06 }
+
+[crossed_tubes]
+change = 1.1e-02
+nodes = 0
+points.loaded = { position = [0.0, 0.076, 0.475], uy = -0.0137807 }
+points.touching = { position = [0.0, 0.026, 0.475], uy = -0.00393492 }
+points.middle = { position = [0.225, 0.076, 0.475], uy = -0.00273932 }
+
+[rc_wall_2d]
+change = 1.4e-03
+nodes = 0
+points.middle = { position = [2.05, 0.05, 0.0], uy = -0.000748513, 1t_xx = 3.54804e+06, 1t_yy = -1255.75, 1t_xy = 2472.59 }
+points.top = { position = [2.05, 1.95, 0.0], uy = -0.000792131, 1t_xx = -3.19361e+06, 1t_yy = -1.66216e+06, 1t_xy = 8580.4 }
+points.shear = { position = [0.75, 0.95, 0.0], ux = 2.18014e-06, uy = -0.000636703, 1t_xx = -208291, 1t_yy = -1.80961e+06, 1t_xy = -1.38575e+06 }
+points.leg = { position = [0.25, -1.05, 0.0], ux = -0.000113069, uy = -0.000197487, 1t_xx = 357.522, 1t_yy = -6.66644e+06, 1t_xy = -419338 }
+
+[rc_cantilever]
+change = 1.7e-02
+nodes = 0
+points.near = { position = [0.5, 0.5, 0.0], uz = -0.000248423, 2t_xx = 1.41563e+08, 3b_xx = -6.5145e+06 }
+points.quarter = { position = [2.5, 0.5, 0.0], uz = -0.00368291, 2t_xx = 8.7051e+07, 3b_xx = -4.13762e+06 }
+points.far = { position = [9.5, 0.5, 0.0], uz = -0.0305211 }

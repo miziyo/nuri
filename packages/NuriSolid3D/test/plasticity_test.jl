@@ -39,6 +39,21 @@
     end
 end
 
+@testset "대칭 텐서의 고윳값과 역행렬" begin
+    for tensor in ([2.0 0.3 -0.1; 0.3 1.0 0.2; -0.1 0.2 0.5], [1.0 0.0 0.0; 0.0 1.0 0.0; 0.0 0.0 1.0], [1.0 1e-9 0.0; 1e-9 1.0 -2e-9; 0.0 -2e-9 1.0], [3.0 0.0 0.0; 0.0 -1.0 2.0; 0.0 2.0 -1.0])
+        values, basis = NuriSolid3D.symmetric_eigen(NuriSolid3D.tensor3(tensor))
+        axes = NuriSolid3D.tensor_matrix(basis)
+        @test sort(collect(values)) ≈ eigvals(Symmetric(tensor)) rtol = 1e-14
+        @test norm(axes * Diagonal(collect(values)) * transpose(axes) - tensor) < 1e-14 * norm(tensor)
+        @test norm(transpose(axes) * axes - I) < 1e-14
+    end
+    @test any(isnan, NuriSolid3D.symmetric_eigen(NuriSolid3D.tensor3(fill(NaN, 3, 3)))[1])
+    deformation = [1.1 0.2 -0.1; 0.05 0.9 0.3; 0.0 -0.2 1.2]
+    volume_ratio, inverse = NuriSolid3D.determinant_and_inverse(NuriSolid3D.tensor3(deformation))
+    @test volume_ratio ≈ det(deformation) rtol = 1e-14
+    @test NuriSolid3D.tensor_matrix(inverse) ≈ inv(deformation) rtol = 1e-14
+end
+
 @testset "소성의 적분점: 가중치가 모두 양수" begin
     cylinder = Cylinder((0.5, 0.0, 0.0), (1.0, 0.0, 0.0), 0.05, 1.0)
     mesh = solid_mesh(cylinder, 0.04)

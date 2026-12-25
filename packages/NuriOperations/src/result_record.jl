@@ -133,6 +133,8 @@ function buckling_quantities(buckling)
     return JsonRecord[]
 end
 
+const PLASTIC_STRAIN_NOTE = "하중을 없애도 남는 변형률 (쌓인 값)"
+
 # 소성 해석이면 가장 큰 영구 변형률. 최대 응력에서 뺀 자리 (이론 응력이 무한대)는 여기서도 뺀다.
 function plastic_quantities(solution, refinement)
     if solution.history === nothing
@@ -140,7 +142,7 @@ function plastic_quantities(solution, refinement)
     end
     exclusion = refinement === nothing || isempty(refinement.exclusion.spots) ? nothing : refinement.exclusion
     strain, point = NuriSolid3D.largest_plastic_strain(solution, exclusion)
-    return [quantity("max_plastic_strain", strain, ""; location=point, note="하중을 없애도 남는 변형률 (쌓인 값)")]
+    return [quantity("max_plastic_strain", strain, ""; location=point, note=PLASTIC_STRAIN_NOTE)]
 end
 
 function static_stress_quantities(solution, refinement)
@@ -288,6 +290,9 @@ function result_quantities(result::NuriSolid3D.ContactCaseResult)
     found = overall_contact_quantities(result)
     for (part, part_solution, stress) in zip(solution.parts, solution.solutions, result.stresses)
         push!(found, displacement_quantity("$(part.name)_max_displacement", part_solution), contact_stress_quantity("$(part.name)_max_von_mises", stress))
+        if part_solution.history !== nothing
+            push!(found, quantity("$(part.name)_max_plastic_strain", stress.plastic_strain, ""; location=stress.plastic_point, note=PLASTIC_STRAIN_NOTE))
+        end
     end
     append!(found, excluded_quantities([NuriSolid3D.ExcludedStress("$(part.name): $(spot.description)", spot.stress_pa, spot.point)
                                         for (part, stress) in zip(solution.parts, result.stresses) for spot in stress.exclusion.spots]))
@@ -338,12 +343,16 @@ function contact_stress_quantity(name, stress::NuriSolid3D.PartStress)
     return quantity(name, stress.stress_pa, "Pa"; location=stress.point, note=note)
 end
 
-# 모든 부품에서 가장 큰 변위, 응력, 접촉 압력.
+# 모든 부품에서 가장 큰 변위, 응력, 소성 변형률, 접촉 압력.
 function overall_contact_quantities(result::NuriSolid3D.ContactCaseResult)
     solution = result.solution
     displacement_m, displacement_point = argmax(first, NuriSolid3D.max_displacement.(solution.solutions))
     found = [quantity("max_displacement", displacement_m, "m"; location=displacement_point),
              contact_stress_quantity("max_von_mises", argmax(stress -> stress.stress_pa, result.stresses))]
+    if any(part_solution -> part_solution.history !== nothing, solution.solutions)
+        highest = argmax(stress -> stress.plastic_strain, result.stresses)
+        push!(found, quantity("max_plastic_strain", highest.plastic_strain, ""; location=highest.plastic_point, note=PLASTIC_STRAIN_NOTE))
+    end
     pressed = filter(contact -> contact.max_pressure_pa > 0, solution.contacts)
     if !isempty(pressed)
         contact = argmax(contact -> contact.max_pressure_pa, pressed)

@@ -204,7 +204,7 @@ end
 # 조립품에서 요소를 나누지 않은 부품에 적는 이유.
 function unrefined_part_reason(change, tolerance)
     text = "요소를 $(SIZE_CHECK_RATIO)배 크게 하면 최대 응력이 $(solid_percent_text(change)) 바뀜"
-    return change <= tolerance ? "$(text). 한도 ($(solid_percent_text(tolerance))) 안이라 나누지 않음" :
+    return change <= tolerance ? "$(text). 한도 ($(solid_percent_text(tolerance))) 안이고, 더 나누면 자유도가 많이 늘어서 나누지 않음" :
            "$(text). 최대에 가까운 응력이 부품에 넓게 퍼져 있어서, 나눠도 요소만 많아지고 답은 거의 그대로라 나누지 않음"
 end
 

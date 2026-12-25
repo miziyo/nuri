@@ -8,17 +8,23 @@ const TOUCHING_EDGE_RATIO = 0.1
 """
     PartStress
 
-부품 하나의 최대 von Mises 응력.
+부품 하나의 최대 von Mises 응력과 소성 변형률.
 - `stress_pa`, `point`: 뺀 자리 밖의 최대 응력과 그 자리.
 - `coarse_pa`: 요소가 큰 해에서 같은 자리를 빼고 잰 값.
 - `exclusion`: 뺀 자리 (`spots`가 비어 있으면 빼지 않음).
+- `plastic_strain`, `plastic_point`, `coarse_plastic_strain`: 같은 자리를 빼고 잰 가장 큰 누적 소성 변형률, 그 자리, 요소가 큰 해의 값. 탄성 부품이면 0이다.
 """
 struct PartStress
     stress_pa::Float64
     point::Point3
     coarse_pa::Float64
     exclusion::StressExclusion
+    plastic_strain::Float64
+    plastic_point::Point3
+    coarse_plastic_strain::Float64
 end
+
+PartStress(stress_pa, point, coarse_pa, exclusion) = PartStress(stress_pa, point, coarse_pa, exclusion, 0.0, (0.0, 0.0, 0.0), 0.0)
 
 # 응력이 무한대일 수 있는 자리 한 가지. `is_always`면 응력이 정해졌는지와 무관하게 뺀다 (모서리의 응력은 언제나 무한대다).
 struct SingularPlace
@@ -84,7 +90,8 @@ function part_stress(coarse::SolidSolution, fine::SolidSolution, places, exclusi
         end
         (stress_pa, point), (coarse_pa, coarse_point) = next_fine, next_coarse
     end
-    return PartStress(stress_pa, point, coarse_pa, exclusion)
+    plastic_strain, plastic_point = largest_plastic_strain(fine, exclusion)
+    return PartStress(stress_pa, point, coarse_pa, exclusion, plastic_strain, plastic_point, largest_plastic_strain(coarse, exclusion)[1])
 end
 
 function push_place!(exclusion::StressExclusion, place::SingularPlace, spot::ExcludedStress)
@@ -159,4 +166,14 @@ end
 function part_stress_changes(stresses::Vector{PartStress})
     largest_pa = maximum(stress -> stress.stress_pa, stresses)
     return [largest_pa > 0 ? abs(stress.stress_pa - stress.coarse_pa) / largest_pa : 0.0 for stress in stresses]
+end
+
+# 두 격자의 최대 소성 변형률의 차이 / (소성 변형률 + 항복할 때의 탄성 변형률). `plastic_change`와 같은 비율이다. 탄성 부품이면 0이다.
+function plastic_strain_change(part::SolidPart, stress::PartStress)
+    curve = part.problem.yield_curve
+    if curve === nothing
+        return 0.0
+    end
+    yield_strain = curve.stresses_pa[1] / part.problem.material.youngs_modulus_pa
+    return abs(stress.coarse_plastic_strain - stress.plastic_strain) / (stress.plastic_strain + yield_strain)
 end
