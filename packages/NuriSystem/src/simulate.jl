@@ -101,8 +101,8 @@ end
 
 struct SystemRHS{KernelGroups}
     system::BlockSystem
-    groups::Vector{Union{Int, AlgebraicLoop}}
-    rhs_groups::Vector{Union{Int, AlgebraicLoop}}
+    groups::Vector{Union{Int, AlgebraicLoop, StateOutputs}}
+    rhs_groups::Vector{Union{Int, AlgebraicLoop, StateOutputs}}
     ranges::Vector{UnitRange{Int}}
     input_sources::Vector{Vector{Tuple{Int, Int}}}
     y::Vector{Vector{Float64}}
@@ -137,15 +137,25 @@ function (context::SystemRHS)(dx, state, t)
     return nothing
 end
 
+function NuriODE.start_linearization!(context::SystemRHS)
+    for (block, internal_state) in zip(context.system.blocks, context.internal_states)
+        start_block_linearization!(internal_state, block)
+    end
+    return nothing
+end
+
+NuriODE.finish_linearization!(context::SystemRHS) = foreach(finish_block_linearization!, context.internal_states)
+
 group_has_consumer(i::Int, has_consumer) = has_consumer[i]
+group_has_consumer(::StateOutputs, has_consumer) = true
 group_has_consumer(loop::AlgebraicLoop, has_consumer) = any(i -> has_consumer[i], loop.blocks)
 
 function prepare_simulation(system)
     # 단일 블록 번호와 루프의 포트 목록을 한 번 준비해 모든 시간 단계에서 사용한다.
-    groups = Union{Int, AlgebraicLoop}[]
+    groups = Union{Int, AlgebraicLoop, StateOutputs}[]
     for group in evaluation_groups(system)
         if is_algebraic_loop(system, group)
-            push!(groups, AlgebraicLoop(system, group))
+            append!(groups, split_loop(system, group))
         else
             push!(groups, only(group))
         end

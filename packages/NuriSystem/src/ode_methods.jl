@@ -1,6 +1,7 @@
 # 고정 시간 간격으로 상미분방정식의 다음 상태를 계산한다.
 # 입출력은 각 함수에 명시한 SI 단위를 사용한다.
 
+import NuriODE
 using NuriODE: ODEMethod
 
 """

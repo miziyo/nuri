@@ -810,3 +810,17 @@ end
     end
     return nothing
 end
+
+# 체적 부품의 출력 2번부터는 상태 (p, T, x_w)의 값이다. 1번 (응결수)만 유량에 달린다.
+const MoistAirVolumeComponent = Union{ConstantVolumeChamberMA, PipeMA, MechanicalConverterMA}
+
+state_output_range(component::MoistAirVolumeComponent) = 2:component_outputs(component)
+
+function state_component_outputs!(y, component::MoistAirVolumeComponent, view, point, mode)
+    values = moist_air_volume_outputs(component.air, 0.0, state(point, view, 1), state(point, view, 2),
+        state(point, view, 3))
+    for k in state_output_range(component)
+        y[view.outputs[k]] = values[k]
+    end
+    return nothing
+end

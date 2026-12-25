@@ -1048,6 +1048,19 @@ function filtered_component_from_params(params; mixture=requests_moist_air_mixtu
     return FilteredInputs(component, params["input_filter"])
 end
 
+# input_nodes와 output_nodes는 신호 번호의 차례로 적은 절점 이름이다. 빈 이름은 절점이 아니라 블록의 신호로 남는다.
+const SIGNAL_NODE_KEYS = ("input_nodes", "output_nodes")
+without_signal_nodes(params) = filter(entry -> first(entry) ∉ SIGNAL_NODE_KEYS, params)
+
+function signal_node_entries(params, key)
+    names = get(params, key, String[])
+    if !isa(names, AbstractVector) || !all(name -> name isa String, names)
+        throw(ArgumentError("$key must be an array of node names"))
+    end
+    ports = findall(!isempty, names)
+    return ports, names[ports]
+end
+
 function physical_network_from_params(params)
     validate_case_keys(params, (:name, :type, :component, :linear_solver))
     linear_solver = get(params, "linear_solver", "auto")
@@ -1069,8 +1082,13 @@ function physical_network_from_params(params)
             if !all(node -> node isa String, nodes)
                 throw(ArgumentError("nodes must contain names"))
             end
-            component = filtered_component_from_params(component_params; mixture)
-            add_component!(network, name, component, nodes...)
+            component = filtered_component_from_params(without_signal_nodes(component_params); mixture)
+            input_ports, input_nodes = signal_node_entries(component_params, "input_nodes")
+            output_ports, output_nodes = signal_node_entries(component_params, "output_nodes")
+            if !isempty(input_ports) || !isempty(output_ports)
+                component = SignalPorts(component, input_ports, output_ports)
+            end
+            add_component!(network, name, component, nodes..., input_nodes..., output_nodes...)
         catch error
             if error isa ArgumentError
                 throw(ArgumentError("block $block_name component $name: $(error.msg)"))

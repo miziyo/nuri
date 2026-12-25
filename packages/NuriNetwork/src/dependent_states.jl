@@ -704,7 +704,7 @@ function solve_nonlinear_dependent_states!(work, block, point, reduction)
         scale = group_step_scale(block.groups, point, step) *
             cycle_step_scale!(work.previous_step, step, iteration)
         work.z .-= scale .* step
-        if is_newton_finished(work.z, step, scale, last_step)
+        if is_newton_finished(work.z, step, scale, last_step) || is_newton_stalled(work.z, step, iteration)
             return nothing
         end
         last_step = scale == 1.0 ? maximum(abs, step; init=0.0) : Inf

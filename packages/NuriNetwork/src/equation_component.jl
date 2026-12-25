@@ -35,6 +35,11 @@ const EQUATION_PORT_KINDS = Dict(
         (MixtureAirWater, "x_w", "mdot_w", MOIST_AIR_WATER_SUFFIX),
         (MixtureAirTraceGas, "x_g", "mdot_g", MOIST_AIR_TRACE_GAS_SUFFIX),
         (MixtureAirDroplets, "r_d", "mdot_d", MOIST_AIR_DROPLET_SUFFIX)),
+    # 습기와 미량 기체를 더하고 빼는 원천 포트 (S). 압력이 없다.
+    "moist_air_mixture_source" => ((MixtureSourceEnergy, "T", "Phi", ""),
+        (MixtureSourceWater, "x_w", "mdot_w", MOIST_AIR_WATER_SUFFIX),
+        (MixtureSourceTraceGas, "x_g", "mdot_g", MOIST_AIR_TRACE_GAS_SUFFIX),
+        (MixtureSourceDroplets, "r_d", "mdot_d", MOIST_AIR_DROPLET_SUFFIX)),
     "signal_in" => ((PhysicalSignal, "", "", ""),),
     "signal_out" => ((PhysicalSignal, "", "", ""),),
 )

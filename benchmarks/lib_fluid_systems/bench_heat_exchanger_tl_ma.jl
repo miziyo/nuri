@@ -17,16 +17,15 @@ include(joinpath(@__DIR__, "heat_exchanger_fixtures.jl"))
 const WATER = air_free_water()
 const AIR = NuriNetwork.DEFAULT_MOIST_AIR
 
-# 상대 오차 한계 (측정 최대의 약 2배). 측정 (2026-12-23):
-# - 마른 행 Q: 2.8e-3 (m2x0.3). 명목 1.2e-3. 원인: E-NTU 분모의 작은 열용량 바닥값 c0 (Simscape 맞춤값 0.45 W/K,
-#   식 미확인, Nuri 0.20 W/K)과 교차류 ε 차이 (4.6e-4~9.5e-4, 원인 미확인).
-# - 젖은 행 Q: 2.8e-2 (cond_RH2=0.9_m2x0.3), 응결 W: 3.2e-2. 원인: 등가 열용량 c_eq 정의 미확인.
+# 상대 오차 한계. 측정 (2026-12-25, 식을 고친 뒤, docs/reports/256):
+# - 마른 행 Q: 9.4e-4 (교차류 ε의 차이, 원인 미확인).
+# - 젖은 행 Q: 1.2e-2 (cond_RH2=0.9_m2x0.3), 응결 W: 1.4e-2. 원인: 등가 비열의 정확한 식을 모른다.
 # - 압력 손실 (기록 입구·출구 평균 물성으로 블록 함수를 부름): 관·일반 형상 1.2e-4, 관 손실 계수 방식 1.2e-2,
-#   관군 Euler 1.8e-3, 관군 Martin 5.4e-2 (Simscape는 VDI 꼴의 2배에 Re에 따라 4~6% 더 큼, 원인 미확인).
-const DRY_LIMIT = 6e-3
-const WET_HEAT_LIMIT = 6e-2
-const CONDENSATION_LIMIT = 6e-2
-const PRESSURE_LIMITS = Dict(:exact => 1e-3, :loss_coefficient => 2.5e-2, :euler => 4e-3, :martin => 1e-1)
+#   관군 Euler 1.8e-3, 관군 Martin 6.3e-3.
+const DRY_LIMIT = 1.5e-3
+const WET_HEAT_LIMIT = 1.6e-2
+const CONDENSATION_LIMIT = 2e-2
+const PRESSURE_LIMITS = Dict(:exact => 1e-3, :loss_coefficient => 2.5e-2, :euler => 4e-3, :martin => 8e-3)
 
 function csv_records()
     path = joinpath(dirname(@__DIR__), "data", "simscape_lib_fluid_systems_508d_hx_tlma.csv")

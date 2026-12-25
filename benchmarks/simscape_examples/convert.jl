@@ -22,6 +22,7 @@ mutable struct CaseBuilder
     vectors::Dict{Tuple{String, String}, Int}           # 원소마다 따로 내보내는 벡터 출력 (블록 경로, 포트) => 원소 수
     library::SscLibrary                                 # 예제가 직접 만든 부품과 라이브러리 부품의 파일
     inline_signals::Bool                                # 신호 블록과 센서를 회로망 안의 식 부품으로 만들지
+    wire_signals::Bool                                  # Nuri 부품의 신호도 회로망 안의 신호 절점에 이을지
 end
 
 function CaseBuilder(netlist; inline_signals=false)
@@ -30,7 +31,7 @@ function CaseBuilder(netlist; inline_signals=false)
     libraries = split(get(ENV, "SIMSCAPE_LIBRARY", ""), ':'; keepempty=false)
     library = SscLibrary([joinpath(netlist.folder, "ssc"); libraries; neighbors])
     inline = inline_signals || any(is_custom_block, values(netlist.blocks))
-    return CaseBuilder(netlist, Dict(), [], [], Dict(), Dict(), [], Dict(), Dict(), library, inline)
+    return CaseBuilder(netlist, Dict(), [], [], Dict(), Dict(), [], Dict(), Dict(), library, inline, inline_signals)
 end
 
 title(block) = last(split(block.library, r"(?<!/)/(?!/)"))
@@ -127,6 +128,7 @@ function place_components(builder, groups, columns)
             throw(UnsupportedBlock(path, "예제 자체 부품"))
         end
     end
+    wire_signal_nodes!(builder, groups, placed)
     append!(placed, signal_sources!(builder, groups, placed))
     return placed
 end
@@ -254,7 +256,8 @@ end
 function build_networks!(builder, groups, placed, columns)
     islands = NodeGroups(Dict{String, String}())
     for component in placed
-        roots = [group_root(groups, node) for node in component.nodes if group_root(groups, node) != "ground"]
+        signal_nodes = [node for key in ("input_nodes", "output_nodes") for node in get(component.params, key, String[]) if !isempty(node)]
+        roots = [group_root(groups, node) for node in [component.nodes; signal_nodes] if group_root(groups, node) != "ground"]
         for node in roots[2:end]
             join_nodes!(islands, roots[1], node)
         end
@@ -269,7 +272,8 @@ function build_networks!(builder, groups, placed, columns)
     end
     for component in placed
         roots = [group_root(groups, node) for node in component.nodes]
-        network = network_of(filter(!=("ground"), roots))
+        signal_nodes = filter(!isempty, get(component.params, "output_nodes", String[]))
+        network = network_of(filter(!=("ground"), [roots; group_root.(Ref(groups), signal_nodes)]))
         entry = merge(component.params, Dict("name" => safe_name(builder, component.path), "nodes" => roots))
         push!(get!(builder.components, network, []), entry)
         first_output = get(output_counts, network, 0)
@@ -281,7 +285,7 @@ function build_networks!(builder, groups, placed, columns)
         for (index, node) in component.inputs
             push!(pending_inputs, (network, first_input + index, node, component.path))
         end
-        input_counts[network] = first_input + length(component.shape.inputs)
+        input_counts[network] = first_input + length(component.shape.inputs) - count(!isempty, get(component.params, "input_nodes", String[]))
     end
     probe_custom_parts!(builder, placed, columns)
     for ((root, _), (type, params, entries)) in sort!(collect(probe_nodes(groups, placed, columns)); by=first)
@@ -510,8 +514,20 @@ function physical_signal!(builder, block)
         grids = dimensions == 1 ? ["x"] : ["x$i" for i in 1:dimensions]
         options = scattered ? ("extrap_method",) : ("interp_method", "extrap_method")
         values = case_value(value("f"), :f)
+        coordinates = [vec(value(grid)) for grid in grids]
+        if scattered
+            # 삼각형을 나누는 결과는 좌표의 단위에 따라 다르다. Simscape는 블록에 적은 단위로 나눈다.
+            for (k, grid) in enumerate(grids)
+                unit = match(r"\[([^\[\]]*)\]$", block.parameters[grid])
+                scale = unit === nothing ? 1.0 : unit_factor(unit[1])
+                if scale != 1
+                    from[k] = signal_block!(builder, "$name $grid", "gain", [from[k]]; k=1 / scale)
+                    coordinates[k] = coordinates[k] ./ scale
+                end
+            end
+        end
         signal_block!(builder, name, (scattered ? "ps_scattered_lookup_table_" : "ps_lookup_table_") * "$(dimensions)d", from;
-            f=values, (Symbol(grid) => vec(value(grid)) for grid in grids)...,
+            f=values, (Symbol(grid) => coordinate for (grid, coordinate) in zip(grids, coordinates))...,
             (Symbol(option) => table_option(value(option)) for option in options)...)
     else
         throw(UnsupportedBlock(block.path, "옮기지 않은 물리 신호 블록 $kind"))
@@ -562,6 +578,7 @@ function build_case(netlist, columns, first_values=Float64[]; inline_signals=fal
     # 고정점이 없는 물체의 위치는 질량에서 0으로 시작한다. Nuri는 먼저 나온 마디를 0으로 둔다.
     sort!(placed; by=component -> !startswith(component.params["type"], "mass"))
     set_initial_lengths!(builder, groups, placed)
+    set_initial_speeds!(builder, groups, placed)
     adopt_first_values!(builder, placed, Dict(zip(columns, first_values)))
     attach_domain_properties!(groups, placed)
     inputs = build_networks!(builder, groups, placed, columns)

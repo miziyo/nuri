@@ -81,6 +81,9 @@ function compare_columns(reference, result, probes)
     return sort!(errors; by=smooth_relative, rev=true)
 end
 
+# 표의 짧은 봉우리를 건너뛰는 모델의 가장 긴 걸음 [s]. Simscape는 표의 꺾임을 사건으로 찾는다.
+const MAXIMUM_STEPS_S = Dict("ConfiguringAngleDependentBrakeIrregularity" => 2e-3)
+
 const INPUT_FILTER_SHARE = 1e-6
 
 # 신호를 받고 모드가 없는 원천에 입력 필터를 넣는다.
@@ -95,11 +98,19 @@ function filter_inputs!(case, warnings, time_constant_s)
 end
 
 # 변수의 크기가 기본 절대 허용 오차 1e-8보다 작은 예제. 전기화학 전지의 물질량은 1e-10 mol까지 줄어든다.
-const SMALL_QUANTITY_TOLERANCES = Dict("BatteryCellWithCustomElectrochemicalDomain" => 1e-11)
+const SMALL_QUANTITY_TOLERANCES = Dict("BatteryCellWithCustomElectrochemicalDomain" => 1e-11,
+    "AircraftEnvironmentalControlSystem" => 1e-9)
 
 # 기본 상대 허용 오차 1e-8로는 유량이 0에 가까운 조임을 지날 때 걸음이 1 ns 밑으로 줄어 끝나지 않는 예제.
 # 1e-7과 1e-6의 답이 서로 1e-6 안에서 같다.
-const LOOSER_TOLERANCES = Dict("EngineCoolingSystem" => 1e-7)
+# 항공기 공조는 거꾸로 줄여야 한다. 1e-8에서는 물의 양이 2.3e-4 다르고 1e-9에서는 5.2e-5 다르다.
+const RELATIVE_TOLERANCES = Dict("EngineCoolingSystem" => 1e-7, "AircraftEnvironmentalControlSystem" => 1e-9)
+
+# 신호를 처음부터 회로와 함께 푸는 예제. 회로에서 나온 신호가 같은 회로로 돌아온다.
+# HydraulicFluidWarmingDueToLosses: 시작 순간의 식에 답이 둘 있다 (감압 밸브 앞의 압력 0.2 MPa와 1.06 MPa).
+# 신호를 따로 풀면 Simscape와 다른 답에서 시작해 압력이 21 % 다르다. 나머지는 신호를 따로 풀면 매우 느리다.
+const JOINT_SIGNAL_EXAMPLES = ("HydraulicFluidWarmingDueToLosses", "PEMElectrolysisSystem", "PEMFuelCellSystem",
+    "VehicleHVACSystem", "AircraftEnvironmentalControlSystem")
 
 """
     run_example(folder; relative_tolerance=1e-8, absolute_tolerance=1e-8) -> NamedTuple
@@ -108,11 +119,12 @@ const LOOSER_TOLERANCES = Dict("EngineCoolingSystem" => 1e-7)
 """
 function run_example(folder; relative_tolerance=nothing, absolute_tolerance=nothing, case_path=nothing, inline_signals=false)
     netlist = read_netlist(folder)
-    relative_tolerance = something(relative_tolerance, get(LOOSER_TOLERANCES, netlist.model, 1e-8))
+    inline_signals = inline_signals || netlist.model in JOINT_SIGNAL_EXAMPLES
+    relative_tolerance = something(relative_tolerance, get(RELATIVE_TOLERANCES, netlist.model, 1e-8))
     absolute_tolerance = something(absolute_tolerance, get(SMALL_QUANTITY_TOLERANCES, netlist.model, 1e-8))
     reference = read_reference(joinpath(folder, "$(netlist.model).ref.csv"))
     builder = build_case(netlist, reference.names, reference.values[1, :]; inline_signals)
-    maximum_step = something(tryparse(Float64, netlist.settings["MaxStep"]), Inf)
+    maximum_step = min(something(tryparse(Float64, netlist.settings["MaxStep"]), Inf), get(MAXIMUM_STEPS_S, netlist.model, Inf))
     case = case_dictionary(builder; t_end=reference.times[end] - reference.times[1], n_steps=length(reference.times) - 1,
         relative_tolerance, absolute_tolerance, maximum_step)
     if any(block -> startswith(get(block.parameters, "DoDC", "off"), "on"), values(netlist.blocks))
@@ -124,7 +136,7 @@ function run_example(folder; relative_tolerance=nothing, absolute_tolerance=noth
     result = try
         NuriCore.run_case(NuriCore.load_case(path))
     catch error
-        if !builder.inline_signals && contains(sprint(showerror, error), "algebraic loop")
+        if !inline_signals && contains(sprint(showerror, error), "algebraic loop")
             # 회로에서 나온 신호가 신호 블록을 지나 같은 회로로 돌아온다. 신호까지 회로망 안에서 한 번에 푼다.
             return run_example(folder; relative_tolerance, absolute_tolerance, case_path, inline_signals=true)
         elseif !isa(error, ArgumentError) || !contains(error.msg, "set input_filter")

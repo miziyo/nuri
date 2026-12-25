@@ -18,29 +18,27 @@ using Test
 include(joinpath(@__DIR__, "heat_exchanger_fixtures.jl"))
 const R134A = two_phase_predefined_fluid(:r134a)
 const WATER = air_free_water()
-const MAXIMUM_TIME_S = 3000.0
+# 정상 상태까지 푸는 시간 [s]. 2상 유량이 0.01 kg/s인 판 블록은 액체로 차는 데만 약 4000 s가 걸린다.
+const TUBE_TIME_S = 3000.0
+const PLATE_TIME_S = 2e4
 
-# 상대 오차 한계 (측정 2026-12-24, docs/reports/508e-condenser-evaporator.md 표의 약 1.5배).
-# 2P-G: 36행 최대 3.6e-3. 2상 0.01 kg/s 행 (m2Px0.1)은 2.3e-2: 기록 상태로 식을 부르면 2.3e-3이라 열 식이 아니라
-# 포트 역류 섞임 (포트 면적 0.01 m²의 역류 문턱 ≈ 13.7 g/s > 10 g/s) 차이다 (System-Level 2P의 남은 문제와 같다).
-# TL-2P: 33행 최대 4.5e-3 (증기 영역 행이 고르게 +0.4 %, 2상 영역 행 1.5e-4). 2상 유량이 작은 행은 2P-G와 같은
-# 포트 역류 섞임 차이 (0.01 kg/s 4.2e-2, 0.03 kg/s 7.5e-3, 0.05 kg/s 6.3e-3). 열액체 관군 행은 2.4e-2
-# (기록 상태로 식을 불러도 같다, 원인 미확인).
-const STEADY_LIMIT = 5e-3
-const LOW_FLOW_LIMIT = 3.5e-2
+# 상대 오차 한계. 측정 (2026-12-25, 식을 고친 뒤, docs/reports/256-condenser-evaporator-accuracy.md).
+# 관 블록의 2상 0.01 kg/s 행 (m2Px0.1)은 1.3e-2~2.7e-2다. 기록 상태로 식을 부르면 2.3e-3 안이다. 2상 포트의 압력 손실이
+# 0.001 Pa쯤이라 적분 허용 오차 안의 압력 흔들림이 B 포트 유량을 흔들고, 역류 섞임이 커진다.
+# 2P-G: 그 밖의 35행 최대 1.5e-3 (reverse_G), 대부분 4.2e-4 (교차류 ε의 차이).
+const STEADY_LIMIT = 2.5e-3
+const LOW_FLOW_LIMIT = 3e-2
 const LOW_FLOW_TAGS = ("m2Px0.1",)
-const TL2P_LIMITS = Dict("m2Px0.1" => 6e-2, "m2Px0.3" => 1.1e-2, "m2Px0.5" => 1e-2, "TL_across_tube_bank" => 3.5e-2)
-const TL2P_LIMIT = 7e-3
-# 2P-MA: 마른 행 37행 중 최대 4.7e-3, 2상 0.01 kg/s 2.2e-2 (포트 역류 섞임). 젖은 증발 행 (evap_…)은 Nuri가 고르게
-# 0.8~1.4 % 크다 (기록 상태로 식을 불러도 같다, 습윤 등가 비열 c_eq 정의 미확인).
-const MA_LIMITS = Dict("m2Px0.1" => 3.5e-2)
-const MA_LIMIT = 7e-3
-const MA_WET_LIMIT = 2e-2
-# Plate TL-2P: 27행 최대 1.84e-2 (응축 명목 1.56e-2, 증발 명목 8.8e-3). 2상 유량이 작은 행은 차이가 크다
-# (0.05 kg/s 3.0e-2, 0.03 kg/s 5.0e-2, 0.01 kg/s 0.25). Simscape 영역 열이 ṁ Δh보다 2상 쪽 포트 에너지와 전도만큼 커서다
-# (보고서 Plate 절).
-const PLATE_LIMITS = Dict("m2Px0.5" => 4.5e-2, "m2Px0.3" => 7.5e-2, "m2Px0.1" => 0.35)
-const PLATE_LIMIT = 2.8e-2
+# TL-2P: 그 밖의 35행 최대 8.7e-4 (교차류 ε의 차이).
+const TL2P_LIMITS = Dict("m2Px0.1" => 3.5e-2)
+const TL2P_LIMIT = 1.5e-3
+# 2P-MA: 그 밖의 마른 행 최대 9.4e-4, 젖은 증발 행 (evap_…) 8.2e-3 (등가 비열의 정확한 식을 모른다).
+const MA_LIMITS = Dict("m2Px0.1" => 2e-2)
+const MA_LIMIT = 1.5e-3
+const MA_WET_LIMIT = 1.2e-2
+# Plate TL-2P: 29행 최대 2.6e-3, 물 0.05 kg/s 행 1.1e-2 (증기 영역 길이의 규칙을 모른다).
+const PLATE_LIMITS = Dict("mTLx0.1" => 1.5e-2)
+const PLATE_LIMIT = 4e-3
 # 2P-MA에서 뺀 행: Simscape 내장 습공기 표 행 (Nuri 표와 다름), 과냉 증발 행 (PC 풀이 시간 제한 900 s에 걸려
 # 정상 상태가 아님, 기록 2P 유량 A 0.1, B 0.96 kg/s).
 const MA_SKIPPED_TAGS = ("simscape_default_table_nominal", "evap_in2P_sub5K")
@@ -188,8 +186,8 @@ function add_other_side!(network, record, side, kind)
     elseif kind == "2pg"
         add_component!(network, "ra$side", ReservoirG(; pressure_spec=:specified,
             reservoir_pressure_Pa=inlet_pressure, reservoir_temperature_K=temperature, area_m2=100), "s$side")
-        add_component!(network, "src$side", FlowRateSourceG(; source_type=:constant, mass_flow_kg_s=abs(mass_flow),
-            area_A_m2=100, area_B_m2=100), "s$side", inlet_node)
+        add_component!(network, "src$side", FlowRateSourceG(; source_type=:constant, power_spec=:none,
+            mass_flow_kg_s=abs(mass_flow), area_A_m2=100, area_B_m2=100), "s$side", inlet_node)
         add_component!(network, "rb$side", ReservoirG(; pressure_spec=:specified,
             reservoir_pressure_Pa=outlet_pressure, reservoir_temperature_K=temperature, area_m2=100), outlet_node)
         return nothing
@@ -240,7 +238,7 @@ function steady_heat(record, keywords, kind)
     # 포트 유량을 크게 흔든다. 1e-7이면 걸음이 1e-8 s로, 1e-5여도 0.01 kg/s 행 3000 s가 수십 분 걸린다.
     # 1e-3과 1e-5의 정상 Q 차이는 7e-4 안이다 (보고서 표).
     result = simulate(system, BDF(; relative_tolerance=1e-3, absolute_tolerance=1e-4);
-        t_end=min(record["stop_time"], MAXIMUM_TIME_S), n_steps=50)
+        t_end=kind == "plate_tl2p" ? PLATE_TIME_S : TUBE_TIME_S, n_steps=50)
     return result.outputs["net"][2, end]
 end
 

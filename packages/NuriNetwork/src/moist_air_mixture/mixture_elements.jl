@@ -106,6 +106,69 @@ function initial_internals(component::MixtureComponent{LocalRestrictionMA})
     return [mixture_two_port_start(air); air.atmospheric_pressure_Pa; temperature_K; temperature_K; temperature_K]
 end
 
+# 두 포트의 시작 압력이 두 배 넘게 다르면 (예: 고압 탱크의 감압 밸브) 거의 닫힌 채 막힌 유동에서 시작한다.
+# 유량 0과 1기압에서 시작하면 Newton의 첫 걸음에서 유량의 방향이 뒤집히고 압력이 음수로 간다.
+const CHOKED_START_PRESSURE_RATIO = 0.55
+const CHOKED_START_AREA_SHARE = 1e-4
+
+function refine_starts!(z, component::MixtureComponent{LocalRestrictionMA}, view, point, mode)
+    base = component.base
+    pressures = (across(point, view, 1), across(point, view, 6))
+    high, low = maximum(pressures), minimum(pressures)
+    if low <= 0 || high < 2 * low
+        return nothing
+    end
+    upstream = pressures[1] == high ? 1 : 2
+    temperature_K = across(point, view, mixture_port(upstream, 2))
+    fractions = node_fractions(point, view, upstream)
+    area_m2 = base.variable_area ? restriction_start_area(base) : base.restriction_area_m2
+    # 막힌 유동의 어림: ṁ = C_d S p √(γ/(R T)) (2/(γ + 1))^((γ + 1)/(2 (γ − 1))), γ = 1.4.
+    flow_kg_s = 0.58 * base.discharge_coefficient * area_m2 * high *
+        sqrt(1.4 / (moist_air_gas_constant(component.air, fractions) * temperature_K))
+    starts = zeros(component_internals(component))
+    starts[1] = upstream == 1 ? flow_kg_s : -flow_kg_s
+    # 부품 안의 전엔탈피, 조성, 온도는 고압 쪽 포트의 값에서 시작한다.
+    starts[6] = moist_air_enthalpy(component.air, temperature_K, fractions)
+    starts[7:9] .= fractions
+    starts[10] = CHOKED_START_PRESSURE_RATIO * high
+    starts[11:13] .= temperature_K
+    z[view.internals] .= solve_internal_starts(component, [across(point, view, port) for port in 1:10], starts, [area_m2])
+    return nothing
+end
+
+restriction_start_area(base) = max(base.minimum_area_m2, CHOKED_START_AREA_SHARE * base.maximum_area_m2)
+
+# 포트의 값과 입력을 고정하고 부품의 내부 식만 Newton으로 푼 내부 미지수. 수렴하지 않으면 starts를 그대로 돌려준다.
+function solve_internal_starts(component, port_values, starts, inputs)
+    ports = length(port_values)
+    unknowns = ports + length(starts)
+    rows = ports+1:unknowns
+    view = LocalView(collect(1:ports), rows, 1:0, eachindex(inputs), 1:0, 1:0)
+    z = [port_values; starts]
+    point = NetworkPoint(z, Float64[], inputs, 0.0)
+    residual, jacobian, step = zeros(unknowns), zeros(unknowns, unknowns), zeros(unknowns)
+    for _ in 1:50
+        fill!(residual, 0.0)
+        fill!(jacobian, 0.0)
+        evaluate!(residual, jacobian, component, view, point, 0)
+        if !all(isfinite, residual) || !all(isfinite, jacobian)
+            return starts
+        end
+        factorization = NuriCore.LUFactorization(jacobian[rows, rows], zeros(Int, length(starts)))
+        if !NuriCore.try_factorize_lu!(factorization.coefficients, factorization.permutation, Val(false))
+            return starts
+        end
+        step[rows] .= NuriCore.lu_solve(factorization, residual[rows])
+        limit_newton_step!(component, view, point, step)
+        scale = newton_step_scale(component, view, point, step)
+        z .-= scale .* step
+        if scale == 1.0 && all(k -> abs(step[k]) <= 1e-9 * max(1e-6, abs(z[k])), rows)
+            return z[rows]
+        end
+    end
+    return starts
+end
+
 function limit_newton_step!(component::MixtureComponent{LocalRestrictionMA}, view, p, step)
     clip_mixture_port_steps!(step, view, 2)
     clip_mixture_inner_steps!(step, component.air, view, 6)
@@ -115,9 +178,18 @@ function limit_newton_step!(component::MixtureComponent{LocalRestrictionMA}, vie
     return nothing
 end
 
-newton_step_scale(component::MixtureComponent{LocalRestrictionMA}, view, p, step) =
-    restriction_step_scale(component.base, component.air, view, p, step,
+# 조임의 규칙에 더해 두 포트의 압력도 한 걸음에 80 %까지만 줄인다.
+function newton_step_scale(component::MixtureComponent{LocalRestrictionMA}, view, p, step)
+    scale = restriction_step_scale(component.base, component.air, view, p, step,
         (internal(p, view, 7), internal(p, view, 8), internal(p, view, 9)), 10, 11)
+    for k in 1:2
+        node = port_node(view, mixture_port(k, 1))
+        if node != 0 && p.z[node] > 0 && scale * step[node] > 0.8 * p.z[node]
+            scale = 0.8 * p.z[node] / step[node]
+        end
+    end
+    return scale
+end
 
 function evaluate!(residual, jacobian, component::MixtureComponent{LocalRestrictionMA}, view, point, mode)
     air = component.air

@@ -104,6 +104,14 @@ F = 0을 처음 풀 때 포트 위치량의 시작값을 포트 순서로 반환
 initial_across(::Component) = ()
 
 """
+    refine_starts!(z, component, view, point, mode)
+
+Newton의 처음 시작값 z를 포트의 시작값에 맞게 고친다. 신호를 내보내는 부품은 신호 절점의 값을 그 점의 출력으로 바꾸고,
+국부 조임은 두 포트의 압력 차에 맞는 유량을 넣는다. 기본 동작은 없다.
+"""
+refine_starts!(z, ::Component, view, point, mode) = nothing
+
+"""
     component_inputs(component)
 
 부품 식 F(z;x,u,t) = 0에 사용하는 입력 u의 개수를 반환한다.
@@ -202,6 +210,21 @@ state_derivatives!(dx, ::Component, view, p, mode) = nothing
 점 p = (z,x,u,t)에서 y = h(z,x,u,t)를 부품의 출력 위치에 쓴다.
 """
 component_outputs!(y, ::Component, view, p, mode) = nothing
+
+"""
+    state_output_range(component) -> UnitRange
+
+부품의 출력 가운데 대수 미지수와 입력 없이 상태만으로 정해지는 것의 번호다 (예: 체적의 압력과 온도).
+이 출력만 거쳐 돌아오는 신호는 대수 고리로 풀지 않는다. 기본값은 빈 범위다.
+"""
+state_output_range(::Component) = 1:0
+
+"""
+    state_component_outputs!(y, component, view, p, mode)
+
+`state_output_range(component)`의 출력만 쓴다. p에서는 상태만 읽는다.
+"""
+state_component_outputs!(y, ::Component, view, p, mode) = nothing
 
 """
     guards!(g, component, view, p, mode)

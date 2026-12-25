@@ -45,8 +45,8 @@
 | 도는 영역의 혼합기 (OpenFOAM 튜토리얼 mixerVessel2D) | 42분 (칸 1 mm). OpenFOAM은 28,080칸으로 약 5분, 거기서 이어 푼 112,320칸이 약 15분. 모두 스레드 1개, 다른 계산과 함께 돌린 값이다 | 위와 같다 | 고칠 것 | 195i |
 | 1D PID 제어 예제 | Simscape의 2.7~4.1배 (같은 PC, 작업 054) | 밀집 풀이 회로망은 입력이 있으면 출력이 입력에 바로 의존한다고 본다. 그래서 필요 없는 반복을 한다. 희소 풀이로 바꾸면 9.4 ms가 1.25 ms가 된다 | 고칠 것. 2026-12-24에도 코드가 같다 | `problems/054` 0.16 |
 | 1D 전동기 열 예제 | Simscape의 1.1~2.3배 (작업 054) | 반복 표 신호의 꺾인 점마다 적분을 다시 시작한다. 손실을 상수로 두면 22 ms가 1.5 ms가 된다 | 고칠 것. 그 뒤 다시 재지 않음 | `problems/054` 0.17 |
-| Simscape 예제, 끝나지 않는 것 4개 (GammaStirlingEngine, TwoPhaseFluidRefrigeration, VehicleHVACSystem, AircraftEnvironmentalControlSystem) | GammaStirlingEngine은 280초, TwoPhaseFluidRefrigeration은 200초, 나머지 둘은 약 30분 안에 끝나지 않아 멈췄다. Simscape의 시간은 재지 않았다 | | 원인 모름 | simscape-examples.md, 236 |
-| Simscape 예제, 1분 넘게 걸리는 것 | MedicalVentilatorWithLungModel 242 s (대부분 첫 번역 시간), PneumaticActuatorWithHumidity 약 130~154 s, EngineCoolingSystem 88 s, PneumaticActuationCircuit 88 s, BuildingVentilation 78 s. Simscape의 시간은 재지 않았다 | | 원인 모름 | 235, 236 |
+| Simscape 예제, 끝나지 않는 것 (GammaStirlingEngine) | 걸음이 약 1e-7 s로 작아 끝나지 않는다. Simscape의 시간은 재지 않았다 | | 원인 모름 | simscape-examples.md, 237 |
+| Simscape 예제, 1분 넘게 걸리는 것 (첫 번역 시간을 넣음) | PEMFuelCellSystem 2,625 s (44분), HydraulicFluidWarmingDueToLosses 295 s, AircraftEnvironmentalControlSystem 292 s, PEMElectrolysisSystem 264 s, MedicalVentilatorWithLungModel 264 s, PneumaticActuatorWithHumidity 약 140 s, EngineCoolingSystem 120 s, VehicleHVACSystem 107 s, PneumaticActuationCircuit 88 s, ConfiguringAngleDependentBrakeIrregularity 86 s, BuildingVentilation 78 s. Simscape의 시간은 재지 않았다 | | 원인 모름 | simscape-examples.md, 237 |
 | 1D, 표본 블록 (정한 간격마다 값을 읽는 블록)이 있는 회로 | 표본 간격 1 ms로 10초를 푸는 유압 예제가 약 30 s. Simscape의 시간은 재지 않았다 | 표본마다 적분을 다시 시작한다 | 고칠 것 | 235 |
 | 다이오드 회로 `c21_shockley` | Simscape 시간의 1.10배 (같은 정확도에서 가장 나쁜 점) | 기록 단계의 보간 | 받아들임 | `tasks/050b` |
 
@@ -145,15 +145,14 @@
 | System-Level 열교환기 (2상), 기본 포트 | 명목 0.04~0.09%, 2P-TL만 0.77%. 명목 밖 0.95% (2P-2P), 1.9% (2P-MA), 2.0% (2P-G), 3.3% (2P-TL). 작업 255 앞에는 응축이 명목에서 10~33% 달랐다 | 큰 원인 (구간 사이의 역류 섞임)은 고쳤다. 2P-TL의 나머지는 모름 | 많이 줄임. 고칠 것 | 508e, 255 |
 | System-Level 열교환기 (2상), 작은 포트 | 명목 0.04% 안. 명목 밖 4.4% (2P-2P), 1.4% (2P-TL). 전에는 26%, 9.2%였다 | 모름 | 많이 줄임. 고칠 것 | 508e, 255 |
 | System-Level 열교환기 (2상), Simscape의 답이 정상에 닿지 않은 행 | 최대 43% (2P-2P, 작은 포트). 물을 응결하는 2P-MA (공기 303 K)는 30.6% | 기록의 끝에서도 Simscape의 값이 크게 변한다. 정답이 정해지지 않았다 | 판정에서 따로 본다 | 255 |
-| Condenser Evaporator (2P-G, TL-2P), 2상 유량이 작은 행 | 0.01 kg/s에서 2.3e-2, 4.2e-2. TL-2P 0.03~0.05 kg/s에서 7.5e-3 안 | 포트에서 거꾸로 섞이는 흐름 | 고칠 것 | docs/reports/508e-condenser-evaporator.md |
-| Condenser Evaporator (2P-G, TL-2P), 증기 영역 | Nuri가 0.25%, 0.4% 크다 | 비열을 평균하는 방식이 다르다고 본다 | 고칠 것 | docs/reports/508e-condenser-evaporator.md |
-| Condenser Evaporator (TL-2P), 열액체 관군 | 2.4e-2 | | 원인 모름 | docs/reports/508e-condenser-evaporator.md |
-| Condenser Evaporator (2P-MA) | 마른 공기 4.7e-3 안, 젖은 공기 0.8~1.4% 큼, 2상 유량이 작은 행 2.2e-2. 2행은 Simscape가 정상에 닿지 못해 뺌 | 마른 행과 작은 유량은 위와 같음. 젖은 행은 모름 | 원인 모름 | docs/reports/508e-condenser-evaporator.md |
-| Plate Condenser Evaporator (TL-2P) | 27행은 1.84e-2 안 (명목은 응축 1.56e-2, 증발 8.8e-3). 2상 유량 0.05, 0.03, 0.01 kg/s에서 3.0e-2, 5.0e-2, 0.25 | 2상 포트의 에너지와 전도를 다르게 세는 것으로 본다. 고치는 방법은 모름 | 고칠 것 | docs/reports/508e-condenser-evaporator.md |
+| Condenser Evaporator (2P-G, TL-2P, 2P-MA), 2상 유량이 작은 행 (0.01 kg/s) | 2.0e-2, 2.7e-2, 1.3e-2. 기록의 상태로 식만 셈하면 2.3e-3 안 | 2상 포트의 압력 손실이 약 0.001 Pa라 적분의 허용 오차가 포트의 유량을 흔든다. 허용 오차를 1e-5로 줄이면 수십 분 걸린다 | 받아들임 | 256 |
+| Condenser Evaporator (2P-G, TL-2P), 나머지 행 | 1.5e-3 (대부분 4.2e-4), 8.7e-4. 열액체 관군은 2.4e-2에서 4.8e-4가 됐다 | 교차류의 ε이 Simscape에서 교과서 식보다 4~9e-4 작다 | 받아들임 | 256 |
+| Condenser Evaporator (2P-MA) | 마른 공기 9.4e-4, 젖은 공기 8.2e-3. 2행은 Simscape가 정상에 닿지 못해 뺌 | 젖은 공기의 등가 비열이 1.7%까지 다르다. 정확한 식을 찾지 못했다 | 고칠 것 | 256 |
+| Plate Condenser Evaporator (TL-2P) | 2.6e-3 안, 물 0.05 kg/s 행만 1.1e-2. 증기 영역의 길이는 1~9% 길다 | 증기 영역에만 있는 규칙 하나를 모른다. 전에 25% 달랐던 행은 비교 계산을 3000초에 멈춘 탓이었다 (20000초까지 풀면 4.4e-4) | 고칠 것 | 256 |
 | System-Level 열교환기 (MA-MA, TL-MA) | 명목 밖 대부분 0.04% 안, 최대 0.44%. 응결 0.28% (Simscape 내장 표를 쓴 행은 1.04%). 전에는 응결이 5.3% 달랐다 | | 많이 줄임 | 508c, 255 |
 | System-Level 열교환기 (G-G, TL-TL), 명목 밖 | 유량이 명목의 15% 이상이면 대부분 0.01% 안, 최대 0.50%, 0.23%. 5~15%에서 0.14%, 1.25% | | 많이 줄임 | 508b, 255 |
 | System-Level 열교환기 (G-G, TL-TL), 유량이 명목의 1~3% | 11.5%, 6.3%. **TL-TL은 전보다 나빠졌다** (3.5% → 6.3%). G-G는 11%에서 거의 그대로다 | 원인 모름. 층류 바닥의 상수를 다른 행에 맞춰 바꾼 뒤에 커졌다 | 고칠 것 | 255 |
-| 열교환기 (TL-MA) | 열량 마른 벽 2.8e-3, 젖은 벽 2.8e-2, 응결 3.2e-2. 관군 (Martin 식)의 압력 강하 5.4e-2 | 일부 상수가 추정, 압력 강하는 모름 | 고칠 것 | `tasks/508d` |
+| 열교환기 (TL-MA) | 열량 마른 벽 9.4e-4, 젖은 벽 1.2e-2, 응결 1.4e-2. 관군 (Martin 식)의 압력 강하 6.3e-3 | 젖은 공기의 등가 비열은 위와 같다 | 많이 줄임. 고칠 것 | 508d, 256 |
 | 냉각탑 (TL-MA) | 열을 정해 주는 방식 4.0e-3, 포화 습도를 바꾼 행 2.2e-3, 나머지 5e-4 안 | 명목 유량을 정하는 법과 포화 습도의 쓰임을 모름 | 고칠 것 | `tasks/508d` |
 | T-Junction (MA), 1 kg/s | 압력 1.6%, 온도 1.05 K | | 원인 모름 | 1절, 509 |
 | Y-Junction (IL), Plate Heat Exchanger (TL-TL) | 1.8e-5, 1.8e-5 | | 받아들임 | `tasks/509`, `tasks/508c` |
@@ -198,11 +197,13 @@
 | 기어 변속기 C7 | 3.2e-5 | Simscape의 기본 안정화 강성. 강성을 키운 기록과는 4e-9 | 받아들임 | 219b |
 | Simple Gear BL8, 신호 지연 D3 | 9.7e-3, 3.5e-3 | Simscape 쪽의 오차. 독립 기준해와는 2e-9, 1.5e-8 | 받아들임 | 1절 |
 | Cam and Follower (AB-PB) | 토크의 부호가 반대 | Simscape의 일률이 맞지 않음 | 받아들임 (사용자 결정) | 1절 |
-| Simscape 예제, 조금 다른 것 (EngineCoolingSystem, WaterHammerEffect, MedicalVentilatorWithLungModel) | 1.3e-4, 2.6e-4, 6.4e-4 (한계 1e-4). 인공호흡기는 압축기가 켜지는 짧은 순간의 온도만 약 0.002 K 다르다 | 엔진 냉각은 정답 쪽의 허용 오차 1e-3 탓으로 보이지만 확인하지 않았다. 나머지 둘은 모름 | 원인 모름 | simscape-examples.md, 236 |
+| Simscape 예제, 조금 다른 것 (EngineCoolingSystem, WaterHammerEffect, MedicalVentilatorWithLungModel) | 1.3e-4, 2.1e-4, 6.4e-4 (한계 1e-4). 인공호흡기는 압축기가 켜지는 짧은 순간의 온도만 약 0.002 K 다르다 | 엔진 냉각은 정답 쪽의 허용 오차 1e-3 탓으로 보이지만 확인하지 않았다. 나머지 둘은 모름 | 원인 모름 | simscape-examples.md, 236 |
+| Simscape 예제, 연료 전지 (PEMFuelCellSystem) | 5.9e-3. 압축기 제어 신호의 2점만 다르다 | 모름 | 원인 모름 | 237 |
+| Simscape 예제, 흩어진 점의 압축기 지도 (CompressorMapWithScatteredLookup) | 3.6e-2. 401점 가운데 40점만 다르다 | 표의 점이 직사각형을 이루면 나누는 대각선이 둘이다. Simscape가 칸마다 고르는 규칙을 찾지 못했다 | 고칠 것 | 237 |
 | Simscape 예제, 시작 상태 (BandLimitedOpAmp, ConfiguringHardStopsPreloadedSpring, InterpretingAngleDiscsOnCompliantShaft) | 0.36, 1.0, 1.1 | 교류의 주기 정상 상태나 정한 힘과 토크에서 시작하지 못한다 | 고칠 것 | simscape-examples.md, 228 |
 | Simscape 예제, 미분 회로 (OpAmpCircuitDifferentiator) | 7.0 | 커패시터의 직렬 저항이 1e-6 Ω이라 상태의 작은 오차가 출력에서 커진다 | 고칠 것 | simscape-examples.md, 228 |
 | Simscape 예제, 철벽에 붙는 자석 (PermanentMagnetOnWall) | 0.92. 불안정한 평형에서 벗어나는 순간이 약 0.06초 다름. 자라는 비율은 같다 | 아주 작은 처음 차이가 순간을 정한다고 본다 | 받아들임 | simscape-examples.md, 228 |
-| Simscape 예제, 아직 풀지 못한 23개 | 비교하지 못함. 이 가운데 4개는 위의 끝나지 않는 예제다 | 실제 기체의 물성표, 대수 고리의 수렴, 종속 상태 등. 까닭마다의 이름은 `simscape-examples.md`에 있다 | 고칠 것 | simscape-examples.md, 236 |
+| Simscape 예제, 아직 풀지 못한 15개 | 비교하지 못함. 이 가운데 1개는 위의 끝나지 않는 예제다 | 종속 상태, 실제 기체의 물성표, 시작 순간의 2상 회로 등. 까닭마다의 이름은 `simscape-examples.md`에 있다 | 고칠 것 | simscape-examples.md, 237 |
 
 ## 1. 1D 블록
 
@@ -220,7 +221,7 @@
 
 끝난 1095개 가운데 **1067개를 Simscape와 직접 비교했고, 그 가운데 69개는 아직 다르다.** System-Level Heat Exchanger (TL-G)는 Simscape 기록이 없다. 나머지 28개에는 기준식이나 이미 맞춘 블록이 있다.
 
-**모델 전체의 비교 (작업 223, 228, 235, 236):** Simscape의 기본 예제 128개 가운데 97개가 맞고 (열마다 변화 폭의 1e-4 안), 8개는 풀리지만 다르고, 23개는 아직 풀지 못한다 ([표](simscape-examples.md)). 전압, 속도, 압력, 온도와 그래프의 신호를 견주었다. 부품 안의 전류와 힘은 아직 견주지 않았다.
+**모델 전체의 비교 (작업 223, 228, 235, 236, 237):** Simscape의 기본 예제 128개 가운데 103개가 맞고 (열마다 변화 폭의 1e-4 안), 10개는 풀리지만 다르고, 15개는 아직 풀지 못한다 ([표](simscape-examples.md)). 전압, 속도, 압력, 온도와 그래프의 신호를 견주었다. 부품 안의 전류와 힘은 아직 견주지 않았다.
 
 읽을 때 주의:
 
@@ -350,6 +351,7 @@
 | 자유 수면, 둑을 넘는 물 (195c, 195h) | 케이스의 물 넣는 높이가 틀려서 고침 (20 m → 그때의 수면까지). 기준: 튜토리얼의 OpenFOAM (k-ε, 1 m 칸) → 난류 모형을 끄고 칸을 반으로 줄인 OpenFOAM. 대류 식은 2차 상류 차분, 시간은 40초까지 | 둑 앞 0.1%, 둑 위 0.3% (한계 5%). 난류 모형을 켠 튜토리얼과의 비교는 아니다 |
 | 날개 airFoil2D (195i, 195j) | 첫 결과 (양력 +5.7%, 불합격) 뒤에 바꿈. 영역 210 → 446 m, 힘은 벽의 압력 → 상자의 운동량, 기준에 마찰을 더함, 대류 식 QUICK → 묶은 QUICK. 칸은 64 → 32 → 다시 64개 | 한계 그대로. 합격 (+4.4%, 한계 5%) |
 | 혼합기 mixerVessel2D (195i) | 토크를 벽의 힘 → 각운동량으로 잼. 기준 28,080칸 → 112,320칸. 날개와 방해판에 두께를 줌 (튜토리얼은 0) | 한계 10% 그대로. 두께가 0인 튜토리얼의 토크와는 비교하지 않았다 |
+| Plate Condenser Evaporator (TL-2P), 2상 0.01 kg/s 행 (256) | 비교 계산의 끝 시각 3000 → 20000초. 3000초에는 블록이 아직 액체로 다 차지 않았다 | 한계를 좁힘. 0.25 → 4.4e-4 |
 | 조립품의 불규칙한 진동, 봉우리 수 (239) | 비교하는 자리를 두 코드 각각의 최대 자리 → 같은 자리로 바꿈 (처음에 4.4% 달라 실패) | 한계 2% 그대로. +0.2% |
 | 조립품에서 최대 응력 근처의 요소를 나누기, 단위 시험 (240) | "두 격자가 같은 부품은 나누지 않는다" → "한 번은 나눠서 확인한다" | 더 엄격함 |
 | 껍질끼리의 접촉, crossed_tubes (197j) | 원본의 힘 5000 N → 500 N | 5000 N에서는 16% 다르다 (위의 목록) |
