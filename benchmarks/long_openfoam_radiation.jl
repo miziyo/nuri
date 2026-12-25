@@ -3,7 +3,7 @@
 # light: OpenFOAM이 구한 공기의 온도를 그대로 넣고 복사만 견준다. room: 흐름과 온도까지 모두 푼다.
 # room은 지금 불합격이다 (천장과 옆벽의 복사). Nuri의 공기가 1.6 K 더 뜨겁다. 고친 뒤에 확인하려고 남겼다 (보고서 137j).
 # light의 기준은 튜토리얼의 격자 (칸 약 0.1 m)를 열이 맞을 때까지 푼 OpenFOAM이다. 만드는 명령: benchmarks/openfoam/radiation_room.sh
-# room의 기준은 벽까지 가는 칸으로 푼 OpenFOAM이다. 만드는 명령: benchmarks/openfoam/radiation_room_fine.sh. 튜토리얼의 격자는 상자를 감싼 얇은 층을 풀지 못한다.
+# room은 튜토리얼의 격자와, 벽까지 가는 칸으로 푼 OpenFOAM 둘 다와 견준다. 가는 칸의 기준을 만드는 명령: benchmarks/openfoam/radiation_room_fine.sh. 튜토리얼의 격자는 상자를 감싼 얇은 층을 풀지 못한다.
 # 상자의 대류 열은 기준이 칸에 따라 10 % 다르므로 적기만 한다.
 module RadiationTutorialBenchmark
 
@@ -73,7 +73,10 @@ function compare_room()
         @printf("OPENFOAM room steady=%s balance=%.1f W seconds=%.0f\n", result.run_status.steady, report["heat_balance_W"], elapsed)
         # 뜨거운 공기 기둥이 계속 흔들려서 정상 판정은 받지 못한다. 대신 열의 균형을 본다.
         @test abs(report["heat_balance_W"]) <= 0.05 * report["box_heat_W"]
-        compare("room", NuriFlow3D.buoyant_solution(result.simulation), result.simulation.heat, "radiation_room_fine")
+        solution = NuriFlow3D.buoyant_solution(result.simulation)
+        @testset "$(label) 격자의 OpenFOAM" for (label, reference) in ("fine" => "radiation_room_fine", "tutorial" => "radiation_room")
+            compare("room ($(label))", solution, result.simulation.heat, reference)
+        end
     end
 end
 

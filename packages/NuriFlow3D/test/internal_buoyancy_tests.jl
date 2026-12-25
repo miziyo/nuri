@@ -69,6 +69,9 @@
         @test simulation.heat.wall_heights == fill(Inf, length(patches))
         heights = NuriFlow3D.wall_heights(simulation, plan.heat.boundaries, (-9.81, 0.0, 0.0))
         @test [unique(round.(heights[[patch.boundary == number for patch in patches]]; digits=9)) for number in 1:3] == [[1.0], [10.0], [10.0]]
+        # 중력이 아주 조금 기울어도 길이는 바닥의 길이다. 0에 가까워지면 열이 끝없이 커진다.
+        tilted = NuriFlow3D.wall_heights(simulation, plan.heat.boundaries, (-1e-6, -9.81, 0.0))
+        @test all(≈(10.0), tilted[[patch.boundary == 2 for patch in patches]])
         area(number) = sum(patch.area_m2 for patch in patches if patch.boundary == number)
         # 상자가 칸이나 삼각형의 경계와 맞지 않아도 넓이가 정확하다.
         @test [area(1), area(2), area(3)] ≈ [1.0, 99.0, 100.0]

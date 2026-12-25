@@ -190,25 +190,40 @@ film_thinning(expansion, reference_temperature, warmth) =
     is_ideal_gas(expansion, reference_temperature) ? 1 / max(1 + expansion * warmth, SMALLEST_SWELLING)^3 : 1.0
 const SMALLEST_SWELLING = 0.1   # 되풀이하는 도중의 지나친 온도에서 부호가 바뀌지 않게 막는다
 
-# 벽 조각마다 그 조각이 있는 면의 높이 (m): 중력 방향으로 잰 면의 길이. 조건의 상자가 있으면 상자 안의 길이다. 순서는 `HeatMesh`의 조각과 같다.
+# 벽 조각마다 유체가 벽을 따라 오르는 길이 (m): 벽에 나란한 중력의 방향으로 잰 면의 길이. 조건의 상자가 있으면 상자 안의 길이다.
+# 세운 벽에서는 면의 높이다. 조금만 기운 바닥에서도 바닥의 길이여서 0에 가까워지지 않는다. 순서는 `HeatMesh`의 조각과 같다.
 function wall_heights(simulation::InternalFlowSimulation, boundaries::Vector{HeatBoundary}, gravity::NTuple{3, Float64})
-    strength = norm3(gravity)
-    if strength == 0
-        return fill(Inf, sum(length(boundary_pieces(simulation, boundaries, boundary)) for boundary in boundaries; init=0))
-    end
     catalog = simulation.region.wall_region.catalog
-    up = scale3(gravity, -1 / strength)
     heights = Float64[]
     for boundary in boundaries, face in sort(unique(boundary.faces))
-        levels = [dot3(up, Tuple(Float64.(catalog.vertices[vertex]))) for (triangle, owner) in zip(catalog.triangles, catalog.triangle_face) if owner == face for vertex in triangle]
-        low, high = extrema(levels)
-        if boundary.within !== nothing
-            ends = map((a, b, slope) -> minmax(a * slope, b * slope), boundary.within[1], boundary.within[2], up)
-            low, high = max(low, sum(first, ends)), min(high, sum(last, ends))
+        corners = unique(Tuple(Float64.(catalog.vertices[vertex])) for (triangle, owner) in zip(catalog.triangles, catalog.triangle_face) if owner == face for vertex in triangle)
+        lengths = Dict{NTuple{3, Float64}, Float64}()   # 평평한 면에서는 방향이 하나다
+        for (_, area_vector, area) in boundary_pieces(simulation, boundaries, boundary, [face])
+            uphill = uphill_direction(scale3(area_vector, 1 / area), gravity)
+            push!(heights, get!(() -> length_along(uphill, corners, boundary.within), lengths, uphill))
         end
-        append!(heights, fill(high > low ? high - low : Inf, length(boundary_pieces(simulation, boundaries, boundary, [face]))))
     end
     return heights
+end
+
+# 벽에 나란한 중력의 단위 벡터 (소수 여섯째 자리까지). 벽이 수평이거나 중력이 없으면 0이다.
+function uphill_direction(normal::NTuple{3, Float64}, gravity::NTuple{3, Float64})
+    normal = scale3(normal, 1 / max(norm3(normal), floatmin()))
+    along = add3(gravity, scale3(normal, -dot3(gravity, normal)))
+    strength = norm3(along)
+    return strength <= 1e-9 * norm3(gravity) ? (0.0, 0.0, 0.0) : round.(scale3(along, 1 / strength); digits=6) .+ 0.0
+end
+
+function length_along(direction::NTuple{3, Float64}, corners, within)
+    if direction == (0.0, 0.0, 0.0)
+        return Inf
+    end
+    low, high = extrema(corner -> dot3(direction, corner), corners)
+    if within !== nothing
+        ends = map((a, b, slope) -> minmax(a * slope, b * slope), within[1], within[2], direction)
+        low, high = max(low, sum(first, ends)), min(high, sum(last, ends))
+    end
+    return high > low ? high - low : Inf
 end
 
 # 벽 온도와 흐름의 온도 차이 (K). 열유속이나 바깥 온도를 정한 벽에서는 막의 두께에 따라 달라진다.

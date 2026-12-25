@@ -71,7 +71,7 @@ function compare_cavity_experiment()
 end
 
 # 기판마다 두 면의 평균 온도 상승 (K). 기준은 벽까지 가는 칸으로 푼 OpenFOAM이다 (`openfoam/circuit_board.sh`).
-# 튜토리얼의 굵은 칸은 자연 대류의 얇은 층을 풀지 못한다. 그 값은 적기만 한다 (보고서 137j).
+# 튜토리얼의 굵은 칸은 자연 대류의 얇은 층을 풀지 못한다. 그 값과도 전처럼 견준다. 지금 불합격이다 (보고서 137j).
 const TUTORIAL_BOARD_RISES = [13.2, 63.9]
 
 function compare_board()
@@ -83,6 +83,9 @@ function compare_board()
                 TUTORIAL_BOARD_RISES, elapsed)
         @test result.run_status.steady
         @test all(abs.(rises ./ expected .- 1) .<= 0.10)
+        @testset "튜토리얼의 격자" begin
+            @test all(abs.(rises ./ TUTORIAL_BOARD_RISES .- 1) .<= 0.10)
+        end
     end
 end
 
