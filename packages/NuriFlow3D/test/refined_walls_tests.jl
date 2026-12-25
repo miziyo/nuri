@@ -110,8 +110,14 @@
     end
 
     @testset "곧은 관의 압력 강하" begin
-        status = run_until_steady!(simulation; end_time=1.0, steady_tolerance=1e-3)
+        # 벽에 거의 다 막힌 가는 칸은 큰 시간 단계에서 흔들린다. 처음부터 작은 단계로 풀면 걸음이 3분의 1로 준다.
+        status = run_until_steady!(simulation; end_time=1.0, steady_tolerance=1e-3, cfl=1.25)
         @test status.steady
+        # 정상 판정은 가는 칸에서만 변하는 속도도 본다. 가는 단계는 한 걸음에 짧은 시간을 간다.
+        before = [copy(velocity) for (velocity, _) in NuriFlow3D.marched_velocities(simulation)]
+        @test NuriFlow3D.velocity_change_rate(simulation, before, 0.5) == 0
+        before[end][first(levels[end].cuts.faces[1]), 1] += 1e-3
+        @test NuriFlow3D.velocity_change_rate(simulation, before, 0.5) ≈ 1e-3 / (0.5 * levels[end].refined.time_share)
         @test port_flow_rate(simulation, 1) ≈ -port_flow_rate(simulation, 2) rtol = 1e-3
         uniform = InternalFlowSimulation(region, diameter / 16; turbulence=true, settings...)
         run_until_steady!(uniform; end_time=1.0, steady_tolerance=1e-3)
@@ -223,6 +229,8 @@
         @test_throws ArgumentError WallRefinement(; levels=0)
         @test_throws ArgumentError InternalFlowSimulation(region, diameter / 8; refinement=WallRefinement(), settings...)
         @test_throws ArgumentError refined_pipe(8, WallRefinement(; levels=1, faces=[2]))
+        zone = TiltedPorousZone((0.01, -0.005, -0.005), (0.02, 0.005, 0.005), (1e6, 1e6, 1e6))
+        @test_throws "porous" NuriFlow3D.add_porosity!(simulation, [zone])
         case = Dict{String, Any}("wall_refinement" => Dict{String, Any}("level" => 1))
         @test_throws ArgumentError NuriFlow3D.wall_refinement_from_table(pipe, case["wall_refinement"])
         refinement = NuriFlow3D.wall_refinement_from_table(pipe, Dict{String, Any}("levels" => 3, "boxes" => [Dict("lower" => [0, 0, 0], "upper" => [1, 2, 3])]))

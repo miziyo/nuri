@@ -223,6 +223,10 @@ function update_refined_viscosity!(simulation::InternalFlowSimulation, model::Tu
     return model
 end
 
+# 굵은 칸의 평균만 보면 가는 칸에서 아직 변하는 흐름을 놓친다. 그래서 정상 판정은 모든 단계의 속도를 본다.
+marched_velocities(simulation::InternalFlowSimulation) =
+    [(level.u, is_refined(level) ? level.refined.time_share : 1.0) for level in flow_levels(simulation)]
+
 """
     level_at(simulation, point) -> InternalFlowSimulation
 

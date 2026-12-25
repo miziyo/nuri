@@ -1353,6 +1353,16 @@ function run_until_steady!(simulation::AbstractInternalFlow; end_time::Real, ste
     end
 end
 
+# 함께 전진하는 속도들과, 저마다 한 걸음에 가는 시간의 비율
+marched_velocities(simulation::AbstractInternalFlow) = [(simulation.u, 1.0)]
+
+# 앞의 속도 `snapshots`에서 `elapsed` (s) 동안 변한 빠르기의 최댓값 (m/s²)
+function velocity_change_rate(simulation::AbstractInternalFlow, snapshots, elapsed::Real)
+    return maximum(zip(marched_velocities(simulation), snapshots)) do ((velocity, share), snapshot)
+        maximum(index -> abs(velocity[index] - snapshot[index]), eachindex(snapshot)) / (share * elapsed)
+    end
+end
+
 function march_to_steady!(simulation::AbstractInternalFlow, end_time::Float64, steady_tolerance::Float64, check_every::Integer,
                           accelerate::Bool, confirm::Bool, monitor)
     if !all(opening -> is_steady_signal(opening.port.time_factor), simulation.openings)
@@ -1368,7 +1378,7 @@ function march_to_steady!(simulation::AbstractInternalFlow, end_time::Float64, s
     residual = Inf
     start_time = counted_time = simulation.time
     while counted_time < end_time * (1 - 1e-12)
-        snapshot = copy(simulation.u)
+        snapshots = [copy(velocity) for (velocity, _) in marched_velocities(simulation)]
         snapshot_time = simulation.time
         if mixer !== nothing
             mixer.start = flow_state(simulation, mixer.speed)
@@ -1384,8 +1394,7 @@ function march_to_steady!(simulation::AbstractInternalFlow, end_time::Float64, s
                 end
             end
         end
-        residual = maximum(index -> abs(simulation.u[index] - snapshot[index]), eachindex(snapshot)) /
-                   (simulation.time - snapshot_time) / rate_scale
+        residual = velocity_change_rate(simulation, snapshots, simulation.time - snapshot_time) / rate_scale
         residual = max(residual, heat_change_rate(simulation) / (rate_scale / U))
         if monitor !== nothing
             monitor(simulation, residual)
