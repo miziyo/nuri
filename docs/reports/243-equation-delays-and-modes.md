@@ -26,7 +26,9 @@
 
 ## 테스트 결과
 
-@TESTS@
+- NuriNetwork (라이브러리 폴더 4개 포함), NuriSystem, NuriDiagram, NuriMultibody의 시험과 정리 규칙을 모두 통과했다.
+- 전에 맞던 예제를 모두 다시 풀었다. 나빠진 예제는 없다.
+- `packages/NuriDiagram/test/catalog_tests.jl`의 목록에 `gas_properties_g`의 `gas_spec`을 더했다. 준완전 기체와 실제 기체는 표를 함께 적어야 한다. 표가 없으면 오류를 낸다.
 
 | 새로 맞은 예제 | 가장 큰 차이 | 걸린 시간 |
 |---|---|---|

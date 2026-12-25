@@ -7,7 +7,7 @@
 - **상태에 따라 바뀌는 숨은 제약** (`packages/NuriNetwork/src/varying_constraints.jl`): 캠이 질량을 직접 밀면 v = Y′(θ) ω다.
   계수 Y′가 각도에 따라 바뀐다. 전에는 제약의 계수가 일정한 회로만 풀었다. 이제 제약의 조합 W(x)를 Newton 반복마다 다시 구하고
   dg/dt = W(x)ᵀ (∂F/∂x ẋ + ∂F/∂t) = 0을 푼다. 벗어난 크기는 0.1초의 시간 상수로 되돌린다 (Baumgarte 안정화).
-  계수가 일정한 회로는 전과 같은 빠른 방법으로 푼다.
+  계수가 일정한 회로는 전과 같은 빠른 방법으로 푼다. `ROADMAP.md`의 개선 목록 ⑦ (캠으로 관성과 종동절 질량을 직접 묶는 것)이 이것으로 풀린다.
 - **일정한 입력** (`FixedInputs`, `packages/NuriNetwork/src/fixed_inputs.jl`): 부품에 `input_values = [...]`를 적으면 입력 신호 대신
   그 값 (SI)을 쓴다. 신호가 움직임을 바로 정하는 회로는 신호의 시간 미분이 필요하다. 값이 일정하면 미분이 0이라 풀린다.
 - **상태만 있는 비선형 제약식** (`packages/NuriNetwork/src/equation_constraints.jl`): 식 부품의 x² + y² = l² 같은 식을 대수 미지수가
@@ -26,6 +26,7 @@
 
 - 예제 128개: 맞음 108, 다름 12, 못 풂 8 (전에는 103, 10, 15). 전에 맞던 103개는 모두 그대로 맞는다.
 - NuriNetwork (라이브러리 폴더 4개 포함), NuriSystem, NuriDiagram, NuriMultibody의 시험과 정리 규칙을 모두 통과했다.
+- `cam_follower_ab_pb.jl` 5는 관성과 질량을 캠으로 바로 이으면 오류를 내는지 보던 시험이다. 이제 풀리므로 에너지 보존을 보는 시험으로 바꾸었다.
 - 새 시험: `packages/NuriNetwork/test/varying_constraints.jl` (캠의 힘을 정확한 식과 견줌), `equation_component.jl` 10 (진자),
   `slider_crank.jl` 3b, `dependent_state_scaling.jl` 6과 7. 마지막 시험은 고치기 전의 코드에서 실패한다.
 

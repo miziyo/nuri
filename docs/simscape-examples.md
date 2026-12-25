@@ -160,7 +160,7 @@
 | Engine Cooling System (`EngineCoolingSystem`) | 1.3e-04 | 원인을 아직 모름. Nuri의 허용 오차를 1e-7에서 1e-6으로 바꾸어도 차이가 같음 |
 | Gamma Stirling Engine (`GammaStirlingEngine`) | 6.1e-04 | 정답 쪽의 허용 오차 (1e-7)로 보임. Nuri를 1e-9와 1e-10으로 풀어도 차이가 같음 |
 | Medical Ventilator with Lung Model (`MedicalVentilatorWithLungModel`) | 6.4e-04 | 압축기가 켜지는 짧은 순간의 온도만 약 0.002 K 다름. 원인을 아직 모름 |
-| PEM Fuel Cell System (`PEMFuelCellSystem`) | 2.2e-04 | 정답을 허용 오차 1e-6으로 풀었음. 29분 걸림 |
+| PEM Fuel Cell System (`PEMFuelCellSystem`) | 1.3e-04 | 정답을 허용 오차 1e-6으로 풀었음. 24분 걸림 |
 | Permanent Magnet Attached to Iron Wall (`PermanentMagnetOnWall`) | 9.2e-01 | 불안정한 평형에서 벗어나는 순간이 약 0.06초 다름. 자라는 비율은 같음 |
 | Water Hammer Effect (`WaterHammerEffect`) | 2.1e-04 | 온도의 6e-7 K. 허용 오차 1e-9로 풂 |
 
@@ -170,7 +170,7 @@
 |---|---|---|
 | 상태 기계 (Stateflow)를 옮기지 않음 | `OxygenConcentrator` | 1 |
 
-- 푸는 데 1분이 넘는 예제 (첫 번역 시간이 들어 있음): `PEMFuelCellSystem` (29분), `FluidVaporizationInPipe` (279 s), `TwoPhaseFluidRefrigeration` (226 s),
+- 푸는 데 1분이 넘는 예제 (첫 번역 시간이 들어 있음): `PEMFuelCellSystem` (24분), `FluidVaporizationInPipe` (279 s), `TwoPhaseFluidRefrigeration` (226 s),
   `GammaStirlingEngine` (168 s), `HydraulicFluidWarmingDueToLosses` (295 s),
   `AircraftEnvironmentalControlSystem` (292 s), `PEMElectrolysisSystem` (264 s), `BraytonCycleGasTurbineWithCustomComponents` (163 s), `VehicleHVACSystem` (107 s),
   `MedicalVentilatorWithLungModel` (264 s), `PneumaticActuatorWithHumidity` (약 140 s), `EngineCoolingSystem` (120 s),
