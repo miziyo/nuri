@@ -46,7 +46,8 @@ struct SscToken
     comment::String # newline 토큰이 지운 주석
 end
 
-const SSC_TOKEN = r"\G(?:(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)|(\.(?:if|elseif|else|end)\b|[A-Za-z_]\w*)|(\.\*|\./|\.\^|\.'|->|==|~=|<=|>=|&&|\|\||.))"
+# 2.*v에서 점은 뒤의 연산자에 속한다. 2.와 2.e-3에서는 수의 일부다.
+const SSC_TOKEN = r"\G(?:(\d+(?:\.(?![*/^\x27])\d*)?(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)|(\.(?:if|elseif|else|end)\b|[A-Za-z_]\w*)|(\.\*|\./|\.\^|\.'|->|==|~=|<=|>=|&&|\|\||.))"
 
 function ssc_tokens(text)
     tokens = SscToken[]
@@ -199,7 +200,7 @@ function read_postfix!(reader, in_matrix)
     return value
 end
 
-# 괄호 안의 인수. `이름 = 값`은 :named 마디, 홀로 있는 `:`는 :all이다.
+# 괄호 안의 인수. `이름 = 값`은 :named 마디, 홀로 있는 `:`는 :all, 접지 `*`는 :ground다.
 function read_arguments!(reader, closing)
     arguments = SscNode[]
     while true
@@ -208,8 +209,9 @@ function read_arguments!(reader, closing)
             return arguments
         end
         if current(reader).text in (":", "*") && current(reader).kind == :symbol
+            kind = current(reader).text == "*" ? :ground : :all
             advance!(reader)
-            push!(arguments, node(:all))
+            push!(arguments, node(kind))
             continue
         end
         value = read_expression!(reader)

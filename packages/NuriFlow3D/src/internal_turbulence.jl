@@ -638,7 +638,11 @@ function update_face_viscosity!(simulation, model::TurbulenceModel)
         first_gap, second_gap = face_gap(cell, d), face_gap(other, d)
         nearest = min(first_gap, second_gap)
         if 0 < nearest < WALL_LAYER_CELLS * h
-            speed = (face_mean(model.friction_velocity, cell, d) + face_mean(model.friction_velocity, other, d)) / 2
+            # d == e이고 아래 이웃이 유령 면이면 바깥 칸이 없다. 경계 면의 마찰 속도만 쓴다.
+            speed = face_mean(model.friction_velocity, cell, d)
+            if other[d] > 1
+                speed = (speed + face_mean(model.friction_velocity, other, d)) / 2
+            end
             if speed > lowest_speed
                 return layer_viscosity(speed, first_gap, second_gap, cuts.distance[other, d] - cuts.distance[cell, d], nu, h)
             end

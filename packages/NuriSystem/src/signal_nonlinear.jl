@@ -320,32 +320,34 @@ function start_mode!(mode, block::ThresholdSwitch, x, u, t, x_probe, u_probe, t_
 end
 
 """
-    RoundingFunction(kind)
+    RoundingFunction(kind; zero_crossing=true)
 
 y = floor(u₁), ceil(u₁), round(u₁) 또는 trunc(u₁)을 계산한다. kind는 각각
 :floor, :ceil, :round, :fix다. 반올림에서 절반은 0에서 먼 쪽으로 보낸다.
 입출력은 같은 SI 단위를 쓴다. 걸음 안에서 정수 출력 모드 k를 고정한다.
 g₁ = u₁ − hi(k)의 상승 교차에서는 k + 1, g₂ = u₁ − lo(k)의 하강
-교차에서는 k − 1로 바꾼다.
+교차에서는 k − 1로 바꾼다. `zero_crossing=false`면 모드를 두지 않고
+입력에서 바로 계산한다. 표본 사이에 값이 고정되는 신호에 쓴다.
 """
 struct RoundingFunction <: Block
     kind::Symbol
+    zero_crossing::Bool
 
-    function RoundingFunction(kind)
+    function RoundingFunction(kind; zero_crossing=true)
         if kind ∉ (:floor, :ceil, :round, :fix)
             throw(ArgumentError("invalid RoundingFunction kind: $kind"))
         end
-        return new(kind)
+        return new(kind, zero_crossing)
     end
 end
 
 n_inputs(::RoundingFunction) = 1
 n_outputs(::RoundingFunction) = 1
 has_direct_feedthrough(::RoundingFunction) = true
-n_events(::RoundingFunction) = 2
-event_directions(::RoundingFunction) = [1, -1]
-event_terminal(::RoundingFunction) = [true, true]
-simulation_internal_state(::RoundingFunction) = SignalMode(0.0)
+n_events(block::RoundingFunction) = block.zero_crossing ? 2 : 0
+event_directions(block::RoundingFunction) = block.zero_crossing ? [1, -1] : Int[]
+event_terminal(block::RoundingFunction) = block.zero_crossing ? [true, true] : Bool[]
+simulation_internal_state(block::RoundingFunction) = block.zero_crossing ? SignalMode(0.0) : nothing
 
 function rounding_value(kind, u)
     if kind == :floor
@@ -379,8 +381,8 @@ function outputs!(y, block::RoundingFunction, x, u, t)
     return nothing
 end
 
-function simulation_output!(y, ::RoundingFunction, x, u, t, mode, workspace)
-    y[1] = mode.region
+function simulation_output!(y, block::RoundingFunction, x, u, t, mode, workspace)
+    y[1] = block.zero_crossing ? mode.region : rounding_value(block.kind, u[1])
     return nothing
 end
 

@@ -11,6 +11,9 @@ struct SscText
     text::String
 end
 
+# 식 하나는 숫자 하나처럼 배열의 모든 원소와 짝짓는다.
+Base.broadcastable(value::SscText) = Ref(value)
+
 "부품의 연결 자리. `id`는 전체에서 하나뿐인 마디 이름, `name`은 부품 안의 이름, `domain`은 분야 (신호는 `signal`)다."
 struct SscTerminal
     id::String
@@ -313,11 +316,8 @@ function evaluate_reference(expression, environment)
         return field_value(evaluate_reference(expression.args[1], environment), expression.args[2], environment)
     elseif expression.kind == :index
         base = evaluate_reference(expression.args[1], environment)
-        if base isa AbstractArray
-            return index_array(base, expression.args[2:end], environment)
-        elseif length(expression.args) == 2 && !isa(base, SscPath) &&
-                evaluate_node(expression.args[2], environment) == 1
-            return base
+        if !isa(base, SscPath)
+            return indexed_reference(base, expression.args[2:end], environment)
         end
     end
     return evaluate_node(expression, environment)
@@ -410,6 +410,25 @@ function import_value!(instance, child, name, value)
     return SscTerminal(id, "shown_$name", "signal", true)
 end
 
+# 한 값의 첨자도 1×1 배열과 같다. 같은 식을 다시 평가하면 범위 밖 번호에서 끝없이 재귀한다.
+function indexed_reference(target, arguments, environment)
+    if target isa AbstractArray
+        return index_array(target, arguments, environment)
+    end
+    if isempty(arguments)
+        throw(ArgumentError(".ssc: 한 값의 첨자가 비었습니다"))
+    end
+    values = as_matrix(target)
+    try
+        return index_array(values, arguments, environment)
+    catch problem
+        if problem isa BoundsError && problem.a === values
+            throw(ArgumentError(".ssc: 한 값의 첨자가 1×1 범위를 벗어났습니다"))
+        end
+        rethrow()
+    end
+end
+
 function index_array(values, arguments, environment)
     indices = map(enumerate(arguments)) do (axis, argument)
         if argument.kind == :all
@@ -448,10 +467,8 @@ function evaluate_call(expression, environment)
     base = expression.args[1]
     arguments = expression.args[2:end]
     target = evaluate_reference(base, environment)
-    if target isa AbstractArray
-        return read_value(index_array(target, arguments, environment), environment)
-    elseif !isa(target, SscPath)
-        return read_value(evaluate_reference(expression, environment), environment)
+    if !isa(target, SscPath)
+        return read_value(indexed_reference(target, arguments, environment), environment)
     end
     name = target.text
     if name == "der"
@@ -517,29 +534,108 @@ function cross_flow_conductance(heat_flow, first_capacity, second_capacity, firs
     return smaller * high
 end
 
+# 행과 열을 정할 수 있는 상수만 받는다. 부품 식의 미지수로 배열을 미리 만들 수는 없다.
+function array_dimension(value)
+    if !isa(value, Real) || !isinteger(value) || value < 0 || value > typemax(Int)
+        throw(ArgumentError(".ssc: 배열 크기는 음이 아닌 정수여야 합니다"))
+    end
+    return Int(value)
+end
+
+# size와 reshape, repmat은 모두 열을 먼저 채우는 순서와 같은 차원 표기를 쓴다.
+function array_dimensions(arguments; square=true)
+    if isempty(arguments)
+        throw(ArgumentError(".ssc: 배열의 크기가 필요합니다"))
+    end
+    if length(arguments) == 1
+        shape = only(arguments)
+        if shape isa AbstractArray
+            if ndims(shape) != 2 || size(shape, 1) != 1 || length(shape) < 2
+                throw(ArgumentError(".ssc: 배열 크기는 행벡터여야 합니다"))
+            end
+            return Tuple(array_dimension(value) for value in shape)
+        elseif !square
+            throw(ArgumentError(".ssc: reshape에 행과 열의 크기가 필요합니다"))
+        end
+        width = array_dimension(shape)
+        return (width, width)
+    end
+    return Tuple(array_dimension(value) for value in arguments)
+end
+
+# 한 값은 1×1, 한 줄로 잘라 낸 열은 N×1이다. 세 번째 축부터는 이미 정해진 모양을 쓴다.
+function shaped_array(value)
+    if value isa AbstractArray && ndims(value) > 2
+        return value
+    end
+    return as_matrix(value)
+end
+
+function shaped_result(source, dimensions)
+    if prod(big.(dimensions)) != length(source)
+        throw(ArgumentError(".ssc: reshape 전후의 원소 수가 다릅니다"))
+    end
+    return simplify(reshape(source, dimensions))
+end
+
+# 신호 배열의 최솟값과 최댓값에서 수치가 정해지지 않은 항은 식으로 남긴다.
+function extreme_pair(name, left, right)
+    if left isa SscText || right isa SscText
+        return SscText("$name($(value_text(left)), $(value_text(right)))")
+    elseif name == "min"
+        return min(left, right)
+    end
+    return max(left, right)
+end
+
 function builtin_function(name, values)
     first_value = values[1]
     if name in ("min", "max") && length(values) == 2
-        a, b = values
-        return a isa SscText || b isa SscText ? SscText("$name($(value_text(a)), $(value_text(b)))") :
-            broadcast(name == "min" ? min : max, a, b)
+        return broadcast((left, right) -> extreme_pair(name, left, right), values[1], values[2])
     elseif name in ("min", "max", "sum", "prod")
         operation = Dict("min" => minimum, "max" => maximum, "sum" => sum, "prod" => prod)[name]
+        if is_symbolic(first_value) && name in ("min", "max")
+            if first_value isa SscText
+                return first_value
+            elseif length(values) != 1 || count(>(1), size(first_value)) > 1
+                throw(ArgumentError(".ssc: 신호의 최솟값과 최댓값은 벡터 하나만 지원합니다"))
+            end
+            return foldl((left, right) -> extreme_pair(name, left, right), first_value)
+        end
         if is_symbolic(first_value) && name == "sum"
             return foldl((a, b) -> combine_values("+", a, b), first_value)
         end
         return operation(first_value)
     elseif name in ("all", "any")
         return name == "all" ? all(!=(0), first_value) : any(!=(0), first_value)
-    elseif name in ("length", "numel")
-        return Float64(length(as_matrix(first_value)))
+    elseif name == "length"
+        array = shaped_array(first_value)
+        return isempty(array) ? 0.0 : Float64(maximum(size(array)))
+    elseif name == "numel"
+        return Float64(length(shaped_array(first_value)))
     elseif name == "size"
-        return Float64(size(as_matrix(first_value), Int(values[2])))
+        matrix = shaped_array(first_value)
+        if length(values) == 1
+            # size(A)는 [행 수, 열 수]를 담은 행벡터다. 스칼라도 1×1로 본다.
+            return reshape(Float64.(collect(size(matrix))), 1, :)
+        elseif length(values) != 2
+            throw(ArgumentError(".ssc: size의 인수는 한 개 또는 두 개여야 합니다"))
+        end
+        axis = array_dimension(values[2])
+        if axis == 0
+            throw(ArgumentError(".ssc: 축 번호는 1부터 시작합니다"))
+        end
+        return Float64(size(matrix, axis))
     elseif name in ("ones", "zeros")
         value = name == "ones" ? 1.0 : 0.0
-        return simplify(fill(value, Int(first_value), Int(get(values, 2, first_value))))
+        dimensions = array_dimensions(values)
+        return simplify(fill(value, dimensions))
     elseif name == "repmat"
-        return repeat(as_matrix(first_value), Int(values[2]), Int(values[3]))
+        copies = array_dimensions(values[2:end])
+        return repeat(shaped_array(first_value), copies...)
+    elseif name == "reshape"
+        dimensions = array_dimensions(values[2:end]; square=false)
+        return shaped_result(shaped_array(first_value), dimensions)
     elseif name in ("diff", "cumsum")
         # 차례 차이와 누적 합은 벡터의 방향이나 주어진 축을 따른다.
         table = Float64.(as_matrix(first_value))
@@ -963,11 +1059,18 @@ function add_connection!(instance, statement, environment)
         throw(ArgumentError(".ssc: 연결 절에서 connect만 읽습니다"))
     end
     ends = map(call.args[2:end]) do argument
-        argument.kind == :all ? nothing : vec(as_matrix(evaluate_connection(argument, environment)))
+        vec(as_matrix(evaluate_connection(argument, environment)))
     end
-    count = maximum(length(list) for list in ends if list !== nothing)
+    count = maximum(length, ends)
+    if any(list -> length(list) != 1 && length(list) != count, ends)
+        throw(DimensionMismatch(".ssc: 연결할 단자 수가 다릅니다"))
+    end
     for k in 1:count
-        joined = [length(list) == 1 ? list[1] : list[k] for list in ends if list !== nothing]
+        selected = [length(list) == 1 ? list[1] : list[k] for list in ends]
+        joined = filter(!isnothing, selected)
+        if isempty(joined)
+            throw(ArgumentError(".ssc: 연결에 접지만 있습니다"))
+        end
         for terminal in joined
             if any(own -> own.id == terminal.id && own.drives, instance.terminals)
                 push!(instance.passed, terminal.id)
@@ -976,7 +1079,9 @@ function add_connection!(instance, statement, environment)
         suffixes = joined[1].domain == "signal" ? [""] : first.(joined[1].domain.ports)
         for suffix in suffixes
             ids = [terminal.id * suffix for terminal in joined]
-            any(isnothing, ends) && push!(ids, "ground")
+            if any(isnothing, selected)
+                push!(ids, "ground")
+            end
             foreach(other -> push!(instance.library.joins, (ids[1], other)), ids[2:end])
         end
     end
@@ -984,7 +1089,15 @@ function add_connection!(instance, statement, environment)
 end
 
 function evaluate_connection(argument, environment)
-    if argument.kind == :matrix
+    if argument.kind == :ground
+        return nothing
+    elseif argument.kind == :index && argument.args[1].kind == :name && argument.args[1].args[1] == "repmat"
+        # 연결 자리와 접지는 신호 식으로 바꾸지 않고 단자 배열로 복제한다.
+        terminals = as_matrix(evaluate_connection(argument.args[2], environment))
+        counts = [evaluate_node(item, environment) for item in argument.args[3:end]]
+        copies = array_dimensions(counts)
+        return repeat(terminals, copies...)
+    elseif argument.kind == :matrix
         return reduce(vcat, [reduce(hcat, [as_matrix(evaluate_connection(item, environment)) for item in row]) for row in argument.args])
     end
     return evaluate_reference(argument, environment)
