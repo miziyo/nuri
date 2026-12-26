@@ -34,7 +34,7 @@ end
         @test component_guards(crank) == 0
         @test initial_states(crank) == [π / 2, 0.0, 0.0, 0.0]
         @test initial_states(SliderCrank(; initial_angle_rad=1.0, initial_velocity_rad_s=2.0)) == [1.0, 2.0, 0.0, 0.0]
-        @test is_linear(crank)
+        @test !is_linear(crank)
         @test has_state_dependent_coefficients(crank)
         @test !has_state_dependent_coefficients(Inertia())
         @test !has_state_dependent_coefficients(Mass())
@@ -74,6 +74,23 @@ end
             for i in eachindex(expected)
                 @test abs(dx[i] - expected[i]) <= 1e-12 * max(1.0, abs(expected[i]))
             end
+        end
+    end
+
+    @testset "3a. 각도가 바뀐 뒤의 상태 미분값" begin
+        # v_S의 계수 −ratio(θ) b가 각도에 따라 바뀌므로, 앞의 각도에서 분해한 행렬을 다시 쓰면 안 된다.
+        x = [0.0, 0.0, 2.0, 1.5, -0.03, -0.0299, 0.4]
+        shifted_x = copy(x)
+        shifted_x[3] = 1.0
+        for linear_solver in (:dense, :sparse)
+            block = slider_crank_block("SC1"; linear_solver)
+            expected = similar(x)
+            NuriSystem.derivatives!(expected, block, x, [0.08], 0.0)
+            work = NuriSystem.simulation_internal_state(block)
+            dx = similar(x)
+            NuriSystem.simulation_derivatives!(dx, block, shifted_x, [0.08], 0.0, work, nothing)
+            NuriSystem.simulation_derivatives!(dx, block, x, [0.08], 0.0, work, nothing)
+            @test dx ≈ expected rtol = 1e-12
         end
     end
 

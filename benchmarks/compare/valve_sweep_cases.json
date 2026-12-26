@@ -468,7 +468,7 @@
    }
   ],
   "positions": [],
-  "nuri": "SolenoidValveIL(;maximum_area_m2=1e-4,opening_time_constant_s=0.05)",
+  "nuri": "SolenoidValveIL(;maximum_area_m2=1e-4,opening_switching_time_s=0.05,closing_switching_time_s=0.1)",
   "nuri_ports": [
    "A",
    "B"

@@ -129,20 +129,23 @@ function MWayNPositionValveIL(; paths=[(1, 2, 0.0, 1.0)], port_count=2, maximum_
 end
 
 """
-    SolenoidValveIL(; opening_time_constant_s=0.1, closing_time_constant_s=0.1, maximum_area_m2=1e-5,
+    SolenoidValveIL(; opening_switching_time_s=0.05, closing_switching_time_s=0.1, maximum_area_m2=1e-5,
         leakage_area_m2=1e-10, normally_open=false, discharge_coefficient=0.64, critical_reynolds=150,
         port_area_m2=Inf, pressure_recovery=false, initial_opening=0)
 
-전자 밸브 (IL), 포트 (A, B). 입력 c는 명령 (c > 0.5이면 켜짐)이다. 정규화 열림 λ (상태)는
+전자 밸브 (IL), 포트 (A, B). 입력 c는 명령 (c > 0.5이면 켜짐)이다. 면적 S = S_leak + λ (S_max − S_leak)이고
+정규화 열림 λ (상태)는 Simscape 문서의 식을 따른다.
 
-    dλ/dt = (λ_cmd − λ)/τ,  τ = τ_open (λ_cmd > λ) 또는 τ_close
+- 열림: λ = 1 + (x² − 8x)/7, x = exp(−(t − t₀)/τ_o), τ_o = −t_open/ln(4 − √15.3). 처음에는 천천히 열리고 t_open에 0.9가 된다.
+  t₀를 없앤 꼴로 푼다: x = 4 − √(9 + 7λ), dλ/dt = 2x (4 − x)/(7 τ_o).
+- 닫힘: dλ/dt = −λ/τ_c, τ_c = t_close/ln 10. t_close에 0.1이 된다.
 
-λ_cmd는 켜짐이면 1, 꺼짐이면 0이다 (`normally_open`이면 반대). 면적 S = S_leak + λ (S_max − S_leak)다.
-검사: τ, S_max > 0, 0 < S_leak < S_max, 0 ≤ λ₀ ≤ 1.
+명령이 켜짐이면 열리고 꺼짐이면 닫힌다 (`normally_open`이면 반대).
+검사: 전환 시간, S_max > 0, 0 < S_leak < S_max, 0 ≤ λ₀ ≤ 1.
 """
 struct SolenoidValveIL <: Component
-    opening_time_constant_s::Float64
-    closing_time_constant_s::Float64
+    opening_switching_time_s::Float64
+    closing_switching_time_s::Float64
     maximum_area_m2::Float64
     leakage_area_m2::Float64
     normally_open::Bool
@@ -154,11 +157,11 @@ struct SolenoidValveIL <: Component
     fluid::IsothermalLiquidFluid
 end
 
-function SolenoidValveIL(; opening_time_constant_s=0.1, closing_time_constant_s=0.1, maximum_area_m2=1e-5,
+function SolenoidValveIL(; opening_switching_time_s=0.05, closing_switching_time_s=0.1, maximum_area_m2=1e-5,
         leakage_area_m2=1e-10, normally_open=false, discharge_coefficient=0.64, critical_reynolds=150,
         port_area_m2=Inf, pressure_recovery=false, initial_opening=0)
-    opening_time_constant_s = positive_valve_parameter(opening_time_constant_s, :opening_time_constant_s)
-    closing_time_constant_s = positive_valve_parameter(closing_time_constant_s, :closing_time_constant_s)
+    opening_switching_time_s = positive_valve_parameter(opening_switching_time_s, :opening_switching_time_s)
+    closing_switching_time_s = positive_valve_parameter(closing_switching_time_s, :closing_switching_time_s)
     leakage_area_m2, maximum_area_m2 = leakage_and_maximum_area(leakage_area_m2, maximum_area_m2)
     normally_open = liquid_flag(normally_open, :normally_open)
     discharge_coefficient, critical_reynolds, port_area_m2, pressure_recovery =
@@ -167,7 +170,7 @@ function SolenoidValveIL(; opening_time_constant_s=0.1, closing_time_constant_s=
     if initial_opening < 0 || initial_opening > 1
         throw(ArgumentError("initial_opening must be in [0, 1]"))
     end
-    return SolenoidValveIL(opening_time_constant_s, closing_time_constant_s, maximum_area_m2, leakage_area_m2,
+    return SolenoidValveIL(opening_switching_time_s, closing_switching_time_s, maximum_area_m2, leakage_area_m2,
         normally_open, discharge_coefficient, critical_reynolds, port_area_m2, pressure_recovery, initial_opening,
         DEFAULT_ISOTHERMAL_LIQUID)
 end
@@ -191,13 +194,15 @@ end
 
 @inline function state_derivatives!(dx, component::SolenoidValveIL, view, point, mode)
     energized = input(point, view, 1) > 0.5
-    target = energized ? 1.0 : 0.0
-    if component.normally_open
-        target = 1.0 - target
-    end
     opening = state(point, view, 1)
-    time_constant_s = target > opening ? component.opening_time_constant_s : component.closing_time_constant_s
-    dx[view.states[1]] = (target - opening) / time_constant_s
+    if energized == component.normally_open
+        dx[view.states[1]] = -opening * log(10) / component.closing_switching_time_s
+        return nothing
+    end
+    # √(9 + 7λ) = 4 − x. 시도 단계의 λ가 조금 음수여도 근호 안은 양수다.
+    root = sqrt(max(9 + 7 * opening, 1.0))
+    time_constant_s = -component.opening_switching_time_s / log(4 - sqrt(15.3))
+    dx[view.states[1]] = 2 * (4 - root) * root / (7 * time_constant_s)
     return nothing
 end
 

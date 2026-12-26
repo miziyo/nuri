@@ -344,7 +344,7 @@ function record_dense_history!(recorded, rhs, integrator, initial_state, times, 
                 record_history_sample!(rhs, indices, state, interior_s, false)
             end
         end
-        NuriODE.interpolate_state!(state, integrator, right_s)
+        interpolate_record_state!(state, integrator, right_s, rhs)
         record_history_sample!(rhs, indices, state, right_s, new_segment)
         left_s = right_s
 

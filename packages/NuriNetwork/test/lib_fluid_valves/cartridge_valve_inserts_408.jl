@@ -20,8 +20,7 @@
     @test opening < travel
     exact_area = 1e-10 + π * opening * sin(π / 3) * (0.01 + opening / 2 * sin(2π / 3))
     residual, _ = valve_residual(conical, [pressure_a, pressure_b, pressure_x])
-    # 51점 표 보간 오차 (2차 항)만큼 다르다.
-    @test residual[1] ≈ expected_il_orifice_flow(exact_area, pressure_a, pressure_b) rtol = 1e-4
+    @test residual[1] ≈ expected_il_orifice_flow(exact_area, pressure_a, pressure_b) rtol = 1e-10
     # 파일럿 압력이 높으면 닫힌다 (누설).
     residual, _ = valve_residual(valve, [pressure_a, pressure_b, 3e6])
     @test residual[1] ≈ expected_il_orifice_flow(1e-10, pressure_a, pressure_b) rtol = 1e-10
@@ -43,4 +42,29 @@
     @test_throws ArgumentError CartridgeValveInsertIL(; pilot_area_ratio=1)
     @test_throws ArgumentError CartridgeValveInsertIL(; seat=:ball)
     @test_throws ArgumentError CartridgeValveInsertH(; stiffness_N_m=0)
+end
+
+@testset "408. 원뿔 자리의 열림: 매끈하게 자르기와 지연" begin
+    # q = q_t λ_s(p/q_t), S = S_leak + S_stem(h_e λ_s(q/q_e)). f = 0.2이면 w = 0.1이고
+    # λ_s(λ) = (λ − 0.05)/0.9 (0.1 ≤ λ ≤ 0.9), λ_s(0.05) = 0.05²/(0.2 · 0.9).
+    travel = 0.01 * (sqrt(1 + cos(π / 3)) - 1) / sin(2π / 3)
+    seat_area(opening) = 1e-10 + π * opening * sin(π / 3) * (0.01 + opening / 2 * sin(2π / 3))
+    rule = CartridgeValveInsertIL(; smoothing_factor=0.2).rule
+    # Δp_range = k x_stroke/A_A = 0.75 MPa, q_e = Δp_range h_max/x_stroke.
+    full_Pa = 7.5e5 * travel / 5e-3
+    @test NuriNetwork.opening_state_target(rule, 0.5full_Pa + 1e5, 1e5) ≈ 0.5full_Pa rtol = 1e-12
+    @test NuriNetwork.opening_state_target(rule, 0.23full_Pa, 0.0) ≈ 0.2full_Pa rtol = 1e-12
+    @test NuriNetwork.opening_state_target(rule, 0.05full_Pa, 0.0) ≈ 0.05^2 / 0.18 * full_Pa rtol = 1e-12
+    @test NuriNetwork.opening_state_target(rule, 3full_Pa, 0.0) == full_Pa
+    @test NuriNetwork.opening_state_target(rule, -full_Pa, 0.0) == 0
+    @test NuriNetwork.opening_state_area(rule, 0.23full_Pa) ≈ seat_area(0.2travel) rtol = 1e-12
+    @test NuriNetwork.opening_state_area(rule, full_Pa) ≈ seat_area(travel) rtol = 1e-12
+    # 지연이 없으면 두 식을 이어서 쓴다: 0.23 → 0.2 → 0.15/0.9.
+    area, _ = NuriNetwork.pressure_opening_area(rule, 0.23full_Pa, 0.0)
+    @test area ≈ seat_area(0.15 / 0.9 * travel) rtol = 1e-12
+    # H는 행정 끝 (Δp_range)까지 움직이고, 면적은 h_max에서 멈춘다.
+    hydraulic = CartridgeValveInsertConicalH(; poppet_area_A_m2=1e-4, stiffness_N_m=15e3)
+    @test initial_states(hydraulic) == [0.0]
+    @test NuriNetwork.opening_state_target(hydraulic.rule, 3full_Pa, 0.0) ≈ 7.5e5 rtol = 1e-12
+    @test NuriNetwork.opening_state_area(hydraulic.rule, 7.5e5) ≈ seat_area(travel) - 1e-10 + 1e-12 rtol = 1e-12
 end

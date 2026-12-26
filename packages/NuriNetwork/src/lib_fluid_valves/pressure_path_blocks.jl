@@ -36,18 +36,20 @@ end
 """
     pilot_check_valve(kind; pilot_direction=:pilot_to_open, pilot_pressure_spec=:relative_to_a, pilot_ratio=5,
         cracking_pressure_Pa=1e4, maximum_opening_pressure_Pa=2e4, maximum_area_m2=1e-4, leakage_area_m2=1e-10,
-        smoothing_factor=0.01, atmospheric_pressure_Pa=101325, keywords...)
+        smoothing_factor=0.01, atmospheric_pressure_Pa=101325, pilot_only_opens=false, keywords...)
 
 파일럿 체크 밸브, 포트 (A, B, X), 경로 A→B. k_p는 파일럿 비다.
 
 - 파일럿 열림: p_c = k_p p_pilot + (p_A − p_B), p_pilot = p_X − p_A (`:relative_to_a`) 또는 p_X − p_atm (`:gauge`).
 - 파일럿 닫힘: p_c = −k_p p_pilot + (p_A − p_B), p_pilot = p_X − p_B 또는 p_X − p_atm.
 
+`pilot_only_opens`가 참이면 (TL 블록) 파일럿 열림의 k_p (p_X − p_A)가 음수일 때 0으로 본다.
+그러면 k_p = 1에서 p_c = max(p_X, p_A) − p_B다. `:gauge`와 파일럿 닫힘에서는 쓰지 않는다.
 면적은 체크 밸브와 같다: p̂ = (p_c − p_crack)/(p_max − p_crack), 상시 닫힘.
 """
 function pilot_check_valve(kind; pilot_direction=:pilot_to_open, pilot_pressure_spec=:relative_to_a, pilot_ratio=5,
         cracking_pressure_Pa=1e4, maximum_opening_pressure_Pa=2e4, maximum_area_m2=1e-4, leakage_area_m2=1e-10,
-        smoothing_factor=0.01, atmospheric_pressure_Pa=101325, keywords...)
+        smoothing_factor=0.01, atmospheric_pressure_Pa=101325, pilot_only_opens=false, keywords...)
     pilot_direction = liquid_choice(pilot_direction, :pilot_direction, (:pilot_to_open, :pilot_to_close))
     pilot_pressure_spec = liquid_choice(pilot_pressure_spec, :pilot_pressure_spec, (:relative_to_a, :gauge))
     ratio = positive_valve_parameter(pilot_ratio, :pilot_ratio)
@@ -65,6 +67,9 @@ function pilot_check_valve(kind; pilot_direction=:pilot_to_open, pilot_pressure_
         signs[2] += ratio
     end
     control = PressureControl([1, 2, 3], signs, reference_Pa)
+    if pilot_only_opens && pilot_direction === :pilot_to_open && pilot_pressure_spec === :relative_to_a
+        control = PressureControl([1, 2], [1.0, -1.0], 0.0, PressureControl([3, 1], [ratio, -ratio], 0.0))
+    end
     rule = linear_pressure_rule(false, maximum_area_m2, leakage_area_m2, range_Pa, smoothing_factor)
     return pressure_path_valve(kind, [PressurePath(1, 2, control, rule, cracking_Pa)], 3; keywords...)
 end
@@ -245,9 +250,9 @@ PilotOperatedCheckValveG(; keywords...) = pilot_check_valve(LocalRestrictionG; k
 """
     PilotOperatedCheckValveTL(; keywords...)
 
-파일럿 체크 밸브 (TL), 포트 (A, B, X). 유량은 `LocalRestrictionTL`다.
+파일럿 체크 밸브 (TL), 포트 (A, B, X). 유량은 `LocalRestrictionTL`다. 파일럿 압력은 밸브를 열기만 한다 (`pilot_only_opens`).
 """
-PilotOperatedCheckValveTL(; keywords...) = pilot_check_valve(LocalRestrictionTL; keywords...)
+PilotOperatedCheckValveTL(; keywords...) = pilot_check_valve(LocalRestrictionTL; pilot_only_opens=true, keywords...)
 
 """
     PilotOperatedCheckValveMA(; keywords...)

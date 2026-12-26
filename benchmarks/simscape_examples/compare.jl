@@ -100,7 +100,7 @@ end
 # 변수의 크기가 기본 절대 허용 오차 1e-8보다 작은 예제. 전기화학 전지의 물질량은 1e-10 mol까지 줄어든다.
 const SMALL_QUANTITY_TOLERANCES = Dict("BatteryCellWithCustomElectrochemicalDomain" => 1e-11,
     "AircraftEnvironmentalControlSystem" => 1e-9, "BoilingWaterin2PDomain" => 1e-4, "PEMFuelCellSystem" => 1e-7,
-    "OpAmpCircuitDifferentiator" => 1e-13, "TorsenDifferential" => 1e-10)
+    "TorsenDifferential" => 1e-10)
 
 # 기본 상대 허용 오차 1e-8로는 유량이 0에 가까운 조임을 지날 때 걸음이 1 ns 밑으로 줄어 끝나지 않는 예제.
 # 1e-7과 1e-6의 답이 서로 1e-6 안에서 같다.
@@ -110,10 +110,9 @@ const SMALL_QUANTITY_TOLERANCES = Dict("BatteryCellWithCustomElectrochemicalDoma
 # 1e-4에서는 적분기가 떨림을 지운다. 정답 (1e-8)에서도 처음 몇 초 뒤에는 떨림이 없다.
 # 수격은 1e-8에서 짧은 압력 봉우리의 값이 1.3 %까지 다르고 1e-9에서 0.13 % 안이다.
 # 연료 전지는 1e-8에서 44분, 1e-7에서 29분 걸린다. 정답을 1e-6으로 풀었으므로 1e-7이면 충분하다.
-# 미분 회로는 커패시터의 직렬 저항이 1e-6 Ω이라 상태의 오차가 출력에서 약 1e10배로 커진다. 1e-10에서도 출력이 9 % 다르다.
 const RELATIVE_TOLERANCES = Dict("EngineCoolingSystem" => 1e-7, "AircraftEnvironmentalControlSystem" => 1e-9,
     "BoilingWaterin2PDomain" => 1e-4, "PEMFuelCellSystem" => 1e-7,
-    "WaterHammerEffect" => 1e-9, "OpAmpCircuitDifferentiator" => 1e-13,
+    "WaterHammerEffect" => 1e-9,
     # 토르센 차동기: 두 바퀴의 속도 차이 1e-9 rad/s가 토크 0.04 N·m가 된다 (손실을 매끄럽게 하는 일률 0.01 W).
     "TorsenDifferential" => 1e-10)
 

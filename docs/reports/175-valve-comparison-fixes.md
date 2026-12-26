@@ -35,11 +35,11 @@ g_relief 1.8e-6. 기록은 브랜치 claude/project-thread-3vghyk에서 가져�
 
 | 사례 | 차이 | 원인 (추정 포함) | 상태 |
 |---|---|---|---|
-| 습공기 11개 (볼 빼고) | 1.6e-4~2.2e-4 | 막힘 흐름 (r < 0.53)에서만 커진다. γ가 약 1e-3 다른 것과 크기가 맞다. Simscape 기본 습공기 물성표와 Nuri 표의 차이로 본다 | Simscape에 Nuri 습공기 표를 넣어 다시 기록해야 확인된다 (PC) |
-| g_ball, ma_ball | 0.23 | 175 문서 2번 (회전 볼 중심 거리)과 16번 (입구 속도 보정) | 다음 PR |
-| g_gate, ma_gate | 1.6e-3 | 게이트 면적 (175 문서 3번과 같은 계열로 봄) | 다음 PR |
-| g_poppet, ma_poppet | 1.3e-4, 4.5e-4 | 찾지 못함 | 다음 PR |
-| 2상 6개 | 6e-3 | 확인하지 않음 (175 문서: 압력 회복 없는 오리피스 식과 3e-5 안) | 다음 PR |
+| 습공기 11개 (볼 빼고) | 1.6e-4~2.2e-4 | 막힘 흐름 (r < 0.53)에서만 커진다. γ가 약 1e-3 다른 것과 크기가 맞다. 비교에 쓴 습공기 표가 달랐다. Simscape의 표를 쓰면 7e-6 아래다 | 끝 (보고서 175b) |
+| g_ball, ma_ball | 0.23 | 175 문서 2번 (회전 볼 중심 거리)과 16번 (입구 속도 보정) | 끝 (보고서 175b) |
+| g_gate, ma_gate | 1.6e-3 | 열림이 아니라 면적을 매끈하게 자른다 | 끝 (보고서 175b) |
+| g_poppet, ma_poppet | 1.3e-4, 4.5e-4 | 게이트와 같다 | 끝 (보고서 175b) |
+| 2상 6개 | 6e-3 → 1.8e-6 아래 | 압력 회복. Simscape 밸브는 기본으로 끈다 | 끝 (보고서 175b) |
 | ma_reducing의 옛 풀이 실패 | 해결 | 3번 식으로 풀린다 | 끝 |
 
 ## 겪은 문제
@@ -70,7 +70,7 @@ g_relief 1.8e-6. 기록은 브랜치 claude/project-thread-3vghyk에서 가져�
 | 7 | `shuttle_valve`, `ShuttleValveH` | 전환 구간에서 두 경로의 면적을 서로 옮긴다 (합 일정). `transition_leak_fraction` 키워드는 없앴다. 유압 기본 구간은 −1e4~0 Pa | il_shuttle, h_shuttle 1e-14 |
 | 8 | `overlapping_orifice_area` | 동심 위치 h = r₁ + r₂를 지나면 다시 닫힌다 (겹침을 접어서 씀) | il_overlap 0.92 → 2e-15 |
 | 9 | 새 `round_holes_area`, `VariableOrificeBetweenRoundHolesH` | h = d에 대칭, 겹침 0, d/2, d의 세 점을 잇는 직선 | h_between_holes 0.91 → 1e-15 |
-| 10 | `PressureControlledValve`의 `lag_limit_Pa`, `cartridge_valve_insert` | 원뿔 자리는 면적이 아니라 열림 h (압력 단위)에 지연을 건다. IL은 h를 자리 면적이 최대가 되는 열림에서, H는 행정 끝에서 자른다. 원뿔 자리 표에 h_max 점을 넣었다 | h_cartridge_conical 0.21 → 8.5e-6, il_cartridge 2.5e-2 → 2.4e-3 |
+| 10 | `PressureControlledValve`의 `lag_limit_Pa` (175b에서 `ConicalSeatOpening`으로 바뀜), `cartridge_valve_insert` | 원뿔 자리는 면적이 아니라 열림 h (압력 단위)에 지연을 건다. IL은 h를 자리 면적이 최대가 되는 열림에서, H는 행정 끝에서 자른다. 원뿔 자리 표에 h_max 점을 넣었다 | h_cartridge_conical 0.21 → 8.5e-6, il_cartridge 2.5e-2 → 2.4e-3 |
 | 11 | `PressurePathValve`의 `lagged_paths`, `CounterbalanceValveH` | 기본 열림 지연 0.06 s를 릴리프 경로에만 건다 | h_counterbalance 0.52 → 9.4e-6 |
 | 12 | `cartridge_valve_actuator` | 4포트에서도 B의 힘 면적은 A_X − A_A (A_Y를 더하지 않음). IL 4포트는 대기압 몫을 기준 힘으로 뺀다 | h_cartridge_actuator4 0.93 → 4.9e-10 |
 | 13 | `PressureOpeningArea`의 `logistic`, `PressureReducingThreeWayValveH` | 면적이 로지스틱 곡선 1/(1 + exp(∓(p_c − p₀)/(Δp/4)))로 바뀐다 (p₀는 범위 가운데) | h_reducing3 0.10 → 5e-15 |
@@ -95,14 +95,14 @@ g_relief 1.8e-6. 기록은 브랜치 claude/project-thread-3vghyk에서 가져�
 
 | 사례 | 차이 | 원인 (추정 포함) | 상태 |
 |---|---|---|---|
-| h_flow_control | 1.3e-5 | 175 문서 14번도 같은 크기. 남은 원인 모름 | 조사 대기 |
-| il_cartridge | 2.4e-3 | 19번. 열림 h를 늦추고 2.6 mm에서 잘라도 남는다 (175 문서 2.5e-4) | 조사 대기 |
-| il_flow_control | 1.1e-4 | 20번, 원인 모름 | 조사 대기 |
-| il_solenoid | 0.25 | 18번, 열림이 1차 지연보다 늦게 시작 (식 모름) | 조사 대기 |
-| tl_pilot_check | 1.0 | 17번. 여는 압력이 max(p_X, p_A) − p_B다. 제어 압력이 선형 결합인 지금 틀로는 못 쓴다. 압력 회복 차이도 겹친다 | 다음 일 |
-| g_ball, ma_ball | 1.5e-2 | 16번 입구 속도 보정의 꼴을 모른다 | 조사 대기 |
-| g_gate, ma_gate, g_poppet, ma_poppet | 1.3e-4~1.7e-3 | 찾지 못함 | 조사 대기 |
-| 습공기 11개, 2상 6개 | 2.2e-4, 6e-3 | 1차 보고서와 같다 | PC 다시 기록 대기 |
+| h_flow_control | 1.3e-5 → 2.3e-6 | 175 문서 14번. 보상 밸브가 오리피스 앞에 있다 | 끝 (보고서 175b) |
+| il_cartridge | 2.4e-3 → 7.0e-10 | 19번. 열림을 두 번 매끈하게 자른다 | 끝 (보고서 175b) |
+| il_flow_control | 1.1e-4 → 1.1e-11 | 20번. 보상 밸브가 오리피스 앞에 있다 | 끝 (보고서 175b) |
+| il_solenoid | 0.25 → 3.7e-10 | 18번, 열림이 1차 지연보다 늦게 시작한다. 식은 문서에 있다 | 끝 (보고서 175b) |
+| tl_pilot_check | 1.0 → 5.5e-7 | 17번. 파일럿 압력이 밸브를 열기만 한다 | 끝 (보고서 175b) |
+| g_ball | 1.5e-2 → 3.2e-6 | 16번, 포트의 유속과 막히는 자리 | 끝 (보고서 175b) |
+| g_gate, g_poppet | 1.7e-3 → 6e-6 | 면적을 매끈하게 자른다 | 끝 (보고서 175b) |
+| 습공기 13개 | 2.2e-4 → 7e-6 아래 | 비교에 쓴 습공기 표가 달랐다. 볼 밸브는 비열비의 온도도 달랐다 | 끝 (보고서 175b) |
 
 ## 바꾼 벤치마크 한계 (사용자 결정, 2026-12-24)
 

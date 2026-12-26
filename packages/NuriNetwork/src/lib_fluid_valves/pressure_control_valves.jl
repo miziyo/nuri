@@ -83,6 +83,12 @@ function pressure_opening_area(rule::PressureOpeningArea, control_Pa, set_Pa)
     return rule.leakage_area_m2 + smoothed * span_m2, slope
 end
 
+# 열림 동역학의 상태: 면적 규칙은 면적 [m²]을 늦춘다. 상시 닫힘은 누설 면적, 상시 열림은 최대 면적에서 시작한다.
+closed_opening_state(rule::PressureOpeningArea) = rule.normally_open ? rule.maximum_area_m2 : rule.leakage_area_m2
+opening_state_target(rule::PressureOpeningArea, control_Pa, set_Pa) =
+    first(pressure_opening_area(rule, control_Pa, set_Pa))
+opening_state_area(::PressureOpeningArea, area_m2) = area_m2
+
 """
     pressure_opening_rule(; normally_open, parameterization=:linear, maximum_area_m2, leakage_area_m2, range_Pa,
         smoothing_factor=0.01, pressure_table_Pa, area_table_m2)
@@ -122,13 +128,12 @@ end
 이다 (예: 릴리프 차압 p_A − p_B, 포트 A 계기압 p_A − p_atm, 감압 p_B − p_atm, 보상 p_X − p_Y).
 `controlled_set`이면 p_set은 입력 1 (Ps) [Pa]이다.
 `opening_dynamics`이면 상태 S_dyn이 dS_dyn/dt = (S(p_c) − S_dyn)/τ를 따르고 유량은 S_dyn을 쓴다.
-`lag_limit_Pa` > 0이면 (표 규칙만) 면적 대신 열림을 늦춘다: 상태 q는 압력 단위 열림이고
-dq/dt = (clamp(p_c − p_set, 0, q_max) − q)/τ, S = T(q + p₁)이다. q_max = `lag_limit_Pa`.
-0이면 면적을 늦춘다.
+원뿔 자리 규칙 (`ConicalSeatOpening`)은 면적 대신 열림을 늦춘다.
+늦추는 값은 규칙이 정한다 (`closed_opening_state`, `opening_state_target`, `opening_state_area`).
 `flow`는 `LiquidOrificeFlow`, `HydraulicOrificeFlow`, 또는 국부 조임 (G, TL, MA, 2P)이다.
 """
-struct PressureControlledValve{F} <: Component
-    rule::PressureOpeningArea
+struct PressureControlledValve{F, R} <: Component
+    rule::R
     control_ports::Vector{Int}
     control_signs::Vector{Float64}
     reference_Pa::Float64
@@ -138,12 +143,7 @@ struct PressureControlledValve{F} <: Component
     time_constant_s::Float64
     port_count::Int
     flow::F
-    lag_limit_Pa::Float64
 end
-
-PressureControlledValve(rule, control_ports, control_signs, reference_Pa, set_Pa, controlled_set, opening_dynamics,
-    time_constant_s, port_count, flow) = PressureControlledValve(rule, control_ports, control_signs, reference_Pa,
-    set_Pa, controlled_set, opening_dynamics, time_constant_s, port_count, flow, 0.0)
 
 const PressureValveRestriction = Union{LocalRestrictionG, LocalRestrictionTL, LocalRestrictionMA, LocalRestriction2P}
 
@@ -158,7 +158,7 @@ function with_domain_parameters(component::PressureControlledValve, port_paramet
     end
     return PressureControlledValve(component.rule, component.control_ports, component.control_signs,
         component.reference_Pa, component.set_Pa, component.controlled_set, component.opening_dynamics,
-        component.time_constant_s, component.port_count, flow, component.lag_limit_Pa)
+        component.time_constant_s, component.port_count, flow)
 end
 
 """
@@ -196,25 +196,9 @@ is_linear(::PressureControlledValve) = false
 
 function initial_states(component::PressureControlledValve)
     if component.opening_dynamics
-        # 상시 닫힘은 누설 면적, 상시 열림은 최대 면적에서 시작한다. 열림을 늦추면 닫힌 열림 0에서 시작한다.
-        rule = component.rule
-        if component.lag_limit_Pa > 0
-            return [0.0]
-        end
-        return [rule.normally_open ? rule.maximum_area_m2 : rule.leakage_area_m2]
+        return [closed_opening_state(component.rule)]
     end
     return Float64[]
-end
-
-"""
-    lagged_opening_limit(rule)
-
-표 규칙의 열림 상한 q_max [Pa] (표 면적이 처음 최대가 되는 압력 − 첫 압력)이다.
-"""
-function lagged_opening_limit(rule::PressureOpeningArea)
-    largest_m2 = maximum(rule.area_table_m2)
-    index = findfirst(value -> value >= largest_m2, rule.area_table_m2)
-    return rule.pressure_table_Pa[index] - first(rule.pressure_table_Pa)
 end
 
 """
@@ -256,17 +240,11 @@ end
 """
     pressure_valve_area(component, view, point)
 
-밸브 면적 S [m²]와 dS/dp_c를 반환한다. 열림 동역학이 있으면 S = S_dyn (상태)이고 기울기는 0이다.
+밸브 면적 S [m²]와 dS/dp_c를 반환한다. 열림 동역학이 있으면 S는 상태만의 함수이고 기울기는 0이다.
 """
 function pressure_valve_area(component::PressureControlledValve, view, point)
-    if component.lag_limit_Pa > 0
-        rule = component.rule
-        area_m2, _ = table_value(rule.pressure_table_Pa, rule.area_table_m2,
-            state(point, view, 1) + first(rule.pressure_table_Pa), :nearest)
-        return max(area_m2, rule.leakage_area_m2), 0.0
-    end
     if component.opening_dynamics
-        return state(point, view, 1), 0.0
+        return opening_state_area(component.rule, state(point, view, 1)), 0.0
     end
     set_Pa = component.controlled_set ? input(point, view, 1) : component.set_Pa
     return pressure_opening_area(component.rule, control_pressure(component, view, point), set_Pa)
@@ -353,13 +331,8 @@ end
         return nothing
     end
     set_Pa = component.controlled_set ? input(point, view, 1) : component.set_Pa
-    if component.lag_limit_Pa > 0
-        target_Pa = min(max(control_pressure(component, view, point) - set_Pa, 0.0), component.lag_limit_Pa)
-        dx[view.states[1]] = (target_Pa - state(point, view, 1)) / component.time_constant_s
-        return nothing
-    end
-    target_m2, _ = pressure_opening_area(component.rule, control_pressure(component, view, point), set_Pa)
-    dx[view.states[1]] = (target_m2 - state(point, view, 1)) / component.time_constant_s
+    target = opening_state_target(component.rule, control_pressure(component, view, point), set_Pa)
+    dx[view.states[1]] = (target - state(point, view, 1)) / component.time_constant_s
     return nothing
 end
 
