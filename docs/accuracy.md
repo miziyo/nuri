@@ -40,7 +40,7 @@
 | 흔들리는 수조 40초 (sloshingTank2D) | OpenFOAM의 약 6배 (252 s 대 약 41 s, 같은 칸 크기). 작업 252 앞에는 약 14분이었다. 칸을 2배로 나눈 OpenFOAM은 약 6.5분. 다른 계산과 함께 돌린 값이다 | 갇힌 공기가 빨라서 시간 간격이 작아진다 | 고칠 것 | 195d, 252 |
 | 방해판이 있는 통에서 도는 날개, 5초 (mixerVesselAMI2D) | 약 29분 (칸 32,768개, 차이 9.8%). OpenFOAM은 3.5분 (12,288개)과 33분 (49,152개, 비교 기준). 다른 계산과 함께 돌린 값이다. 작업 252에서 한 단계의 시간이 273 ms에서 214 ms로 줄었고, 전체는 다시 재지 않았다 | 압력 풀이가 40%, 몸을 재는 일이 30%다 | 고칠 것 | 195e |
 | 날개 둘레의 난류 (OpenFOAM 튜토리얼 airFoil2D) | OpenFOAM의 약 1.7배 (47분 대 가장 가는 칸으로 약 28분, 모두 스레드 1개). OpenFOAM은 튜토리얼의 칸으로 약 1분이다. 작업 257 앞에는 98분 (스레드 4개)이었다. 다른 계산과 함께 돌린 값이다 | 벽에 맞춘 격자가 없어 칸이 많이 든다 | 많이 줄임. 고칠 것 | 195i, 195j, 257 |
-| Simscape 예제, 1분 넘게 걸리는 것 (첫 번역 시간을 넣음) | PEMFuelCellSystem 24분, HydraulicFluidWarmingDueToLosses 295 s, AircraftEnvironmentalControlSystem 292 s, FluidVaporizationInPipe 279 s, PEMElectrolysisSystem 264 s, MedicalVentilatorWithLungModel 264 s, TwoPhaseFluidRefrigeration 226 s, GammaStirlingEngine 168 s, BraytonCycleGasTurbineWithCustomComponents 163 s, PneumaticActuatorWithHumidity 약 140 s, EngineCoolingSystem 120 s, VehicleHVACSystem 107 s, PneumaticActuationCircuit 88 s, ConfiguringAngleDependentBrakeIrregularity 86 s, BuildingVentilation 78 s. Simscape의 시간은 재지 않았다 | | 원인 모름 | simscape-examples.md, 237, 243 |
+| Simscape 예제, 1분 넘게 걸리는 것 (첫 번역 시간을 넣음) | PEMFuelCellSystem 24분, HydraulicFluidWarmingDueToLosses 295 s, AircraftEnvironmentalControlSystem 233 s, FluidVaporizationInPipe 279 s, PEMElectrolysisSystem 181 s, MedicalVentilatorWithLungModel 264 s, TwoPhaseFluidRefrigeration 226 s, GammaStirlingEngine 168 s, BraytonCycleGasTurbineWithCustomComponents 163 s, PneumaticActuatorWithHumidity 약 140 s, EngineCoolingSystem 120 s, VehicleHVACSystem 131 s, PneumaticActuationCircuit 88 s, ConfiguringAngleDependentBrakeIrregularity 86 s, BuildingVentilation 78 s. 다른 계산과 함께 돌린 값이라 어림이다. Simscape의 시간은 재지 않았다 | | 원인 모름 | simscape-examples.md, 237, 243, 244 |
 | 1D, 표본 블록 (정한 간격마다 값을 읽는 블록)이 있는 회로 | 표본 간격 1 ms로 10초를 푸는 유압 예제가 약 30 s. Simscape의 시간은 재지 않았다 | 표본마다 적분을 다시 시작한다 | 고칠 것 | 235 |
 | 다이오드 회로 `c21_shockley` | Simscape 시간의 1.10배 (같은 정확도에서 가장 나쁜 점) | 기록 단계의 보간 | 받아들임 | `tasks/050b` |
 
@@ -62,7 +62,7 @@
 | 가는 스프링의 STEP 읽기 (선 지름 2 mm, 세 바퀴, 지름 22 mm) | 약 37 s, 삼각형 62만 개. 전에는 몇 분이었다 | 나선 곡면을 필요보다 잘게 나눈다. 허용 오차를 0.05 mm로 키우면 법선을 구하지 못한다 | 고칠 것 | 197 |
 | 작은 둥글기가 있는 큰 부품을 CAD로 만들기 | 만든 STEP을 두 번 읽을 수 있어서 느려진다. 시간은 재지 않았다 | 전에는 100 mm 판의 1~2 mm 둥글기가 오류로 막혔다 | 받아들임 | 223 |
 | 2상 열교환기 회로를 허용 오차 1e-5 이하로 풀기 | 0.01 kg/s 행 하나 (3000 s)에 수십 분. 허용 오차 1e-7에서는 걸음이 1e-8 s까지 준다. 전보다 느려진 것은 아니다 | 1e-3으로 풀면 37행에 약 2분이고, 1e-5 결과와 7e-4 안이다 | 고칠 것 | docs/reports/508e-condenser-evaporator.md |
-| 1D, 새 회로를 처음 풀 때의 번역 시간 (작업 243, PR 467) | 1.6~2.1배로 늘었다 (기체 예제 gas_basic 42 → 88 s). 풀이 시간은 그대로다. 시험 중인 고침에서는 기계 예제 ab_rotational이 전과 같고 (약 10 s), gas_basic은 약 50 s다 | 기체 물성표 등 새 기능의 코드가 늘었다 | 고치는 중 | 243, 담당 스레드의 보고 |
+| 1D, 기체 회로를 처음 풀 때의 번역 시간 | 약 20% 늘었다 (gas_basic 42 s → 약 50 s). 작업 243에서 88 s까지 늘었던 것을 작업 244가 줄였다. 두 번째부터의 풀이 시간은 그대로다 (0.2 s) | 표로 주는 기체 물성을 쓸 수 있다 | 고칠 것. 줄이는 방법 두 가지는 효과가 없었다 | 243, 244 |
 | 물체 주위의 흐름 DFG 3D-3Z, 합격하는 칸 (H/96) | 3시간 12분 (칸 약 24만 개, 14,000단계, 스레드 1개, 다른 계산과 함께). 다른 툴의 시간은 재지 않았다 | H/64의 불합격이 H/96에서는 합격이 된다 | 고칠 것 | 254 |
 
 ### 다. 3D에서 덜 정확한 것
@@ -355,6 +355,7 @@
 | 물체 주위의 흐름 DFG 2D-2, 3D-3Z (254) | 격자: H/64 → H/96 | 한계 3%와 0.02 그대로. H/64에서는 아직 불합격이고 H/96에서 합격한다 |
 | 기어 벤치마크의 DF2 (DOPRI5, 허용 오차 1e-6) (251) | 한 번의 풀이 → 허용 오차를 조금씩 바꾼 21개 풀이의 가운데 값. 한 번의 풀이는 3.3e-4로 한계를 넘었다. 3,000점으로 보면 한계를 넘는 수가 전 7개, 지금 6개다 | 한계 2e-4 그대로 |
 | 마찰 도그 클러치 벤치마크의 사건 수 (251) | 같은 순간의 사건을 하나로 센다. 전에는 따로 셌다 | 기대값 그대로 |
+| 습공기 관 벤치마크 MA7 (BDF와 NDF, 허용 오차 1e-6) (244) | 한 번의 풀이 → 허용 오차를 조금씩 바꾼 21개 풀이의 가운데 값. 한 번의 풀이는 7.0e-4로 한계를 넘었다. 가운데 값은 1.5e-4이고 전의 풀이에서는 9.1e-5였다. 한계를 넘는 풀이는 19% (전 24%)다 | 한계 3e-4 그대로 |
 | 유량이 변하는 관의 가장 큰 속도, 케이스 시험 (192b) | 기대값: 포물선의 값 근처 (1.7~2.05 mm/s) → 정확한 답 1.685 mm/s의 1% 안 | 더 엄격함 |
 | Plate Condenser Evaporator (TL-2P), 2상 0.01 kg/s 행 (256) | 비교 계산의 끝 시각 3000 → 20000초. 3000초에는 블록이 아직 액체로 다 차지 않았다 | 한계를 좁힘. 0.25 → 4.4e-4 |
 | 조립품의 불규칙한 진동, 봉우리 수 (239) | 비교하는 자리를 두 코드 각각의 최대 자리 → 같은 자리로 바꿈 (처음에 4.4% 달라 실패) | 한계 2% 그대로. +0.2% |
