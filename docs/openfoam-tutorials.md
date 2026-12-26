@@ -19,11 +19,11 @@
 | 튜토리얼 | 내용 | 가는 OpenFOAM과의 차이 | 참고: 튜토리얼 그대로의 거친 풀이와의 차이 |
 |---|---|---|---|
 | `chtMultiRegionFoam/multiRegionHeater` | 물길과 공기길 사이의 히터. 고체 세 개, 접촉 열저항, 온도에 따라 변하는 공기의 밀도 | 구역 다섯 개의 평균 온도 0.15 K 안 (100초까지, 온도 차이 200 K). 칸마다의 온도는 물 1.4 K, 나머지 0.3 K 안 (제곱 평균). 같은 칸 (5 mm)의 풀이와의 비교다 | 히터 17.6 K. 튜토리얼의 격자는 히터를 의도보다 가늘게 만든다 |
-| `icoFoam/cavity/cavity` | 뚜껑이 미끄러지는 공동, Re 10 | 속도 1.2 % (뚜껑 양 끝 1 cm는 뺌) | 3.2 % |
+| `icoFoam/cavity/cavity` | 뚜껑이 미끄러지는 공동, Re 10 | 속도 1.0 % (뚜껑 양 끝 1 cm는 뺌) | 3.2 % |
 | `icoFoam/elbow` | 입구가 두 개인 굽은 관의 흐름이 멈춘 상태에서 시작함 (층류, 2D) | 10초의 속도 4.0 % (칸 0.125 m). 칸 0.25 m에서 7.1 %, 0.5 m에서 13.3 % | 튜토리얼의 918칸 풀이는 가는 풀이 (58,752칸)와 22 % 다르다. 벤치마크는 `long_openfoam_turbulent.jl elbow` |
 | `icoFoam/cavity/cavityGrade` | 같은 공동, 벽 쪽이 가는 격자 | `cavity`와 같은 문제 | 1.4 % |
-| `icoFoam/cavity/cavityClipped` | 모서리를 막은 공동 | 속도 1.6 % | 3.4 % |
-| `buoyantBoussinesqPimpleFoam/BenardCells` | 아래를 데운 층의 자연 대류 | 열전달 0.3 %, 가장 큰 속도 0.2 % (높이에 칸 32개). 칸 16개에서는 3.4 %, 1.6 % | 거친 풀이의 열전달은 가는 풀이와 9 % 다름 |
+| `icoFoam/cavity/cavityClipped` | 모서리를 막은 공동 | 속도 1.4 % | 3.4 % |
+| `buoyantBoussinesqPimpleFoam/BenardCells` | 아래를 데운 층의 자연 대류 | 열전달 0.4 %, 가장 큰 속도 0.5 % (높이에 칸 32개). 칸 16개에서는 0.1 %, 0.5 % | 거친 풀이의 열전달은 가는 풀이와 3.9 % 다름 |
 | `interFoam/laminar/damBreak` | 물기둥이 무너져 턱에 부딪힘 | 물 자리 5.0 % (0.2초), 13.5 % (0.4초). 앞끝 3 mm, 0.6 mm | 6.9 %, 24.7 % |
 | `interFoam/laminar/damBreakWithObstacle` | 3D 물기둥이 무너져 상자에 부딪힘. 옆면 하나는 열려 있다 | 물 자리 3.2 % (0.2초), 7.0 % (0.4초) (칸 32³) | 3.5 %, 10.3 % |
 | `interFoam/laminar/waves/stokesI` | 얕은 물에 규칙파를 만들고 흡수 | 파도 높이 3.9 % (자리 5곳의 가장 큰 차이), 파장 1.6 % | 6.4 %, 0.9 % |

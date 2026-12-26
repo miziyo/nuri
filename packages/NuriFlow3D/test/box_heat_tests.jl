@@ -20,6 +20,13 @@ function conduct!(heat, grid, open_fraction, steps)
     return heat
 end
 
+# 칸 크기 h로 읽은 값의 봉우리: 가장 큰 값과 양옆 값을 지나는 2차식의 꼭짓점. 그대로 읽은 최댓값은 봉우리가 칸 사이에 있을 때 작게 나온다.
+function peak_value(values)
+    middle = clamp(argmax(values), 2, length(values) - 1)
+    before, top, after = values[middle - 1], values[middle], values[middle + 1]
+    return top + (after - before)^2 / (8 * (2 * top - before - after))
+end
+
 @testset "상자 유동의 온도와 부력" begin
     insulated = SideHeat(:gradient, 0.0)
     grid = StaggeredGrid((0.0, 0.0, 0.0), 0.125, (8, 2, 8))
@@ -62,10 +69,11 @@ end
         status = run_until_steady!(simulation; end_time=1.0, steady_tolerance=1e-5)
         @test status.steady
         depth = 2 / cells
-        @test side_heat_flow(simulation, 1, :lower) / depth ≈ 1.118 rtol = 0.02
+        @test side_heat_flow(simulation, 1, :lower) / depth ≈ 1.118 rtol = 0.01
         @test side_heat_flow(simulation, 1, :lower) ≈ -side_heat_flow(simulation, 1, :upper) rtol = 1e-3
-        @test maximum(abs(velocity_at(simulation, (0.5, 0.05, z))[1]) for z in 0:0.01:1) ≈ 3.649 rtol = 0.02
-        @test maximum(abs(velocity_at(simulation, (x, 0.05, 0.5))[3]) for x in 0:0.01:1) ≈ 3.697 rtol = 0.02
+        centers = [(k - 0.5) / cells for k in 1:cells]
+        @test peak_value([abs(velocity_at(simulation, (0.5, 0.05, z))[1]) for z in centers]) ≈ 3.649 rtol = 0.015
+        @test peak_value([abs(velocity_at(simulation, (x, 0.05, 0.5))[3]) for x in centers]) ≈ 3.697 rtol = 0.015
     end
 
     @testset "케이스 파일" begin

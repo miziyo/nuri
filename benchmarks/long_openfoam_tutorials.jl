@@ -47,12 +47,11 @@ end
 
 roll_count(speeds) = 1 + count(speeds[1:end-1] .* speeds[2:end] .< 0)
 
-# 바닥의 평균 Nusselt 수: 벽과 칸 두 개를 지나는 2차식의 기울기 (Nuri의 `side_heat_flow`와 같은 식).
+# 바닥의 평균 Nusselt 수: 벽과 첫 칸 사이의 기울기. 두 풀이가 바닥에서 유체에 넣는 열과 같은 식이다 (Nuri의 `side_heat_flow`).
 function floor_nusselt(cells)
     rows = sort(unique(cell.y for cell in cells))
     first_row = [cell.T for cell in cells if cell.y == rows[1]]
-    second_row = [cell.T for cell in cells if cell.y == rows[2]]
-    return sum(8 * 301 .- 9 .* first_row .+ second_row) / (6 * rows[1]) / length(first_row)
+    return sum(301 .- first_row) / rows[1] / length(first_row)
 end
 
 function middle_speeds(cells)

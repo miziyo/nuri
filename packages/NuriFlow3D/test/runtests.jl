@@ -52,16 +52,35 @@ import NuriGrid3D
         @test all(orders .> 1.9)
     end
 
+    @testset "벽 옆의 마찰: 2차식인 속도에서 정확하다" begin
+        # 두 벽 (z = 0, 1) 사이의 u = z (1 − z) + 0.3 z. 위 벽은 0.3으로 움직인다. 벽의 기울기는 1.3과 −0.7이다.
+        grid = StaggeredGrid((0.0, 0.0, 0.0), 0.25, (4, 4, 4))
+        profile(z) = z * (1 - z) + 0.3 * z
+        still, moving = VelocityBC((0.0, 0.0, 0.0)), VelocityBC((0.3, 0.0, 0.0))
+        wall_slopes(lower, upper) = begin
+            u = vector_field(grid)
+            for cell in CartesianIndices(size(u)[1:3])
+                u[cell, 1] = profile(face_center(grid, cell, 1)[3])
+            end
+            apply_velocity_bc!(u, grid, DomainBoundaries((PeriodicBC(), SlipBC(), lower), (PeriodicBC(), SlipBC(), upper)), 0.0)
+            return ((u[3, 3, 2, 1] - u[3, 3, 1, 1]) / grid.h, (u[3, 3, 6, 1] - u[3, 3, 5, 1]) / grid.h, u[3, 3, 1, 1] + u[3, 3, 2, 1])
+        end
+        lower_slope, upper_slope, _ = wall_slopes(still, moving)
+        @test lower_slope ≈ 1.3
+        @test upper_slope ≈ -0.7
+        # 유체가 지나는 면에서는 면의 평균이 정한 속도다.
+        @test wall_slopes(VelocityBC((0.1, 0.0, 0.2)), moving)[3] ≈ 2 * 0.1
+    end
+
     @testset "닫힌 상자의 경계 유량 = 0, 유출 보정" begin
         grid = StaggeredGrid((0.0, 0.0, 0.0), 0.25, (4, 4, 4))
         u = vector_field(grid)
         boundaries = closed_box_boundaries(lid_axis=3, lid_velocity=(1.0, 0.0, 0.0))
         apply_velocity_bc!(u, grid, boundaries, 0.0)
         @test abs(boundary_net_outflow(u, grid)) < 1e-15
-        # 뚜껑 접선 속도: 유령 칸과 안쪽 칸의 평균이 1
-        cell = CartesianIndex(3, 3, grid.dims[3] + 1)
-        ghost = CartesianIndex(3, 3, grid.dims[3] + 2)
-        @test 0.5 * (u[cell, 1] + u[ghost, 1]) ≈ 1.0
+        # 뚜껑 접선 속도: 유령 칸과 안쪽 두 칸을 지나는 2차식의 뚜껑 자리 값이 1
+        ghost, first_cell, second_cell = (u[3, 3, grid.dims[3] + layer, 1] for layer in (2, 1, 0))
+        @test (3 * ghost + 6 * first_cell - second_cell) / 8 ≈ 1.0
 
         inflow = VelocityBC((2.0, 0.0, 0.0))
         channel = DomainBoundaries((inflow, SlipBC(), SlipBC()), (OutflowBC(), SlipBC(), SlipBC()))
