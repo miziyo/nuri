@@ -40,8 +40,6 @@
 | 흔들리는 수조 40초 (sloshingTank2D) | OpenFOAM의 약 6배 (252 s 대 약 41 s, 같은 칸 크기). 작업 252 앞에는 약 14분이었다. 칸을 2배로 나눈 OpenFOAM은 약 6.5분. 다른 계산과 함께 돌린 값이다 | 갇힌 공기가 빨라서 시간 간격이 작아진다 | 고칠 것 | 195d, 252 |
 | 방해판이 있는 통에서 도는 날개, 5초 (mixerVesselAMI2D) | 약 29분 (칸 32,768개, 차이 9.8%). OpenFOAM은 3.5분 (12,288개)과 33분 (49,152개, 비교 기준). 다른 계산과 함께 돌린 값이다. 작업 252에서 한 단계의 시간이 273 ms에서 214 ms로 줄었고, 전체는 다시 재지 않았다 | 압력 풀이가 40%, 몸을 재는 일이 30%다 | 고칠 것 | 195e |
 | 날개 둘레의 난류 (OpenFOAM 튜토리얼 airFoil2D) | OpenFOAM의 약 1.7배 (47분 대 가장 가는 칸으로 약 28분, 모두 스레드 1개). OpenFOAM은 튜토리얼의 칸으로 약 1분이다. 작업 257 앞에는 98분 (스레드 4개)이었다. 다른 계산과 함께 돌린 값이다 | 벽에 맞춘 격자가 없어 칸이 많이 든다 | 많이 줄임. 고칠 것 | 195i, 195j, 257 |
-| 1D PID 제어 예제 | 작업 054에서 Simscape의 2.7~4.1배 (같은 PC)였다. 작업 251에서 4.3배 빨라졌다 (3.5 → 0.82 ms, 클라우드, 허용 오차 1e-3). 지금의 배수는 PC에서 다시 재지 않았다 | 원인이던 필요 없는 반복은 없앴다 | 많이 줄임. 다시 잴 것 | `problems/054` 0.16, 251 |
-| 1D 전동기 열 예제 | 작업 054에서 Simscape의 1.1~2.3배였다. 작업 251에서 2.9배 빨라졌다 (18.2 → 6.2 ms, 클라우드, 같은 크기로 만든 손실). 지금의 배수는 PC에서 다시 재지 않았다 | 반복 표 신호의 꺾인 점마다 적분을 다시 시작한다. 남은 시간의 약 3분의 1이다 | 많이 줄임. 다시 잴 것 | `problems/054` 0.17, 251 |
 | Simscape 예제, 1분 넘게 걸리는 것 (첫 번역 시간을 넣음) | PEMFuelCellSystem 24분, HydraulicFluidWarmingDueToLosses 295 s, AircraftEnvironmentalControlSystem 292 s, FluidVaporizationInPipe 279 s, PEMElectrolysisSystem 264 s, MedicalVentilatorWithLungModel 264 s, TwoPhaseFluidRefrigeration 226 s, GammaStirlingEngine 168 s, BraytonCycleGasTurbineWithCustomComponents 163 s, PneumaticActuatorWithHumidity 약 140 s, EngineCoolingSystem 120 s, VehicleHVACSystem 107 s, PneumaticActuationCircuit 88 s, ConfiguringAngleDependentBrakeIrregularity 86 s, BuildingVentilation 78 s. Simscape의 시간은 재지 않았다 | | 원인 모름 | simscape-examples.md, 237, 243 |
 | 1D, 표본 블록 (정한 간격마다 값을 읽는 블록)이 있는 회로 | 표본 간격 1 ms로 10초를 푸는 유압 예제가 약 30 s. Simscape의 시간은 재지 않았다 | 표본마다 적분을 다시 시작한다 | 고칠 것 | 235 |
 | 다이오드 회로 `c21_shockley` | Simscape 시간의 1.10배 (같은 정확도에서 가장 나쁜 점) | 기록 단계의 보간 | 받아들임 | `tasks/050b` |
@@ -367,6 +365,7 @@
 ## 3. 속도
 
 - **1D:** 작업 010~055에서 27개 묶음 (블록 약 171개)을 Simscape, ode45, ode15s와 같은 오차에서 비교했다. 대부분 Nuri가 빨랐다. 작업 050 (유성 기어)은 허용 오차 1e-9 이하의 일부 점에서 느렸으나, 작업 050b 뒤에는 모든 점에서 빠르다 (시간 비 최대 0.92). 방법은 `timing-method.md`에 있다.
+- Simscape 공식 예제 9개 (작업 054)를 작업 251 뒤에 같은 PC에서 다시 쟀다 (2026-12-26, 번갈아 5번, Nuri 시간 ÷ Simscape 시간의 중앙값). 이제 모든 점에서 1보다 작다. PID 제어는 2.7~4.1에서 0.36~0.48로, 전동기 열은 1.1~2.3에서 0.48~0.85로 줄었다. 전동기 열의 한 번은 1.001이었다. 다른 계산이 함께 돌았다. 들러붙음 예제는 허용 오차 1e-3에서 BDF의 오차가 0.09에서 0.22로 커졌다. 같은 조건의 Simscape는 0.10~0.25다. 이 예제의 오차는 허용 오차를 조금만 바꾸어도 크게 변한다 (보고서 251). 값은 `prototypes/054-trial-run/results/timing/cycles5_251/`에 있다.
 - 그 뒤에 만든 블록 가운데 작업 170~176의 455개 사례를 Simscape와 비교했다 (작업 177, 같은 PC, 스레드 1개, 상대 허용 오차 1e-10, 두 번째 실행). 모든 사례에서 Nuri가 짧게 걸렸고, 비의 중앙값은 25다. **이 값은 풀이기의 속도 비가 아니다.** 모델이 작아서 Simscape 실행을 시작하는 고정 시간 (0.02 s쯤)이 대부분이다. Simscape가 0.1 s 넘게 걸린 85개만 보면 15다. 한 번씩만 쟀다. 큰 1D 모델의 속도는 아직 모른다. 표는 `benchmarks/data/speed_simscape_170.csv`, 설명은 `problems/177-pc-speed-comparison.md`에 있다. 2026-12-13부터 속도는 기록만 한다.
 - **3D (2026-12-23 측정, 구조와 정상 열전도와 진동은 2026-12-25에 다시 잼):** 같은 클라우드 컴퓨터, CPU 1개, 컴파일 시간 제외. `compare/speed_3d.jl`로 잰다. 한 번씩만 쟀으므로 20% 정도의 차이는 뜻이 없다.
 
