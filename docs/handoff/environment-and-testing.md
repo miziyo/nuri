@@ -88,7 +88,7 @@ julia --project=. -e 'using Test; const ROOT = pwd(); include("test/cleanup.jl")
 - 시험이 도는 폴더의 소스, `bin/`, `Project.toml`을 고치지 않는다. `git worktree`로 폴더를 따로 만든다.
 - 실패의 원인이 된 커밋은 `git worktree`로 앞뒤 커밋을 받아 그 벤치마크만 돌려 찾는다.
 
-**마지막 전체 시험 (2026-12-26, 커밋 `f9bf680`):** 시험은 모두 통과했다. 벤치마크 286개 파일 가운데 4개가 떨어졌다: `bench_system_level_two_phase`, `bench_system_level_moist_air`, `bench_heat_exchanger_tl_ma`, `bench_moist_air_pipe_converters`. PR 476이 고쳤다. 그 뒤 PR 493의 코드로 1D의 시험과 벤치마크 251개를 돌려 통과했다. 3D 패키지와 3D 벤치마크는 그때 돌리지 않았다. 다음 전체 시험에서 이 4개를 확인한다.
+**마지막 전체 시험 (2026-12-26, 커밋 `f9bf680`):** 시험은 모두 통과했다. 벤치마크 286개 파일 가운데 4개가 떨어졌다: `bench_system_level_two_phase`, `bench_system_level_moist_air`, `bench_heat_exchanger_tl_ma`, `bench_moist_air_pipe_converters`. PR 476이 고쳤고, 네 개 모두 커밋 `b88de809`에서 다시 돌려 통과했다. 그 뒤 PR 493은 1D 벤치마크 251개와 1D 시험을, PR 494는 1D 시험을 통과했다. 3D까지 넣은 전체 시험은 `f9bf680` 뒤로 돌리지 않았다.
 
 ## 3. 다른 툴과 비교하기
 
