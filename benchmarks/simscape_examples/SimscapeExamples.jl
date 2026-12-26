@@ -15,6 +15,7 @@ include("expressions.jl")
 include("netlist.jl")
 include("component_blocks.jl")
 include("electrical_blocks.jl")
+include("battery_blocks.jl")
 include("driveline_blocks.jl")
 include("ssc_syntax.jl")
 using .SscSyntax
