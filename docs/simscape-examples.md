@@ -19,15 +19,15 @@
 - 보고서: `docs/reports/223-simscape-examples.md`, `docs/reports/228-simscape-custom-components.md`,
   `docs/reports/235-sampled-blocks-and-relay.md`, `docs/reports/236-input-steps-and-couplers.md`,
   `docs/reports/237-moist-air-systems-and-linear-differences.md`, `docs/reports/238-varying-constraints.md`,
-  `docs/reports/243-equation-delays-and-modes.md`.
+  `docs/reports/243-equation-delays-and-modes.md`, `docs/reports/245-driveline-examples.md`.
 
-아래 표는 추가 제품이 없는 128개의 것이다. **Driveline은 진행 중이다.** 상태와 이어서 하는 법은 맨 아래 "인수인계" 절에 있다.
+Driveline의 표는 "Driveline 예제" 절에 따로 있다. 이어서 하는 법은 맨 아래 "인수인계" 절에 있다.
 
-| 상태 | 수 |
-|---|---|
-| 맞음 | 117 |
-| 풀리지만 다름 | 10 |
-| 아직 풀지 못함 | 1 |
+| 상태 | 추가 제품 없음 (128개) | Driveline (76개) |
+|---|---|---|
+| 맞음 | 117 | 47 |
+| 풀리지만 다름 | 10 | 2 |
+| 아직 풀지 못함 | 1 | 27 |
 
 ## 맞음
 
@@ -184,53 +184,113 @@
 - `OpAmpCircuitDifferentiator`는 허용 오차 1e-13으로 푼다. 커패시터의 직렬 저항 1e-6 Ω이 상태의 작은 오차를 출력에서 키운다. 기본값 1e-8에서는
   출력이 7배 다르다.
 
+## Driveline 예제 (2026-12-26)
+
+Simscape Driveline의 예제 가운데 정답이 있는 모델 76개다. 다른 제품 (Fluids, Multibody)이나 Stateflow를 함께 쓰는 예제도 들어 있다.
+기준과 견주는 방법은 위와 같다. 표의 값은 병합 직전의 소스로 모두 다시 푼 것이다.
+
+### Driveline: 맞음
+
+| 예제 | 가장 큰 차이 | 견준 열 | 뺀 사건 점 |
+|---|---|---|---|
+| Automotive Clutch (`AutomotiveClutch`) | 3.3e-06 | 23/103 |  |
+| CR-CR Four-Speed Transmission (`CRCRFourSpeedTransmission`) | 1.6e-06 | 29/204 |  |
+| Capstan with Slip (`CapstanWithSlip`) | 1.3e-05 | 10/52 |  |
+| Clutches for Accelerating and Braking (`ClutchesForAcceleratingAndBraking`) | 1.8e-07 | 25/106 |  |
+| Compound Pulley (`CompoundPulley`) | 6.7e-06 | 41/133 |  |
+| Custom Planetary Gear (`CustomPlanetaryGear`) | 3.3e-12 | 13/57 |  |
+| Dog Clutch with Dynamic Modal Model (`DogClutchWithDynamicModalModel`) | 1.1e-05 | 15/71 | 1 |
+| Double Cardan Joint (`DoubleCardanJoint`) | 1.7e-06 | 23/97 |  |
+| Dynamometer (`Dynamometer`) | 6.3e-06 | 12/52 |  |
+| Engine Braking (`EngineBraking`) | 2.9e-06 | 6/48 | 2 |
+| Epicyclic Gear Efficiency Measurement (`EpicyclicGearEfficiencyMeasurement`) | 2.2e-13 | 12/70 |  |
+| Five-Speed Transmission (`FiveSpeedTransmission`) | 1.2e-07 | 3/83 |  |
+| Gear with Backlash (`GearWithBacklash`) | 8.7e-05 | 9/43 | 10 |
+| Gearbox Efficiency Measurement (`GearboxEfficiencyMeasurement`) | 1.0e-12 | 6/44 |  |
+| Hydraulically-Actuated Driveline Clutch (`HydraulicallyActuatedDrivelineClutch`) | 1.8e-07 | 19/97 |  |
+| Limited Slip Differential with Clutches (`LimitedSlipDifferentialWithClutches`) | 7.7e-07 | 22/83 |  |
+| Parallel Hybrid Transmission (`ParallelHybridTransmission`) | 3.0e-07 | 28/160 |  |
+| Power-Split Hybrid Transmission (`PowerSplitHybridTransmission`) | 3.2e-07 | 32/197 |  |
+| Power Window System (`PowerWindowSystem`) | 2.1e-07 | 3/41 |  |
+| Ratchet Leadscrew Mechanism (`RatchetLeadscrewMechanism`) | 8.9e-07 | 16/63 |  |
+| Ravigneaux Four-Speed Transmission (`RavigneauxFourSpeedTransmission`) | 1.7e-05 | 33/198 |  |
+| Series Hybrid Transmission (`SeriesHybridTransmission`) | 3.4e-07 | 29/169 |  |
+| Sheet Metal Feeder (`SheetMetalFeeder`) | 2.2e-07 | 8/43 |  |
+| Ship Propeller (`ShipPropeller`) | 2.1e-05 | 27/72 | 1 |
+| Simple Gear (`SimpleGear`) | 5.4e-07 | 15/50 |  |
+| (`SimpleRotationalMechanicalSystem`) | 1.0e-12 | 6/28 | 1 |
+| (`SimpleRotationalMechanicalSystem_dynamic`) | 1.0e-12 | 7/31 | 1 |
+| (`SimpleRotationalMechanicalSystem_electrical`) | 2.2e-05 | 12/52 | 1 |
+| (`SimpleRotationalMechanicalSystem_thermal`) | 2.2e-05 | 17/67 | 1 |
+| (`SimpleRotationalMechanicalSystem_translational`) | 2.2e-05 | 10/43 | 1 |
+| Simpson Three-Speed Transmission (`SimpsonThreeSpeedTransmission`) | 7.6e-07 | 22/143 |  |
+| Stepping Mechanism with Detents (`SteppingMechanismWithDetents`) | 7.4e-06 | 14/63 | 1 |
+| Suspension System Comparison (`SuspensionSystemComparison`) | 6.4e-05 | 11/69 |  |
+| Threshold Parameter Tuning (`ThresholdParameterTuning`) | 6.6e-08 | 7/42 |  |
+| Tire Parameterization and Performance (`TireParameterAndPerformance`) | 3.9e-07 | 16/161 |  |
+| Tire Parameterization and Performance (`TireParameterAndPerformanceHarness`) | 5.0e-08 | 8/40 |  |
+| Torque Converter in Two-Mode Modeling (`TorqueConverterInTwoModeModeling`) | 2.4e-08 | 18/108 |  |
+| Torsen Differential (`TorsenDifferential`) | 7.5e-05 | 21/77 | 1 |
+| (`TranslationalPowerSensor`) | 5.2e-07 | 7/24 |  |
+| Transmission Testbed (`TransmissionTestbed`) | 3.2e-05 | 4/51 | 1 |
+| Two-Speed Transmission (`TwoSpeedTransmission`) | 1.6e-07 | 27/126 |  |
+| Variable Ratio Gear (`VariableRatioGear`) | 6.7e-07 | 9/49 |  |
+| Vehicle in Simscape Driveline and Simulink (`VehicleInSimscapeDrivelineAndSimulink`) | 2.2e-08 | 11/82 |  |
+| Vehicle with Dual Clutch Transmission (`VehicleWithDualClutchTransmission`) | 1.0e-05 | 22/132 |  |
+| Vehicle with Four-Wheel Drive (`VehicleWithFourWheelDrive`) | 1.1e-07 | 1/58 |  |
+| Winch with Brake (`WinchWithBrake`) | 2.5e-06 | 22/104 |  |
+| (`WindPoweredVehicleWithPropeller`) | 1.5e-07 | 16/123 |  |
+
+### Driveline: 풀리지만 다름
+
+| 예제 | 가장 큰 차이 | 원인 |
+|---|---|---|
+| Piston Engine Testbed (`PistonEngineTestbed`) | 1.9e-04 | 8기통의 속도만 다름. 정답 자체의 오차가 6e-5쯤임 |
+| Four-Wheel Drive Testbed (`VehicleFourWheelDriveTestbed`) | 2.5e-01 | 노면을 정하는 마스크 초기화 코드가 자료에 없음. 노면이 처음부터 끝까지 마른 길로 옮겨짐 |
+
+### Driveline: 아직 풀지 못함
+
+| 필요한 것 | 예제 | 수 |
+|---|---|---|
+| 예제가 직접 만든 .ssc 부품의 파일이 자료에 없음 | `CustomGearLibraryBeveledSunPlanetGear`, `CustomGearLibraryDifferentialGear`, `CustomGearLibraryPlanetaryGear`, `CustomGearLibrarySimpleGearPair`, `CustomGearLibrarySunPlanetGear` | 5 |
+| Simscape Fluids의 등온 액체 블록 | `sscv_electrohydro_lim_slip_diff`, `sscv_hydraulic_clutch_system`, `sscv_tractor_energy_charting`, `sscv_washing_machine_fault_analysis` | 4 |
+| 작업 공간에 두는 입력 신호가 자료에 없음 | `AbstractCombustionEngineCar`, `CrankAngleResolvedEngine` | 2 |
+| 마찰이 있는 정상 상태에서 시작함. `find_steady_start!`가 수렴하지 않음 | `FixedCaliperDiskBrake`, `TransmissionFaultDetection` | 2 |
+| 변속 논리 (Stateflow)를 옮기지 않음 | `VehicleWithFourSpeedTransmission`, `VehicleWithTorqueLossFault` | 2 |
+| 고장 조건만 담은 딸린 모델. 넷리스트의 표가 잘려 있음 | `VehicleWithTorqueLossFault_FaultModel`, `sscv_washing_machine_fault_analysis_FaultModel` | 2 |
+| 길이가 바뀌는 케이블 | `Elevator` | 1 |
+| 난수로 만드는 부하 | `ManipulatorWithUnbalancedLoad` | 1 |
+| Simscape Multibody 블록 | `PlanetaryGearComparison` | 1 |
+| 브레이크 패드가 멈춤 장치에 닿은 (t = 3.08 ms) 뒤에 매우 느림 | `RegenerativeFrictionBrakingControl` | 1 |
+| Spark Ignition Engine의 안쪽 블록을 케이스로 옮기지 않음 | `SingleCylinderSparkIgnitionEngine` | 1 |
+| 방아쇠로 도는 하위 시스템 (Triggered Subsystem)을 옮기지 않음 | `TwoModeHybridTransmission` | 1 |
+| Delay, 표본 적분기, 켜고 끄는 하위 시스템을 옮기지 않음 | `VehicleWithManualTransmission` | 1 |
+| 병진 포트가 물리 신호인 프로펠러 | `WindPoweredVehicleWithPropellerTestRig` | 1 |
+| 날개 단면으로 계산하는 풍력 터빈 | `WindTurbineBladeOptimization` | 1 |
+| Rate Limiter, 켜고 끄는 하위 시스템 | `WindTurbineDrivelineWithVibrations` | 1 |
+
+- 푸는 데 100초가 넘는 예제 (4코어에서 다른 시험과 함께 돌린 시간, 첫 번역 시간이 들어 있음): `VehicleWithDualClutchTransmission` (혼자 약 18분, 함께 33분),
+  `TorsenDifferential` (147 s), `TransmissionTestbed` (145 s), `WindPoweredVehicleWithPropeller` (108 s), `ShipPropeller` (107 s),
+  `LimitedSlipDifferentialWithClutches` (104 s). Simscape가 푼 시간은 재지 않았다.
+- `TorsenDifferential`은 허용 오차 1e-10으로 푼다. 두 바퀴의 속도 차이 1e-9 rad/s가 토크 0.04 N·m가 되기 때문이다.
+
 ## 인수인계 (2026-12-26)
 
 이 절만 읽고 다음 예제를 이어서 풀 수 있게 썼다. MathWorks의 자료는 저장소에 없으므로 먼저 "자료를 다시 만드는 법"을 본다.
 
-### 지금 하고 있는 것 (2026-12-26 05:30 UTC, 14:30 KST)
+### 지금 상태
 
-**Driveline 예제를 푸는 일이 진행 중이다. 이 절의 코드는 아직 `main`에 병합하지 않았다.**
-가지는 `claude/project-thread-15e2gi`이고, 초안 PR이 열려 있다.
+- 추가 제품이 없는 예제와 Driveline은 끝냈다. 예제마다의 상태는 위의 표에 있다.
+- **Battery, Fluids, Electrical은 시작하지 않았다.** 사용자가 지금 하던 일까지만 끝내고 정리하기로 했다 (2026-12-26).
+- 사용자의 PC에서 Electrical 예제의 자료 (모델 357개)를 뽑는 MATLAB이 돌고 있었다 (2026-12-26). 끝났는지 확인하지 않았다.
+  끝났으면 PC의 `julia\local\` 아래에 `simscape-examples-electrical` zip이 있을 것이다.
 
-정답이 있는 Driveline 모델 76개의 상태:
+못 푸는 Driveline 예제에 대해 더 아는 것:
 
-| 상태 | 수 | 예제 |
-|---|---|---|
-| 맞음 (1e-4) | 44 | 마지막 소스로 다시 푼 것은 일부다. 병합 전에 모두 다시 풀어야 한다 |
-| 다시 확인할 것 | 2 | `TwoSpeedTransmission`, `VariableRatioGear`. 고친 뒤 맞은 것으로 적어 두었지만 결과 파일이 없다 |
-| 풀리지만 다름 | 2 | 아래 표 |
-| 변환되지만 못 풂 | 4 | 아래 표 |
-| 변환하지 못함 | 24 | 아래 표 |
-
-| 풀리지만 다르거나 못 푸는 예제 | 지금 아는 것 |
-|---|---|
-| `PistonEngineTestbed` | 1.95e-4. 8기통의 속도만 다르다. 정답 자체의 오차가 6e-5쯤이다 |
-| `VehicleFourWheelDriveTestbed` | 0.25. 노면을 정하는 마스크의 초기화 코드가 자료에 없다 |
-| `TransmissionFaultDetection`, `FixedCaliperDiskBrake` | 정상 상태에서 시작하는 예제다. `find_steady_start!`가 수렴하지 않는다. 앞의 것은 속도가 0 근처의 두 값을 오간다 (마찰이 0에서 급히 바뀐다). 간격을 줄이는 규칙을 넣어도 200번 안에 끝나지 않았다. 구속에서 벗어나는 문제는 고쳤다. 다음에는 긴 시간을 보통의 적분으로 풀어 정상 상태를 얻는 방법을 해 본다 |
-| `RegenerativeFrictionBrakingControl` | 6분에 3 ms쯤만 나아간다. 브레이크 패드가 멈춤 장치에 닿은 (t = 3.08 ms) 뒤에 매우 느리다. 회로와 신호가 고리를 이루어 (algebraic loop) 한 번 푸는 값도 비싸다. 신호를 회로와 함께 푸는 방법 (`inline_signals=true`)은 타이어가 합성 부품이라 오류가 난다 |
-| `SimpleRotationalMechanicalSystem_thermal` | 열 포트가 있는 Simple Gear의 케이스를 만들지 못했다. 초기의 결과이므로 다시 풀어 본다 |
-
-| 변환하지 못한 까닭 | 예제 |
-|---|---|
-| 버스에 담은 작업 공간의 입력 | `AbstractCombustionEngineCar`, `CrankAngleResolvedEngine` |
-| Stateflow의 변속 논리 | `VehicleWithFourSpeedTransmission`, `VehicleWithTorqueLossFault` |
-| 켜고 끄는 하위 시스템 (Enabled, Triggered), 표본 블록 | `VehicleWithManualTransmission`, `TwoModeHybridTransmission`, `WindTurbineDrivelineWithVibrations` |
-| 예제가 만든 `.ssc` 기어의 포트 | `CustomGearLibrary*` 5개 |
-| Simscape Fluids의 블록 | `sscv_electrohydro_lim_slip_diff`, `sscv_hydraulic_clutch_system`, `sscv_tractor_energy_charting`, `sscv_washing_machine_fault_analysis` |
-| 넷리스트의 표가 잘림 (딸린 고장 모델) | `VehicleWithTorqueLossFault_FaultModel`, `sscv_washing_machine_fault_analysis_FaultModel` |
-| 그 밖 | `SingleCylinderSparkIgnitionEngine` (엔진 안쪽 블록), `Elevator` (길이가 바뀌는 케이블), `ManipulatorWithUnbalancedLoad` (난수), `WindPoweredVehicleWithPropellerTestRig` (물리 신호 병진 포트), `WindTurbineBladeOptimization` (날개 단면), `PlanetaryGearComparison` (Multibody) |
-
-남은 단계:
-
-1. 위의 못 푸는 예제를 고친다. 오래 걸리면 표에 남기고 넘어간다.
-2. 변환된 예제를 모두 다시 푼다. 추가 제품이 없는 128개도 다시 푼다. 사건 뒤의 모드와 정상 상태 찾기를 고쳤으므로 꼭 해야 한다.
-3. 시험을 모두 돌린다. 지금까지 정리 규칙 시험이 통과했고, 새 시험 묶음 (`example_options.jl`, `probe_fixes.jl`)은 앞의 소스에서 통과했다.
-   전체 시험 18갈래를 돌리기 시작했고 결과는 아직 없다. `packages/NuriDiagram/test/runtests.jl`도 아직이다.
-4. 이 문서의 표와 보고서 `docs/reports/245-driveline-examples.md`를 마지막 값으로 고치고 병합한다.
-
-Battery, Fluids, Electrical은 시작하지 않았다. 사용자의 PC에서 Electrical 예제의 자료 (모델 357개)를 뽑는 MATLAB이 돌고 있었다
-(2026-12-26). 끝났는지 확인하지 않았다. 끝났으면 PC의 `julia\local\` 아래에 `simscape-examples-electrical` zip이 있을 것이다.
+- `TransmissionFaultDetection`, `FixedCaliperDiskBrake`: 앞의 것은 속도가 0 근처의 두 값을 오간다 (마찰이 0에서 급히 바뀐다). 걸음을 줄이는
+  규칙을 넣어도 200번 안에 끝나지 않았다. 다음에는 긴 시간을 보통의 적분으로 풀어 정상 상태를 얻는 방법을 해 본다.
+- `RegenerativeFrictionBrakingControl`: 6분에 3 ms쯤만 나아간다. 회로와 신호가 고리를 이루어 (algebraic loop) 한 번 푸는 값도 비싸다.
+  신호를 회로와 함께 푸는 방법 (`inline_signals=true`)은 타이어가 합성 부품이라 오류가 난다.
 
 ### 다음 순서
 
@@ -246,7 +306,7 @@ Battery, Fluids, Electrical은 시작하지 않았다. 사용자의 PC에서 Ele
 2. 환경 변수 `SIMSCAPE_LIBRARY`에 Simscape 라이브러리의 `.ssc` 폴더를 준다.
 3. 한 예제를 푼다: `julia --project=. benchmarks/simscape_examples/run_examples.jl <예제 모음 폴더> <모델>`.
 4. 모두 푼다: `WORKERS=3 LIMIT_S=300 python3 -I benchmarks/simscape_examples/run_parallel.py <예제 모음 폴더> <결과 파일>`.
-   4코어에서 앞의 128개는 약 1시간, Driveline은 20분쯤 걸린다 (느린 예제를 빼고).
+   4코어에서 앞의 128개는 약 1시간, Driveline은 약 40분 걸린다. `VehicleWithDualClutchTransmission`은 따로 `LIMIT_S=5400`으로 푼다.
 5. 변환하지 못한 블록은 메시지에 이름이 나온다. 옮기는 규칙을 더하는 자리는 아래 표다.
 6. 풀리지만 다르면 `first_difference.jl <모델 폴더> [열 이름의 정규식]`으로 처음 갈라지는 시각을 찾는다. 그 앞이 1e-8로 같으면
    그 순간에 바뀌는 블록 하나가 틀린 것이다. 그 블록의 값을 넷리스트와 케이스에서 견준다.
@@ -278,6 +338,7 @@ MATLAB R2026a가 있는 PC가 필요하다. 만든 자료는 MathWorks의 것이
 가짜 MATLAB으로 흐름만 확인했다. 진짜 MATLAB으로는 아직 돌리지 않았다.
 이 프로젝트 안의 AI는 다시 만들지 않아도 된다. Driveline, Battery, Fluids의 자료가 `/mnt/project-files/simscape-examples/`의 zip에 있다.
 Fluids의 셋째와 넷째 zip은 LZMA로 압축되어 `unzip` 대신 Python `zipfile`로 푼다.
+
 ### 함정
 
 - **케이스에 없는 키는 Nuri가 기본값을 조용히 쓴다.** 변환기의 "경고"를 모두 읽는다. 이중 클러치 자동차에서는 현가장치의 표가 빠져 있었다.

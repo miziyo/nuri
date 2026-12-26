@@ -17,8 +17,8 @@
 
 ### 지금 상태
 
-- **진행 중 (2026-12-26):** Simscape Driveline의 공식 예제를 푸는 일. 가지 `claude/project-thread-15e2gi`, 병합 전이다. 먼저
-  [simscape-examples.md](../simscape-examples.md)의 "인수인계" 절을 읽는다. 고친 블록은 `docs/reports/245-driveline-examples.md`에 있다.
+- Simscape Driveline의 공식 예제 76개 가운데 47개가 맞는다 (2026-12-26, PR #494). 예제마다의 상태와 이어서 하는 법은
+  [simscape-examples.md](../simscape-examples.md)에, 고친 블록은 `docs/reports/245-driveline-examples.md`에 있다.
 
 - 끝난 블록 164 / 164. 마지막 병합: 213 SI 실린더·엔진 (PR #62). 214 CLI 등록은 PR #65. 215 Modal 벨트는 PR #79.
 - 남은 블록 없음. 아래 1~4는 끝난 기록이다:

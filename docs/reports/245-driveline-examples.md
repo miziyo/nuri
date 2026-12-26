@@ -4,8 +4,11 @@
 
 ## 결과
 
-**진행 중이다 (2026-12-26). 아직 병합하지 않았다.** 정답이 있는 모델 76개 가운데 44개가 1e-4 안에서 맞았다. 나머지의 상태는
-`docs/simscape-examples.md`의 "인수인계" 절에 있다.
+정답이 있는 모델 76개 가운데 47개가 1e-4 안에서 맞는다. 2개는 풀리지만 다르고, 27개는 풀지 못한다. 병합 직전의 소스로 모두 다시 푼 값이다.
+예제마다의 차이와 까닭은 `docs/simscape-examples.md`의 "Driveline 예제" 절에 있다.
+
+느린 예제: `VehicleWithDualClutchTransmission`은 혼자 돌릴 때 약 18분, `RegenerativeFrictionBrakingControl`은 6분에 3 ms쯤만 나아가서 풀지 못한다.
+`TorsenDifferential`은 허용 오차 1e-10이 필요하다.
 
 ## 원인을 찾아 고친 것
 
@@ -39,7 +42,8 @@
 
 ## 남은 것
 
-`docs/simscape-examples.md`의 "지금 하고 있는 것"에 있다.
+- 마찰이 있는 정상 상태에서 시작하는 예제 2개, 매우 느린 예제 1개. 아는 것은 `docs/simscape-examples.md`의 "지금 상태"에 있다.
+- 변환하지 못한 예제 24개. Stateflow, 켜고 끄는 하위 시스템, 예제가 만든 `.ssc` 기어, Simscape Fluids의 블록이 필요하다.
 
 ## 테스트 결과
 
