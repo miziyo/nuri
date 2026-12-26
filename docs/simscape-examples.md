@@ -280,8 +280,13 @@ Simscape Driveline의 예제 가운데 정답이 있는 모델 76개다. 다른 
 
 - 추가 제품이 없는 예제와 Driveline은 끝냈다. 예제마다의 상태는 위의 표에 있다.
 - **Battery, Fluids, Electrical은 시작하지 않았다.** 사용자가 지금 하던 일까지만 끝내고 정리하기로 했다 (2026-12-26).
-- 사용자의 PC에서 Electrical 예제의 자료 (모델 357개)를 뽑는 MATLAB이 돌고 있었다 (2026-12-26). 끝났는지 확인하지 않았다.
-  끝났으면 PC의 `julia\local\` 아래에 `simscape-examples-electrical` zip이 있을 것이다.
+- 사용자의 PC에서 Electrical 예제의 자료를 다 뽑았다 (2026-12-26). 정답까지 있는 것은 261개, 원래 설정의 결과만 있는 것은 81개다.
+  PC의 `julia\local\` 아래 `simscape-examples-electrical.zip` (71.9 MB)이다. 클라우드로는 아직 옮기지 않았다.
+- Electrical 정답의 허용 오차는 1e-9가 172개, 1e-8이 19개, 1e-7이 3개, 1e-6이 66개, 1e-4가 1개다 (`ClassEDCDCConverter`).
+- 변수가 200개보다 많은 모델 97개 (Electrical 94, Fluids 2, Battery 1)와 기본 예제 4개는 상태 변수의 열이 없고 센서와 Scope의 열만 있다.
+  추출 스크립트가 로컬 솔버를 쓰는 모델의 상태 이름을 찾지 못했기 때문이다. 센서 값의 비교에는 그대로 쓴다.
+  내부 상태가 필요한 모델만 골라 다시 뽑는다. 모두 다시 뽑으면 6~7시간쯤 걸린다.
+- 복소수 신호의 허수부는 이름이 `.imag`로 끝나는 열에 있다.
 
 못 푸는 Driveline 예제에 대해 더 아는 것:
 
@@ -294,7 +299,7 @@ Simscape Driveline의 예제 가운데 정답이 있는 모델 76개다. 다른 
 
 1. **Battery** (정답이 있는 예제 35개). 수가 적고, 필요한 블록이 이미 있다.
 2. **Fluids** (139개). 큰 회로가 많아 푸는 시간이 길다.
-3. **Electrical** (357개에서 정답이 있는 것). 자료를 받은 뒤에 한다.
+3. **Electrical** (정답이 있는 예제 261개). 먼저 PC의 zip을 옮긴다.
 4. Driveline에서 변환하지 못한 예제. 버스에 담은 입력, Stateflow의 변속 논리, 켜고 끄는 하위 시스템 (Enabled, Triggered)을 옮기면 여러 예제가 함께 풀린다.
 5. 추가 제품이 없는 예제의 남은 11개.
 
