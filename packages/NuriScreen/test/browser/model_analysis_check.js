@@ -144,6 +144,56 @@ async function main() {
       await files.getByRole('button', { name: '이 부품 고치기' }).waitFor();
       assert.equal(await files.getByRole('button', { name: 'CAD 모델 고치기' }).count(), 0);
     });
+    const create = model.getByRole('button', { name: '구조 해석 만들기' });
+    const analysisName = model.getByLabel('해석의 이름');
+    const retryName = '다시 만든 막대', retryPath = `cases/${retryName}.toml`;
+    const createURL = '**/api/case_create';
+    await step('해석 생성 응답이 끊기면 이름을 보존하고 다시 입력할 수 있다', async () => {
+      await files.locator('[data-path="bar.toml"]').click();
+      await analysisName.fill(retryName);
+      // 응답 본문이 도중에 끊긴 상황. 실제 파일은 만들지 않는다.
+      await page.route(createURL, (route) => route.fulfill({ contentType: 'application/json', body: '{' }), { times: 1 });
+      await create.click();
+      await notice.getByText('해석을 만들지 못했습니다.').waitFor();
+      assert.equal(await analysisName.inputValue(), retryName);
+      assert.equal(await analysisName.isEditable(), true);
+      assert.equal(await create.isEnabled(), true);
+      assert.equal(fs.existsSync(path.join(project, retryPath)), false);
+      await notice.getByRole('button', { name: '닫기' }).click();
+    });
+    await step('두 번 눌러도 한 번만 만들고, 답을 기다리며 연 파일을 유지한다', async () => {
+      const requested = [];
+      let release;
+      const waitForFileSwitch = new Promise((resolve) => { release = resolve; });
+      await page.route(createURL, async (route) => {
+        requested.push(route.request().postDataJSON().path);
+        const response = await route.fetch();
+        await waitForFileSwitch;
+        await route.fulfill({ response });
+      });
+      try {
+        const sent = page.waitForRequest(createURL);
+        await create.dblclick();
+        await sent;
+        assert.equal(await create.isDisabled(), true);
+        assert.equal(await analysisName.isDisabled(), true);
+        await model.getByText('해석 파일을 만드는 중입니다…').waitFor();
+        await page.evaluate(() => window.nuri.open('bar.stp'));
+        await files.getByRole('button', { name: '이 부품 고치기' }).waitFor();
+        release();
+        await files.locator(`[data-path="${retryPath}"]`).waitFor();
+        assert.deepEqual(requested, [retryPath]);
+        assert.deepEqual(await page.evaluate(() => [window.nuri.target, window.nuri.shape.path]), ['bar.stp', 'bar.stp']);
+        assert.equal(fs.existsSync(path.join(project, retryPath)), true);
+        assert.equal(fs.existsSync(path.join(project, `cases/${retryName}-2.toml`)), false);
+        await files.locator('[data-path="bar.toml"]').click();
+        await model.getByRole('button', { name: retryName }).waitFor();
+        assert.equal(await create.isEnabled(), true);
+      } finally {
+        release();
+        await page.unroute(createURL);
+      }
+    });
     assert.deepEqual(problems, []);
     console.log('CAD에서 해석으로 가는 시험을 모두 통과했습니다.');
   } catch (error) {

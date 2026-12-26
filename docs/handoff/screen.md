@@ -3,6 +3,13 @@
 해석 화면과 1D 블록 화면을 다룬다. 쓰는 법은 [screen.md](../screen.md)에 있다.
 [인수인계 첫 문서](../handoff.md)에서 나눈 문서다 (2026-12-26). 경로는 저장소 폴더를 기준으로 적었다.
 
+## 화면 배치와 1D 키보드 조작 (2026-12-27)
+
+- [사용법](../screen.md#화면-바꾸기)과 [검증 기록](../reports/160-desktop-layout-and-diagram.md). 브라우저 쪽만 고쳤다. 서버, 저장 형식, 해석기의 식은 그대로다.
+- 좁은 창에 맞춘 크기를 저장값에 덮어쓰지 않는다. 3D에서 사용자가 확대했다면 창을 조절해도 그 배율을 지킨다. 처음 화면 맞춤과 구분한다.
+- 1D 회로에서 블록을 누른 뒤 R을 두 번 눌렀을 때 180도가 되어야 한다. Chromium에서 누르는 순간 그림이 바뀌면 키보드 초점이 빠졌다. `diagram_check.js`가 실제 초점과 각도를 모두 본다.
+- 다음에는 처음 쓰는 사람이 글과 그림만 보고 해석을 고르고 패널을 복구할 수 있는지 관찰한다. 자동화 시험은 사람의 이해도를 측정하지 못한다.
+
 ## 해석 화면 이어서 하기 (작업 241 다음, 2026-12-24)
 
 먼저 읽을 것: `docs/screen.md` (쓰는 법, 구조), `docs/reports/160-analysis-screen-3d-view.md`, `docs/reports/161-analysis-screen-conditions.md`, `docs/reports/162-analysis-screen-results.md`, `docs/reports/163-analysis-screen-heat.md`, `docs/reports/164-analysis-screen-vibration.md`, `docs/reports/165-analysis-screen-flow.md`, `docs/reports/166-restore-removed-features.md`, `docs/reports/167-model-to-analysis.md`, `docs/reports/168-inner-space.md`, `docs/reports/169-point-values.md`, `docs/reports/178-old-shapes.md`, `docs/reports/179-inner-values.md`, `docs/reports/181-heat-over-time.md`, `docs/reports/183-shaking-screen.md`, `docs/reports/184-changing-heat.md`, `docs/reports/188-shaking-stress-refinement.md`, `docs/reports/189-shaking-fatigue.md`, `docs/reports/192-changing-flow.md`, `docs/reports/193-fatigue-with-steady-load.md`, `docs/reports/194-combined-stress-colors.md`, `docs/reports/195-shaken-assemblies.md`, `docs/reports/198-assembly-stress-refinement.md`, `docs/reports/199-assembly-load-stress.md`. 설계 문서: <https://claude.ai/artifact/1fy8m1cZxJMh3FWZUZkCLx>. 사용자가 2026-12-23에 만들기를 승인했다. 사용자는 시안의 모양이 마음에 들지 않지만 써 보고 고치겠다고 했고, 화면을 자유롭게 바꿀 수 있어야 한다고 했다.

@@ -388,6 +388,9 @@ export class DiagramView {
 
   press(event) {
     this.pointers.set(event.pointerId, [event.clientX, event.clientY]);
+    // 누르는 동안 블록을 다시 그리면 브라우저가 사라진 요소로 초점을 옮길 수 있다.
+    // 기본 마우스 동작을 막고 회로 자체에 키보드 초점을 둔다.
+    if (event.button === 0) event.preventDefault();
     this.svg.setPointerCapture(event.pointerId);
     focusOn(this.svg);
     if (this.pointers.size === 2) return this.startPinch();

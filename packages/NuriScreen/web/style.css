@@ -28,7 +28,27 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 }
 .bar h1 { flex: 1 1 10em; font-size: 1.1em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tools { display: flex; flex-wrap: wrap; gap: calc(var(--space) * .5); }
-.tools .gap { width: var(--space); }
+/* 보기 방향, 표시, 배치 도구를 같은 순서로 둔다. 좁은 창에서도 이름이 사라지지 않는다. */
+.tool-icon { display: block; flex: none; width: 1.35em; height: 1.35em; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+.tools { align-items: stretch; min-width: 0; }
+.tools button { display: inline-flex; align-items: center; justify-content: center; gap: .38em; min-height: 34px; padding-inline: .55em; border-color: transparent; font-weight: 500; }
+.tools button:hover:not(:disabled) { background: var(--panel-title); color: var(--text); border-color: var(--line); }
+.tools button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
+.tools [data-tool="edges"], .tools [data-tool="focus"] { margin-inline-start: .55em; }
+.tools [data-tool="look"] { border-color: var(--line); }
+.frame.focus-view > .area, .frame.focus-view > .panel.floating { display: none; }
+.frame.focus-view { grid-template: "view" minmax(0, 1fr) / minmax(0, 1fr); }
+@media (max-width: 1050px) {
+  .bar { gap: .35em; }
+  .tools { gap: .2em; }
+  .tools button { padding-inline: .4em; font-size: .94em; }
+  .tools [data-tool="edges"], .tools [data-tool="focus"] { margin-inline-start: 0; }
+}
+@media (max-width: 760px) {
+  .bar h1 { flex-basis: 100%; }
+  .frame.focus-view .view { height: 76dvh; }
+  .tools button { min-height: 38px; }
+}
 /* 알림은 화면 위에 뜬다. 자리를 차지하면 알림이 나올 때 단추가 밀려서 다른 것을 누르게 된다. */
 .notice { position: fixed; z-index: 20; left: 50%; bottom: calc(var(--space) * 2); transform: translateX(-50%); width: max-content; max-width: min(640px, 94vw); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space); padding: calc(var(--space) * .75) calc(var(--space) * 1.5); background: var(--panel-title); border: 1px solid var(--line); border-radius: var(--corner); box-shadow: 0 6px 20px rgb(0 0 0 / .22); }
 
@@ -50,7 +70,7 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 
 .area { position: relative; display: flex; min-width: 0; min-height: 0; background: var(--panel); }
 .area.empty { display: none; }
-.area[data-area="left"], .area[data-area="right"] { flex-direction: column; width: var(--area-size); }
+.area[data-area="left"], .area[data-area="right"] { flex-direction: column; width: var(--area-size); max-width: var(--side-limit); }
 .area[data-area="top"], .area[data-area="bottom"] { height: var(--area-size); }
 .area[data-area="left"] { grid-area: left; border-right: 1px solid var(--line); }
 .area[data-area="right"] { grid-area: right; border-left: 1px solid var(--line); }
@@ -213,7 +233,8 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .95em; overflo
   .frame { display: flex; flex-direction: column; flex: none; }
   .view { order: -1; height: 55vh; position: sticky; top: 0; z-index: 6; }
   .view.is-sketching { height: 80vh; }
-  .frame > .area, .frame > .panel.floating { position: static; width: auto; height: auto; flex-direction: column; border: 0; border-top: 1px solid var(--line); box-shadow: none; border-radius: 0; }
+  .frame > .area, .frame > .panel.floating { position: static; width: auto; max-width: none; height: auto; flex-direction: column; border: 0; border-top: 1px solid var(--line); box-shadow: none; border-radius: 0; }
+  .frame > .area { max-height: none !important; }
   .frame > .panel.floating { width: auto !important; height: auto !important; } /* 끌어서 정한 크기는 요소에 직접 적혀 있다. */
   .panel, .panel.sized, #panel-model:not(.sized), #panel-feature:not(.sized) { flex: none; }
   .panel > .body { max-height: 60vh; }
@@ -224,3 +245,35 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .95em; overflo
   .area[data-area="top"] > .panel + .panel, .area[data-area="bottom"] > .panel + .panel { border-left: 0; border-top: 1px solid var(--line); }
   button { min-height: 40px; }
 }
+
+/* 해석을 고를 때 긴 설명이 단추 옆에서 한 글자씩 꺾이지 않도록 두 줄을 한 묶음으로 보인다. */
+.analysis-start .choices { display: grid; gap: calc(var(--space) * .65); }
+.analysis-start .choice {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; text-align: left;
+  align-items: center; column-gap: var(--space); padding: var(--space);
+}
+.choice .tool-icon { grid-row: 1 / 3; width: 1.7em; height: 1.7em; color: var(--accent); }
+.choice strong { grid-column: 2; font-weight: 600; }
+.choice small { grid-column: 2; font-size: .9em; }
+.choice .go { grid-column: 3; grid-row: 1 / 3; color: var(--text-weak); font-size: 1.3em; }
+.choice:hover:not(:disabled), .choice:focus-visible { background: var(--panel-title); }
+.analysis-start .choices, .analysis-start .row, .analysis-start p { flex-shrink: 0; }
+#panel-look .size-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.7em), 1fr)); gap: var(--space); }
+#panel-look .size-fields label { display: grid; align-items: center; gap: .2em; font-size: .95em; }
+#panel-look .jump { display: flex; flex-wrap: wrap; gap: .35em; }
+#panel-look .jump button { flex: 1; font-size: .95em; padding: .35em; min-width: max-content; }
+#panel-look .group { flex: none; }
+#panel-look h3:focus { outline-offset: -2px; }
+#panel-look .size-fields input { width: 100%; }
+@media (max-width: 760px) {
+  .frame > .panel, .frame .area > .panel { scroll-margin-block-start: 56vh; }
+}
+
+#panel-files .new-file { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5em), 1fr)); }
+#panel-files .new-file > input { grid-column: 1 / -1; width: 100%; }
+#panel-files .new-file > button { white-space: normal; }
+#panel-files .new-file > button:last-child:nth-child(even) { grid-column: 1 / -1; }
+
+.preset-question { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--corner); padding: calc(var(--space) * 2); max-width: min(26em, 90vw); }
+.preset-question::backdrop { background: rgb(0 0 0 / .32); }
+.preset-question .row { margin-top: 1.2em; justify-content: flex-end; }
