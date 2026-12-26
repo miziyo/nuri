@@ -40,7 +40,8 @@
 | 흔들리는 수조 40초 (sloshingTank2D) | OpenFOAM의 약 6배 (252 s 대 약 41 s, 같은 칸 크기). 작업 252 앞에는 약 14분이었다. 칸을 2배로 나눈 OpenFOAM은 약 6.5분. 다른 계산과 함께 돌린 값이다 | 갇힌 공기가 빨라서 시간 간격이 작아진다 | 고칠 것 | 195d, 252 |
 | 방해판이 있는 통에서 도는 날개, 5초 (mixerVesselAMI2D) | 약 29분 (칸 32,768개, 차이 9.8%). OpenFOAM은 3.5분 (12,288개)과 33분 (49,152개, 비교 기준). 다른 계산과 함께 돌린 값이다. 작업 252에서 한 단계의 시간이 273 ms에서 214 ms로 줄었고, 전체는 다시 재지 않았다 | 압력 풀이가 40%, 몸을 재는 일이 30%다 | 고칠 것 | 195e |
 | 날개 둘레의 난류 (OpenFOAM 튜토리얼 airFoil2D) | OpenFOAM의 약 1.7배 (47분 대 가장 가는 칸으로 약 28분, 모두 스레드 1개). OpenFOAM은 튜토리얼의 칸으로 약 1분이다. 작업 257 앞에는 98분 (스레드 4개)이었다. 다른 계산과 함께 돌린 값이다 | 벽에 맞춘 격자가 없어 칸이 많이 든다 | 많이 줄임. 고칠 것 | 195i, 195j, 257 |
-| Simscape 예제, 1분 넘게 걸리는 것 (첫 번역 시간을 넣음) | PEMFuelCellSystem 24분, HydraulicFluidWarmingDueToLosses 295 s, AircraftEnvironmentalControlSystem 233 s, FluidVaporizationInPipe 279 s, PEMElectrolysisSystem 181 s, MedicalVentilatorWithLungModel 264 s, TwoPhaseFluidRefrigeration 226 s, GammaStirlingEngine 168 s, BraytonCycleGasTurbineWithCustomComponents 163 s, PneumaticActuatorWithHumidity 약 140 s, EngineCoolingSystem 120 s, VehicleHVACSystem 131 s, PneumaticActuationCircuit 88 s, ConfiguringAngleDependentBrakeIrregularity 86 s, BuildingVentilation 78 s. 다른 계산과 함께 돌린 값이라 어림이다. Simscape의 시간은 재지 않았다 | | 원인 모름 | simscape-examples.md, 237, 243, 244 |
+| Simscape 예제, 1분 넘게 걸리는 것 (첫 번역 시간을 넣음) | PEMFuelCellSystem 26분, VehicleWithDualClutchTransmission (Driveline) 18분, HydraulicFluidWarmingDueToLosses 295 s, AircraftEnvironmentalControlSystem 233 s, FluidVaporizationInPipe 279 s, PEMElectrolysisSystem 181 s, MedicalVentilatorWithLungModel 264 s, TwoPhaseFluidRefrigeration 226 s, GammaStirlingEngine 168 s, BraytonCycleGasTurbineWithCustomComponents 163 s, PneumaticActuatorWithHumidity 약 140 s, EngineCoolingSystem 120 s, VehicleHVACSystem 131 s, PneumaticActuationCircuit 88 s, ConfiguringAngleDependentBrakeIrregularity 86 s, BuildingVentilation 78 s. 다른 계산과 함께 돌린 값이라 어림이다. Simscape의 시간은 재지 않았다 | | 원인 모름 | simscape-examples.md, 237, 243~245 |
+| Simscape Driveline 예제, 끝나지 않는 것 (RegenerativeFrictionBrakingControl) | 6분에 3 ms쯤만 나아간다. 다른 계산과 함께 돌린 값이다. Simscape의 시간은 재지 않았다 | 브레이크 패드가 멈춤 장치에 닿은 뒤에 느려진다. 회로와 신호가 고리를 이루어 한 번 푸는 값도 비싸다 | 고칠 것 | simscape-examples.md, 245 |
 | 1D, 표본 블록 (정한 간격마다 값을 읽는 블록)이 있는 회로 | 표본 간격 1 ms로 10초를 푸는 유압 예제가 약 30 s. Simscape의 시간은 재지 않았다 | 표본마다 적분을 다시 시작한다 | 고칠 것 | 235 |
 | 다이오드 회로 `c21_shockley` | Simscape 시간의 1.10배 (같은 정확도에서 가장 나쁜 점) | 기록 단계의 보간 | 받아들임 | `tasks/050b` |
 
@@ -189,12 +190,14 @@
 | 기어 변속기 C7 | 3.2e-5 | Simscape의 기본 안정화 강성. 강성을 키운 기록과는 4e-9 | 받아들임 | 219b |
 | Simple Gear BL8, 신호 지연 D3 | 9.7e-3, 3.5e-3 | Simscape 쪽의 오차. 독립 기준해와는 2e-9, 1.5e-8 | 받아들임 | 1절 |
 | Cam and Follower (AB-PB) | 토크의 부호가 반대 | Simscape의 일률이 맞지 않음 | 받아들임 (사용자 결정) | 1절 |
-| Simscape 예제, 조금 다른 것 (EngineCoolingSystem, PEMFuelCellSystem, WaterHammerEffect, GammaStirlingEngine, MedicalVentilatorWithLungModel) | 1.3e-4, 1.3e-4, 2.1e-4, 6.1e-4, 6.4e-4 (한계 1e-4). 인공호흡기는 압축기가 켜지는 짧은 순간의 온도만 약 0.002 K 다르다 | 스털링 엔진은 정답 쪽의 허용 오차 1e-7 탓으로 보인다 (Nuri를 1e-9와 1e-10으로 풀어도 차이가 같음). 연료 전지의 정답은 1e-6으로 풀었다. 엔진 냉각과 인공호흡기는 모름 | 원인 모름 | simscape-examples.md, 243 |
+| Simscape 예제, 조금 다른 것 (EngineCoolingSystem, PEMFuelCellSystem, WaterHammerEffect, GammaStirlingEngine, MedicalVentilatorWithLungModel) | 1.3e-4, 2.2e-4, 2.1e-4, 6.1e-4, 6.4e-4 (한계 1e-4). 연료 전지는 작업 245 앞에는 1.3e-4였다. 인공호흡기는 압축기가 켜지는 짧은 순간의 온도만 약 0.002 K 다르다 | 스털링 엔진은 정답 쪽의 허용 오차 1e-7 탓으로 보인다 (Nuri를 1e-9와 1e-10으로 풀어도 차이가 같음). 연료 전지의 정답은 1e-6으로 풀었고, 차이가 커진 까닭은 확인하지 않았다. 엔진 냉각과 인공호흡기는 모름 | 원인 모름 | simscape-examples.md, 243, 245 |
 | Simscape 예제, 흩어진 점의 압축기 지도 (CompressorMapWithScatteredLookup) | 3.6e-2. 401점 가운데 40점만 다르다 | 표의 점이 직사각형을 이루면 나누는 대각선이 둘이다. Simscape가 칸마다 고르는 규칙을 찾지 못했다 | 고칠 것 | 237 |
 | Simscape 예제, 시작 상태 (BandLimitedOpAmp) | 0.36 | Simscape는 교류의 주기 정상 상태에서 시작하고, Nuri는 0에서 시작한다. 시작 순간의 힘이나 토크 목표도 풀지 못한다. 그래서 예제 4개 (Camshaft, InterfacingRotationalAndTranslationalCarOnSlope, ConfiguringHardStopsPreloadedSpring, InterpretingAngleDiscsOnCompliantShaft)는 시작 속도와 길이에 정답의 첫 값을 넣고 풀었다 | 고칠 것 | simscape-examples.md, 243 |
 | Simscape 예제, 감쇠 없는 진동과 떨림 (ConfiguringHardStopsPreloadedSpring, BoilingWaterin2PDomain) | 2.8e-3, 0.86. 끓는 물은 압력과 속도만 다르고 온도, 에너지, 위치는 1.7e-5 안이다 | 앞의 것은 정답의 위상이 정확한 식에서 더 많이 밀린다 (7초에 2.9e-3 rad, Nuri 1.3e-3 rad). 뒤의 것은 뚜껑이 약 2 kHz로 떠는데 401점이 담지 못한다 | 받아들임 | simscape-examples.md, 243 |
 | Simscape 예제, 철벽에 붙는 자석 (PermanentMagnetOnWall) | 0.92. 불안정한 평형에서 벗어나는 순간이 약 0.06초 다름. 자라는 비율은 같다 | 아주 작은 처음 차이가 순간을 정한다고 본다 | 받아들임 | simscape-examples.md, 228 |
 | Simscape 예제, 아직 풀지 못한 1개 (OxygenConcentrator) | 비교하지 못함 | 상태 기계 (Stateflow)를 옮기지 않는다 | 고칠 것 | simscape-examples.md, 243 |
+| Simscape Driveline 예제, 풀리지만 다른 것 (PistonEngineTestbed, VehicleFourWheelDriveTestbed) | 1.9e-4, 0.25 (한계 1e-4) | 앞의 것은 8기통의 속도만 다르고, 정답 자체의 오차가 6e-5쯤이다. 뒤의 것은 노면을 정하는 코드가 자료에 없어서 다른 노면으로 풀었다 | 앞의 것은 원인 모름, 뒤의 것은 고칠 것 | simscape-examples.md, 245 |
+| Simscape Driveline 예제, 아직 풀지 못한 27개 | 비교하지 못함. 24개는 Nuri의 케이스로 옮기지 못했다. 2개는 마찰이 있는 정상 상태에서 시작하지 못한다. 1개는 위의 끝나지 않는 예제다 | Stateflow, 켜고 끄는 하위 시스템, 예제가 만든 부품, Simscape Fluids의 블록이 필요하다 | 고칠 것 | simscape-examples.md, 245 |
 
 ## 1. 1D 블록
 
@@ -212,7 +215,7 @@
 
 끝난 1095개 가운데 **1067개를 Simscape와 직접 비교했고, 그 가운데 42개는 아직 다르다.** System-Level Heat Exchanger (TL-G)는 Simscape 기록이 없다. 나머지 28개에는 기준식이나 이미 맞춘 블록이 있다.
 
-**모델 전체의 비교 (작업 223, 228, 235, 236, 237, 243):** Simscape의 기본 예제 128개 가운데 117개가 맞고 (열마다 변화 폭의 1e-4 안), 10개는 풀리지만 다르고, 1개는 아직 풀지 못한다 ([표](simscape-examples.md)). 전압, 속도, 압력, 온도와 그래프의 신호를 견주었다. 부품 안의 전류와 힘은 아직 견주지 않았다.
+**모델 전체의 비교 (작업 223, 228, 235, 236, 237, 243, 245):** Simscape의 기본 예제 128개 가운데 117개가 맞고 (열마다 변화 폭의 1e-4 안), 10개는 풀리지만 다르고, 1개는 아직 풀지 못한다 ([표](simscape-examples.md)). Simscape Driveline의 예제는 정답이 있는 76개 가운데 47개가 맞고, 2개는 다르고, 27개는 풀지 못한다. 전압, 속도, 압력, 온도와 그래프의 신호를 견주었다. 부품 안의 전류와 힘은 아직 견주지 않았다.
 
 읽을 때 주의:
 
@@ -351,6 +354,7 @@
 | 습공기 관 벤치마크 MA7 (BDF와 NDF, 허용 오차 1e-6) (244) | 한 번의 풀이 → 허용 오차를 조금씩 바꾼 21개 풀이의 가운데 값. 한 번의 풀이는 7.0e-4로 한계를 넘었다. 가운데 값은 1.5e-4이고 전의 풀이에서는 9.1e-5였다. 한계를 넘는 풀이는 19% (전 24%)다 | 한계 3e-4 그대로 |
 | 뚜껑 공동 Re 1000 (칸 32개) (195k) | 결과를 본 뒤에 판정을 바꿈. 같은 칸의 OpenFOAM과 2% 안 → 칸 크기 0으로 늘인 OpenFOAM의 값에 봉우리마다 같은 칸의 OpenFOAM보다 10% 이상 더 가까움 | 옛 판정으로는 3.4%라 불합격이다. Re 100의 판정 (2%)은 그대로 |
 | 자연 대류 (195k) | 가장 큰 속도를 칸 세 개를 지나는 2차식으로 읽음. Ra 10만의 시험을 새로 더했고 한계는 결과를 보고 정했다 (열전달과 수평 속도 1%, 수직 속도 3%) | 전에 있던 한계는 2%에서 1.5%와 1%로 좁힘 |
+| 1D 회로의 구속을 시작할 때 보는 검사 (245) | 상대 한계 1e-9 → 1e-7. 다른 툴에서 옮긴 시작값이 1e-8쯤 벗어난다. 이것으로 새로 풀린 예제는 없다 | **넓힌 채로 있음** |
 | 유량이 변하는 관의 가장 큰 속도, 케이스 시험 (192b) | 기대값: 포물선의 값 근처 (1.7~2.05 mm/s) → 정확한 답 1.685 mm/s의 1% 안 | 더 엄격함 |
 | Plate Condenser Evaporator (TL-2P), 2상 0.01 kg/s 행 (256) | 비교 계산의 끝 시각 3000 → 20000초. 3000초에는 블록이 아직 액체로 다 차지 않았다 | 한계를 좁힘. 0.25 → 4.4e-4 |
 | 조립품의 불규칙한 진동, 봉우리 수 (239) | 비교하는 자리를 두 코드 각각의 최대 자리 → 같은 자리로 바꿈 (처음에 4.4% 달라 실패) | 한계 2% 그대로. +0.2% |
