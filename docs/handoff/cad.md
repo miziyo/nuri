@@ -3,6 +3,12 @@
 모델 파일로 부품과 조립품을 만드는 일을 다룬다. 쓰는 법은 [cad.md](../cad.md), 튜토리얼 표는 [cad-tutorials.md](../cad-tutorials.md)에 있다.
 [인수인계 첫 문서](../handoff.md)에서 나눈 문서다 (2026-12-26). 경로는 저장소 폴더를 기준으로 적었다.
 
+## 2026-12-26 · STEP 판독
+
+[109 후속 검증](../reports/109-step-closed-spline.md)에서 닫힌 B-스플라인의 매듭 중복을 고쳤다. Windows의 `post_cap` 열린 변이 3개에서 0개로 줄었다.
+추가 검사 30개, NuriGeometry 791개와 STEP 43개가 두 환경에서 통과했다. 추가 검사는 791개에 포함된다.
+Windows의 `ex34_raised_text` 체적 차이는 원본에도 있다. 다음에는 같은 글꼴에서 두 CAD의 체적을 대조한다. 허용 오차를 유지한다.
+
 ## CAD 만들기 이어서 하기 (작업 229 다음, 2026-12-25)
 
 먼저 읽을 것: `docs/cad.md` (쓰는 법), `docs/reports/150-cad-first-parts.md`, `docs/reports/151-cad-more-features.md`, `docs/reports/152-cad-screen.md`, `docs/reports/153-shape-image.md`, `docs/reports/154-sketch-solver.md`, `docs/reports/155-sketch-drawing.md`, `docs/reports/156-edit-imported-step.md`, `docs/reports/157-sketch-first-and-history.md`, `docs/reports/158-cad-tutorials.md`, `docs/reports/159-assembly.md`, `docs/reports/180-assembly-screen.md`, `docs/reports/181-contact-screen.md`, `docs/reports/185-contact-speed.md`, `docs/reports/186-bolted-plates-calculix.md`, `docs/reports/191-small-fillet-contact.md`, `docs/reports/197-cad-tool-tutorials.md`, `docs/reports/199-extrude-until-and-split.md`, `docs/reports/220-many-outlines.md`, `docs/reports/222-draw-on-tilted-plane.md`, `docs/reports/223-last-missing-cad-features.md`, `docs/reports/226-solidworks-first-lessons.md`, `docs/reports/227-band-along-outline.md`, `docs/reports/229-freecad-tutorials.md`, `docs/cad-tutorials.md`, `docs/screen.md`. 설계 문서: <https://claude.ai/artifact/EA7pSujekimE7LYcardXrJ>. 사용자가 2026-12-23에 정했다: 지금은 OpenCASCADE로 시작하고, 나중에 자체 Julia 엔진으로 바꾼다.
