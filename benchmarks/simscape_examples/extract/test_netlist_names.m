@@ -21,7 +21,7 @@ end
 for i = 1:12
     add_block('built-in/Ground', sprintf('%s/__nuri_%d', model, i));
 end
-netlist_example(model, folder);
+[~, ~, ~, aliases] = netlist_example(model, folder);
 path = fullfile(folder, [model '.netlist.txt']);
 text = fileread(path, 'Encoding', 'UTF-8');
 names = regexp(text, '(?m)^### ([^\r\n]+)', 'tokens');
@@ -33,6 +33,13 @@ for i = 1:numel(labels)
     pattern = sprintf('(?m)^([^\\r\\n]+):1 -> %s/out%d:1$', model, i);
     source = regexp(text, pattern, 'tokens', 'once');
     assert(~isempty(source));
+    original = [model '/' labels{i}];
+    if strcmp(labels{i}, 'unique')
+        assert(~isKey(aliases, original));
+        assert(strcmp(source{1}, original));
+    else
+        assert(strcmp(source{1}, aliases(original)));
+    end
     header = ['### ' source{1} newline];
     body = extractAfter(text, header);
     body = extractBefore([body newline '### '], [newline '### ']);

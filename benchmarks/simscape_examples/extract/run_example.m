@@ -154,8 +154,10 @@ for i = 1:numel(components)
     end
 end
 
+% 넷리스트가 실패해도 시뮬레이션 결과만 뽑을 수 있도록 기본값을 둔다.
+leaf_names = containers.Map('KeyType', 'char', 'ValueType', 'char');
 try
-    [kinds, count, warnings] = netlist_example(model, out);
+    [kinds, count, warnings, leaf_names] = netlist_example(model, out);
     info.netlist_ok = true;
     info.block_kinds = kinds;
     info.block_count = count;
@@ -174,7 +176,7 @@ if ~isfinite(info.stop_time_s)
     info.error = [info.error ' | StopTime inf를 10 s로 자름'];
 end
 original_log = get_param(model, 'SimscapeLogType');
-signals = mark_scope_signals(model);
+signals = mark_scope_signals(model, leaf_names);
 log_name = get_param(model, 'SimscapeLogName');
 common = [{'ReturnWorkspaceOutputs', 'on', 'SimulationMode', 'normal', 'SimscapeLogLimitData', 'off', ...
     'SimscapeLogSimulationStatistics', 'off', 'SimscapeLogOpenViewer', 'off', 'SimscapeLogDecimation', 1, ...
@@ -192,7 +194,7 @@ time = out1.get('nuri_time');
 info.end_time_s = time(end);
 info.ship_points = numel(time);
 grid = linspace(info.start_time, info.end_time_s, 401)';
-[ship, info] = export_result(model, out1, log_name, signals, grid, fullfile(out, [model '.ship.csv']), info, []);
+[ship, info] = export_result(model, out1, log_name, signals, grid, fullfile(out, [model '.ship.csv']), info, [], leaf_names);
 info.ship_ok = true;
 clear out1
 write_json(fullfile(out, [model '.summary.json']), info);
@@ -240,7 +242,7 @@ for i = 1:size(plan, 1)
         if abs(time(end) - info.end_time_s) > 1e-3 * max(abs(info.end_time_s - info.start_time), eps)
             info.ref_note = [info.ref_note sprintf('; 끝 시각 %g (ship %g)', time(end), info.end_time_s)];
         end
-        [ref, info] = export_result(model, out3, log_name, signals, grid, fullfile(out, [model '.ref.csv']), info, ship.names);
+        [ref, info] = export_result(model, out3, log_name, signals, grid, fullfile(out, [model '.ref.csv']), info, ship.names, leaf_names);
         info.ref_ok = true;
         info.ref_solver = plan{i, 1};
         info.ref_tol = plan{i, 2};
@@ -339,7 +341,7 @@ function seconds = execution_time(result)
 seconds = result.SimulationMetadata.TimingInfo.ExecutionElapsedWallTime;
 end
 
-function signals = mark_scope_signals(model)
+function signals = mark_scope_signals(model, leaf_names)
 % Scope, To Workspace, Display, 최상위 Outport로 들어가는 신호에 기록을 켠다. 반환: n x 2 {기록 이름, 열 이름}.
 signals = cell(0, 2);
 sinks = {};
@@ -365,7 +367,7 @@ for i = 1:numel(sinks)
             if isempty(label)
                 label = sprintf('%s:%d', get_param(get_param(source, 'Parent'), 'Name'), get_param(source, 'PortNumber'));
             end
-            signals(end + 1, :) = {name, sprintf('%s:%d|%s', strip_model(sinks{i}, model), p, clean(label))}; %#ok<AGROW>
+            signals(end + 1, :) = {name, sprintf('%s:%d|%s', strip_model(sinks{i}, model, leaf_names), p, clean(label))}; %#ok<AGROW>
         end
     catch e
         fprintf('SIGNAL? %s: %s\n', clean(sinks{i}), clean(e.message));
@@ -373,7 +375,7 @@ for i = 1:numel(sinks)
 end
 end
 
-function [result, info] = export_result(model, output, log_name, signals, grid, file, info, wanted)
+function [result, info] = export_result(model, output, log_name, signals, grid, file, info, wanted, leaf_names)
 % Simscape 로그와 Scope 신호를 grid 시각으로 옮겨 csv로 쓴다. wanted가 있으면 그 열만 그 순서로 쓴다.
 names = {};
 data = {};
@@ -385,7 +387,7 @@ catch
 end
 if ~isempty(simlog)
     states = state_names(model);
-    [names, data, keep] = walk_log(simlog, model, grid, states);
+    [names, data, keep] = walk_log(simlog, model, grid, states, leaf_names);
 end
 total = numel(names);
 if isempty(wanted)
@@ -461,7 +463,7 @@ catch e
 end
 end
 
-function [names, data, keep] = walk_log(root, model, grid, states)
+function [names, data, keep] = walk_log(root, model, grid, states, leaf_names)
 names = {};
 data = {};
 keep = [];
@@ -479,7 +481,7 @@ visit(root, '', '', '', model, false);
                     entry = {id_path, ''};
                     try
                         full = getfullname(sid);
-                        entry{1} = strip_model(full, model);
+                        entry{1} = strip_model(full, model, leaf_names);
                         entry{2} = get_param(full, 'ReferenceBlock');
                     catch
                     end
@@ -640,7 +642,11 @@ if any(valid)
 end
 end
 
-function text = strip_model(path, model)
+function text = strip_model(path, model, leaf_names)
+% 정리된 경로에서는 어느 블록이었는지 알 수 없으므로 원래 전체 경로로 먼저 찾는다.
+if isKey(leaf_names, path)
+    path = leaf_names(path);
+end
 text = clean(path);
 if startsWith(text, [model '/']), text = extractAfter(text, [model '/']); end
 end

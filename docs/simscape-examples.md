@@ -35,7 +35,7 @@ Driveline의 표는 "Driveline 예제" 절에 따로 있다. 이어서 하는 �
 
 - 아래 표의 `NonlinearInductor`, `CircuitBreakerWithProbeBlock`, `OpAmpCircuitDifferentiator`, `SimpleMotorArmatureWindingFault`는 신호를 회로와 함께 풀 때의 열 수다. 기본 경로의 열을 모두 포함한다. 이 네 예제에서 두 경로를 모두 확인하려면 `julia --project=. benchmarks/simscape_examples/check_signal_columns.jl <기본 예제 폴더>`를 실행한다.
 - `BuildingVentilation`의 방마다 바깥 벽 두 면, 바닥과 지붕의 넓이를 초기 크기에서 구한다. 이 예제의 최대 상대 차이는 급변점 처리 전 약 1.0, 처리 후 4.9671e-6 이내다.
-- `LithiumPackThermalRunaway`의 빈 이름이 겹치는 옛 넷리스트는 새 추출기로 **다른 폴더에 다시 뽑아야 한다**. 기존 자료에서 신호의 순서를 추정하지 않는다. 수정한 입력으로 26/115열을 비교했고 연결되지 않은 입력을 0으로 둔 경고 43건이 있다. 나머지 89열과 이 가정의 영향은 추가 확인이 필요하다.
+- `LithiumPackThermalRunaway`의 빈 이름이 겹치는 옛 넷리스트는 새 추출기로 **다른 폴더에 다시 뽑아야 한다**. 기존 자료에서 신호의 순서를 추정하지 않는다. 물리 블록의 이름도 겹치면 `.netlist.txt`, `.ship.csv`, `.ref.csv`를 같은 실행에서 다시 만든다. 수정한 입력으로 26/115열을 비교했고 연결되지 않은 입력을 0으로 둔 경고 43건이 있다. 나머지 89열과 이 가정의 영향은 추가 확인이 필요하다.
 
 ## 맞음
 

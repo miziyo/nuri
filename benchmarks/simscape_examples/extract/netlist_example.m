@@ -1,5 +1,6 @@
-function [kinds_text, count, warnings] = netlist_example(model, out)
+function [kinds_text, count, warnings, leaf_names] = netlist_example(model, out)
 % 열려 있는 (update가 된) 모델의 넷리스트를 <out>/<model>.netlist.txt에 쓴다.
+% 네 번째 출력은 경로를 바꾼 잎 블록의 원래 경로와 고유한 경로다. 정답 열에도 같이 쓴다.
 % 다른 점: 활성 변형만 따라간다. 예제 자체 라이브러리의 하위 시스템은 안까지 편다. MathWorks 라이브러리 블록은 잎으로 둔다.
 % Connection Label과 Simscape Bus의 마디를 합친다. 큰 배열과 From Workspace/File 자료는 data 폴더에 csv로 쓴다.
 warnings = '';
