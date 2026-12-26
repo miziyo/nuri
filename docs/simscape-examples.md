@@ -226,19 +226,19 @@ Simscape Driveline의 예제 가운데 정답이 있는 모델 76개다. 다른 
 | Stepping Mechanism with Detents (`SteppingMechanismWithDetents`) | 7.4e-06 | 14/63 | 1 |
 | Suspension System Comparison (`SuspensionSystemComparison`) | 6.4e-05 | 11/69 |  |
 | Threshold Parameter Tuning (`ThresholdParameterTuning`) | 6.6e-08 | 7/42 |  |
-| Tire Parameterization and Performance (`TireParameterAndPerformance`) | 3.9e-07 | 16/161 |  |
+| Tire Parameterization and Performance (`TireParameterAndPerformance`) | 1.4e-07 | 16/161 |  |
 | Tire Parameterization and Performance (`TireParameterAndPerformanceHarness`) | 5.0e-08 | 8/40 |  |
 | Torque Converter in Two-Mode Modeling (`TorqueConverterInTwoModeModeling`) | 2.4e-08 | 18/108 |  |
-| Torsen Differential (`TorsenDifferential`) | 7.5e-05 | 21/77 | 1 |
+| Torsen Differential (`TorsenDifferential`) | 3.0e-05 | 21/77 | 1 |
 | (`TranslationalPowerSensor`) | 5.2e-07 | 7/24 |  |
 | Transmission Testbed (`TransmissionTestbed`) | 3.2e-05 | 4/51 | 1 |
 | Two-Speed Transmission (`TwoSpeedTransmission`) | 1.6e-07 | 27/126 |  |
 | Variable Ratio Gear (`VariableRatioGear`) | 6.7e-07 | 9/49 |  |
 | Vehicle in Simscape Driveline and Simulink (`VehicleInSimscapeDrivelineAndSimulink`) | 2.2e-08 | 11/82 |  |
-| Vehicle with Dual Clutch Transmission (`VehicleWithDualClutchTransmission`) | 1.0e-05 | 22/132 |  |
-| Vehicle with Four-Wheel Drive (`VehicleWithFourWheelDrive`) | 1.1e-07 | 1/58 |  |
+| Vehicle with Dual Clutch Transmission (`VehicleWithDualClutchTransmission`) | 3.2e-05 | 22/132 |  |
+| Vehicle with Four-Wheel Drive (`VehicleWithFourWheelDrive`) | 8.5e-08 | 1/58 |  |
 | Winch with Brake (`WinchWithBrake`) | 2.5e-06 | 22/104 |  |
-| (`WindPoweredVehicleWithPropeller`) | 1.5e-07 | 16/123 |  |
+| (`WindPoweredVehicleWithPropeller`) | 1.3e-07 | 16/123 |  |
 
 ### Driveline: 풀리지만 다름
 
@@ -268,9 +268,8 @@ Simscape Driveline의 예제 가운데 정답이 있는 모델 76개다. 다른 
 | 날개 단면으로 계산하는 풍력 터빈 | `WindTurbineBladeOptimization` | 1 |
 | Rate Limiter, 켜고 끄는 하위 시스템 | `WindTurbineDrivelineWithVibrations` | 1 |
 
-- 푸는 데 100초가 넘는 예제 (4코어에서 다른 시험과 함께 돌린 시간, 첫 번역 시간이 들어 있음): `VehicleWithDualClutchTransmission` (혼자 약 18분, 함께 33분),
-  `TorsenDifferential` (147 s), `TransmissionTestbed` (145 s), `WindPoweredVehicleWithPropeller` (108 s), `ShipPropeller` (107 s),
-  `LimitedSlipDifferentialWithClutches` (104 s). Simscape가 푼 시간은 재지 않았다.
+- 푸는 데 100초가 넘는 예제 (4코어에서 시험과 함께 돌린 시간, 첫 번역 시간이 들어 있음): `VehicleWithDualClutchTransmission` (18분),
+  `LimitedSlipDifferentialWithClutches` (117 s), `AutomotiveClutch` (103 s). Simscape가 푼 시간은 재지 않았다.
 - `TorsenDifferential`은 허용 오차 1e-10으로 푼다. 두 바퀴의 속도 차이 1e-9 rad/s가 토크 0.04 N·m가 되기 때문이다.
 
 ## 인수인계 (2026-12-26)

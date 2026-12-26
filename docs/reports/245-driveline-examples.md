@@ -7,7 +7,7 @@
 정답이 있는 모델 76개 가운데 47개가 1e-4 안에서 맞는다. 2개는 풀리지만 다르고, 27개는 풀지 못한다. 병합 직전의 소스로 모두 다시 푼 값이다.
 예제마다의 차이와 까닭은 `docs/simscape-examples.md`의 "Driveline 예제" 절에 있다.
 
-느린 예제: `VehicleWithDualClutchTransmission`은 혼자 돌릴 때 약 18분, `RegenerativeFrictionBrakingControl`은 6분에 3 ms쯤만 나아가서 풀지 못한다.
+느린 예제: `VehicleWithDualClutchTransmission`은 약 18분, `RegenerativeFrictionBrakingControl`은 6분에 3 ms쯤만 나아가서 풀지 못한다.
 `TorsenDifferential`은 허용 오차 1e-10이 필요하다.
 
 추가 제품이 없는 128개도 다시 풀었다. 맞던 117개는 모두 그대로 맞는다. 이미 다르던 `PEMFuelCellSystem`의 차이는 1.3e-4에서 2.2e-4로

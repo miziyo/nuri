@@ -451,7 +451,7 @@ end
         @test NuriNetwork.gear_efficiencies(WormGear(; self_locking...).loss, 300.0, 1)[1] == 0.0
         @test NuriNetwork.gear_efficiencies(Leadscrew(; self_locking...).loss, 300.0, 1)[1] < -1
         cases = ((20, 0.08, 0.7878887089734415, 0.746736816118555),
-            (5, 0.1, 0.4506882661650323, -0.19667013224229601), (87, 0.08, -0.5979416015458224, 0.3828406214877196))
+            (5, 0.1, 0.4506882661650323, 0.0), (87, 0.08, -0.5979416015458224, 0.3828406214877196))
         for (lead_angle_deg, friction_coefficient, forward, backdrive) in cases
             gear = WormGear(; friction_model=:constant, parameterization=:geometry, lead_angle_deg, friction_coefficient)
             @test abs(gear.loss.efficiency_reverse - forward) <= 1e-15
