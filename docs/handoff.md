@@ -70,7 +70,7 @@ Julia를 설치하는 법, 함께 쓰는 프로그램, 시험을 나눠 돌리�
 |---|---|---|---|
 | Simscape의 Driveline 예제 풀기 | `claude/project-thread-15e2gi`, [PR 494](https://github.com/miziyo/nuri/pull/494) (초안) | 정답이 있는 76개 가운데 맞음 41, 다시 확인할 것 2, 다름 4, 못 풂 5, 변환 안 됨 24 | 못 푸는 예제 고치기, 모두 다시 풀기, 전체 시험, 보고서 245 |
 | Simscape와 다르던 밸브 27개 고치기 (작업 175b) | `claude/project-thread-mwx580`, [PR 493](https://github.com/miziyo/nuri/pull/493) (초안) | 27개 모두 Simscape와 1e-5 안에서 맞음. 비교 114개 통과. 보고서와 문서도 가지에 있다 | 전체 1D 시험의 결과 확인, 병합 |
-| 미분 회로가 조용히 틀리는 문제 (작업 251b) | 아직 GitHub에 없다. 새 PR이 있는지 먼저 본다 | 원인을 고쳤다. 7배 틀리던 출력이 5.5e-7 안으로 맞는다 | 오래 걸리는 Simscape 예제 8개 다시 풀기 (3개 끝남), 전체 1D 시험, PR, 병합 |
+| 미분 회로가 조용히 틀리는 문제 (작업 251b) | 위의 PR 493에 두 번째 커밋으로 있다 | 7배 틀리던 출력이 5.5e-7 안으로 맞는다. 코드, 새 시험, 보고서가 가지에 있다 | **예제 `HydraulicFluidWarmingDueToLosses`의 차이 0.21이 이 고침 때문인지 확인**, 전체 1D 시험, 병합 |
 
 ### Driveline 예제 (PR 494)
 
@@ -80,14 +80,16 @@ Julia를 설치하는 법, 함께 쓰는 프로그램, 시험을 나눠 돌리�
 - 시험: 정리 규칙 시험만 통과했다. 전체 시험은 돌리는 중이다. NuriDiagram 시험은 아직 돌리지 않았다.
 - 시작하지 않은 것: Battery, Fluids, Electrical 예제. 이 차례로 한다.
 
-### 밸브 (PR 493)와 미분 회로 (251b)
+### 밸브 (175b)와 미분 회로 (251b) (PR 493)
 
-- 밸브마다의 원인과 바뀐 케이스 키는 PR 493의 설명과 그 가지의 `docs/reports/175b-valve-equations.md`에 있다. 솔레노이드 밸브의 키워드 이름과 2상 밸브의 기본값이 바뀌었다.
-- 느리거나 덜 정확한 것의 남은 후보, 요령, 함정은 그 가지의 `docs/handoff/accuracy-fixes.md`에 있다: `git show origin/claude/project-thread-mwx580:docs/handoff/accuracy-fixes.md`
-- 시험: 밸브만 고친 코드로 시험 파일 191개를 돌렸고 진짜 실패는 없었다. 지금은 두 고침을 합친 코드로 1D 시험과 벤치마크 251개를 돌리는 중이다 (약 3시간). 결과는 아직 없다.
-- 미분 회로: 강성 회로에서 기록하는 출력이 틀렸다. 고침은 기록 출력만 바로잡는다. 사건 시각의 출력, 감시 함수, 1D와 3D 잇기 (`SystemStepper`)는 그대로다. 고친 뒤 Simscape 예제를 다시 풀었고 나빠지거나 느려진 예제는 없었다 (오래 걸리는 8개는 아직 다 풀지 않았다).
+- **자세한 인수인계는 그 가지의 `docs/handoff/accuracy-fixes.md`에 있다.** 남은 단계, 남은 후보, 요령, 함정이 있다: `git show origin/claude/project-thread-mwx580:docs/handoff/accuracy-fixes.md`
+- 보고서도 그 가지에 있다: `docs/reports/175b-valve-equations.md`, `docs/reports/251b-stiff-recorded-outputs.md`. 솔레노이드 밸브의 키워드 이름과 2상 밸브의 기본값이 바뀌었다.
+- **병합하기 전에 확인할 것:** 예제 `HydraulicFluidWarmingDueToLosses`가 251b의 코드에서 0.21 다르다 (표의 값은 4.6e-6). 251b 때문인지 아직 모른다. 고치기 전 코드로 같은 예제를 풀어 견준다. 251b 때문이면 고친 뒤에 병합한다.
+- 통과한 시험: 밸브 비교 114개, 밸브와 유체와 전기 시험, NuriODE, NuriDiagram, Simscape 예제 약 100개.
+- 남은 시험 (두 커밋을 합친 코드, 약 3시간): NuriSystem, NuriNetwork 전체, NuriDiagram의 `catalog_tests.jl`, NuriMultibody, NuriCoupling3D, NuriOperations, 1D 벤치마크 251개.
+- 251b는 기록하는 출력만 바로잡는다. 사건 시각의 출력, 감시 함수, 1D와 3D 잇기 (`SystemStepper`)는 그대로다.
 - 병합하면 3절의 "69개가 아직 다르다"가 줄어든다. `benchmarks/compare/comparison_coverage.jl`로 다시 센다.
-- PR 493과 494는 git에서 충돌하지 않는다. 둘을 합친 코드의 시험은 돌리지 않았다.
+- PR 493과 494를 합치면 두 파일에서 충돌한다: `benchmarks/simscape_examples/compare.jl`, `docs/simscape-examples.md`. 나중에 병합하는 쪽이 맞추고, 합친 코드로 시험을 다시 돌린다.
 
 ### 이어받는 법
 
@@ -104,7 +106,7 @@ Julia를 설치하는 법, 함께 쓰는 프로그램, 시험을 나눠 돌리�
 1. **전체 시험을 한 번 돌린다.** 마지막 전체 시험에서 떨어진 벤치마크 4개를 PR 476이 고쳤다. 고친 뒤의 전체 시험은 아직 없다 ([환경 문서](handoff/environment-and-testing.md) 2절).
 2. **"지금 하고 있는 일" 세 가지를 끝내고 병합한다.** main의 코드에서는 미분 회로 (Simscape 예제 `OpAmpCircuitDifferentiator`)가 기본 허용 오차 1e-8에서 7배 틀리고 오류를 내지 않는다.
 3. **Simscape의 추가 제품 예제를 이어서 푼다.** 차례: Driveline, Battery, Fluids, Electrical. 자료는 저장소 밖에 있다 (6절).
-4. **[accuracy.md](accuracy.md)의 "고칠 것"을 하나씩 고친다.** 1D의 후보: Accelerometer, 이젝터 (G). 밸브는 PR 493에서 고쳤다. 3D의 후보: 접촉 자리의 요소 나누기, 자연 대류의 속도.
+4. **[accuracy.md](accuracy.md)의 "고칠 것"을 하나씩 고친다.** 1D의 후보: Accelerometer, 이젝터 (G). 밸브는 PR 493에서 고쳤다. 밸브 블록 132개는 케이스 파일에 등록되지 않아서 Julia 코드로만 쓸 수 있다. 이것도 남은 일이다. 3D의 후보: 접촉 자리의 요소 나누기, 자연 대류의 속도.
 5. **솔버를 폴더로 더하는 틀을 끝낸다** (PR 226, [handoff/agents.md](handoff/agents.md)). 사용자가 원하는 핵심 기능이다.
 6. **CAD와 화면을 Windows에서 써 본다.** 에이전트가 글만 보고 부품을 만들고 해석하는지도 본다 ([handoff/cad.md](handoff/cad.md)).
 
