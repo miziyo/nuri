@@ -73,10 +73,11 @@ const RAMP_OPENFOAM = [(0.0, 0.1096, 0.2614), (0.25, 1.1173, 0.3488), (0.5, 1.13
     (1.25, 0.1625, 0.314), (1.5, 0.1697, 0.2867), (1.75, -1.3103, 0.1106), (2.0, -1.4268, -0.4962), (2.25, 0.0314, -0.4793),
     (2.5, 0.0568, -0.4197), (2.75, 0.0677, -0.3535), (3.0, 0.0726, -0.2874)]
 
+# OpenFOAM의 유입은 모든 시각에 포물선이므로 Nuri도 그렇게 준다 (`steady_developed`).
 function ramped_tee(cells)
     table(pairs...) = Dict{String, Any}(pairs...)
     signal = table("type" => "table", "times" => RAMP_TIMES, "factors" => RAMP_FACTORS)
-    inflow = table("name" => "in", "faces" => [2], "type" => "inflow", "velocity" => 100 * VISCOSITY / DIAMETER, "time_profile" => signal)
+    inflow = table("name" => "in", "faces" => [2], "type" => "inflow", "velocity" => 100 * VISCOSITY / DIAMETER, "profile" => "steady_developed", "time_profile" => signal)
     result = run_flow3d(table("fluid" => table("viscosity" => VISCOSITY, "density" => DENSITY),
         "geometry" => table("step" => joinpath(@__DIR__, "..", "examples", "step", "pipe_tee.step")), "grid" => table("cell_size" => DIAMETER / cells),
         "port" => Any[inflow, table("name" => "main", "faces" => [3], "type" => "pressure"), table("name" => "branch", "faces" => [5], "type" => "pressure")]))
@@ -92,6 +93,29 @@ function ramped_tee(cells)
     # 압력 차는 0을 지나므로, 오차를 가장 큰 압력 차로 나눈다.
     drop_errors = (drops .- getindex.(RAMP_OPENFOAM, 2)) ./ maximum(abs, getindex.(RAMP_OPENFOAM, 2))
     return (; drops, shares, drop_errors, share_errors=shares .- last.(RAMP_OPENFOAM))
+end
+
+# I11: 정한 유량이 맥동하는 곧은 관 (Womersley 수 4, 평균 Re 50, 흔들리는 폭 50%). 압력 강하를 Womersley의 해와 견준다.
+function pulsating_inflow(cells, grid_type)
+    table(pairs...) = Dict{String, Any}(pairs...)
+    velocity, length_m = 50 * VISCOSITY / DIAMETER, 0.04
+    omega = 16 * VISCOSITY / (DIAMETER / 2)^2
+    z = 4 * im^1.5
+    period = 2 * pi / omega
+    signal = table("type" => "sine", "frequency_hz" => 1 / period, "amplitude" => 0.5)
+    result = run_flow3d(table("fluid" => table("viscosity" => VISCOSITY, "density" => DENSITY),
+        "geometry" => table("step" => joinpath(@__DIR__, "..", "examples", "step", "straight_pipe.step")),
+        "grid" => table("cell_size" => DIAMETER / cells, "type" => grid_type), "time" => table("end_time" => 2 * period),
+        "port" => Any[table("name" => "in", "faces" => [3], "type" => "inflow", "velocity" => velocity, "time_profile" => signal),
+                      table("name" => "out", "faces" => [2], "type" => "pressure")]))
+    times = result.history.times
+    selected = findall(>(period), times)
+    pressures = port_histories(result.history, 2).pressures
+    matrix = [part(omega * time) for time in times[selected], part in (sin, cos, one)]
+    sine, cosine, mean = matrix \ (pressures[selected, 1] .- pressures[selected, 2])
+    exact = 0.5 * velocity * DENSITY * length_m * im * omega / (1 - 2 * bessel(1, z) / (z * bessel(0, z)))
+    amplitude = complex(sine, cosine) / exact
+    return (mean=mean / (32 * VISCOSITY * DENSITY * velocity * length_m / DIAMETER^2) - 1, amplitude=abs(amplitude) - 1, phase=rad2deg(angle(amplitude)))
 end
 
 # 포트로 드나드는 운동량과 포트의 압력에서 구한 벽의 힘: F = −Σ (p A + ρ ∫u_n² dA) n (n은 유체 바깥 법선)
@@ -302,6 +326,14 @@ end
     @test abs(result.flow) < 0.03
     @test abs(result.flow_phase) < 3
     @test abs(result.friction) < 0.05
+
+    for (cells, grid_type) in ((11, "uniform"), (17, "uniform"), (11, "octree"))
+        result = pulsating_inflow(cells, grid_type)
+        @printf("INTERNAL_FLOW I11 pulsating inflow %s D/h=%d mean=%.4f amplitude=%.4f phase=%.2f deg\n", grid_type, cells, result.mean, result.amplitude, result.phase)
+        @test abs(result.mean) < 0.02
+        @test abs(result.amplitude) < 0.01
+        @test abs(result.phase) < 0.5
+    end
 
     for cells in (6, 10)
         result = rotating_cylinder(cells)

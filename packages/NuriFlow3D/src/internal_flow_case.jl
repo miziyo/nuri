@@ -50,7 +50,7 @@ const ROTATING_ZONE_KEYS = Set(["center", "angular_velocity", "radius", "length"
 - `[fluid]`: `viscosity` (동점성 계수 m²/s), `density` (kg/m³, 기본 1). 온도도 풀려면 `conductivity` (W/(m K))와 `specific_heat` (J/(kg K)).
 - `[geometry]`: 유체가 차지하는 형상 (STEP 또는 STL). 면 번호는 `nuri.jl faces <파일>`로 본다.
 - `[[port]]`: 유체가 드나드는 면. `faces` (번호나 이름 목록), `name` (기본 port1, port2, …),
-  `type = "inflow"` (`velocity`: 평균 속도 m/s, 또는 `flow_rate`: m³/s; `profile`: "auto", "developed", "uniform";
+  `type = "inflow"` (`velocity`: 평균 속도 m/s, 또는 `flow_rate`: m³/s; `profile`: "auto", "developed", "steady_developed", "uniform";
   `swirl`: 유체가 면의 중심을 축으로 도는 각속도 rad/s. 들어오는 쪽을 오른손 엄지로 가리킬 때 손가락이 감기는 쪽이 양수다),
   `type = "pressure"` 또는 `"outflow"` (`pressure`: Pa, 기본 0. 큰 통에서 들어오는 자리이면 그 대신 `total_pressure`: 전압력 p + ρU²/2). 포트 면은 축에 비스듬해도 된다.
   `time_profile` (선택): 속도, 유량, 압력에 곱하는 시간의 함수 g(t).
@@ -741,7 +741,7 @@ end
 
 # 난류 모형을 쓰면 난류의 발달한 속도를 알 수 있다. 사용자가 유입 모양을 적지 않은 포트는 고른 속도 대신 그것을 준다.
 function turbulent_port(port::FlowPort, entry::AbstractDict, nu::Real, log::NuriCore.DecisionLog)
-    if !is_inflow(port) || port.profile == :developed || get(entry, "profile", "auto") != "auto"
+    if !is_inflow(port) || port.profile in DEVELOPED_PROFILES || get(entry, "profile", "auto") != "auto"
         return port
     end
     setting = "port.$(port.name).profile"

@@ -1,6 +1,8 @@
 # 시간에 따라 변하는 내부 유동: 시작하는 흐름, 남기는 시각, 가장 큰 압력 강하와 속도, 칸과 시간 간격을 바꾼 오차.
 
-using NuriFlow3D: frame_times, period_statistics, judged_from
+using LinearAlgebra: I
+using SparseArrays: spdiagm
+using NuriFlow3D: frame_times, period_statistics, judged_from, ChangingProfile, advance!
 
 @testset "시간에 따라 변하는 내부 유동" begin
     table(pairs...) = Dict{String, Any}(pairs...)
@@ -68,6 +70,60 @@ using NuriFlow3D: frame_times, period_statistics, judged_from
 
         change = coarser_flow_change(result)
         @test 0 < change.pressure < 0.15 && change.flow_rate < 1e-3
+    end
+
+    @testset "유량이 변하면 유입 속도의 모양도 변한다" begin
+        # 두 판 사이 (폭 1, 단면의 칸 200개)에서 맥동하는 유량. 답은 w = Im[ŵ e^{iωt}], (iω − ν∇²) ŵ = 상수다.
+        count, viscosity, omega = 200, 0.01, 2.0
+        step = 1 / count
+        stiffness = (spdiagm(0 => [3.0; fill(2.0, count - 2); 3.0], 1 => fill(-1.0, count - 1), -1 => fill(-1.0, count - 1))) ./ step^2
+        areas = fill(step, count)
+        exact_shape = (im * omega * I + viscosity * stiffness) \ ones(count)
+        exact_shape ./= sum(exact_shape .* areas)
+        signal = SineSignal(omega / (2 * pi), 1.0; mean=0.0)
+        function largest_error(steps_per_period)
+            profile = ChangingProfile(stiffness \ ones(count), stiffness, areas, 3.0, viscosity, signal(0.0))
+            dt = 2 * pi / omega / steps_per_period
+            errors = map(1:(12 * steps_per_period)) do number
+                speeds = advance!(profile, signal, number * dt)
+                @test sum(speeds .* areas) ≈ 3.0 * signal(number * dt) atol = 1e-10
+                maximum(abs, speeds .- 3.0 .* imag.(exact_shape .* cis(omega * number * dt)))
+            end
+            return maximum(errors[(11 * steps_per_period):end]) / 3.0
+        end
+        coarse, fine = largest_error(20), largest_error(40)
+        @test fine < 0.005
+        @test coarse / fine > 3 # 시간에 대해 2차
+
+        # 앞의 시각을 물으면 처음부터 다시 시작한다. 같은 시각을 다시 물으면 같은 답이다.
+        profile = ChangingProfile(stiffness \ ones(count), stiffness, areas, 3.0, viscosity, 1.0)
+        rising = TableSignal([0.0, 1.0], [1.0, 2.0])
+        first_answer = copy(advance!(profile, rising, 0.5))
+        @test advance!(profile, rising, 0.5) == first_answer
+        advance!(profile, rising, 0.8)
+        @test advance!(profile, rising, 0.5) ≈ first_answer rtol = 1e-12
+
+        # 풀이의 압력 강하: 흔들리는 폭이 Womersley의 해와 같다 (Womersley 수 4). 모양을 붙들면 더 작다 (칸 11개에서 약 4%).
+        pulse = table("type" => "sine", "frequency_hz" => 16 * nu / (diameter / 2)^2 / (2 * pi), "amplitude" => 0.5)
+        period = 1 / pulse["frequency_hz"]
+        z = 4 * im^1.5
+        bessel(order) = sum((-1)^k * (z / 2)^(2k + order) / (factorial(k) * factorial(k + order)) for k in 0:18)
+        function amplitude(shape, grid_type)
+            params = pipe_case(5e-3, pulse; time=table("end_time" => 2 * period))
+            params["port"][1]["profile"] = shape
+            params["grid"]["type"] = grid_type
+            history = run_flow3d(params).history
+            pressures = port_histories(history, 2).pressures
+            selected = findall(>(period), history.times)
+            matrix = [part(2 * pi / period * time) for time in history.times[selected], part in (sin, cos, one)]
+            sine, cosine, _ = matrix \ (pressures[selected, 1] .- pressures[selected, 2])
+            exact = 0.5 * 5e-3 * density * length_m * im * 2 * pi / period / (1 - 2 * bessel(1) / (z * bessel(0)))
+            return abs(complex(sine, cosine) / exact)
+        end
+        changing = amplitude("auto", "uniform")
+        @test changing ≈ 1 atol = 0.015
+        @test amplitude("auto", "octree") ≈ 1 atol = 0.015
+        @test amplitude("steady_developed", "uniform") < changing - 0.015
     end
 
     @testset "처음 상태를 고른다" begin
