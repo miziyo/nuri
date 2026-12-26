@@ -3,6 +3,10 @@
 구조 해석과 구조 기본 예제를 다룬다.
 [인수인계 첫 문서](../handoff.md)에서 나눈 문서다 (2026-12-26). 경로는 저장소 폴더를 기준으로 적었다.
 
+## 서로 다른 격자의 평면 접촉 (2026-12-27)
+
+[103d 후속 검증](../reports/103d-box-contact-integration.md)에서 상자끼리 맞닿은 평면의 적분점 누락과 중복을 보완했다. 원점 이동 48건과 모서리 3건도 통과했다. 아래의 요소 자동 분할은 여전히 남아 있다. 이 검증은 일반 곡면과 긴 구조 예제 전체를 보장하지 않는다.
+
 ## 구조 이어서 하기 (작업 103l 다음, 2026-12-23)
 
 먼저 읽을 것: `docs/reports/103i-solid3d-loaded-harmonic.md`, `docs/reports/103h-solid3d-bolt-preload.md`, `docs/reports/103g-solid3d-assembly-vibration.md`, `docs/reports/103f-solid3d-friction.md`, `docs/reports/103e-solid3d-harmonic.md`, `docs/reports/103d-solid3d-contact.md`, `docs/reports/103c-solid3d-modal.md`, `docs/reports/116-solid-solve-cost.md`.
