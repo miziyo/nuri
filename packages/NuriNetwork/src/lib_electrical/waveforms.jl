@@ -77,12 +77,57 @@ function waveform_rate(waveform::SineWaveform, time_s)
     return waveform.amplitude * envelope * oscillation
 end
 
+# 0초에 전환하는 직사각파의 시각을 10진 정수 눈금으로 정확히 복원할 수 있을 때만 사용한다.
+# 예를 들어 30 µs를 20 µs로 바로 나눈 나머지는 10 µs보다 한 비트 작을 수 있다.
+struct RectangularPulseClock
+    ticks_per_s::Float64
+    delay::Int64
+    width::Int64
+    period::Int64
+end
+
+function rectangular_pulse_clock(delay_s, rise_s, fall_s, width_s, period_s)
+    if !iszero(rise_s) || !iszero(fall_s) || !isfinite(width_s) || !isfinite(period_s)
+        return nothing
+    end
+    if iszero(width_s) || width_s >= period_s
+        return nothing
+    end
+    # 눈금과 정수화한 값이 Float64에서 모두 정확하고, 초로 되돌린 값이 원래와 같아야 한다.
+    scale = 1.0
+    while scale <= maxintfloat(Float64)
+        if max(delay_s, period_s) * scale > maxintfloat(Float64)
+            break
+        end
+        delay = round(Int64, delay_s * scale)
+        width = round(Int64, width_s * scale)
+        period = round(Int64, period_s * scale)
+        if delay / scale == delay_s && width / scale == width_s && period / scale == period_s
+            return RectangularPulseClock(scale, delay, width, period)
+        end
+        scale *= 10
+    end
+    return nothing
+end
+
+function rectangular_high(clock, time_s)
+    # 가장 가까운 정수 눈금을 먼저 찾고, 그 눈금보다 앞이면 이전 구간에 속한다.
+    # 전환 시각 직전의 prevfloat와 전환 시각 자체를 구분하며 허용 오차를 넣지 않는다.
+    tick = round(Int64, time_s * clock.ticks_per_s)
+    if time_s < tick / clock.ticks_per_s
+        tick -= 1
+    end
+    return mod(tick - clock.delay, clock.period) < clock.width
+end
+
 """
     PulseWaveform(; initial=0, pulsed=1, delay_s=0, rise_s=1e-6, fall_s=1e-6, width_s=1e-3, period_s=2e-3)
 
 SPICE PULSE 파형이다. t < t_d이면 w = w₁이다. τ = (t − t_d) mod T에서
 τ < t_r이면 w₁에서 w₂로 직선, τ < t_r + t_w이면 w₂, τ < t_r + t_w + t_f이면 w₂에서 w₁로 직선, 그 밖에는 w₁이다.
-t_r, t_f [s] > 0, t_w [s] ≥ 0, T ≥ t_r + t_w + t_f [s]다.
+t_r, t_w, t_f [s]는 음수가 아니다. 길이가 0인 구간은 건너뛰고 전환 시각에는 오른쪽 값을 쓴다.
+폭이 유한하면 T ≥ t_r + t_w + t_f [s]다. T = Inf이면 한 번만 발생한다.
+t_w = Inf이면 상승한 뒤 유지한다. T가 유한하면 매 주기마다 처음부터 다시 오른다.
 """
 struct PulseWaveform <: Waveform
     initial::Float64
@@ -92,19 +137,29 @@ struct PulseWaveform <: Waveform
     fall_s::Float64
     width_s::Float64
     period_s::Float64
+    clock::Union{Nothing, RectangularPulseClock}
 
     function PulseWaveform(; initial=0, pulsed=1, delay_s=0, rise_s=1e-6, fall_s=1e-6, width_s=1e-3, period_s=2e-3)
         initial = finite_electrical_parameter(initial, :initial)
         pulsed = finite_electrical_parameter(pulsed, :pulsed)
         delay_s = ee_nonnegative_parameter(delay_s, :delay_s)
-        rise_s = positive_electrical_parameter(rise_s, :rise_s)
-        fall_s = positive_electrical_parameter(fall_s, :fall_s)
-        width_s = ee_nonnegative_parameter(width_s, :width_s)
-        period_s = positive_electrical_parameter(period_s, :period_s)
-        if period_s < rise_s + width_s + fall_s
+        rise_s = ee_nonnegative_parameter(rise_s, :rise_s)
+        fall_s = ee_nonnegative_parameter(fall_s, :fall_s)
+        if !isa(width_s, Real) || width_s != Inf
+            width_s = ee_nonnegative_parameter(width_s, :width_s)
+        end
+        if !isa(period_s, Real) || period_s != Inf
+            period_s = positive_electrical_parameter(period_s, :period_s)
+        end
+        if width_s == Inf
+            if period_s < rise_s
+                throw(ArgumentError("period_s must be at least rise_s for an infinite width"))
+            end
+        elseif period_s < rise_s + width_s + fall_s
             throw(ArgumentError("period_s must be at least rise_s + width_s + fall_s"))
         end
-        return new(initial, pulsed, delay_s, rise_s, fall_s, width_s, period_s)
+        clock = rectangular_pulse_clock(delay_s, rise_s, fall_s, width_s, period_s)
+        return new(initial, pulsed, delay_s, rise_s, fall_s, width_s, period_s, clock)
     end
 end
 
@@ -113,7 +168,18 @@ function pulse_value_rate(waveform::PulseWaveform, time_s)
     if time_s < waveform.delay_s
         return waveform.initial, 0.0
     end
-    phase_s = mod(time_s - waveform.delay_s, waveform.period_s)
+    clock = waveform.clock
+    if clock !== nothing && time_s isa Float64 && time_s * clock.ticks_per_s < maxintfloat(Float64)
+        if rectangular_high(clock, time_s)
+            return waveform.pulsed, 0.0
+        end
+        return waveform.initial, 0.0
+    end
+    # 한 번만 발생하는 펄스에는 나머지 연산을 적용하지 않는다.
+    phase_s = time_s - waveform.delay_s
+    if isfinite(waveform.period_s)
+        phase_s = mod(phase_s, waveform.period_s)
+    end
     step = waveform.pulsed - waveform.initial
     if phase_s < waveform.rise_s
         rise_rate = step / waveform.rise_s
@@ -135,17 +201,19 @@ waveform_value(waveform::PulseWaveform, time_s) = pulse_value_rate(waveform, tim
 waveform_rate(waveform::PulseWaveform, time_s) = pulse_value_rate(waveform, time_s)[2]
 
 """
-    PiecewiseLinearWaveform(times_s, values; repeat=false)
+    PiecewiseLinearWaveform(times_s, values; repeat=false, linear_extrapolation=false)
 
-점 (tₖ, wₖ)를 직선으로 잇는다. t < t₁이면 w₁, t > t_N이면 w_N이다.
+점 (tₖ, wₖ)를 직선으로 잇는다. 범위 밖에서는 가장 가까운 끝값을 쓴다.
+linear_extrapolation이 참이면 양 끝에서 인접한 두 점을 잇는 직선의 기울기로 외삽한다.
 repeat가 참이면 t_N 뒤에 [t₁, t_N] 구간을 되풀이한다 (주기 t_N − t₁). 시각은 증가해야 한다.
 """
 struct PiecewiseLinearWaveform <: Waveform
     times_s::Vector{Float64}
     values::Vector{Float64}
     repeat::Bool
+    linear_extrapolation::Bool
 
-    function PiecewiseLinearWaveform(times_s, values; repeat=false)
+    function PiecewiseLinearWaveform(times_s, values; repeat=false, linear_extrapolation=false)
         times = Float64.(collect(times_s))
         samples = Float64.(collect(values))
         if length(times) < 2 || length(times) != length(samples)
@@ -159,7 +227,10 @@ struct PiecewiseLinearWaveform <: Waveform
                 throw(ArgumentError("times_s must be strictly increasing"))
             end
         end
-        return new(times, samples, Bool(repeat))
+        if Bool(repeat) && Bool(linear_extrapolation)
+            throw(ArgumentError("repeat and linear_extrapolation cannot both be true"))
+        end
+        return new(times, samples, Bool(repeat), Bool(linear_extrapolation))
     end
 end
 
@@ -170,14 +241,14 @@ function piecewise_value_rate(waveform::PiecewiseLinearWaveform, time_s)
     if waveform.repeat && time_s > last_s
         local_s = first_s + mod(time_s - first_s, last_s - first_s)
     end
-    if local_s <= first_s
+    if !waveform.linear_extrapolation && local_s <= first_s
         return first(waveform.values), 0.0
     end
-    if local_s >= last_s
+    if !waveform.linear_extrapolation && local_s >= last_s
         return last(waveform.values), 0.0
     end
-    # tₖ ≤ t < tₖ₊₁인 구간을 찾는다.
-    k = searchsortedlast(waveform.times_s, local_s)
+    # 외삽할 때는 시각은 유지하고 구간 번호만 첫 구간 또는 마지막 구간으로 제한한다.
+    k = clamp(searchsortedlast(waveform.times_s, local_s), 1, length(waveform.times_s) - 1)
     span_s = waveform.times_s[k + 1] - waveform.times_s[k]
     slope = (waveform.values[k + 1] - waveform.values[k]) / span_s
     return waveform.values[k] + slope * (local_s - waveform.times_s[k]), slope

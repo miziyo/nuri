@@ -4,6 +4,7 @@
 import { make } from './dom.js';
 
 const AREAS = ['left', 'right', 'top', 'bottom'];
+const MIN_VIEW_WIDTH = 320;
 const upright = (area) => area === 'left' || area === 'right';
 const clamp = (value, lowest, highest) => Math.round(Math.min(Math.max(value, lowest), Math.max(highest, lowest)));
 
@@ -16,12 +17,39 @@ export class Layout {
     this.areas = Object.fromEntries(AREAS.map((name) => [name, frame.querySelector(`[data-area="${name}"]`)]));
     for (const name of AREAS) {
       this.areas[name].append(this.grip(`${{ left: '왼쪽', right: '오른쪽', top: '위', bottom: '아래' }[name]} 자리의 크기`, {
-        now: () => this.data.areas[name].size,
-        move: (start, across, down) => clamp(start + { left: across, right: -across, top: down, bottom: -down }[name], 100, 0.7 * (upright(name) ? innerWidth : innerHeight)),
-        show: (size) => this.areas[name].style.setProperty('--area-size', `${size}px`),
+        now: () => upright(name) ? this.areas[name].offsetWidth : this.data.areas[name].size,
+        move: (start, across, down) => {
+          const delta = { left: across, right: -across, top: down, bottom: -down }[name];
+          const limit = upright(name) ? Math.min(this.sideLimit(name), 0.7 * this.frame.clientWidth) : 0.7 * innerHeight;
+          return clamp(start + delta, 100, limit);
+        },
+        show: (size) => {
+          this.areas[name].style.setProperty('--area-size', `${size}px`);
+          if (upright(name)) this.fitSides(name, size);
+        },
         save: (size) => this.changed({ areas: { [name]: { size } } }),
         along: upright(name) ? 'x' : 'y', sign: name === 'left' || name === 'top' ? 1 : -1,
       }));
+    }
+    this.sizes = new ResizeObserver(() => this.fitSides());
+    this.sizes.observe(frame);
+  }
+
+  // 가운데 보기를 남기고 양쪽이 폭을 나눠 쓴다. 반대쪽이 비었거나 좁으면 남는 폭도 쓴다.
+  sideLimit(name, otherSize) {
+    const available = Math.max(0, this.frame.clientWidth - MIN_VIEW_WIDTH);
+    const other = name === 'left' ? 'right' : 'left';
+    const occupied = this.areas[other].classList.contains('empty') ? 0 : (otherSize ?? this.data.areas[other].size);
+    const half = name === 'left' ? Math.floor(available / 2) : Math.ceil(available / 2);
+    return Math.max(half, available - occupied);
+  }
+
+  // 창 크기나 패널 표시가 바뀌어도 저장한 너비는 그대로 둔다. 끌고 있을 때만 미리 보이는 값을 쓴다.
+  fitSides(dragged, size) {
+    if (!this.data) return;
+    for (const name of ['left', 'right']) {
+      const limit = this.sideLimit(name, name === dragged ? undefined : size);
+      this.areas[name].style.setProperty('--side-limit', `${limit}px`);
     }
   }
 
@@ -68,9 +96,11 @@ export class Layout {
       const drag = (at) => { size = move(start, at.clientX - from[0], at.clientY - from[1]); show(size); };
       const end = (at) => {
         grip.removeEventListener('pointermove', drag);
+        grip.removeEventListener('pointerup', end);
+        grip.removeEventListener('pointercancel', end);
         grip.classList.remove('moving');
         if (size === undefined) return;
-        if (at.type === 'pointerup') save(size);
+        if (at.type === 'pointerup' && size !== start) save(size);
         else this.apply(this.data);
       };
       grip.addEventListener('pointermove', drag);
@@ -81,7 +111,9 @@ export class Layout {
       const step = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[event.key];
       if (!step || (along === 'x' && !step[0]) || (along === 'y' && !step[1])) return;
       event.preventDefault();
-      const size = move(now(), step[0], step[1]);
+      const start = now();
+      const size = move(start, step[0], step[1]);
+      if (size === start) return;
       show(size);
       save(size);
     });
@@ -128,6 +160,7 @@ export class Layout {
       }
       if (areaName !== 'float') home.classList.toggle('empty', !visible.length);
     }
+    this.fitSides();
   }
 
   // 이름 줄을 끌면 패널이 옮겨 간다. 가장자리나 다른 패널 옆에 놓으면 붙고, 가운데에 놓으면 뜬다.

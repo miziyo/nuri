@@ -313,11 +313,8 @@ function evaluate_reference(expression, environment)
         return field_value(evaluate_reference(expression.args[1], environment), expression.args[2], environment)
     elseif expression.kind == :index
         base = evaluate_reference(expression.args[1], environment)
-        if base isa AbstractArray
-            return index_array(base, expression.args[2:end], environment)
-        elseif length(expression.args) == 2 && !isa(base, SscPath) &&
-                evaluate_node(expression.args[2], environment) == 1
-            return base
+        if !isa(base, SscPath)
+            return indexed_reference(base, expression.args[2:end], environment)
         end
     end
     return evaluate_node(expression, environment)
@@ -410,6 +407,25 @@ function import_value!(instance, child, name, value)
     return SscTerminal(id, "shown_$name", "signal", true)
 end
 
+# 한 값의 첨자도 1×1 배열과 같다. 같은 식을 다시 평가하면 범위 밖 번호에서 끝없이 재귀한다.
+function indexed_reference(target, arguments, environment)
+    if target isa AbstractArray
+        return index_array(target, arguments, environment)
+    end
+    if isempty(arguments)
+        throw(ArgumentError(".ssc: 한 값의 첨자가 비었습니다"))
+    end
+    values = as_matrix(target)
+    try
+        return index_array(values, arguments, environment)
+    catch problem
+        if problem isa BoundsError && problem.a === values
+            throw(ArgumentError(".ssc: 한 값의 첨자가 1×1 범위를 벗어났습니다"))
+        end
+        rethrow()
+    end
+end
+
 function index_array(values, arguments, environment)
     indices = map(enumerate(arguments)) do (axis, argument)
         if argument.kind == :all
@@ -448,10 +464,8 @@ function evaluate_call(expression, environment)
     base = expression.args[1]
     arguments = expression.args[2:end]
     target = evaluate_reference(base, environment)
-    if target isa AbstractArray
-        return read_value(index_array(target, arguments, environment), environment)
-    elseif !isa(target, SscPath)
-        return read_value(evaluate_reference(expression, environment), environment)
+    if !isa(target, SscPath)
+        return read_value(indexed_reference(target, arguments, environment), environment)
     end
     name = target.text
     if name == "der"

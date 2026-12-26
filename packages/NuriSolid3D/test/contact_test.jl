@@ -18,6 +18,130 @@ function part(name, shape, h; origin=bounding_box(shape).lo, material=LinearElas
     return SolidPart(name, SolidProblem(mesh, material; supports=supports(mesh), loads=loads(mesh), allow_free=true))
 end
 
+@testset "상자 접촉면의 공통 적분" begin
+    # 한 변이 0.125 m인 두 상자. 두 접선 방향의 겹침 길이는 각각 L − 이동량, L이다.
+    length_m = 0.125
+    coarse_m = length_m / 2
+    function box_pair(axis, direction, shift_m; swap=false, fine_m=0.05, offset_m=0.004, kind=:frictionless)
+        tangent = mod1(axis + 1, 3)
+        span = ntuple(i -> length_m, 3)
+        center = span ./ 2
+        separation = ntuple(i -> i == axis ? direction * length_m : i == tangent ? shift_m : 0.0, 3)
+        fixed = part("fixed", Box(center, span), coarse_m)
+        other = Box(center .+ separation, span)
+        origin = bounding_box(other).lo .- ntuple(i -> i == axis ? 0.0 : offset_m, 3)
+        moved = part("moved", other, fine_m; origin)
+        parts = swap ? [moved, fixed] : [fixed, moved]
+        pair = find_contact(parts, 1, 2; kind, search_distance_m=0.001, allow_empty=true)
+        return pair, parts
+    end
+
+    # 양쪽 Q2 절점에서 (x/L)²을 보간한다. 곱의 적분은 L² [1 − (이동량/L)⁵] / 5이다.
+    function integral_m2(pair, parts, tangent)
+        coordinates = [node_coordinates(body.problem.mesh)[:, tangent] for body in parts]
+        function nodal_values(id, position)
+            mesh = parts[id].problem.mesh
+            nodes = element_nodes(mesh, mesh.active_elements[position])
+            return (coordinates[id][nodes] ./ length_m) .^ 2
+        end
+        total_m2 = 0.0
+        first_m2 = 0.0
+        for patch in pair.patches
+            left = patch.values_a' * nodal_values(pair.part_a, patch.position_a)
+            right = patch.values_b' * nodal_values(pair.part_b, patch.position_b)
+            contribution_m2 = dot(patch.weights_m2, left .* right)
+            total_m2 += contribution_m2
+            # 큰 요소의 경계 x = L/2에서 적분을 끊어 양쪽 하중 분배도 확인한다.
+            mesh = parts[pair.part_b].problem.mesh
+            nodes = element_nodes(mesh, mesh.active_elements[patch.position_b])
+            if maximum(coordinates[pair.part_b][nodes]) <= coarse_m
+                first_m2 += contribution_m2
+            end
+        end
+        return total_m2, first_m2
+    end
+
+    # 무차원 좌표에서 합산하는 항 수에 비례해 반올림 오차를 허용한다.
+    for axis in 1:3, direction in (-1, 1), swap in (false, true)
+        shift_m = direction > 0 ? length_m / 4 : 0.0
+        kind = direction > 0 ? :bonded : :frictionless
+        pair, parts = box_pair(axis, direction, shift_m; swap, kind)
+        count = sum(patch -> length(patch.points), pair.patches; init=0)
+        tolerance_m2 = (count + 2 * Q2_NODE_COUNT) * eps(length_m^2)
+        @test contact_area(pair) ≈ length_m * (length_m - shift_m) atol=tolerance_m2 rtol=0
+        exact_m2 = length_m^2 * (1 - (shift_m / length_m)^5) / 5
+        total_m2, first_m2 = integral_m2(pair, parts, mod1(axis + 1, 3))
+        @test total_m2 ≈ exact_m2 atol=tolerance_m2 rtol=0
+        exact_first_m2 = length_m^2 * (0.5^5 - (shift_m / length_m)^5) / 5
+        @test first_m2 ≈ exact_first_m2 atol=tolerance_m2 rtol=0
+        @test all(patch -> all(normal -> normal[axis] == -direction, patch.normals), pair.patches)
+    end
+    separated, _ = box_pair(3, 1, length_m + 0.01)
+    @test isempty(separated.patches)
+    # 접선 방향 원점이 한 칸 이동해도 정합 격자의 적분 규칙은 그대로다.
+    aligned, _ = box_pair(3, 1, 0.0; fine_m=coarse_m, offset_m=0.0)
+    shifted, _ = box_pair(3, 1, 0.0; fine_m=coarse_m, offset_m=coarse_m)
+    weights(pair) = sort(reduce(vcat, [patch.weights_m2 for patch in pair.patches]))
+    @test weights(shifted) == weights(aligned)
+    # 같은 간격이라도 반 칸씩 어긋나면 두 격자의 경계에서 나눈다.
+    staggered, parts = box_pair(3, 1, 0.0; fine_m=coarse_m, offset_m=coarse_m / 2)
+    total_m2, _ = integral_m2(staggered, parts, 1)
+    count = sum(patch -> length(patch.points), staggered.patches)
+    @test total_m2 ≈ length_m^2 / 5 atol=(count + 2 * Q2_NODE_COUNT) * eps(length_m^2) rtol=0
+end
+
+@testset "상자 접촉의 원점과 격자 간격" begin
+    # 10 m에서 1 cm를 빼면 원점을 빼서 얻는 한 칸의 길이는 0.01과 끝자리가 다르다.
+    step_m = 0.01
+    origin = (10.0, 0.0, 0.0)
+    shape = Box(origin, (0.1, 0.1, 0.1))
+    extent = bounding_box(shape)
+    base = (; origin, element_size_m=step_m)
+    moved = (; origin=(origin[1] - step_m, 0.0, 0.0), element_size_m=step_m)
+    offset = (; origin=(origin[1] - step_m + 1e-9, 0.0, 0.0), element_size_m=step_m)
+    @test NuriSolid3D.matching_box_grid(base, moved, extent, extent, (1, 2))
+    @test !NuriSolid3D.matching_box_grid(base, offset, extent, extent, (1, 2))
+    @test NuriSolid3D.box_roundoff_m(10.1, 10.1 + 1e-9, step_m) < 1e-9
+
+    # 높이 0.1 m인 두 상자의 접촉면에서 B의 첫 요소 열에 가해지는 단위 압력의 합.
+    # 법선 방향으로 10 m를 옮기거나 h를 절반으로 줄여도 A와 B는 같은 면에서 만난다.
+    for origin_m in (0.0, 10.0), size_m in (0.01, 0.005)
+        width_m = 0.04
+        span = (width_m, width_m, 0.1)
+        center = (width_m / 2, width_m / 2, origin_m + span[3] / 2)
+        lower = part("lower", Box(center, span), size_m)
+        upper = part("upper", Box(center .+ (0.0, 0.0, span[3]), span), 1.25 * size_m)
+        pair = find_contact([lower, upper], 1, 2; search_distance_m=0.001)
+        first_m2 = 0.0
+        count = 0
+        for patch in pair.patches
+            for i in eachindex(patch.points)
+                if patch.points[i][1] < 1.25 * size_m
+                    first_m2 += patch.weights_m2[i]
+                end
+                count += 1
+            end
+        end
+        tolerance_m2 = (count + 2 * Q2_NODE_COUNT) * eps(width_m^2)
+        @test first_m2 ≈ width_m * 1.25 * size_m atol=tolerance_m2 rtol=0
+        @test contact_area(pair) ≈ width_m^2 atol=tolerance_m2 rtol=0
+    end
+end
+
+@testset "한 면을 나눠 쓰는 상자 세 개" begin
+    base = part("base", Box((0.0, 0.0, -0.0625), (0.125, 0.125, 0.125)), 0.0625)
+    left = part("left", Box((-0.03125, 0.0, 0.0625), (0.0625, 0.125, 0.125)), 0.05)
+    right = part("right", Box((0.03125, 0.0, 0.0625), (0.0625, 0.125, 0.125)), 0.05)
+    parts = [base, left, right]
+    for index in (2, 3)
+        pair = find_contact(parts, 1, index; search_distance_m=0.001)
+        count = sum(patch -> length(patch.points), pair.patches)
+        @test contact_area(pair) ≈ 0.125^2 / 2 atol=count * eps(0.125^2) rtol=0
+        sign_x = index == 2 ? -1 : 1
+        @test all(patch -> all(point -> sign_x * point[1] > 0, patch.points), pair.patches)
+    end
+end
+
 @testset "접촉" begin
     # 위 블록을 고르게 누른다. 두 격자가 서로 어긋나고 위 블록은 잘린 요소를 쓴다. 옆면은 미끄러지므로 응력이 고르다.
     @testset "쌓은 블록" begin

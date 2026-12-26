@@ -217,6 +217,96 @@ end
             @test outputs[10] > 0
         end
     end
+
+    @testset "3. 포트 정온도와 단면적 가중 밀도" begin
+        air = NuriNetwork.DEFAULT_MOIST_AIR
+        # 표의 안쪽, 꺾이는 곳, 양 끝의 선형 외삽에서 전엔탈피를 다시 정온도로 바꾼다.
+        temperatures = (air.temperatures_K[1] - 0.5, 310.75, air.temperatures_K[12], air.temperatures_K[end] + 0.5)
+        for temperature in temperatures
+            for factor in (0.0, 0.012, 0.13)
+                total = NuriNetwork.moist_air_enthalpy(air, temperature, 0.007) + factor * temperature^2
+                recovered = NuriNetwork.junction_static_temperature(air, 0.007, total, factor)
+                @test recovered ≈ temperature rtol = 1e-13
+            end
+        end
+
+        # 희소 조립에서 쓰는 비물리적 탐색점에도 밀도는 유한해야 한다.
+        probe = NuriNetwork.junction_static_temperature(air, 0.925, -5.04e5, 8.49e9)
+        @test isfinite(probe)
+        @test probe > 0
+
+        # 비습도는 포트마다 다르다. 기준 온도는 각 포트의 전엔탈피 잔차를 이분법으로 풀어 구한다.
+        areas = (0.01, 0.01, 0.004)
+        pressures = (2.14e5, 2.09e5, 2.0e5)
+        humidities = (0.01, 0.005, 0.008)
+        flows = (0.89, -0.21, -0.68)
+        humidity = 0.009
+        total = NuriNetwork.moist_air_enthalpy(air, 317.5, humidity)
+        gas_constant = NuriNetwork.moist_air_gas_constant(air, humidity)
+        densities = ntuple(3) do port
+            lo = 250.0
+            hi = 370.0
+            for i in 1:60
+                temperature = (lo + hi) / 2
+                density = pressures[port] / (gas_constant * temperature)
+                speed = flows[port] / (areas[port] * density)
+                enthalpy = NuriNetwork.moist_air_enthalpy(air, temperature, humidities[port])
+                if enthalpy + speed^2 / 2 < total
+                    lo = temperature
+                else
+                    hi = temperature
+                end
+            end
+            return pressures[port] / (gas_constant * (lo + hi) / 2)
+        end
+        pressure, density = NuriNetwork.junction_moist_air_state(air, areas, pressures,
+            humidities, flows, total, humidity)
+        @test pressure == sum(pressures) / 3
+        @test density ≈ sum(areas .* densities) / sum(areas) rtol = 1e-13
+        reverse_flows = map(-, flows)
+        _, reverse_density = NuriNetwork.junction_moist_air_state(air, areas, pressures,
+            humidities, reverse_flows, total, humidity)
+        @test reverse_density == density
+
+        # 질량 유량과 비습도가 압력 손실에 주는 영향도 중심차분과 비교한다.
+        junction = TJunctionMA(; area_main_m2=0.01, area_branch_m2=0.004, loss_model=:custom,
+            JUNCTION_CUSTOM_LOSSES...)
+        z = [2.14e5, 320.0, 0.01, 2.09e5, 300.0, 0.005, 2.0e5, 310.0, 0.008,
+            0.89, -0.21, -0.68, 2.13e5, 4e4, -9e3, -3.1e4, 0.0089, -0.0021, -0.0068, 317.5, 0.009]
+        @test isempty(junction_jacobian_mismatches(junction, z, [0.0, 0.7, 1.9]))
+    end
+
+    @testset "4. 습공기 Y형의 사용자 지정 손실" begin
+        # Y형이 허용하는 초기 모드는 B 공통 두 가지다. 작동 중에는 여섯 방향이 모두 생긴다.
+        for mode in NuriNetwork.JUNCTION_MODE_NAMES
+            params = (; initial_configuration=mode, loss_model=:custom, JUNCTION_CUSTOM_LOSSES...)
+            tee = TJunctionMA(; area_branch_m2=0.004, params...)
+            if mode == :diverging_from_b || mode == :converging_to_b
+                branch = YJunctionMA(; params...)
+                @test NuriNetwork.initial_states(branch) == NuriNetwork.initial_states(tee)
+            else
+                @test_throws ArgumentError YJunctionMA(; params...)
+            end
+            active = YJunctionMA(; loss_model=:custom, JUNCTION_CUSTOM_LOSSES...)
+            law = NuriNetwork.moist_air_junction_loss_law(active)
+            mode_index = NuriNetwork.initial_mode(tee)
+            target = NuriNetwork.junction_target_losses(law, mode_index)
+            @test collect(target) == NuriNetwork.initial_states(tee)
+        end
+        normal = YJunctionMA()
+        @test NuriNetwork.moist_air_junction_loss_law(normal) === normal.law
+
+        # 초기 모드와 실제 모드가 달라도 A에서 나뉠 때 두 관의 압력 손실이 같아야 한다.
+        tee = TJunctionMA(; area_branch_m2=0.004, loss_model=:custom, JUNCTION_CUSTOM_LOSSES...)
+        branch = YJunctionMA(; loss_model=:custom, JUNCTION_CUSTOM_LOSSES...)
+        function outlet_state(junction)
+            system = build_junction_system_ma(junction, (320.0, 300.0, 310.0), (0.01, 0.005, 0.008), 0.35, -0.2555)
+            method = BDF(; relative_tolerance=1e-10, absolute_tolerance=1e-12)
+            result = simulate(system, method; t_end=0.05, n_steps=2)
+            return result.outputs["net"][:, end]
+        end
+        @test outlet_state(branch) ≈ outlet_state(tee) rtol = 1e-11
+    end
 end
 
 @testset "509c. Y-Junction (IL)" begin

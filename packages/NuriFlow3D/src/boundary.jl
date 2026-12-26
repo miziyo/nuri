@@ -192,8 +192,26 @@ end
 
 apply_tangential_side!(u, grid::StaggeredGrid, condition::PeriodicBC, axis::Integer, side::Symbol, t::Real) = apply_side!(u, grid, condition, axis, side, t)
 
+# z 대칭면에서 격자와 크기가 꼭 맞는 배열만 평면 단위로 처리한다.
+function can_use_slip_plane(u, grid, condition, axis)
+    return false
+end
+
+function can_use_slip_plane(u::Array{Float64, 4}, grid, condition::SlipBC, axis)
+    if axis != 3
+        return false
+    end
+    return size(u) == (array_size(grid)..., 3)
+end
+
 function apply_side!(u, grid::StaggeredGrid, condition::BoundaryCondition, axis::Integer, side::Symbol, t::Real)
     face_index = boundary_face_index(grid, axis, side)
+    if can_use_slip_plane(u, grid, condition, axis)
+        # 아래쪽은 경계 면과 바깥 유령 면의 수직 속도를 함께 채운다.
+        first_plane = side == :lower ? 1 : face_index
+        fill!(view(u, :, :, first_plane:face_index, 3), 0.0)
+        return apply_tangential_side!(u, grid, condition, axis, side, t)
+    end
     # 수직 성분이 바깥 유령 면에 필요하다: 아래 경계에서는 번호 1의 면.
     outer_face_index = side == :lower ? 1 : grid.dims[axis] + 2
     for plane_cell in boundary_plane(grid, axis)
@@ -212,6 +230,17 @@ end
 function apply_tangential_side!(u, grid::StaggeredGrid, condition::BoundaryCondition, axis::Integer, side::Symbol, t::Real)
     ghost_index = ghost_cell_index(grid, axis, side)
     inner_index = adjacent_cell_index(grid, axis, side)
+    if can_use_slip_plane(u, grid, condition, axis)
+        # 두 접선 성분은 모서리까지 xy 평면을 그대로 복사한다.
+        places = LinearIndices(u)
+        plane_size = size(u, 1) * size(u, 2)
+        for component in 1:2
+            ghost = places[1, 1, ghost_index, component]
+            inner = places[1, 1, inner_index, component]
+            copyto!(u, ghost, u, inner, plane_size)
+        end
+        return u
+    end
     boundary_coordinate = side == :lower ? grid.origin[axis] : domain_upper(grid)[axis]
     for plane_cell in boundary_plane(grid, axis)
         ghost = replace_index(plane_cell, axis, ghost_index)

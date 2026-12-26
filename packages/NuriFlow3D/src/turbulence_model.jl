@@ -269,13 +269,15 @@ end
 # 벽 속의 속도 0이나 자기 속도를 쓰면 비스듬한 관에서 운동량이 저절로 생기거나 사라진다.
 @inline function side_convection(model::TurbulenceModel, scheme, u, cell, d, e, h, upper, neighbors::UInt8, scale::NTuple{3, Float64})
     @inbounds begin
+        # 상한 하나를 주면 세 축에 공통으로 쓴다. 먼 점이 실제 배열 밖이면 두 점의 평균을 쓴다.
+        upper_index = upper isa Integer ? min(upper, size(model.is_fluid, e)) : upper[e]
         offset = unit_offset(e)
         lower_flux, upper_flux = model.side_flux[cell, d, e], model.side_flux[cell + offset, d, e]
         lower_open = neighbors & (0x01 << (2 * (e - 1))) != 0
         upper_open = neighbors & (0x01 << (2 * (e - 1) + 1)) != 0
-        lower_value = lower_open ? fluid_face_value(model, scheme, u, cell, d, e, lower_flux, upper[e]) :
+        lower_value = lower_open ? fluid_face_value(model, scheme, u, cell, d, e, lower_flux, upper_index) :
                       closed_value(model, u, cell - offset, cell, d, lower_flux > 0)
-        upper_value = upper_open ? fluid_face_value(model, scheme, u, cell + offset, d, e, upper_flux, upper[e]) :
+        upper_value = upper_open ? fluid_face_value(model, scheme, u, cell + offset, d, e, upper_flux, upper_index) :
                       closed_value(model, u, cell + offset, cell, d, upper_flux < 0)
         return (lower_flux * lower_value - upper_flux * upper_value) * scale[e] / h
     end

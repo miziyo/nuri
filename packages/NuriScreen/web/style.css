@@ -50,7 +50,7 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 
 .area { position: relative; display: flex; min-width: 0; min-height: 0; background: var(--panel); }
 .area.empty { display: none; }
-.area[data-area="left"], .area[data-area="right"] { flex-direction: column; width: var(--area-size); }
+.area[data-area="left"], .area[data-area="right"] { flex-direction: column; width: var(--area-size); max-width: var(--side-limit); }
 .area[data-area="top"], .area[data-area="bottom"] { height: var(--area-size); }
 .area[data-area="left"] { grid-area: left; border-right: 1px solid var(--line); }
 .area[data-area="right"] { grid-area: right; border-left: 1px solid var(--line); }
@@ -213,7 +213,7 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .95em; overflo
   .frame { display: flex; flex-direction: column; flex: none; }
   .view { order: -1; height: 55vh; position: sticky; top: 0; z-index: 6; }
   .view.is-sketching { height: 80vh; }
-  .frame > .area, .frame > .panel.floating { position: static; width: auto; height: auto; flex-direction: column; border: 0; border-top: 1px solid var(--line); box-shadow: none; border-radius: 0; }
+  .frame > .area, .frame > .panel.floating { position: static; width: auto; max-width: none; height: auto; flex-direction: column; border: 0; border-top: 1px solid var(--line); box-shadow: none; border-radius: 0; }
   .frame > .panel.floating { width: auto !important; height: auto !important; } /* 끌어서 정한 크기는 요소에 직접 적혀 있다. */
   .panel, .panel.sized, #panel-model:not(.sized), #panel-feature:not(.sized) { flex: none; }
   .panel > .body { max-height: 60vh; }

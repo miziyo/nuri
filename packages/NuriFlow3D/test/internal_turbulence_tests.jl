@@ -53,6 +53,62 @@ const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "st
     simulation = InternalFlowSimulation(region, diameter / 10; nu=nu, reference_velocity=speed, reference_length=diameter, turbulence=true)
     grid, cuts, h = simulation.grid, simulation.cuts, simulation.grid.h
 
+    @testset "아래 경계와 내부의 옆면 점성" begin
+        probe = deepcopy(simulation)
+        model = probe.turbulence
+        fill!(probe.cuts.distance, h / 2)
+        fill!(model.side_area, 0.5)
+        viscosity(speed) = 0.5 * NuriFlow3D.layer_viscosity(speed, h / 2, h / 2, 0.0, nu, h)
+        for d in 1:3
+            along = NuriFlow3D.unit_offset(d)
+            across = NuriFlow3D.unit_offset(mod1(d + 1, 3))
+            cell = CartesianIndex(2, 2, 2)
+            inner = cell + 2 * along
+            model.near_cells = [cell, inner]
+            fill!(model.friction_velocity, 0.0)
+            model.friction_velocity[cell] = 0.02
+            model.friction_velocity[cell + along] = 0.04
+            model.friction_velocity[inner] = 0.1
+            model.friction_velocity[inner - across] = 0.06
+            model.friction_velocity[inner - across - along] = 0.08
+            NuriFlow3D.update_face_viscosity!(probe, model)
+            # 아래 경계는 한 면, 내부는 두 면의 평균이다. 가로 방향은 네 칸을 쓴다.
+            @test model.side_viscosity[cell, d, d] ≈ viscosity(0.02)
+            @test model.side_viscosity[inner, d, d] ≈ viscosity(0.05)
+            @test model.side_viscosity[inner, d, mod1(d + 1, 3)] ≈ viscosity(0.07)
+        end
+    end
+
+    @testset "옆면 대류의 공통 상한과 축별 상한" begin
+        # 음의 유량에서 위쪽 먼 점이 유령층까지 벗어나면 가까운 두 점으로 닫는다.
+        model = deepcopy(simulation.turbulence)
+        model.is_fluid .= true
+        model.side_flux .= 0.0
+        upper = NuriFlow3D.array_size(grid)
+        scheme = NuriFlow3D.QuickScheme()
+        scale = (1.0, 1.0, 1.0)
+        u = zero(simulation.u)
+        for axis in 1:3
+            component = mod1(axis + 1, 3)
+            offset = NuriFlow3D.unit_offset(axis)
+            for limit in (upper[axis], 5)
+                cell = CartesianIndex(ntuple(i -> i == axis ? limit - 1 : 3, 3))
+                u[cell, component] = 2.0
+                u[cell + offset, component] = 6.0
+                model.side_flux[cell + offset, component, axis] = -0.25
+                if limit < upper[axis]
+                    u[cell + 2 * offset, component] = 14.0
+                end
+                scalar = limit == upper[axis] ? 1000 : limit
+                change = NuriFlow3D.side_convection(model, scheme, u, cell, component, axis, h, scalar, 0x3f, scale)
+                @test change ≈ 1.0 / h
+                across = NuriFlow3D.side_convection(model, scheme, u, cell, component, axis, h, upper, 0x3f, scale)
+                # 먼 점이 실제 배열 안에 있으면 QUICK의 면값은 (6×6 + 3×2 − 14) / 8이다.
+                @test across ≈ (limit == upper[axis] ? 1.0 : 0.875) / h
+            end
+        end
+    end
+
     @testset "벽에 잘린 칸의 힘의 균형" begin
         # 단면 하나에서 유체 부피의 합과 벽 넓이의 합이 원의 넓이와 둘레다.
         volume, wall_area = 0.0, 0.0

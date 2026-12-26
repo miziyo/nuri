@@ -114,6 +114,7 @@ export class View3D {
     this.flat = null; // 스케치를 그리는 동안의 처리기 { press, drag, release, click, hover, draw }. 있으면 돌지 않는다.
     this.axesNow = axesOf(DIRECTIONS.corner);
     this.zoom = 1;
+    this.fitSize = null;
     this.target = [0, 0, 0];
     this.middle = [0, 0, 0];
     this.reach = 1;
@@ -251,12 +252,20 @@ export class View3D {
   }
 
   fit() {
+    if (this.flat) return this.flat.fit();
+    if (!this.box) return;
+    this.measure();
+    this.fitBox();
+    this.redraw();
+  }
+
+  // 마지막으로 맞춘 창 크기(px)를 기억한다. 창만 바뀌면 보던 방향으로 다시 맞춘다.
+  fitBox() {
     const { right, up } = this.axesNow;
     const spread = (direction) => direction.reduce((sum, value, axis) => sum + Math.abs(value) * (this.box[1][axis] - this.box[0][axis]), 0);
-    const { width, height } = this.container.getBoundingClientRect();
-    this.zoom = 0.82 * Math.min(Math.max(width, 1) / (spread(right) || 1), Math.max(height, 1) / (spread(up) || 1));
+    this.zoom = 0.82 * Math.min(this.width / (spread(right) || 1), this.height / (spread(up) || 1));
     this.target = [...this.middle];
-    this.redraw();
+    this.fitSize = { width: this.width, height: this.height };
   }
 
   look(name) {
@@ -397,6 +406,9 @@ export class View3D {
   draw() {
     const gl = this.gl, ratio = Math.min(devicePixelRatio || 1, 2);
     this.measure();
+    if (!this.flat && this.fitSize && (this.fitSize.width !== this.width || this.fitSize.height !== this.height)) {
+      this.fitBox();
+    }
     const [across, down] = [Math.round(this.width * ratio), Math.round(this.height * ratio)];
     if (this.canvas.width !== across || this.canvas.height !== down) Object.assign(this.canvas, { width: across, height: down });
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -545,6 +557,8 @@ export class View3D {
   }
 
   slide(across, down) {
+    // 확대·축소도 이곳을 거친다. 직접 고른 자리는 다음 맞추기까지 유지한다.
+    if (!this.flat) this.fitSize = null;
     const { right, up } = this.axesNow;
     this.target = moved(moved(this.target, right, -across / this.zoom), up, down / this.zoom);
     this.redraw();

@@ -142,6 +142,124 @@ function touching_element_size(part::SolidPart, patches::Vector{ContactPatch}, s
     return minimum(patch -> element_size(mesh, mesh.active_elements[getfield(patch, side)]), patches)
 end
 
+# 격자 간격 h뿐 아니라 멀리 옮긴 좌표의 끝자리도 고려한다.
+# 두 좌표의 반올림과 뺄셈에는 좌표 크기의 2 ulp를 쓴다.
+# 좌표 자체가 거칠면 격자 간격에 비해 무시할 수 있는 차이까지만 일치로 본다.
+function box_roundoff_m(first_m, second_m, step_m)
+    magnitude_m = max(abs(first_m), abs(second_m))
+    tolerance_m = max(8 * eps(step_m), 2 * eps(magnitude_m))
+    return min(tolerance_m, sqrt(eps(Float64)) * step_m)
+end
+
+# 두 접선 축에서 격자선과 면의 범위가 같으면 원래 적분점을 보존한다.
+function matching_box_grid(mesh_a, mesh_b, box_a, box_b, tangents)
+    step_m = mesh_b.element_size_m
+    if mesh_a.element_size_m != step_m
+        return false
+    end
+    for axis in tangents
+        lower_error_m = box_roundoff_m(box_a.lo[axis], box_b.lo[axis], step_m)
+        upper_error_m = box_roundoff_m(box_a.hi[axis], box_b.hi[axis], step_m)
+        if abs(box_a.lo[axis] - box_b.lo[axis]) > lower_error_m || abs(box_a.hi[axis] - box_b.hi[axis]) > upper_error_m
+            return false
+        end
+        offset_m = mesh_a.origin[axis] - mesh_b.origin[axis]
+        origin_error_m = box_roundoff_m(mesh_a.origin[axis], mesh_b.origin[axis], step_m)
+        if abs(rem(offset_m, step_m, RoundNearest)) > origin_error_m
+            return false
+        end
+    end
+    return true
+end
+
+# A 요소와 두 상자가 겹치는 구간을 B 요소 경계에서 나눈다. 길이 단위는 m다.
+function contact_intervals(mesh_b, box_a, box_b, corner, size_m, axis)
+    lower = max(corner[axis], box_a.lo[axis], box_b.lo[axis])
+    upper = min(corner[axis] + size_m, box_a.hi[axis], box_b.hi[axis])
+    if upper <= lower
+        return Tuple{Float64, Float64}[]
+    end
+    origin = mesh_b.origin[axis]
+    step_m = mesh_b.element_size_m
+    first = floor(Int, (lower - origin) / step_m)
+    last = ceil(Int, (upper - origin) / step_m) - 1
+    intervals = Tuple{Float64, Float64}[]
+    for i in first:last
+        left = max(lower, origin + i * step_m)
+        right = min(upper, origin + (i + 1) * step_m)
+        if right - left > 8 * eps(step_m)
+            push!(intervals, (left, right))
+        end
+    end
+    return intervals
+end
+
+# 맞닿은 상자에서 B의 모양 함수는 B 요소 경계를 지날 때 식이 달라진다.
+# 겹치는 직사각형마다 축별 4차인 Q2 모양 함수의 곱을 3×3 가우스 점으로 적분한다.
+function box_contact_samples(cut, mesh_a, mesh_b, corner, size_m)
+    original = zip(cut.surface_points, cut.surface_weights, cut.surface_normals)
+    box_a = bounding_box(mesh_a.shape)
+    box_b = bounding_box(mesh_b.shape)
+    for axis in 1:3
+        positive = abs(box_a.hi[axis] - box_b.lo[axis]) <= box_roundoff_m(box_a.hi[axis], box_b.lo[axis], size_m)
+        if !positive && abs(box_a.lo[axis] - box_b.hi[axis]) > box_roundoff_m(box_a.lo[axis], box_b.hi[axis], size_m)
+            continue
+        end
+        tangents = filter(!=(axis), (1, 2, 3))
+        if matching_box_grid(mesh_a, mesh_b, box_a, box_b, tangents)
+            return original
+        end
+        # 실제로 접촉면과 만나는 점만 바꾼다. 옆면은 원래 탐색에 맡긴다.
+        direction = positive ? 1.0 : -1.0
+        facing(outward) = direction * outward[axis] > SAME_FACE_COSINE
+        if !any(facing, cut.surface_normals)
+            continue
+        end
+        plane_m = positive ? box_a.hi[axis] : box_a.lo[axis]
+        # 모서리에 걸쳐 잘린 비스듬한 삼각형도 같은 면의 일부일 수 있다.
+        # 그 법선을 따라 접촉 평면으로 옮긴 점이 두 면 안에 들면 이미 직사각형에 포함됐다.
+        function covered(sample)
+            xi, _, outward = sample
+            if facing(outward)
+                return true
+            end
+            if direction * outward[axis] <= FACING_COSINE
+                return false
+            end
+            flat = add3(corner, scale3(xi, size_m))
+            distance_m = (plane_m - flat[axis]) / outward[axis]
+            for tangent in tangents
+                projected_m = flat[tangent] + distance_m * outward[tangent]
+                lower_m = max(box_a.lo[tangent], box_b.lo[tangent])
+                upper_m = min(box_a.hi[tangent], box_b.hi[tangent])
+                if projected_m < lower_m || projected_m > upper_m
+                    return false
+                end
+            end
+            return true
+        end
+        samples = [sample for sample in original if !covered(sample)]
+        normal = ntuple(i -> i == axis ? direction : 0.0, 3)
+        horizontal = contact_intervals(mesh_b, box_a, box_b, corner, size_m, tangents[1])
+        vertical = contact_intervals(mesh_b, box_a, box_b, corner, size_m, tangents[2])
+        points, weights = gauss_legendre(3)
+        for (left, right) in horizontal, (bottom, top) in vertical
+            width_m = right - left
+            height_m = top - bottom
+            for i in eachindex(points), n in eachindex(points)
+                x = left + width_m * (1 + points[i]) / 2
+                y = bottom + height_m * (1 + points[n]) / 2
+                point = ntuple(index -> index == axis ? plane_m : index == tangents[1] ? x : y, 3)
+                xi = scale3(sub3(point, corner), 1 / size_m)
+                weight_m2 = width_m * height_m * weights[i] * weights[n] / 4
+                push!(samples, (xi, weight_m2, normal))
+            end
+        end
+        return samples
+    end
+    return original
+end
+
 function contact_patches(mesh_a, position, region, locator_b, box_b, search_distance_m, overlap_distance_m, gap_tolerance_m, kind)
     mesh_b = locator_b.problem.mesh
     element = mesh_a.active_elements[position]
@@ -159,7 +277,11 @@ function contact_patches(mesh_a, position, region, locator_b, box_b, search_dist
     limit_m = max(search_distance_m, overlap_distance_m)
     points_of = Dict{Int, Vector{NamedTuple{(:x, :normal, :gap_m, :weight_m2, :values_a, :values_b),
                                             Tuple{Point3, Point3, Float64, Float64, Vector{Float64}, Vector{Float64}}}}}()
-    for (xi, weight_m2, outward) in zip(cut.surface_points, cut.surface_weights, cut.surface_normals)
+    samples = zip(cut.surface_points, cut.surface_weights, cut.surface_normals)
+    if kind != :friction && mesh_a.shape isa Box && mesh_b.shape isa Box && mesh_a.max_level == 0 && mesh_b.max_level == 0
+        samples = box_contact_samples(cut, mesh_a, mesh_b, corner, h)
+    end
+    for (xi, weight_m2, outward) in samples
         flat = add3(corner, scale3(xi, h))
         x, normal = point_on_surface(mesh_a.shape, flat, outward, h, step_m)
         gap_m = gap_along(mesh_b.shape, x, normal, limit_m, step_m)

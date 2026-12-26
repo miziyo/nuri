@@ -39,6 +39,10 @@ function liquid_flux(fraction, donor::CartesianIndex{3}, axis::Integer, courant:
     if value < PURE_CELL_TOLERANCE || value > 1 - PURE_CELL_TOLERANCE
         return courant * value
     end
+    # 유령 칸에는 법선을 구할 이웃이 없다. 유입 유량은 뒤에서 set_entering_liquid!가 정한다.
+    if donor[axis] == 1 || donor[axis] == size(fraction, axis)
+        return courant * value
+    end
     normal = interface_normal(fraction, donor)
     if normal == (0.0, 0.0, 0.0)
         return courant * value

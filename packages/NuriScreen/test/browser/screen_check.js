@@ -27,16 +27,29 @@ async function start() {
 async function main() {
   fs.mkdirSync(path.join(project, 'parts'));
   const copy = (name, as = name) => fs.copyFileSync(path.join(root, 'examples/step', name), path.join(project, 'parts', as));
+  const specialName = '<img src=x onerror=alert(1)>.step';
+  const windows = process.platform === 'win32';
   copy('stepped_plate.step');
-  copy('lap_joint.step', '<img src=x onerror=alert(1)>.step');
+  copy('lap_joint.step', windows ? 'lap_joint.step' : specialName);
   const { server, address } = await start();
   const browser = await chromium.launch();
   const problems = [];
-  const open = async (settings, query = '') => {
+  const open = async (settings, query = '', checkName = false) => {
     const page = await browser.newPage(settings);
     page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
     page.on('pageerror', (error) => problems.push(error.stack));
     page.on('dialog', () => problems.push('파일 이름이 코드로 실행되었습니다'));
+    if (windows && checkName) {
+      // Windows 파일명에는 꺾쇠를 넣을 수 없어 첫 목록 응답에서만 실제 파일의 이름을 바꾼다.
+      await page.route('**/api/file_list', async (route) => {
+        const response = await route.fetch();
+        const result = await response.json();
+        const part = result.files.find((file) => file.path === 'parts/lap_joint.step');
+        assert.ok(part, '실제 부품이 목록에 없습니다');
+        part.path = `parts/${specialName}`;
+        await route.fulfill({ response, json: result });
+      }, { times: 1 });
+    }
     await page.goto(address + query);
     await page.waitForFunction(() => window.nuri?.look);
     return page;
@@ -44,7 +57,7 @@ async function main() {
   const picture = async (page, name) => pictures && page.screenshot({ path: path.join(pictures, `${name}.png`) });
   const step = async (name, work) => { await work(); console.log('통과:', name); };
   try {
-    const page = await open({ viewport: { width: 1360, height: 820 } });
+    const page = await open({ viewport: { width: 1360, height: 820 } }, '', true);
     const panel = (name) => page.locator(`#panel-${name}`);
     const areaOf = (name) => page.evaluate((id) => document.getElementById(`panel-${id}`).parentElement.dataset.area ?? 'float', name);
     const selected = () => page.evaluate(() => window.nuri.selected.map((face) => face.number));
@@ -59,7 +72,13 @@ async function main() {
     const grab = async (name) => { const box = await panel(name).locator('header').boundingBox(); return [box.x + 30, box.y + 12]; };
     const saved = (work) => Promise.all([page.waitForResponse((reply) => reply.url().endsWith('/api/ui_edit') && reply.ok()), work()]).then(() => page.waitForTimeout(150));
 
-    await step('파일 이름은 글로만 보인다', () => page.getByText('<img src=x onerror=alert(1)>.step').first().waitFor());
+    await step('파일 이름은 글로만 보인다', async () => {
+      await page.getByText(specialName).first().waitFor();
+      if (windows) {
+        await panel('files').getByRole('button', { name: '새로 읽기' }).click();
+        await page.locator('[data-path="parts/lap_joint.step"]').waitFor();
+      }
+    });
     await step('부품을 열고 3D에서 면을 고른다', async () => {
       await page.click('[data-path="parts/stepped_plate.step"]');
       await page.waitForFunction(() => window.nuri.shape?.shapes[0].faces.length === 11);
@@ -148,6 +167,89 @@ async function main() {
       assert.equal(await panel('files').isVisible(), false);
       await saved(() => page.getByRole('button', { name: '부품 열기' }).click());
       assert.equal(await panel('files').isVisible(), true);
+    });
+    await step('창을 좁히거나 패널을 접어도 3D가 보이고 저장한 너비는 남는다', async () => {
+      const viewport = page.viewportSize();
+      const original = await page.evaluate(() => window.nuri.look.layout.areas);
+      const setAreas = (areas) => saved(() => page.evaluate((areas) => window.nuri.editLook({ layout: { areas } }), areas));
+      const check = async (width, left, right) => {
+        await page.setViewportSize({ width, height: viewport.height });
+        await page.waitForFunction(([left, right]) => {
+          const areas = window.nuri.layout.areas;
+          const canvas = window.nuri.view;
+          return areas.left.offsetWidth === left && areas.right.offsetWidth === right
+            && canvas.width === innerWidth - left - right && canvas.height === canvas.container.getBoundingClientRect().height;
+        }, [left, right]);
+        const view = await page.locator('.view canvas').boundingBox();
+        assert.ok(view.width >= 320 && view.height > 0);
+        assert.equal(view.x, left);
+        assert.equal(view.width, width - left - right);
+      };
+      await setAreas({ left: { size: 550 }, right: { size: 550 } });
+      await check(1600, 550, 550);
+      const canvas = page.locator('.view canvas');
+      const camera = () => page.evaluate(() => {
+        const { axesNow, target, zoom } = window.nuri.view;
+        return { axesNow, target, zoom };
+      });
+      await canvas.press('0');
+      const wide = await camera();
+      await check(1024, 352, 352);
+      await check(800, 240, 240);
+      const narrow = await camera();
+      assert.deepEqual(narrow.axesNow, wide.axesNow);
+      assert.ok(narrow.zoom < wide.zoom);
+      // 형상을 감싼 상자의 여덟 꼭짓점이 모두 창 안에 있는지 확인한다.
+      const inside = await page.evaluate(() => {
+        const view = window.nuri.view;
+        for (let corner = 0; corner < 8; corner++) {
+          const point = [0, 1, 2].map((axis) => view.box[(corner >> axis) & 1][axis]);
+          const [x, y] = view.project(point);
+          if (!(x >= 0 && x <= view.width && y >= 0 && y <= view.height)) return false;
+        }
+        return true;
+      });
+      assert.ok(inside);
+      await picture(page, 'narrow');
+      await canvas.press('+');
+      await canvas.press('Shift+ArrowRight');
+      const manual = await camera();
+      assert.ok(manual.zoom > narrow.zoom);
+      assert.notDeepEqual(manual.target, narrow.target);
+      await check(1600, 550, 550);
+      assert.deepEqual(await camera(), manual);
+      await canvas.press('0');
+      assert.deepEqual(await camera(), wide);
+      await check(800, 240, 240);
+      await saved(() => panel('files').getByLabel('이 패널 숨기기').click());
+      await check(800, 0, 480);
+      await check(1024, 0, 550);
+      await saved(() => page.getByRole('button', { name: '부품 열기' }).click());
+      await check(761, 220, 221);
+      await page.setViewportSize({ width: 390, height: viewport.height });
+      const mobile = await page.locator('.view canvas').boundingBox();
+      assert.equal(mobile.width, await page.locator('#frame').evaluate((frame) => frame.clientWidth));
+      assert.equal((await panel('files').boundingBox()).width, mobile.width);
+      await check(1420, 550, 550);
+
+      // 한계에서 더 늘려도 원래 너비를 잃지 않는다. 줄일 때는 보이는 경계에서 시작한다.
+      const grip = page.getByRole('separator', { name: '왼쪽 자리의 크기' });
+      await check(1024, 352, 352);
+      await grip.press('ArrowRight');
+      await check(1600, 550, 550);
+      await check(1024, 352, 352);
+      const box = await grip.boundingBox();
+      const start = [box.x + 3, box.y + 40];
+      await drag(start, [start[0] - 40, start[1]]);
+      await saved(() => page.mouse.up());
+      await check(1024, 312, 392);
+      await saved(() => grip.press('ArrowRight'));
+      await check(1024, 332, 372);
+      await page.reload();
+      await page.waitForFunction(() => window.nuri?.shape);
+      await check(1600, 332, 550);
+      await setAreas(original);
+      await page.setViewportSize(viewport);
     });
     await step('화면 바꾸기 패널에서 모양, 색, 이름을 바꾼다', async () => {
       await saved(() => page.getByRole('button', { name: '화면 바꾸기', exact: true }).click());

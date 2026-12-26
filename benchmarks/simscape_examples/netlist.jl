@@ -198,6 +198,35 @@ const MASK_CODE_VALUES = Dict(
     "TransmissionTestbed/Transmission/7-Speed Lepelletier/Actuator dynamics" => ("x_initial" => "[1 0 0 1 0 1]"),
     "TransmissionFaultDetection/7-Speed Lepelletier/Actuator dynamics" => ("x_initial" => "[0 0 0 1 0 1]"))
 
+# 환기 예제의 직사각형 방에서 초기화 때 정하는 넓이 [m²]를 복원한다 (보고서 236).
+# 한 방은 건물 모서리에 있어 바깥 벽이 두 면이다. 지붕의 수평 투영과 바닥은 넓이가 같다.
+const ZONE_DIMENSIONS = ("zone_length", "zone_width", "zone_height")
+
+function zone_areas!(names, parameters)
+    for key in ZONE_DIMENSIONS
+        if !haskey(parameters, key)
+            return
+        end
+        dimension = get(names, key, nothing)
+        if !isa(dimension, Float64) || !isfinite(dimension) || dimension <= 0
+            return
+        end
+    end
+    length_m = names["zone_length"]
+    width_m = names["zone_width"]
+    height_m = names["zone_height"]
+    if !haskey(parameters, "floor_area")
+        get!(names, "floor_area", length_m * width_m)
+    end
+    if !haskey(parameters, "roof_area")
+        get!(names, "roof_area", length_m * width_m)
+    end
+    if !haskey(parameters, "wall_area")
+        get!(names, "wall_area", (length_m + width_m) * height_m)
+    end
+    return
+end
+
 # 블록이 볼 수 있는 이름: 기본 작업 공간과 바깥 마스크의 매개변수. 안쪽 마스크가 바깥 것을 가린다.
 function block_names(netlist, path)
     outer = contains(path, "/") ? parent_path(path) : ""
@@ -210,11 +239,17 @@ function block_names(netlist, path)
         return names
     end
     inner = copy(names)
+    building_zone = netlist.model == "BuildingVentilation"
     for (key, text) in mask.parameters
         value = try_value(text, names, netlist.folder; netlist.workspace)
         if !isnothing(value)
             inner[key] = value
+        elseif building_zone && key in ZONE_DIMENSIONS
+            building_zone = false
         end
+    end
+    if building_zone
+        zone_areas!(inner, mask.parameters)
     end
     if haskey(MASK_CODE_VALUES, outer)
         name, text = MASK_CODE_VALUES[outer]

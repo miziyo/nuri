@@ -209,9 +209,11 @@ function build_junction_system_ma(junction, temperatures_K, humidities, flow_a, 
         reservoir_temperature_K=temperatures_K[k], humidity_spec=:specific_humidity, humidity_value=humidities[k],
         area_m2=100.0)
     add_component!(network, "reservoir_a", reservoir(1), "a0")
-    add_component!(network, "source_a", FlowRateSourceMA(), "a0", "a")
+    # probe_509b_junctions.m의 유량원은 저장조 쪽이 100 m², 접합부 쪽이 0.01 m²다.
+    source() = FlowRateSourceMA(; area_A_m2=100.0, area_B_m2=0.01)
+    add_component!(network, "source_a", source(), "a0", "a")
     add_component!(network, "reservoir_b", reservoir(2), "b0")
-    add_component!(network, "source_b", FlowRateSourceMA(), "b0", "b")
+    add_component!(network, "source_b", source(), "b0", "b")
     add_component!(network, "junction", junction, "a", "b", "c")
     add_component!(network, "reservoir_c", reservoir(3), "c")
     for port in ("a", "b", "c")

@@ -485,6 +485,7 @@ end
 include("fixed_body_tests.jl")
 include("cut_body_tests.jl")
 include("thin_grid_tests.jl")
+include("slip_plane_tests.jl")
 include("box_heat_tests.jl")
 include("box_material_tests.jl")
 include("box_viscoelastic_tests.jl")
