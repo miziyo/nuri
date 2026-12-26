@@ -6,8 +6,7 @@
 #
 # 회로: 포트마다 압력원 → 유량 센서 → 블록. 밸브는 대부분 상태가 없어서 기록 시각마다 정적 유량을 비교하는 셈이다.
 # 오차는 열마다 최대 차이를 기록의 최댓값 (모든 유량 열이 함께)으로 나눈 값이고, 판정 한계는 1e-5다. 여기서는 적기만 하고,
-# 합격 판정은 benchmarks/lib_fluid_valves/bench_valve_sweep.jl이 한다. 저장소에는 맞는 사례의 기록만 있다. 다른 사례의 기록은
-# 브랜치 claude/project-thread-3vghyk에 있고, 식을 고친 뒤에 넣는다 (docs/problems/175-pc-valve-comparison.md).
+# 합격 판정은 benchmarks/lib_fluid_valves/bench_valve_sweep.jl이 한다. 2026-12-26부터 PC에서 기록한 사례는 모두 저장소에 있다.
 module SimscapeValveSweep
 
 using DelimitedFiles
@@ -19,6 +18,10 @@ using Printf
 const REPOSITORY = normpath(joinpath(@__DIR__, "..", ".."))
 const LIMIT = 1e-5
 const ATMOSPHERE_PA = 101325.0
+
+include("simscape_moist_air_table.jl")
+# 습공기 기록은 Simscape 내장 표로 돌렸다. 같은 식인지 보려면 물성이 같아야 하므로 그 표를 쓴다.
+const SIMSCAPE_MOIST_AIR = simscape_default_moist_air()
 
 # 필요한 만큼만 읽는 JSON 해석기 (객체, 배열, 문자열, 수, 참·거짓).
 function parse_json(text)
@@ -118,7 +121,7 @@ function case_system(item)
         add_wave!(waves[port], offset, 1.0)
     end
     if domain == "MA"
-        add_component!(network, "fluid", MoistAirPropertiesMA(), "n_" * item["nuri_ports"][1])
+        add_component!(network, "fluid", MoistAirPropertiesMA(SIMSCAPE_MOIST_AIR), "n_" * item["nuri_ports"][1])
     elseif domain == "P2"
         add_component!(network, "fluid", TwoPhaseFluidProperties2P(), "n_" * item["nuri_ports"][1])
     end

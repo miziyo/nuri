@@ -3,7 +3,7 @@
 # 유량 키워드 (flow...)는 분야의 유량 설정으로 그대로 넘긴다:
 # - IL: discharge_coefficient=0.64, critical_reynolds=150, port_area_m2=Inf, pressure_recovery=false.
 # - H: discharge_coefficient=0.7, laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=12.
-# - G, MA, 2P: port_area_m2=0.01, discharge_coefficient=0.64, laminar_pressure_ratio=0.999.
+# - G, MA, 2P: port_area_m2=0.01, discharge_coefficient=0.64, laminar_pressure_ratio=0.999. 2P는 pressure_recovery=false도 받는다.
 # - TL: port_area_m2=0.01, discharge_coefficient=0.64, critical_reynolds=150, pressure_recovery=true.
 
 """
@@ -302,22 +302,25 @@ PressureReducingValveMA(; keywords...) = reducing_valve(LocalRestrictionMA; keyw
 PressureCompensatorValveMA(; keywords...) = compensator_valve(LocalRestrictionMA; keywords...)
 
 """
-    PressureReliefValve2P(; keywords...)
+    PressureReliefValve2P(; pressure_recovery=false, keywords...)
 
-릴리프 밸브 (2P). 키워드는 `relief_valve`와 2P 유량 키워드다. 유량은 `LocalRestriction2P`다.
+릴리프 밸브 (2P). 키워드는 `relief_valve`와 2P 유량 키워드다. 유량은 `two_phase_valve_flow`다.
 """
-PressureReliefValve2P(; keywords...) = relief_valve(LocalRestriction2P; keywords...)
+PressureReliefValve2P(; pressure_recovery=false, keywords...) =
+    relief_valve(LocalRestriction2P; pressure_recovery, keywords...)
 
 """
-    CheckValve2P(; keywords...)
+    CheckValve2P(; pressure_recovery=false, keywords...)
 
 체크 밸브 (2P). 키워드는 `check_valve`와 2P 유량 키워드다.
 """
-CheckValve2P(; keywords...) = check_valve(LocalRestriction2P; keywords...)
+CheckValve2P(; pressure_recovery=false, keywords...) =
+    check_valve(LocalRestriction2P; pressure_recovery, keywords...)
 
 """
-    PressureReducingValve2P(; keywords...)
+    PressureReducingValve2P(; pressure_recovery=false, keywords...)
 
 감압 밸브 (2P). 키워드는 `reducing_valve`와 2P 유량 키워드다.
 """
-PressureReducingValve2P(; keywords...) = reducing_valve(LocalRestriction2P; keywords...)
+PressureReducingValve2P(; pressure_recovery=false, keywords...) =
+    reducing_valve(LocalRestriction2P; pressure_recovery, keywords...)

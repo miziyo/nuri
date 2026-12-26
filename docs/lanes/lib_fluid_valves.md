@@ -8,7 +8,7 @@
 |---|---|
 | 전체 블록 | 132 |
 | 끝난 블록 | 132 |
-| Simscape 비교 | PC의 비교는 끝났다. 아직 다른 블록은 [accuracy.md](../accuracy.md) "라. 1D에서 덜 정확한 것"에 있다 |
+| Simscape 비교 | 끝. PC에서 기록한 사례가 모두 1e-5 안에서 맞는다 (175b, 2026-12-26) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -26,18 +26,33 @@
 - 411 (2026-12-23) 열림 매끈하게 하기를 Simscape `smoothLimit` 조각 2차식으로 바꿈. 아래 인수인계 참고.
 - 175 (2026-12-24) PC Simscape 직접 비교의 고침. 1차: 풀이 실패와 기체·습공기 유량 식. 2차: 유압·등온 액체 면적과 유로 식, 176 유동력. 아래 인수인계 참고.
 
+## 지금 상태와 남은 일 (2026-12-26)
+
+블록 132개를 모두 만들었고, PC에서 기록한 사례는 모두 Simscape와 맞는다. 남은 일:
+
+- **케이스 파일 등록이 없다.** 이 폴더의 밸브는 Julia 코드로만 쓸 수 있다. 케이스 파일 (`[[component]]`)과 1D 블록 화면에서 쓰려면 `register_network_component!`로 등록한다.
+  본보기는 `packages/NuriNetwork/src/lib_fluid_systems/case_registry_fluid_systems.jl`이다. 등록하면 `packages/NuriDiagram/test/runtests.jl`과 `catalog_tests.jl`을 돌린다.
+- 파일럿 체크 밸브: 파일럿 비가 1이 아닌 것과 계기압 방식은 기록이 없다. 식은 문서를 따랐다.
+- 2상 밸브: 들어오는 유체의 건도를 늦추는 시간 상수, 증기 운전 식, 압력 회복을 켠 방식의 비교가 없다.
+- Thermostatic Expansion Valve (2P)는 1.6% 다르다. 물성 표가 달라서 받아들였다.
+- 꺾인 자리 (2차 미분이 끊기는 곳)를 지날 때의 적분 오차: V1, D1, F2, P1 벤치마크는 최대 걸음을 줄여서 푼다 (아래 411 절).
+
+확인 방법: `julia --project=. benchmarks/compare/simscape_valve_sweep.jl <사례 앞부분>`. 판정은 `benchmarks/lib_fluid_valves/bench_valve_sweep.jl` (사례 113개, 약 20분)이다.
+다른 정확도 문제를 고치는 순서와 요령은 [handoff/accuracy-fixes.md](../handoff/accuracy-fixes.md)에 있다.
+
 ## 인수인계 (2026-12-24, 175 2차)
 
 - 2차 결과와 바꾼 기준식은 [docs/reports/175-valve-comparison-fixes.md](../reports/175-valve-comparison-fixes.md)의 "2차" 절.
   유압 43개 중 42개, 등온 액체 27개 중 24개, 열 액체 13개 중 12개, Spool Orifice Flow Force (FF1, FF2)가 Simscape와 맞는다.
 - 새 틀: 직렬 우회 유로 `SeriesValvePath` (`SpoolValveH`의 `series_paths`, T1 압력은 부품 안에서 푼다),
   이상 4방향 `IdealFourWayValveH`, 유압 게이트 `HydraulicGateGeometry`, 둥근 구멍 사이 `round_holes_area`,
-  열림 지연을 h에 거는 `PressureControlledValve.lag_limit_Pa`, 일부 경로만 늦추는 `PressurePathValve.lagged_paths`,
+  원뿔 자리의 열림 지연과 매끈하게 자르기 `ConicalSeatOpening`, 일부 경로만 늦추는 `PressurePathValve.lagged_paths`,
   로지스틱 면적 `PressureOpeningArea.logistic`.
 - 유압 (H) 블록의 열림 매끈하게 하기 기본값은 0이다 (Simscape 유압 블록은 0과 1에서 바로 자른다).
-- 다음 일 (영향 순): TL 파일럿 체크 (여는 압력 max(p_X, p_A) − p_B, 제어 압력에 max가 필요), il_cartridge 2.4e-3,
-  il_solenoid (열림 지연 꼴), il_flow_control 1.1e-4, h_flow_control 1.3e-5, G·MA 볼 (16번 입구 속도 보정),
-  게이트·포핏 (G, MA), 습공기 2.2e-4와 2상 0.6% (PC 다시 기록).
+- 2026-12-26 (보고서 175b): PC에서 기록한 밸브 사례가 모두 Simscape와 1e-5 안에서 맞는다. 남은 밸브 비교는 없다. 식은 MathWorks 블록 문서 (mathworks.com/help/hydro/ref/)에 있다.
+  문서에 없는 것은 기록의 유량에서 면적, 열림, 지연의 목표를 차례로 거꾸로 셈하면 빨리 찾는다.
+- 습공기를 비교할 때는 두 쪽의 물성 표를 같게 한다. 내장 표로 돌린 기록이면 `benchmarks/compare/simscape_moist_air_table.jl`을 쓴다.
+- 새 기체 밸브를 만들면: 매끈하게 자르는 것이 열림인지 면적인지 문서와 기록으로 확인한다 (`smooths_valve_area`).
 - 주의: 상태 없는 회로망은 앞 기록의 해에서 Newton을 시작하고, 실패하면 `block.initial_algebraic`에서 한 번 더 푼다 (`solve_network!`).
   앞 해만 쓰면 IL 펌프 시험 (503, 503b)이 발산했다.
 - 주의: NuriNetwork 전체 시험이 한 프로세스로 2시간을 넘는다 (백그라운드 한도). runtests.jl의 include 줄을 범위로 나눠
@@ -51,9 +66,9 @@
 - 기체·습공기 밸브는 `valve_nozzle`로 Local Restriction의 `nozzle_flow`를 켠다 (이상 노즐 식 `nozzle_valve_flow`).
   새 G·MA 밸브를 만들면 `domain_restriction_template`이나 `valve_nozzle`을 거치게 한다.
 - 확인 방법: `julia --project=. benchmarks/compare/simscape_valve_sweep.jl <사례 앞부분>`. 기록이 저장소에 있는 사례만
-  `benchmarks/lib_fluid_valves/bench_valve_sweep.jl`이 1e-5로 판정한다. 틀린 사례의 기록은 브랜치 claude/project-thread-3vghyk에 있다.
-- 다음 일 (영향 순): 유압 매끈하게 하기 기본값 0 (175 1번), 4방향 A~K 유로 (4번), 볼·게이트 면적 (2, 3, 16번),
-  셔틀·겹침·구멍 사이·원뿔 카트리지·카운터밸런스·4포트 작동기·3방향 감압·보상기 (5~14번), 2상 0.6%, 습공기 2.2e-4 (PC 다시 기록),
+  `benchmarks/lib_fluid_valves/bench_valve_sweep.jl`이 1e-5로 판정한다. 2026-12-26부터 모든 사례의 기록이 저장소에 있다.
+- 여기 적은 다음 일은 2차와 175b에서 모두 끝났다 (영향 순): 유압 매끈하게 하기 기본값 0 (175 1번), 4방향 A~K 유로 (4번), 볼·게이트 면적 (2, 3, 16번),
+  셔틀·겹침·구멍 사이·원뿔 카트리지·카운터밸런스·4포트 작동기·3방향 감압·보상기 (5~14번), 습공기 2.2e-4 (PC 다시 기록),
   Spool Orifice Flow Force 매끈한 열림 (176). 기준식 바꾸는 것은 사용자가 허락했다 (바꾼 곳은 보고서에 적는다).
 
 ## 인수인계 (2026-12-23, 411)
@@ -125,16 +140,16 @@
 
 | 작업 | 블록 수 | 병합 | Simscape 비교 |
 |---|---|---|---|
-| 400 오리피스 | 13 | PR 대기 | 대기 (CSV 없음) |
-| 401 분야별 오리피스 | 5 | PR 대기 | 국부 조임과 동치 시험으로 대신함 |
-| 402 방향 밸브 | 20 | PR 대기 | 대기 (CSV 없음) |
-| 403 분야별 방향 밸브 | 13 | PR 대기 | 국부 조임과 동치 시험으로 대신함 |
-| 404 유량 제어 밸브 | 16 | PR 대기 | F1 (IL), F2 (H) 손으로 쓴 식 기준해 |
-| 405 압력 제어 밸브 | 22 | PR 대기 | P1 (IL), P2 (H) 손으로 쓴 식 기준해 |
-| 406 경로 압력 밸브 | 12 | PR 대기 | C1 (IL), C2 (H) 손으로 쓴 식 기준해 |
-| 407 밸브 작동기와 힘 (1차분) | 8 | PR 대기 | 해석해 (1차 지연) |
-| 408 압력 보상 유량 밸브 (1차분) | 4 | PR 대기 | 손으로 쓴 식 (단위 시험) |
-| 408 온도 제어 밸브 | 3 | PR 대기 | 국부 조임과 동치 시험 |
-| 408 카트리지 밸브 삽입체 | 3 | PR 대기 | 손으로 쓴 식 (단위 시험) |
+| 400 오리피스 | 13 | 병합 | 끝 (175, 175b) |
+| 401 분야별 오리피스 | 5 | 병합 | 국부 조임과 동치 시험으로 대신함 |
+| 402 방향 밸브 | 20 | 병합 | 끝 (175, 175b) |
+| 403 분야별 방향 밸브 | 13 | 병합 | 국부 조임과 동치 시험으로 대신함 |
+| 404 유량 제어 밸브 | 16 | 병합 | F1 (IL), F2 (H) 손으로 쓴 식 기준해 |
+| 405 압력 제어 밸브 | 22 | 병합 | P1 (IL), P2 (H) 손으로 쓴 식 기준해 |
+| 406 경로 압력 밸브 | 12 | 병합 | C1 (IL), C2 (H) 손으로 쓴 식 기준해 |
+| 407 밸브 작동기와 힘 (1차분) | 8 | 병합 | 해석해 (1차 지연) |
+| 408 압력 보상 유량 밸브 (1차분) | 4 | 병합 | 손으로 쓴 식 (단위 시험) |
+| 408 온도 제어 밸브 | 3 | 병합 | 국부 조임과 동치 시험 |
+| 408 카트리지 밸브 삽입체 | 3 | 병합 | 손으로 쓴 식 (단위 시험) |
 | 409 원격 제어 밸브, 힘, 작동기, 서보 실린더 | 10 | PR #27 병합 | Simscape R2026a 수치 (PC) |
 | 410 분배 밸브, 온도식 팽창 밸브 | 3 | PR #30 | Simscape R2026a 수치 (PC) |

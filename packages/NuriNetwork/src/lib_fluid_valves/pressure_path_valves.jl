@@ -2,15 +2,19 @@
 # 경로마다 자기 제어 압력 (포트 압력의 1차 결합)과 면적 규칙 (`PressureOpeningArea`)을 가진다.
 
 """
-    PressureControl(ports, signs, reference_Pa)
+    PressureControl(ports, signs, reference_Pa, opening_part=nothing)
 
-제어 압력 p_c = Σ_k s_k p_(port k) − p_ref [Pa]의 정의다.
+제어 압력 p_c = Σ_k s_k p_(port k) − p_ref + max(p_열림, 0) [Pa]의 정의다.
+p_열림은 `opening_part` (다른 `PressureControl`)의 값이고 밸브를 열기만 한다. `nothing`이면 없다.
 """
 struct PressureControl
     ports::Vector{Int}
     signs::Vector{Float64}
     reference_Pa::Float64
+    opening_part::Union{Nothing, PressureControl}
 end
+
+PressureControl(ports, signs, reference_Pa) = PressureControl(ports, signs, reference_Pa, nothing)
 
 """
     PressurePath(port_from, port_to, control, rule, set_Pa)
@@ -137,13 +141,16 @@ end
 """
     path_control_pressure(component, control, view, point)
 
-제어 압력 p_c = Σ s_k p_(port k) − p_ref [Pa]이다.
+제어 압력 p_c [Pa]이다 (`PressureControl`).
 """
 function path_control_pressure(component::PressurePathValve, control::PressureControl, view, point)
     width = path_port_width(component)
     total_Pa = -control.reference_Pa
     for (port, sign) in zip(control.ports, control.signs)
         total_Pa += sign * across(point, view, (port - 1) * width + 1)
+    end
+    if control.opening_part !== nothing
+        total_Pa += max(path_control_pressure(component, control.opening_part, view, point), 0.0)
     end
     return total_Pa
 end
@@ -176,14 +183,18 @@ function path_valve_area(component::PressurePathValve, k, view, point)
 end
 
 """
-    add_path_control_jacobian!(jacobian, component, control, view, row, value)
+    add_path_control_jacobian!(jacobian, component, control, view, point, row, value)
 
 행 row에 ∂(값)/∂p_c = value를 제어 포트 압력 열로 나눠 더한다.
 """
-function add_path_control_jacobian!(jacobian, component::PressurePathValve, control::PressureControl, view, row, value)
+function add_path_control_jacobian!(jacobian, component::PressurePathValve, control::PressureControl, view, point, row, value)
     width = path_port_width(component)
     for (port, sign) in zip(control.ports, control.signs)
         add_jacobian!(jacobian, row, port_node(view, (port - 1) * width + 1), sign * value)
+    end
+    opening = control.opening_part
+    if opening !== nothing && path_control_pressure(component, opening, view, point) > 0
+        add_path_control_jacobian!(jacobian, component, opening, view, point, row, value)
     end
     return nothing
 end
@@ -206,10 +217,10 @@ end
         upper, _, _ = liquid_valve_flow_at(flow, area_m2 + step_m2, pressure_from, pressure_to)
         lower, _, _ = liquid_valve_flow_at(flow, area_m2 - step_m2, pressure_from, pressure_to)
         control_slope = (upper - lower) / (2 * step_m2) * area_slope
-        add_path_control_jacobian!(jacobian, component, path.control, view, port_node(view, path.port_from),
-            control_slope)
-        add_path_control_jacobian!(jacobian, component, path.control, view, port_node(view, path.port_to),
-            -control_slope)
+        add_path_control_jacobian!(jacobian, component, path.control, view, point,
+            port_node(view, path.port_from), control_slope)
+        add_path_control_jacobian!(jacobian, component, path.control, view, point,
+            port_node(view, path.port_to), -control_slope)
     end
     return nothing
 end
@@ -238,7 +249,7 @@ end
                 continue
             end
             derivative = (upper[row] - lower[row]) / (2 * step_m2) * area_slope
-            add_path_control_jacobian!(jacobian, component, path.control, view, row, derivative)
+            add_path_control_jacobian!(jacobian, component, path.control, view, point, row, derivative)
         end
     end
     return nothing

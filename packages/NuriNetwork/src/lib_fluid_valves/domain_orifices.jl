@@ -45,7 +45,8 @@ end
 
 function fixed_area_restriction(restriction::LocalRestriction2P, area_m2)
     return LocalRestriction2P(false, area_m2, restriction.minimum_area_m2, restriction.maximum_area_m2,
-        restriction.area_m2, restriction.discharge_coefficient, restriction.laminar_pressure_ratio, restriction.fluid)
+        restriction.area_m2, restriction.discharge_coefficient, restriction.laminar_pressure_ratio, restriction.fluid,
+        restriction.valve_flow, restriction.pressure_recovery)
 end
 
 """
@@ -169,9 +170,10 @@ const OrificeTL = DomainOrifice{LocalRestrictionTL}
 const OrificeMA = DomainOrifice{LocalRestrictionMA}
 
 """
-    Orifice2P(; port_area_m2=0.01, discharge_coefficient=0.64, laminar_pressure_ratio=0.999, opening...)
+    Orifice2P(; port_area_m2=0.01, discharge_coefficient=0.64, laminar_pressure_ratio=0.999,
+        pressure_recovery=false, opening...)
 
-2상 유체 오리피스. 유량은 `LocalRestriction2P` (베르누이 손실)이고 면적은 `ValveOpeningArea(; opening...)`다.
+2상 유체 오리피스. 유량은 `two_phase_valve_flow`이고 면적은 `ValveOpeningArea(; opening...)`다.
 """
 const Orifice2P = DomainOrifice{LocalRestriction2P}
 
@@ -216,12 +218,12 @@ function DomainOrifice{LocalRestrictionMA}(; port_area_m2=0.01, discharge_coeffi
 end
 
 function DomainOrifice{LocalRestriction2P}(; port_area_m2=0.01, discharge_coefficient=0.64,
-        laminar_pressure_ratio=0.999, opening...)
+        laminar_pressure_ratio=0.999, pressure_recovery=false, opening...)
     rule = ValveOpeningArea(; opening...)
     port_area_m2 = checked_port_area(rule, port_area_m2)
     restriction = LocalRestriction2P(; restriction_type=:fixed, restriction_area_m2=largest_area(rule),
         area_m2=port_area_m2, discharge_coefficient, laminar_pressure_ratio)
-    return DomainOrifice(rule, restriction)
+    return DomainOrifice(rule, two_phase_valve(restriction, pressure_recovery))
 end
 
 function with_domain_parameters(component::DomainOrifice, port_parameters)

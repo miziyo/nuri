@@ -386,6 +386,7 @@ v_A, v_B는 절점 상태의 비체적 (끝값 외삽), 풍상 v_up은 Δp의 �
 `pressure_loss_model=:control_volume`이면 `ControlVolumeRestriction2P`를 만든다.
 내부 미지수: (1) ṁ, (2) Φ_A, (3) Φ_B, (4) ht_I.
 검사: S, C_d > 0, 0 < B_lam < 1; 고정 0 < S_R < S; 가변 0 < S_min ≤ S_max < S.
+밸브 블록은 `valve_flow = true`인 부품을 쓴다 (`two_phase_valve`). 유량 식은 `two_phase_valve_flow`다.
 """
 struct LocalRestriction2P <: Component
     variable_area::Bool
@@ -396,7 +397,15 @@ struct LocalRestriction2P <: Component
     discharge_coefficient::Float64
     laminar_pressure_ratio::Float64
     fluid::TwoPhaseFluid
+    # 참이면 밸브 블록의 유량 식 (`two_phase_valve_flow`)을 쓴다.
+    valve_flow::Bool
+    # 밸브 블록의 압력 회복 (Simscape Pressure recovery). 국부 조임은 늘 압력이 회복된다.
+    pressure_recovery::Bool
 end
+
+LocalRestriction2P(variable_area, restriction_area_m2, minimum_area_m2, maximum_area_m2, area_m2,
+    discharge_coefficient, laminar_pressure_ratio, fluid) = LocalRestriction2P(variable_area, restriction_area_m2,
+    minimum_area_m2, maximum_area_m2, area_m2, discharge_coefficient, laminar_pressure_ratio, fluid, false, true)
 
 function LocalRestriction2P(; restriction_type=:variable, restriction_area_m2=1e-3, minimum_area_m2=1e-10,
         maximum_area_m2=0.005, area_m2=0.01, discharge_coefficient=0.64, laminar_pressure_ratio=0.999,
@@ -413,7 +422,38 @@ end
 function with_domain_parameters(component::LocalRestriction2P, port_parameters)
     return LocalRestriction2P(component.variable_area, component.restriction_area_m2, component.minimum_area_m2,
         component.maximum_area_m2, component.area_m2, component.discharge_coefficient,
-        component.laminar_pressure_ratio, port_parameters[1])
+        component.laminar_pressure_ratio, port_parameters[1], component.valve_flow, component.pressure_recovery)
+end
+
+"""
+    two_phase_valve(restriction, pressure_recovery)
+
+2상 국부 조임을 밸브 블록의 유량 식을 쓰는 부품으로 바꾼다 (작업 175b).
+"""
+function two_phase_valve(restriction::LocalRestriction2P, pressure_recovery)
+    return LocalRestriction2P(restriction.variable_area, restriction.restriction_area_m2, restriction.minimum_area_m2,
+        restriction.maximum_area_m2, restriction.area_m2, restriction.discharge_coefficient,
+        restriction.laminar_pressure_ratio, restriction.fluid, true, pressure_recovery)
+end
+
+"""
+    two_phase_valve_flow(component, restriction_area, loss_ratio, pressure_a, pressure_b, upstream_volume)
+
+2상 밸브와 오리피스의 질량 유량 [kg/s]이다 (Simscape Orifice (2P)의 액체 운전 식).
+r = S_R/S, Δp_c = |p_A + p_B|/2 (1 − B_lam)일 때
+ṁ = C_d S_R √(2/v_up) Δp/(√(PLR (1 − r²)) (Δp² + Δp_c²)^¼)다. 압력 회복을 끄면 PLR = 1이다.
+v_up은 상류 절점의 비체적이다. Simscape는 2상 유입에서 건도를 시간 상수 (기본 0.1 s)로 늦추지만 여기서는 늦추지 않는다.
+"""
+function two_phase_valve_flow(component, restriction_area, loss_ratio, pressure_a, pressure_b, upstream_volume)
+    area_ratio = restriction_area / component.area_m2
+    if !component.pressure_recovery
+        loss_ratio = one(loss_ratio)
+    end
+    pressure_drop = pressure_a - pressure_b
+    critical_drop = abs(pressure_a + pressure_b) / 2 * (1 - component.laminar_pressure_ratio)
+    conductance = component.discharge_coefficient * restriction_area *
+        sqrt(2 / (upstream_volume * loss_ratio * (1 - area_ratio^2)))
+    return conductance * pressure_drop / sqrt(sqrt(pressure_drop^2 + critical_drop^2))
 end
 
 port_domains(::LocalRestriction2P) = TWO_PHASE_TWO_PORTS
@@ -449,11 +489,16 @@ initial_internals(component::LocalRestriction2P) = two_phase_two_port_start(comp
     laminar_velocity = sqrt(2 * laminar_drop * abs(volume_a + volume_b) / 2)
     pressure_drop = pressure_a - pressure_b
     upstream_volume = pressure_drop >= 0 ? volume_a : volume_b
-    # Δp = c v_up/(C_d S_R) ṁ √(ṁ² + (w_lam C_d S_R/v_up)²), c = (1 − r²) PLR/(2 C_d S_R).
-    flux_area = discharge * restriction_area
-    coefficient = (1 - area_ratio^2) * loss_ratio / (2 * flux_area) * upstream_volume / flux_area
-    scale = laminar_velocity * flux_area / upstream_volume
-    flow_equation = mass_flow - inverse_quadratic_value(pressure_drop, coefficient, scale)
+    if component.valve_flow
+        flow_equation = mass_flow - two_phase_valve_flow(component, restriction_area, loss_ratio, pressure_a,
+            pressure_b, upstream_volume)
+    else
+        # Δp = c v_up/(C_d S_R) ṁ √(ṁ² + (w_lam C_d S_R/v_up)²), c = (1 − r²) PLR/(2 C_d S_R).
+        flux_area = discharge * restriction_area
+        coefficient = (1 - area_ratio^2) * loss_ratio / (2 * flux_area) * upstream_volume / flux_area
+        scale = laminar_velocity * flux_area / upstream_volume
+        flow_equation = mass_flow - inverse_quadratic_value(pressure_drop, coefficient, scale)
+    end
     balance_equation = variables[6] + variables[7]
     energy_a, energy_b = two_phase_two_port_convection(fluid, component.area_m2, variables)
     stamp_dual_rows!(residual, jacobian, view.internals, columns,

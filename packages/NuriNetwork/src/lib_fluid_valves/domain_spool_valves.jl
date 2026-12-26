@@ -53,8 +53,9 @@ end
 
 function domain_restriction_template(::Type{LocalRestriction2P}; port_area_m2, discharge_coefficient,
         laminar_pressure_ratio, critical_reynolds, pressure_recovery, largest_area_m2)
-    return LocalRestriction2P(; restriction_type=:fixed, restriction_area_m2=largest_area_m2, area_m2=port_area_m2,
-        discharge_coefficient, laminar_pressure_ratio)
+    restriction = LocalRestriction2P(; restriction_type=:fixed, restriction_area_m2=largest_area_m2,
+        area_m2=port_area_m2, discharge_coefficient, laminar_pressure_ratio)
+    return two_phase_valve(restriction, pressure_recovery)
 end
 
 """
@@ -275,15 +276,17 @@ FourWayTwoPositionValveMA(; keywords...) = domain_four_way_two_position_valve(Lo
 FourWayThreePositionValveMA(; keywords...) = domain_four_way_valve(LocalRestrictionMA; keywords...)
 
 """
-    FourWayTwoPositionValve2P(; keywords...)
+    FourWayTwoPositionValve2P(; pressure_recovery=false, keywords...)
 
 2상 유체 4방향 2위치 밸브.
 """
-FourWayTwoPositionValve2P(; keywords...) = domain_four_way_two_position_valve(LocalRestriction2P; keywords...)
+FourWayTwoPositionValve2P(; pressure_recovery=false, keywords...) =
+    domain_four_way_two_position_valve(LocalRestriction2P; pressure_recovery, keywords...)
 
 """
-    FourWayThreePositionValve2P(; keywords...)
+    FourWayThreePositionValve2P(; pressure_recovery=false, keywords...)
 
 2상 유체 4방향 3위치 밸브.
 """
-FourWayThreePositionValve2P(; keywords...) = domain_four_way_valve(LocalRestriction2P; keywords...)
+FourWayThreePositionValve2P(; pressure_recovery=false, keywords...) =
+    domain_four_way_valve(LocalRestriction2P; pressure_recovery, keywords...)

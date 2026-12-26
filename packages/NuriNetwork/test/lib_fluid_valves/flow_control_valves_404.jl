@@ -128,12 +128,31 @@ const DOMAIN_FLOW_VALVE_CASES = (
     )
     for (valve, position) in local_cases
         area = NuriNetwork.geometric_opening_area(valve.geometry, position, valve.leakage_area_m2,
-            valve.smoothing_factor)
+            valve.smoothing_factor, NuriNetwork.smooths_valve_area(valve.flow))
         fixed = NuriNetwork.fixed_area_restriction(valve.flow, area)
         @test port_domains(valve) == port_domains(fixed)
         @test component_internals(valve) == component_internals(fixed)
         @test component_inputs(valve) == 1
     end
+end
+
+@testset "404. 기체 밸브: 면적을 매끈하게 하는 꼴과 포트 면적이 작을 때의 막힘" begin
+    # 면적의 비 a가 0과 1에서 떨어져 있으면 S = S_max (a − w/2)/(1 − w) + S_leak (w = f/2)다.
+    gate = NuriNetwork.gate_geometry(1e-2)
+    largest = π * 1e-2^2 / 4
+    open_ratio = NuriNetwork.geometry_area(gate, 4e-3) / largest
+    smoothed = NuriNetwork.geometric_opening_area(gate, 4e-3, 1e-10, 0.01, true)
+    @test smoothed ≈ largest * (open_ratio - 0.0025) / 0.995 + 1e-10 rtol = 1e-12
+    @test NuriNetwork.geometric_opening_area(gate, 2e-2, 1e-10, 0.01, true) ≈ largest + 1e-10 rtol = 1e-12
+    @test NuriNetwork.geometric_opening_area(gate, -1e-3, 1e-10, 0.01, true) == 1e-10
+
+    # 포트 면적이 밸브 면적에 가까우면 압력비 0.528보다 높은 곳에서 이미 막힌다. 유량은 막힌 값을 넘지 않는다.
+    nozzle(outlet_Pa) = NuriNetwork.nozzle_valve_flow(3e5, outlet_Pa, 3.5, 3.5, 1.4, 3e-4, 4.6e-4, 0.64, 0.999)
+    choked = nozzle(0.3 * 3e5)
+    @test nozzle(0.6 * 3e5) ≈ choked rtol = 1e-5
+    @test nozzle(0.8 * 3e5) < 0.98 * choked
+    flows = [nozzle(ratio * 3e5) for ratio in 0.3:0.01:1.0]
+    @test all(diff(flows) .<= 1e-6 * choked)
 end
 
 @testset "404. 유량 제어 밸브: 매개변수 검사" begin
