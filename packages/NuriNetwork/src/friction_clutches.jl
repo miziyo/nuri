@@ -306,6 +306,14 @@ function velocity_reset(component::FrictionClutch, mode, guard, view, point)
     return nothing
 end
 
+function idle_released_mode(component::FrictionClutch, mode, view, point)
+    if mode != 0
+        return mode
+    end
+    _, upper, lower = torque_limits(component, point, view)
+    return upper <= 0 && lower >= 0 ? 1 : mode
+end
+
 """
     clutch_rounding_torque(component::FrictionClutch)
 

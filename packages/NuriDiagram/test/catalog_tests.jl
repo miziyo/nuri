@@ -79,6 +79,8 @@ const CHOICES_NEEDING_OTHER_VALUES = Dict(
     # 냉각탑: 명목 습도 값 (기본은 습구 온도 298.71 K)을 고른 방식의 단위로 다시 적는다.
     ("cooling_tower_tl_ma", "nominal_humidity_spec") => ["relative_humidity", "specific_humidity", "mole_fraction",
         "humidity_ratio"],
+    # 고른 연료 모델의 표나 배기량을 함께 적어야 한다.
+    ("generic_engine", "fc_model") => ["speed_torque", "specific_torque", "specific_pressure"],
     # 온도 표나 온도·압력 표를 함께 적어야 한다.
     ("gas_properties_g", "gas_spec") => ["real", "semiperfect"],
     # 한계 값 xu와 xl을 적어야 한다.

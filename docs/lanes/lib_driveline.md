@@ -11,11 +11,14 @@
 | Simscape 비교 | PC의 비교는 끝났다. 아직 다른 블록은 [accuracy.md](../accuracy.md) "라. 1D에서 덜 정확한 것"에 있다 |
 | 원본과 다른 점 (고칠 것) | `.ssc` 대조 결과 (2026-12-18). 206 1차에서 고침: Torsional Spring-Damper·Shock Absorber, Universal Joint (입력 A, 강체 대신 유연), Rope Drum (강체). 206b에서 고침: Tire (Magic Formula) peak·Pacejka·smoothSat·유연부·구름 저항, Tire (Simple) 유연성·관성, Vehicle Body 피치. 206d에서 고침: 비선형 스프링·감쇠기 다항식, Vehicle Body 출력, Tire 관성 기본값, Variable Ratio Transmission 가중, 사인 원천 포트 순서. 210에서 고침 (MATLAB 탐침): Air Spring 표 모델, Torque Converter 두 모드. 남음: 없음 |
 
-## 인수인계 (다음 작업자가 먼저 읽는다, 2026-12-22)
+## 인수인계 (다음 작업자가 먼저 읽는다, 2026-12-26)
 
 사용자 상시 지시: 묶음이 끝날 때마다 이 절을 고쳐 다음 AI가 바로 다음 작업을 하게 한다. 이 절은 묶음 PR에 같이 넣는다.
 
 ### 지금 상태
+
+- Simscape Driveline의 공식 예제 76개 가운데 47개가 맞는다 (2026-12-26, PR #494). 예제마다의 상태와 이어서 하는 법은
+  [simscape-examples.md](../simscape-examples.md)에, 고친 블록은 `docs/reports/245-driveline-examples.md`에 있다.
 
 - 끝난 블록 164 / 164. 마지막 병합: 213 SI 실린더·엔진 (PR #62). 214 CLI 등록은 PR #65. 215 Modal 벨트는 PR #79.
 - 남은 블록 없음. 아래 1~4는 끝난 기록이다:

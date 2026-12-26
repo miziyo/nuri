@@ -17,7 +17,7 @@ export state_constraint_rows
 export SystemStepper, advance_system!, system_outputs, collect_outputs
 export Abs, Switch, Toggle, HitCrossing, LimitedSecondOrderIntegrator, RopePendulum,
        n_events, event_directions, event_terminal, event_values!, apply_event!,
-       refresh_mode!, start_mode!, simulation_derivatives!, SimulationEvent, event_times, event_signal
+       refresh_mode!, jump_mode!, start_mode!, simulation_derivatives!, SimulationEvent, event_times, event_signal
 export checks_edges, after_events!, initializes_from_inputs, initialize_state!
 export Ramp, SineWave, Bias, Divide, MathFunction, SignalSpecification, Terminator,
        LimitedIntegrator, TransferFunction, StateSpace, Sign, Max, Min, Saturation,

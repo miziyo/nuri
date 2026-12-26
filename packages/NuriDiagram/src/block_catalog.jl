@@ -60,6 +60,12 @@ end
 # 설명글이 없는 부품의 설명.
 const COMPONENT_TEXTS = Dict{String, String}(
     "equation_component" => "식을 글로 적어 만드는 부품이다.",
+    "generic_engine" => "스로틀과 속도로 토크를 정하는 엔진이다. 공회전 제어, 한계 회전 제어, 연료 소비를 고를 수 있다.",
+    "belt_pulley" => "벨트와 마찰로 이어지는 풀리다. 관성과 움직이는 중심을 고를 수 있다.",
+    "battery_system_level" => "전하에 따라 전압이 바뀌는 간단한 전지다. 열 포트를 고를 수 있다.",
+    "fundamental_friction_clutch" => "마찰 토크의 한계를 신호로 받는 클러치다. 열 포트를 고를 수 있다.",
+    "tire_magic_formula" => "미끄럼과 수직 하중으로 힘을 정하는 타이어다. 매직 공식을 쓴다.",
+    "torque_converter" => "속도비의 표로 토크를 정하는 토크 컨버터다.",
     "battery_edge_cooling" => "가장자리로 냉각수가 지나는 배터리 냉각판이다.",
     "battery_flat_channels" => "넓은 유로 하나로 냉각수가 지나는 배터리 냉각판이다.",
     "battery_parallel_channels" => "나란한 유로로 냉각수가 지나는 배터리 냉각판이다.",

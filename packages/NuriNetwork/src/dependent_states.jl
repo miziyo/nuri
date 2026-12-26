@@ -254,6 +254,9 @@ function check_input_constraints(left_null, input_matrix, block)
     return nothing
 end
 
+# 다른 툴의 결과에서 옮긴 시작값이나 정상 상태 찾기의 걸음 (차분한 야코비안)은 구속에서 이만큼 벗어날 수 있다.
+const CONSTRAINT_TOLERANCE = 1e-7
+
 function check_state_constraints(left_null, offset_residual, t)
     for constraint in axes(left_null, 2)
         value = 0.0
@@ -263,7 +266,7 @@ function check_state_constraints(left_null, offset_residual, t)
             value += contribution
             scale += abs(contribution)
         end
-        if abs(value) > 1e-9 * max(1.0, scale)
+        if abs(value) > CONSTRAINT_TOLERANCE * max(1.0, scale)
             throw(ArgumentError("inconsistent dependent states at t = $t"))
         end
     end

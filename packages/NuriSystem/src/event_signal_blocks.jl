@@ -113,6 +113,11 @@ function refresh_mode!(mode, block::Switch, x, u, t)
     return nothing
 end
 
+function jump_mode!(mode, block::Switch, x, u, t)
+    mode.upper = u[2] >= block.threshold
+    return nothing
+end
+
 """
     Toggle(; direction=-1, initial=0.0)
 

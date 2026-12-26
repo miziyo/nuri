@@ -74,7 +74,8 @@ const KOREAN_LABELS = Dict{String, String}(
     "chain_drive" => "체인 전동", "disc_friction_clutch" => "디스크 클러치", "dog_clutch" => "도그 클러치", "cone_clutch" => "원뿔 클러치",
     "unidirectional_clutch" => "일방향 클러치", "synchronizer" => "싱크로나이저", "disc_brake" => "디스크 브레이크", "band_brake" => "밴드 브레이크",
     "double_shoe_brake" => "드럼 브레이크", "torque_converter" => "토크 컨버터", "generic_engine" => "엔진", "piston_engine" => "피스톤 엔진",
-    "vehicle_body" => "차체", "longitudinal_vehicle" => "종방향 차량", "flexible_shaft" => "유연한 축", "universal_joint" => "유니버설 조인트",
+    "vehicle_body" => "차체", "longitudinal_vehicle" => "종방향 차량", "tire_simple" => "타이어 (단순)",
+    "tire_magic_formula" => "타이어 (매직 공식)", "flexible_shaft" => "유연한 축", "universal_joint" => "유니버설 조인트",
     "bearing" => "베어링", "transmission" => "변속기", "torsional_spring_damper" => "비틀림 스프링-댐퍼", "wind_turbine" => "풍력 터빈",
     # 열
     "thermal_mass" => "열용량", "conductive_heat_transfer" => "열전도", "convective_heat_transfer" => "열대류", "radiative_heat_transfer" => "열복사",

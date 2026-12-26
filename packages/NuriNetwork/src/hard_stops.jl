@@ -238,9 +238,16 @@ function next_mode(component::MechanicalHardStop, mode, guard)
     return mode
 end
 
+# 경계에 멈춘 물체의 상대 속도는 다시 풀 때마다 부호가 바뀌는 1e-45쯤의 반올림이다. 이 크기로는 방향을 바꾸지 않는다.
+const HARD_STOP_ROUNDING_VELOCITY = 1e-20
+
 # 두 감시 함수가 거의 같은 때 지나면 (예: 경계에서 쉬던 물체가 떠나며 속도와 위치가 함께 0을 지남) 먼저 처리한 사건이
 # 접촉 모드를 고르는 동안 물체가 이미 경계 안쪽에 있을 수 있다. 그때는 자유 모드로 간다.
 function next_mode(component::MechanicalHardStop, mode, guard, view, point)
+    if component.model == :smooth && guard == 3 && mode != 0 &&
+            abs(across_difference(point, view)) <= HARD_STOP_ROUNDING_VELOCITY
+        return mode
+    end
     new_mode = next_mode(component, mode, guard)
     if component.model != :impact && new_mode != 0 &&
             component.lower_bound < state(point, view, 1) < component.upper_bound

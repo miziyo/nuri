@@ -30,10 +30,20 @@
     connect!(resting, ("feedback", 1), ("state", 1))
     @test iszero(simulate(resting, method; t_end=1.0, n_steps=2, steady_start=true).outputs["state"])
 
-    # 일정한 입력을 받는 적분기에는 정상 상태가 없다.
+    # 일정한 속도로 도는 축의 각도: 속도는 정상 상태 (1.5)에서, 각도는 초기값 0.25에서 시작한다.
+    turning = first_order_system(0.0)
+    add_block!(turning, "angle", Integrator(0.25))
+    connect!(turning, ("state", 1), ("angle", 1))
+    result = simulate(turning, method; t_end=0.4, n_steps=4, steady_start=true)
+    @test result.outputs["state"][1, :] ≈ fill(1.5, 5) atol=1e-7
+    @test result.outputs["angle"][1, :] ≈ 0.25 .+ 1.5 .* result.t atol=1e-7
+
+    # 일정한 입력을 받는 적분기가 다른 상태를 움직이면 정상 상태가 없다.
     drifting = BlockSystem()
     add_block!(drifting, "input", Constant(1.0))
     add_block!(drifting, "state", Integrator(0.0))
+    add_block!(drifting, "next", Integrator(0.0))
     connect!(drifting, ("input", 1), ("state", 1))
+    connect!(drifting, ("state", 1), ("next", 1))
     @test_throws NuriCore.ConvergenceError simulate(drifting, method; t_end=1.0, n_steps=2, steady_start=true)
 end

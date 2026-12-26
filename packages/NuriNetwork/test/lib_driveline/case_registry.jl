@@ -11,7 +11,7 @@ const DRIVELINE_CASE_TYPES = ("nonlinear_rotational_spring", "nonlinear_translat
     "road_profile", "longitudinal_vehicle", "vehicle_body", "three_axle_vehicle_body", "generic_engine",
     "motor_drive", "battery_system_level", "crankshaft", "piston", "piston_engine", "air_intake",
     "exhaust_manifold_thermal", "ignition_trigger", "bearing", "wind_turbine", "aerodynamic_propeller",
-    "marine_propeller")
+    "marine_propeller", "tire_magic_formula", "tire_simple")
 
 @testset "214 Driveline 케이스 파일 등록" begin
     # 모든 type이 등록되어 있고 기본값으로 만들어진다.

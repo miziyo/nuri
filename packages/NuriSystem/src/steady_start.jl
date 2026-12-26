@@ -3,6 +3,8 @@
 const STEADY_START_ITERATIONS = 200
 # 상태가 움직이는 데 걸리는 시간이 끝 시각의 이 배수보다 길면 정상 상태로 본다.
 const STEADY_START_TOLERANCE = 1e-10
+# 한 상태를 바꾸었을 때의 미분 변화가 같은 행의 가장 큰 변화의 이 비율보다 작으면 다시 풀 때마다 달라지는 반올림으로 본다.
+const RATE_CHANGE_ROUNDING = 1e-12
 
 """
     find_steady_start!(rhs, x, t_end; ranges=())
@@ -14,9 +16,11 @@ const STEADY_START_TOLERANCE = 1e-10
     (I/h − ∂F/∂X) ΔX = F(X, 0),   X ← X + ΔX
 
 h가 작으면 원래 식을 따라가고, h가 커지면 Newton 방법이 된다. h는 |F|가 줄어든 비율만큼 키운다.
-∂F/∂X는 앞 차분으로 구한다. 사건이 있는 블록 (`ranges`)의 모드는 걸음마다 지금 상태에 맞춘다.
+∂F/∂X는 앞 차분으로 구하고, 상태의 구속 C X + c₀ = 0을 벗어나는 성분을 뺀다. 차분 오차가 h배로 커지기 때문이다.
+사건이 있는 블록 (`ranges`)의 모드는 걸음마다 지금 상태에 맞춘다.
 한 걸음의 변화가 상태의 크기에 비해 1e-10보다 작고 h가 `t_end`보다 크면 끝난다.
-정상 상태가 없는 시스템 (예: 일정한 입력을 받는 적분기)에는 `ConvergenceError`를 던진다.
+다른 상태에 영향을 주지 않는 상태 (∂F/∂X의 열이 0. 예: 일정한 속도로 도는 축의 각도)는 정상 상태를 찾지 않고 초기값에 둔다.
+정상 상태가 없는 시스템 (예: 일정한 힘만 받는 질량. 속도가 끝없이 커지며 위치를 움직인다)에는 `ConvergenceError`를 던진다.
 """
 function find_steady_start!(rhs, x, t_end; ranges=())
     if isempty(x)
@@ -24,20 +28,29 @@ function find_steady_start!(rhs, x, t_end; ranges=())
     end
     rate = similar(x)
     trial_rate = similar(x)
+    is_free = falses(length(x))
+    constraints = SystemStateConstraints(rhs)
     steady_start_rate!(rate, rhs, x, ranges)
     pseudo_step_s = 1e-6 * t_end
     for iteration in 1:STEADY_START_ITERATIONS
         jacobian = rate_jacobian(rhs, x, rate)
+        constraint_rows = constraints()
+        remove_constraint_part!(jacobian, constraint_rows)
+        map!(column -> all(iszero, column), is_free, eachcol(jacobian))
+        searched_rate = ifelse.(is_free, 0.0, rate)
         accepted = false
         while !accepted
-            step = pseudo_time_step(jacobian, rate, pseudo_step_s)
+            step = pseudo_time_step(jacobian, searched_rate, pseudo_step_s)
+            step[is_free] .= 0
+            remove_constraint_part!(step, constraint_rows)
             trial = x .+ step
             accepted = all(isfinite, trial) && try_steady_rate!(trial_rate, rhs, trial, ranges)
             if accepted
+                searched_trial_rate = ifelse.(is_free, 0.0, trial_rate)
                 small = all(abs.(step) .<= STEADY_START_TOLERANCE .* (abs.(trial) .+ maximum(abs, trial) .* 1e-6 .+ 1e-12))
                 # 미분이 정확히 0이면 이미 정상 상태다. 0/0을 피하고 간격만 키워 끝낸다.
-                growth = all(iszero, trial_rate) ? 5.0 :
-                    clamp(sqrt(sum(abs2, rate) / max(sum(abs2, trial_rate), floatmin(Float64))), 0.5, 5.0)
+                growth = all(iszero, searched_trial_rate) ? 5.0 :
+                    clamp(sqrt(sum(abs2, searched_rate) / max(sum(abs2, searched_trial_rate), floatmin(Float64))), 0.5, 5.0)
                 copyto!(x, trial)
                 copyto!(rate, trial_rate)
                 if small && pseudo_step_s >= t_end
@@ -53,6 +66,17 @@ function find_steady_start!(rhs, x, t_end; ranges=())
         end
     end
     throw(NuriCore.ConvergenceError("steady start did not converge: the system may have no steady state at t = 0"))
+end
+
+# A ← A − Cᵀ (C Cᵀ)⁻¹ C A. 그러면 C A = 0이다.
+remove_constraint_part!(values, ::Nothing) = nothing
+
+function remove_constraint_part!(values, constraint_rows)
+    factors = NuriCore.lu_factorize(constraint_rows * constraint_rows')
+    for column in eachcol(values)
+        column .-= constraint_rows' * NuriCore.lu_solve(factors, constraint_rows * column)
+    end
+    return nothing
 end
 
 # (I/h − ∂F/∂X) ΔX = F
@@ -89,12 +113,19 @@ function rate_jacobian(rhs, x, rate)
     jacobian = zeros(length(x), length(x))
     perturbed = copy(x)
     column_rate = similar(rate)
+    steps = similar(x)
     for column in eachindex(x)
         step = sqrt(eps()) * max(abs(x[column]), 1e-3 * maximum(abs, x), 1e-6)
         perturbed[column] = x[column] + step
         rhs(column_rate, perturbed, 0.0)
-        jacobian[:, column] = (column_rate .- rate) ./ step
+        steps[column] = step
+        jacobian[:, column] = column_rate .- rate
         perturbed[column] = x[column]
     end
+    for (row, changes) in enumerate(eachrow(jacobian))
+        rounding = max(RATE_CHANGE_ROUNDING * maximum(abs, changes), 4 * eps() * abs(rate[row]))
+        changes[abs.(changes) .<= rounding] .= 0
+    end
+    jacobian ./= steps'
     return jacobian
 end

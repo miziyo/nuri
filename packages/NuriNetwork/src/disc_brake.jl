@@ -52,8 +52,8 @@ struct DiscBrake <: Component
         if kinetic_mu <= 0
             throw(ArgumentError("kinetic_coefficient must be positive"))
         end
-        if static_mu <= kinetic_mu
-            throw(ArgumentError("static_coefficient must exceed kinetic_coefficient"))
+        if static_mu < kinetic_mu
+            throw(ArgumentError("static_coefficient must be at least kinetic_coefficient"))
         end
         if breakaway_velocity <= 0
             throw(ArgumentError("breakaway_velocity_rad_s must be positive"))

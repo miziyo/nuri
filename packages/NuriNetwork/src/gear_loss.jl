@@ -76,12 +76,13 @@ function gear_geometry_efficiencies(angle_deg, lead_angle_deg, friction_coeffici
     friction_over_tangent = friction_coefficient / lead_tangent
     efficiency_forward = (angle_cosine - friction_times_tangent) / (angle_cosine + friction_over_tangent)
     efficiency_backdrive = (angle_cosine - friction_over_tangent) / (angle_cosine + friction_times_tangent)
-    return efficiency_forward, max(efficiency_backdrive, 0.0)
+    # 스스로 잠기는 나사는 역구동 효율이 음수다: 부하가 돌리려 하면 마찰이 더 커서 구동축도 부하 쪽으로 밀어야 돈다.
+    return efficiency_forward, efficiency_backdrive
 end
 
 function directional_gear_loss(friction_model, parameterization, efficiency_forward, efficiency_backdrive,
         angle_deg, lead_angle_deg, friction_coefficient, power_threshold_W, temperature_table_K,
-        efficiency_forward_table, efficiency_backdrive_table)
+        efficiency_forward_table, efficiency_backdrive_table; lowest_geometry_backdrive=0.0)
     if parameterization ∉ (:geometry, :efficiencies)
         throw(ArgumentError("parameterization must be geometry or efficiencies"))
     end
@@ -102,7 +103,8 @@ function directional_gear_loss(friction_model, parameterization, efficiency_forw
             throw(ArgumentError("geometry efficiencies must be finite and forward efficiency must be nonzero"))
         end
         if friction_model === :constant
-            forward, backdrive = geometry_forward, geometry_backdrive
+            # 스스로 잠기는 웜 기어에서 Simscape는 웜에 토크를 전하지 않고, 이송 나사는 음수 효율을 그대로 쓴다.
+            forward, backdrive = geometry_forward, max(geometry_backdrive, lowest_geometry_backdrive)
         end
     end
     # 손실 포트는 기어 또는 너트 쪽이므로 역구동이 η_d다.

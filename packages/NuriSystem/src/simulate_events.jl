@@ -74,10 +74,50 @@ function refresh_event_modes!(rhs, ranges, state, t)
     return nothing
 end
 
+# 사건 뒤에는 앞 블록 (예: 스위치)의 모드가 바뀌어 뒤 블록 (예: 회로망)의 입력이 달라질 수 있다.
+# 뒤 블록이 옛 입력으로 모드를 정하면 이미 넘은 문턱을 사건으로 찾지 못한다 (압력이 0인데 잠긴 채인 클러치).
+# 그래서 입력이 달라진 블록의 모드만 다시 정한다. 반올림 크기의 차이는 달라진 것으로 보지 않는다.
+const EVENT_MODE_PASSES = 20
+const SAME_INPUT_TOLERANCE = 1e-9
+
+# `seen_inputs`는 사건 앞의 입력이다 (`event_inputs`).
+function settle_event_modes!(rhs, ranges, state, t, seen_inputs)
+    for pass in 1:EVENT_MODE_PASSES
+        evaluate_all_outputs!(rhs, state, t)
+        changed = false
+        for (seen, (i, _)) in zip(seen_inputs, ranges)
+            inputs!(rhs.input_sources, rhs.y, rhs.u, i)
+            mode, block, block_state = rhs.internal_states[i], rhs.system.blocks[i], view(state, rhs.ranges[i])
+            if !all(pair -> isapprox(pair...; rtol=SAME_INPUT_TOLERANCE, atol=SAME_INPUT_TOLERANCE), zip(seen, rhs.u[i]))
+                copyto!(seen, rhs.u[i])
+                jump_mode!(mode, block, block_state, rhs.u[i], t)
+                changed = true
+            elseif pass == 1
+                # 상태를 바꾼 사건은 입력이 그대로여도 모드를 바꿀 수 있다.
+                refresh_mode!(mode, block, block_state, rhs.u[i], t)
+                changed = true
+            end
+        end
+        if !changed
+            break
+        end
+    end
+    return nothing
+end
+
+# 사건이 있는 블록들의 지금 입력을 복사한다. 출력을 센 뒤에 부른다.
+function event_inputs(rhs, ranges)
+    return map(ranges) do (i, _)
+        inputs!(rhs.input_sources, rhs.y, rhs.u, i)
+        return copy(rhs.u[i])
+    end
+end
+
 function check_event_edges!(rhs, ranges, state, t, event_log)
     system = rhs.system
     for iteration in 1:100
         evaluate_all_outputs!(rhs, state, t)
+        seen_inputs = event_inputs(rhs, ranges)
         changed = false
         for (i, _) in ranges
             block = system.blocks[i]
@@ -93,7 +133,7 @@ function check_event_edges!(rhs, ranges, state, t, event_log)
         if !changed
             return nothing
         end
-        refresh_event_modes!(rhs, ranges, state, t)
+        settle_event_modes!(rhs, ranges, state, t, seen_inputs)
     end
     throw(NuriCore.ConvergenceError("edge events did not settle at t = $t"))
 end
@@ -295,6 +335,7 @@ function event_integrator(system, method, rhs, x, times; clock=identity)
         t = clock(solver_time_s)
         evaluate_all_outputs!(rhs, state, t)
         # 동시 사건의 상태를 바꾸기 전에 모든 리셋 입력과 출력을 따로 보관한다.
+        seen_inputs = event_inputs(rhs, ranges)
         held_inputs = Vector{Float64}[]
         for index in indices
             block_number, _ = entries[index]
@@ -307,7 +348,7 @@ function event_integrator(system, method, rhs, x, times; clock=identity)
             apply_event!(view(state, rhs.ranges[block_number]), system.blocks[block_number],
                 held_inputs[position], t, local_index, rhs.internal_states[block_number])
         end
-        refresh_event_modes!(rhs, ranges, state, t)
+        settle_event_modes!(rhs, ranges, state, t, seen_inputs)
         followed_until_s[] = solver_time_s
         if check_edges
             check_event_edges!(rhs, ranges, state, t, event_log)

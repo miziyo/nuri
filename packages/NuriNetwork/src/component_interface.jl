@@ -420,6 +420,13 @@ yields_to_impulse(::Component) = false
 rechecks_after_event(::Component) = false
 
 """
+    idle_released_mode(component, mode, view, point)
+
+회로망의 식이 특이할 때, 버틸 힘이 0인데 고착한 부품을 놓은 모드를 반환한다. 기본값은 지금 모드다.
+"""
+idle_released_mode(::Component, mode, view, point) = mode
+
+"""
     settled_mode(component, view, p, mode)
 
 양쪽 방향 감시 함수 g의 현재 값에 맞는 모드 m을 점 p = (z,x,u,t)에서 계산한다.

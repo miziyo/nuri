@@ -619,8 +619,9 @@ const NETWORK_COMPONENT_TYPES = (
     controlled_flux_source=(ControlledFluxSource, (;)),
     flux_sensor=(FluxSensor, (;)),
     mmf_sensor=(MMFSensor, (;)),
-    fundamental_friction_clutch=(FundamentalFrictionClutch, (
-        unidirectional=:unidirectional, initial_state_locked=:initial_state)),
+    fundamental_friction_clutch=(fundamental_friction_clutch_from_case, (
+        unidirectional=:unidirectional, initial_state_locked=:initial_state, thermal_port=:thermal_port,
+        thermal_mass=:heat_capacity_J_K, temperature=:initial_temperature_K)),
     logic_controlled_clutch=(LogicControlledClutch, (
         t_friction=:kinetic_torque_N_m, t_locked=:static_torque_N_m, transition_model=:transition,
         transition_time_constant=:time_constant_s, initial_state_locked=:initial_state)),
@@ -1018,7 +1019,7 @@ function network_component_from_params(params; mixture=requests_moist_air_mixtur
                 :wall_type, :cross_section, :power_spec, :volumetric_flow_conditions, :temperature_spec,
                 :humidity_spec, :trace_gas_spec, :enthalpy_reference, :measurement_basis, :moisture_trace_gas_source,
                 :moisture_source_spec, :moisture_temperature_spec, :trace_gas_temperature_spec, :energy_spec,
-                :density_measure, :vapor_fraction_spec, :gas_model) ||
+                :density_measure, :vapor_fraction_spec, :gas_model, :thermal_port) ||
                 (constructor === SaturationPropertiesSensor2P && key === :energy_measure) ||
                 (constructor in (PressureTemperatureSensorTL, PressureTemperatureSensorG, PressureTemperatureSensorMA,
                     PressureInternalEnergySensor2P) &&

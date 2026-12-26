@@ -98,8 +98,10 @@ function filter_inputs!(case, warnings, time_constant_s)
 end
 
 # 변수의 크기가 기본 절대 허용 오차 1e-8보다 작은 예제. 전기화학 전지의 물질량은 1e-10 mol까지 줄어든다.
+# 수격은 밸브가 닫힌 뒤 유량이 약 1e-7 kg/s다. 1e-8에서는 밸브 바로 옆의 압력이 1.6 % 다르고 1e-11에서는 2e-5 안이다.
 const SMALL_QUANTITY_TOLERANCES = Dict("BatteryCellWithCustomElectrochemicalDomain" => 1e-11,
-    "AircraftEnvironmentalControlSystem" => 1e-9, "BoilingWaterin2PDomain" => 1e-4, "PEMFuelCellSystem" => 1e-7)
+    "AircraftEnvironmentalControlSystem" => 1e-9, "BoilingWaterin2PDomain" => 1e-4, "PEMFuelCellSystem" => 1e-7,
+    "TorsenDifferential" => 1e-10, "WaterHammerEffect" => 1e-11)
 
 # 기본 상대 허용 오차 1e-8로는 유량이 0에 가까운 조임을 지날 때 걸음이 1 ns 밑으로 줄어 끝나지 않는 예제.
 # 1e-7과 1e-6의 답이 서로 1e-6 안에서 같다.
@@ -111,7 +113,9 @@ const SMALL_QUANTITY_TOLERANCES = Dict("BatteryCellWithCustomElectrochemicalDoma
 # 연료 전지는 1e-8에서 44분, 1e-7에서 29분 걸린다. 정답을 1e-6으로 풀었으므로 1e-7이면 충분하다.
 const RELATIVE_TOLERANCES = Dict("EngineCoolingSystem" => 1e-7, "AircraftEnvironmentalControlSystem" => 1e-9,
     "BoilingWaterin2PDomain" => 1e-4, "PEMFuelCellSystem" => 1e-7,
-    "WaterHammerEffect" => 1e-9)
+    "WaterHammerEffect" => 1e-9,
+    # 토르센 차동기: 두 바퀴의 속도 차이 1e-9 rad/s가 토크 0.04 N·m가 된다 (손실을 매끄럽게 하는 일률 0.01 W).
+    "TorsenDifferential" => 1e-10)
 
 # 신호를 처음부터 회로와 함께 푸는 예제. 회로에서 나온 신호가 같은 회로로 돌아온다.
 # HydraulicFluidWarmingDueToLosses: 시작 순간의 식에 답이 둘 있다 (감압 밸브 앞의 압력 0.2 MPa와 1.06 MPa).
