@@ -24,6 +24,53 @@ end
     @test test_event_output(block, x, u, started) == test_event_output(block, x, u, refreshed) == [2.0]
 end
 
+@testset "감시 함수에 필요한 출력만 평가한다" begin
+    # 스위치의 감시 함수는 입력을 정하는 앞쪽 블록만 있으면 된다.
+    system = BlockSystem()
+    add_block!(system, "ramp", Integrator(0.0))
+    add_block!(system, "switch", Switch(0.5))
+    add_block!(system, "upper", Constant(1.0))
+    add_block!(system, "scaled", Gain(2.0))
+    add_block!(system, "unrelated", Gain(3.0))
+    add_block!(system, "after", Integrator(0.0))
+    connect!(system, ("upper", 1), ("ramp", 1))
+    connect!(system, ("ramp", 1), ("scaled", 1))
+    connect!(system, ("ramp", 1), ("unrelated", 1))
+    connect!(system, ("upper", 1), ("switch", 1))
+    connect!(system, ("scaled", 1), ("switch", 2))
+    connect!(system, ("upper", 1), ("switch", 3))
+    connect!(system, ("switch", 1), ("after", 1))
+    rhs, _ = NuriSystem.prepare_simulation(system)
+    _, ranges, _, _ = NuriSystem.system_event_layout(system)
+    steps = NuriSystem.guard_output_steps(rhs, ranges)
+    # 스위치와 그 앞의 상수, 적분기, 이득: 4개. "unrelated"와 "after"는 빠진다.
+    @test length(rhs.all_steps) == 6
+    @test length(steps) == 4
+    @test issubset(steps, rhs.all_steps)
+end
+
+@testset "상태만 읽는 출력으로 끊은 고리와 사건" begin
+    # dx/dt = −2x가 0.5에 닿으면 스위치가 넘어간다. 고리의 상태 출력은 묶음보다 먼저 구하는 단계다.
+    system = BlockSystem()
+    add_block!(system, "gain", Gain(2.0))
+    add_block!(system, "half", HalfDirectBlock())
+    add_block!(system, "low", Constant(-1.0))
+    add_block!(system, "switch", Switch(0.5))
+    connect!(system, ("half", 1), ("gain", 1))
+    connect!(system, ("gain", 1), ("half", 1))
+    connect!(system, ("half", 1), ("switch", 1))
+    connect!(system, ("half", 2), ("switch", 2))
+    connect!(system, ("low", 1), ("switch", 3))
+    rhs, _ = NuriSystem.prepare_simulation(system)
+    _, ranges, _, _ = NuriSystem.system_event_layout(system)
+    @test rhs.all_steps[findall(group -> group isa NuriSystem.StateOutputs, rhs.groups)] ⊆
+        NuriSystem.guard_output_steps(rhs, ranges)
+    result = simulate(system, BDF(; relative_tolerance=1e-10, absolute_tolerance=1e-12); t_end=1.0, n_steps=4)
+    # 스위치는 직접 전달 출력 2x가 0.5보다 클 때 x를 낸다.
+    @test only(result.events).time_s ≈ log(4) / 2 rtol = 1e-8
+    @test signal(result, "switch")[[1, end]] ≈ [1.0, -1.0]
+end
+
 @testset "새 블록의 식과 의존 구조" begin
     absolute = Abs()
     @test (n_inputs(absolute), n_outputs(absolute), n_states(absolute)) == (1, 1, 0)

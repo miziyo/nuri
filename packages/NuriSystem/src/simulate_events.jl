@@ -21,6 +21,50 @@ function system_event_layout(system)
     return entries, ranges, directions, terminal
 end
 
+group_blocks(i::Int) = (i,)
+# 이 블록의 나머지 출력은 뒤의 다른 단계가 구한다.
+group_blocks(::StateOutputs) = ()
+group_blocks(loop::AlgebraicLoop) = loop.blocks
+
+"""
+    guard_output_steps(rhs, ranges) -> Vector{Tuple{Int, Int}}
+
+감시 함수를 셀 때 평가할 출력의 순서. 사건이 있는 블록 (`ranges`)의 출력과, 그 입력을 정하는 앞쪽 블록의 출력만 들어 있다.
+사건 하나를 찾으려면 감시 함수를 수십 번 세므로, 관계없는 회로망까지 풀면 사건이 많은 모델에서 시간의 대부분을 쓴다.
+"""
+function guard_output_steps(rhs, ranges)
+    group_of = zeros(Int, length(rhs.system.blocks))
+    for (number, group) in enumerate(rhs.groups), i in group_blocks(group)
+        group_of[i] = number
+    end
+    # 상태만 읽는 출력은 싸고, 뒤의 단계가 그 값을 읽으므로 늘 구한다.
+    needed = [group isa StateOutputs for group in rhs.groups]
+    waiting = Int[]
+    function need_sources!(i)
+        for (source, _) in rhs.input_sources[i]
+            number = group_of[source]
+            if !needed[number]
+                needed[number] = true
+                push!(waiting, number)
+            end
+        end
+    end
+    for (i, _) in ranges
+        needed[group_of[i]] = true
+        # 감시 함수는 출력과 달리 모든 입력을 읽을 수 있다.
+        need_sources!(i)
+        push!(waiting, group_of[i])
+    end
+    while !isempty(waiting)
+        for i in group_blocks(rhs.groups[pop!(waiting)])
+            if has_direct_feedthrough(rhs.system.blocks[i])
+                need_sources!(i)
+            end
+        end
+    end
+    return rhs.all_steps[needed]
+end
+
 function refresh_event_modes!(rhs, ranges, state, t)
     evaluate_all_outputs!(rhs, state, t)
     for (i, _) in ranges
@@ -229,11 +273,16 @@ function event_integrator(system, method, rhs, x, times; clock=identity)
     entries, ranges, directions, terminal = system_event_layout(system)
     event_log = SimulationEvent[]
     check_edges = any(checks_edges, system.blocks)
+    guard_steps = guard_output_steps(rhs, ranges)
+    # 모든 출력을 센 가장 늦은 시각. 비선형 회로망은 앞에서 푼 답에서 풀이를 시작하므로, 사건이 없는 회로망도 걸음마다 한 번은 풀어 답을 따라가게 한다.
+    # 사건의 자리를 찾는 동안에는 이미 지나온 시각만 다시 보므로 필요한 출력만 센다.
+    followed_until_s = Ref(-Inf)
 
     function guards!(g, state, solver_time_s)
         t = clock(solver_time_s)
-        # 기록만 하는 블록도 감시 함수와 사건 출력에 필요하다.
-        evaluate_all_outputs!(rhs, state, t)
+        steps = solver_time_s > followed_until_s[] ? rhs.all_steps : guard_steps
+        run_steps!(kernel_output!, rhs, steps, state, t, nothing)
+        followed_until_s[] = max(followed_until_s[], solver_time_s)
         for (i, guard_range) in ranges
             inputs!(rhs.input_sources, rhs.y, rhs.u, i)
             event_values!(view(g, guard_range), system.blocks[i], view(state, rhs.ranges[i]),
@@ -259,6 +308,7 @@ function event_integrator(system, method, rhs, x, times; clock=identity)
                 held_inputs[position], t, local_index, rhs.internal_states[block_number])
         end
         refresh_event_modes!(rhs, ranges, state, t)
+        followed_until_s[] = solver_time_s
         if check_edges
             check_event_edges!(rhs, ranges, state, t, event_log)
         end

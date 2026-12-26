@@ -215,7 +215,8 @@ end
         path = joinpath(PHYSICAL_SIGNAL_REPO, "examples", "system", "ps_pi_control.toml")
         fixture = signal_fixture("P4")
         system = fixture.build(; linear_solver=:auto)
-        @test has_direct_feedthrough(system.blocks[2])
+        # 회로망의 출력은 콘덴서의 전압 (상태)이므로 제어기의 신호에 바로 의존하지 않는다. 그래서 대수 고리가 없다.
+        @test !has_direct_feedthrough(system.blocks[2])
         method = DormandPrince(; relative_tolerance=1e-8, absolute_tolerance=1e-11)
         expected = simulate(system, method; t_end=fixture.stop_s, n_steps=100)
         case = load_case(path)

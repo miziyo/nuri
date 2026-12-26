@@ -38,6 +38,17 @@ function BDFIntegrator(problem::ODEProblem, method::Union{BDF, NDF}, first_stop_
     return initialize_bdf(problem, method, first_stop_s, work)
 end
 
+"""
+    BDFIntegrator(previous::BDFIntegrator, problem, first_stop_s)
+
+`previous`와 우변의 구조가 같은 문제를 새 시작점에서 푼다. 희소 구조에서 구한 열 묶음과 띠 번호는 바뀌지 않으므로
+이어 쓰고, 이력과 걸음은 처음부터 다시 정한다. 사건이 많은 모델은 재시작이 잦아 이 준비 비용이 크다.
+"""
+function BDFIntegrator(previous::BDFIntegrator, problem::ODEProblem, first_stop_s)
+    work = BDFWork(length(problem.x0), previous.work.jacobian, previous.work.linear_system)
+    return initialize_bdf(problem, previous.method, first_stop_s, work)
+end
+
 # t + h가 t와 구별되는 가장 작은 걸음 (s). 시각의 반올림 크기만 따르므로 t = 0에서는 0에 가깝다.
 # 1초 같은 절대 시간 척도를 넣으면 시간 상수가 1e-10 s보다 짧은 회로가 t = 0에서 시작하지 못한다.
 smallest_step(t) = 16 * eps(abs(t))
