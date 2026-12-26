@@ -71,7 +71,7 @@ Julia를 설치하는 법, 함께 쓰는 프로그램, 시험을 나눠 돌리�
 아래 순서는 AI의 제안이다. 사용자가 확인한 순서가 아니다.
 
 1. **전체 시험을 한 번 돌린다.** 1D 시험은 마지막 코드에서 통과했다. 1D 벤치마크 전체는 PR 494 앞의 코드에서 통과했다. 전에 떨어졌던 벤치마크 4개도 통과한다. 3D까지 넣은 전체 시험은 마지막 병합들 뒤로 돌리지 않았다 ([환경 문서](handoff/environment-and-testing.md) 2절).
-2. **Simscape의 추가 제품 예제를 이어서 푼다.** 차례: Battery (35개), Fluids (139개), Electrical. 하는 법은 [simscape-examples.md](simscape-examples.md)의 "인수인계" 절에 있다. 자료는 저장소 밖에 있다 (6절).
+2. **Simscape의 추가 제품 예제를 이어서 푼다.** 차례: Battery (35개), Fluids (139개), Electrical (261개). 하는 법은 [simscape-examples.md](simscape-examples.md)의 "인수인계" 절에 있다. 자료는 저장소 밖에 있다 (6절).
 3. **[accuracy.md](accuracy.md)의 "고칠 것"을 하나씩 고친다.** 1D의 후보와 요령은 [handoff/accuracy-fixes.md](handoff/accuracy-fixes.md)에 있다. 밸브 블록 132개는 케이스 파일에 등록되지 않아서 Julia 코드로만 쓸 수 있다. 이것도 남은 일이다. 3D의 후보: 접촉 자리의 요소 나누기, 자연 대류의 속도.
 4. **솔버를 폴더로 더하는 틀을 끝낸다** (PR 226, [handoff/agents.md](handoff/agents.md)). 사용자가 원하는 핵심 기능이다.
 5. **CAD와 화면을 Windows에서 써 본다.** 에이전트가 글만 보고 부품을 만들고 해석하는지도 본다 ([handoff/cad.md](handoff/cad.md)).
@@ -98,7 +98,7 @@ Julia를 설치하는 법, 함께 쓰는 프로그램, 시험을 나눠 돌리�
 | 자료 | 있는 곳 | 쓰는 일 |
 |---|---|---|
 | Simscape `.ssc` 원본, 블록의 매개변수 표 | 사용자 PC의 `julia` 폴더 아래 `local/ssc/` | 1D 블록의 식 확인, 예제 변환 |
-| Simscape 예제의 회로와 정답 (`simscape-examples-<제품>.zip`) | PC의 `local/`, Claude 프로젝트 폴더의 `simscape-examples/` | 추가 제품의 예제 풀기 |
+| Simscape 예제의 회로와 정답 (`simscape-examples-<제품>.zip`) | PC의 `local/`, Claude 프로젝트 폴더의 `simscape-examples/` (Electrical은 PC에만 있다) | 추가 제품의 예제 풀기 |
 | 예제 모델 `.slx`, 변속기 탐침 | PC의 `local/ex-work/`, `local/probes_sdl/` | 버스 신호와 상태 기계 읽기 |
 | 난류 튜토리얼의 OpenFOAM 풀이 | Claude 프로젝트 폴더의 `turbulence-wip/` | 다시 만들 수 있다. 명령은 [turbulence.md](turbulence.md) |
 | OpenCourant, Gmsh, OpenCASCADE | 각 배포처 | [환경 문서](handoff/environment-and-testing.md) 1절 |
