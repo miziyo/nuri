@@ -40,7 +40,7 @@ Julia를 설치하는 법, 함께 쓰는 프로그램, 시험을 나눠 돌리�
 
 | 분야 | 상태 (2026-12-26) | 이어서 할 일 | 쓰는 법 |
 |---|---|---|---|
-| 1D 블록 | Simscape 블록 1,096개 가운데 1,095개. 1,067개를 Simscape와 비교했고 69개가 아직 다르다 | [lanes/](lanes/README.md)의 `lib_*.md` | [screen.md](screen.md) |
+| 1D 블록 | Simscape 블록 1,096개 가운데 1,095개. 1,067개를 Simscape와 비교했고 42개가 아직 다르다 | [lanes/](lanes/README.md)의 `lib_*.md` | [screen.md](screen.md) |
 | Simscape 공식 예제 | 추가 제품이 없는 128개: 맞음 117, 다름 10, 못 풂 1. 추가 제품의 예제를 푸는 중 | [simscape-examples.md](simscape-examples.md) | |
 | 유동, 자유 수면 | OpenFOAM 튜토리얼 41개: 맞음 37, 맞지 않음 1, OpenFOAM을 기준으로 못 씀 3 | [handoff/flow.md](handoff/flow.md) | [openfoam-tutorials.md](openfoam-tutorials.md) |
 | 난류 | Realizable k-ε과 벽 법칙. 불합격 1개 (방의 옆벽 복사열 −19 %) | [turbulence.md](turbulence.md) | |
@@ -54,6 +54,7 @@ Julia를 설치하는 법, 함께 쓰는 프로그램, 시험을 나눠 돌리�
 함께 보는 문서:
 
 - [accuracy.md](accuracy.md): 다른 툴보다 느리거나 덜 정확한 것의 목록. 숫자가 다른 문서와 다르면 이 문서가 맞다.
+- [handoff/accuracy-fixes.md](handoff/accuracy-fixes.md): 그 목록을 고치는 일의 남은 후보, 요령, 함정.
 - [handoff/known-limits.md](handoff/known-limits.md): 공통 풀이기와 1D의 알려진 한계.
 - [handoff/finished-3d.md](handoff/finished-3d.md): 끝난 3D 작업의 표.
 - [design/platform.md](design/platform.md), [design/3d-auto-analysis-plan.md](design/3d-auto-analysis-plan.md): 사용자가 승인한 설계.
@@ -62,34 +63,23 @@ Julia를 설치하는 법, 함께 쓰는 프로그램, 시험을 나눠 돌리�
 
 옛 보고서가 이 문서의 절을 가리키면 다음에서 찾는다: "자유 수면", "OpenFOAM 튜토리얼" → `handoff/flow.md`. "STEP CAD" → `handoff/step-and-coupling.md`. "구조" → `handoff/structure.md`. "충돌 해석" → `handoff/crash.md`. "에이전트 연결" → `handoff/agents.md`. "해석 화면", "1D 블록 화면" → `handoff/screen.md`. "CAD 만들기" → `handoff/cad.md`.
 
-## 지금 하고 있는 일 (2026-12-26 14:30 KST에 적음)
+## 지금 하고 있는 일 (2026-12-26 18:00 KST에 적음)
 
 아래 일은 아직 main에 없다. 코드는 가지에 올려 두었다. 이어받기 전에 GitHub에서 PR의 상태를 먼저 본다. 병합되었으면 이 절은 옛 상태다.
 
 | 일 | 가지와 PR | 끝난 것 | 남은 것 |
 |---|---|---|---|
-| Simscape의 Driveline 예제 풀기 | `claude/project-thread-15e2gi`, [PR 494](https://github.com/miziyo/nuri/pull/494) (초안) | 정답이 있는 76개 가운데 맞음 41, 다시 확인할 것 2, 다름 4, 못 풂 5, 변환 안 됨 24 | 못 푸는 예제 고치기, 모두 다시 풀기, 전체 시험, 보고서 245 |
-| Simscape와 다르던 밸브 27개 고치기 (작업 175b) | `claude/project-thread-mwx580`, [PR 493](https://github.com/miziyo/nuri/pull/493) (초안) | 27개 모두 Simscape와 1e-5 안에서 맞음. 비교 114개 통과. 보고서와 문서도 가지에 있다 | 전체 1D 시험의 결과 확인, 병합 |
-| 미분 회로가 조용히 틀리는 문제 (작업 251b) | 위의 PR 493에 두 번째 커밋으로 있다 | 7배 틀리던 출력이 5.5e-7 안으로 맞는다. 코드, 새 시험, 보고서가 가지에 있다 | **예제 `HydraulicFluidWarmingDueToLosses`의 차이 0.21이 이 고침 때문인지 확인**, 전체 1D 시험, 병합 |
+| Simscape의 Driveline 예제 풀기 | `claude/project-thread-15e2gi`, [PR 494](https://github.com/miziyo/nuri/pull/494) (초안) | 정답이 있는 76개 가운데 맞음 47, 다름 2, 못 풂 27 (변환 안 됨 포함). Driveline 벤치마크 통과 | 수격 예제의 차이, 전체 시험, main과 합치기, 병합 |
 
 ### Driveline 예제 (PR 494)
 
 - **자세한 인수인계는 그 가지의 `docs/simscape-examples.md` 맨 아래 "인수인계" 절에 있다.** 예제마다 아는 원인, 푸는 명령, 자료를 다시 만드는 법, 함정이 있다: `git show origin/claude/project-thread-15e2gi:docs/simscape-examples.md`
-- 맞음 41개의 많은 수는 앞의 소스로 푼 값이다. 병합하기 전에 Driveline과 추가 제품이 없는 128개를 모두 다시 푼다.
-- 막힌 것: 정상 상태에서 시작하는 예제 3개 (`TransmissionFaultDetection`, `FixedCaliperDiskBrake`, `RavigneauxFourSpeedTransmission`)가 시작하지 못한다. 코드는 `packages/NuriSystem/src/steady_start.jl`이다.
-- 시험: 정리 규칙 시험만 통과했다. 전체 시험은 돌리는 중이다. NuriDiagram 시험은 아직 돌리지 않았다.
+- 추가 제품이 없는 128개도 그 가지의 코드로 다시 풀었다. 맞던 예제는 모두 그대로 맞는다.
+- 찾는 중인 것: 수격 예제 (`WaterHammerEffect`)의 차이가 2.1e-4에서 0.061로 커졌다. 원인은 아직 모른다.
+- 전체 시험은 18갈래 가운데 6갈래가 통과했다. 나머지는 돌리는 중이거나 남았다. 블록 화면 시험의 실패 4개는 고쳤고 다시 확인해야 한다.
+- main과 두 파일에서 충돌한다: `benchmarks/simscape_examples/compare.jl`, `docs/simscape-examples.md`. 합칠 때 `OpAmpCircuitDifferentiator`의 1e-13 예외를 되살리지 않는다. 이제 기본 허용 오차로 맞는다 (보고서 251b).
+- main을 합친 뒤 크랭크 기구를 쓰는 예제를 다시 푼다. main에서 크랭크 기구의 오류를 고쳤다 (보고서 251c).
 - 시작하지 않은 것: Battery, Fluids, Electrical 예제. 이 차례로 한다.
-
-### 밸브 (175b)와 미분 회로 (251b) (PR 493)
-
-- **자세한 인수인계는 그 가지의 `docs/handoff/accuracy-fixes.md`에 있다.** 남은 단계, 남은 후보, 요령, 함정이 있다: `git show origin/claude/project-thread-mwx580:docs/handoff/accuracy-fixes.md`
-- 보고서도 그 가지에 있다: `docs/reports/175b-valve-equations.md`, `docs/reports/251b-stiff-recorded-outputs.md`. 솔레노이드 밸브의 키워드 이름과 2상 밸브의 기본값이 바뀌었다.
-- **병합하기 전에 확인할 것:** 예제 `HydraulicFluidWarmingDueToLosses`가 251b의 코드에서 0.21 다르다 (표의 값은 4.6e-6). 251b 때문인지 아직 모른다. 고치기 전 코드로 같은 예제를 풀어 견준다. 251b 때문이면 고친 뒤에 병합한다.
-- 통과한 시험: 밸브 비교 114개, 밸브와 유체와 전기 시험, NuriODE, NuriDiagram, Simscape 예제 약 100개.
-- 남은 시험 (두 커밋을 합친 코드, 약 3시간): NuriSystem, NuriNetwork 전체, NuriDiagram의 `catalog_tests.jl`, NuriMultibody, NuriCoupling3D, NuriOperations, 1D 벤치마크 251개.
-- 251b는 기록하는 출력만 바로잡는다. 사건 시각의 출력, 감시 함수, 1D와 3D 잇기 (`SystemStepper`)는 그대로다.
-- 병합하면 3절의 "69개가 아직 다르다"가 줄어든다. `benchmarks/compare/comparison_coverage.jl`로 다시 센다.
-- PR 493과 494를 합치면 두 파일에서 충돌한다: `benchmarks/simscape_examples/compare.jl`, `docs/simscape-examples.md`. 나중에 병합하는 쪽이 맞추고, 합친 코드로 시험을 다시 돌린다.
 
 ### 이어받는 법
 
@@ -103,10 +93,10 @@ Julia를 설치하는 법, 함께 쓰는 프로그램, 시험을 나눠 돌리�
 사용자가 정한 순서는 "솔버를 다 완성한 뒤, 다른 툴과 비교해 문제가 있던 것의 원인을 찾아 고친다"다 (2026-12-24). 솔버는 거의 다 만들었다. 그래서 지금은 고치는 단계다.
 아래 순서는 AI의 제안이다. 사용자가 확인한 순서가 아니다.
 
-1. **전체 시험을 한 번 돌린다.** 마지막 전체 시험에서 떨어진 벤치마크 4개를 PR 476이 고쳤다. 고친 뒤의 전체 시험은 아직 없다 ([환경 문서](handoff/environment-and-testing.md) 2절).
-2. **"지금 하고 있는 일" 세 가지를 끝내고 병합한다.** main의 코드에서는 미분 회로 (Simscape 예제 `OpAmpCircuitDifferentiator`)가 기본 허용 오차 1e-8에서 7배 틀리고 오류를 내지 않는다.
+1. **전체 시험을 한 번 돌린다.** 마지막 전체 시험에서 떨어진 벤치마크 4개를 PR 476이 고쳤다. 그 뒤 PR 493에서 1D의 시험과 벤치마크는 통과했다. 3D까지 넣은 전체 시험은 아직 없다 ([환경 문서](handoff/environment-and-testing.md) 2절).
+2. **"지금 하고 있는 일" (Driveline 예제)을 끝내고 병합한다.**
 3. **Simscape의 추가 제품 예제를 이어서 푼다.** 차례: Driveline, Battery, Fluids, Electrical. 자료는 저장소 밖에 있다 (6절).
-4. **[accuracy.md](accuracy.md)의 "고칠 것"을 하나씩 고친다.** 1D의 후보: Accelerometer, 이젝터 (G). 밸브는 PR 493에서 고쳤다. 밸브 블록 132개는 케이스 파일에 등록되지 않아서 Julia 코드로만 쓸 수 있다. 이것도 남은 일이다. 3D의 후보: 접촉 자리의 요소 나누기, 자연 대류의 속도.
+4. **[accuracy.md](accuracy.md)의 "고칠 것"을 하나씩 고친다.** 1D의 후보와 요령은 [handoff/accuracy-fixes.md](handoff/accuracy-fixes.md)에 있다. 첫 후보는 예제 `HydraulicFluidWarmingDueToLosses`다. 표에는 맞는다고 되어 있지만 클라우드에서 다시 풀면 압력이 21 % 다르고, 원인을 모른다. 밸브 블록 132개는 케이스 파일에 등록되지 않아서 Julia 코드로만 쓸 수 있다. 이것도 남은 일이다. 3D의 후보: 접촉 자리의 요소 나누기, 자연 대류의 속도.
 5. **솔버를 폴더로 더하는 틀을 끝낸다** (PR 226, [handoff/agents.md](handoff/agents.md)). 사용자가 원하는 핵심 기능이다.
 6. **CAD와 화면을 Windows에서 써 본다.** 에이전트가 글만 보고 부품을 만들고 해석하는지도 본다 ([handoff/cad.md](handoff/cad.md)).
 
