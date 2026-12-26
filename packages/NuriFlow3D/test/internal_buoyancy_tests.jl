@@ -96,6 +96,40 @@
         nusselt = (0.825 + 0.387 * 1e7^(1 / 6) / (1 + (0.492 / 0.7)^(9 / 16))^(8 / 27))^2
         @test NuriFlow3D.upright_conductance(0.7, 1e7 / 0.2^3, 0.2) * 0.2 ≈ nusselt
         @test NuriFlow3D.upright_conductance(0.7, 0.0, 0.2) == 0.0
+        # 읽은 점이 데워진 층 안에 있으면 식의 온도 차이는 층 밖과의 차이다. 벽 300 K 위, 읽은 점 60 K 위, 층 밖 0 K 위:
+        # 열 0.105 k (R 300)^(1/3) 300을 온도 차이 240 K가 나르므로 막은 0.8배다.
+        warm, still = simulation.heat.samples[1].weights[1].first, findfirst(!=(simulation.heat.samples[1].weights[1].first), 1:length(simulation.heat.temperature))
+        layered = NuriFlow3D.WallTemperatureSample([warm => 1.0], 1.0, nothing)
+        upright = NuriFlow3D.HeatWallPatch(1, 1, patches[1].cell, patches[1].center, (1.0, 0.0, 0.0), 1.0, 1.0, Pair{Int, Float64}[], 1.0)
+        far_film = NuriFlow3D.natural_film(simulation, simulation.heat, upright, layered, FixedWallTemperature(300.0), 1.0)
+        simulation.heat.temperature[warm] = 60.0
+        @test NuriFlow3D.natural_film(simulation, simulation.heat, upright, layered, FixedWallTemperature(300.0), 1.0, Inf, [still => 1.0]) ≈ 0.8 * far_film
+        # 열린 흐름에서는 1/막³ = (1/벽 법칙의 막³ − 1/거리³) + 1/자연 대류의 막³이다. 닫힌 틈에서는 얇은 쪽을 쓴다.
+        natural = 0.8 * far_film
+        both(forced, distance, open) = NuriFlow3D.natural_film(simulation, simulation.heat, upright, NuriFlow3D.WallTemperatureSample([warm => 1.0], distance, nothing),
+                                                               FixedWallTemperature(300.0), forced, Inf, [still => 1.0], open)
+        @test both(natural, 100 * natural, true) ≈ natural / cbrt(2 - 1e-6)
+        @test both(natural, 100 * natural, false) ≈ natural
+        # 벽 법칙의 막이 거리와 같으면 전도뿐이다. 흐름이 보태는 열이 없으므로 더하지 않는다 (층을 칸으로 푼 상자).
+        @test both(natural, natural, true) ≈ natural
+        @test both(0.5 * natural, 0.5 * natural, true) ≈ 0.5 * natural
+        # 층 밖이 벽보다 뜨거우면 이 식을 쓰지 않는다.
+        simulation.heat.temperature[still] = 400.0
+        @test NuriFlow3D.natural_film(simulation, simulation.heat, upright, layered, FixedWallTemperature(300.0), 1.0, Inf, [still => 1.0]) == 1.0
+        simulation.heat.temperature[[warm, still]] .= 0.0
+        # 옆으로 누운 중력에서 길이 10 m인 바닥의 층은 1 m로 보므로 벽 옆의 점 (1.5 m) 그대로 읽는다. 100 m이면 10 m로 보고, 방의 가운데 (맞은편 벽이 가까워지기 전)에서 멈춘다.
+        depth(height) = begin
+            mesh = simulation.heat.mesh
+            weights = NuriFlow3D.outer_samples(simulation, NuriFlow3D.heat_cells(simulation)[1], mesh.patches, simulation.heat.samples, fill(height, length(mesh.patches)))
+            abs(sum(weight * mesh.centers[number][2] for (number, weight) in weights[1]) - mesh.patches[1].center[2])
+        end
+        @test depth(10.0) ≈ 1.5
+        @test 1.5 < depth(100.0) <= 5.0
+        # 폭 10 m의 방: 1 m의 층 밖은 열린 흐름이고, 층이 8 m이면 맞은편 벽이 더 가깝다. 수평한 벽은 높이가 없다.
+        opened(height) = NuriFlow3D.is_in_open_stream(simulation, simulation.heat.mesh.patches[1], height)
+        @test opened(10.0)
+        @test !opened(80.0)
+        @test !opened(Inf)
         # 이상 기체 (β = 1/T)의 Ra는 가운데 온도의 세제곱에 반비례한다. 300 K의 공기와 500 K의 벽 사이는 400 K다.
         # β가 1/T가 아니면 성질이 온도와 무관하다 (이 시험의 유체와 물).
         @test NuriFlow3D.film_thinning(1 / 300, 300.0, 100.0) ≈ (300 / 400)^3

@@ -23,6 +23,10 @@ function add_patch_warmth!(simulation::InternalFlowSimulation, heat::BuoyantHeat
     return simulation
 end
 
+# 단계 하나의 칸 배열에 넣은 온도 번호
+level_numbers(numbers, level) = numbers
+level_numbers(numbers::LevelNumbers, level) = numbers.levels[level]
+
 # 단계마다 온도 번호의 순서로 놓은 칸
 heated_cells(simulation::InternalFlowSimulation, numbers) = [[cell for cell in interior_cells(simulation.grid) if numbers[cell] > 0]]
 heated_cells(simulation::InternalFlowSimulation, numbers::LevelNumbers) = simulation.poisson.cells

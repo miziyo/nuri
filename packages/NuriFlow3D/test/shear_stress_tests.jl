@@ -48,6 +48,16 @@
         @test section(0.01) - section(0.035) ≈ friction * 2.5 * speed^2 / 2 rtol = 0.10
         model = simulation.turbulence
         @test all(cell -> model.k[cell] > 0 && model.frequency.omega[cell] > 0, model.free_cells)
+        # 나가는 포트의 바깥 칸은 안쪽 칸의 지금 ω를 받는다. 안쪽 칸의 k가 방금 바뀌었어도 (ε은 아직 전의 값) 같다.
+        changed = deepcopy(simulation)
+        flow, frequency = changed.turbulence, changed.turbulence.frequency
+        leaving = [(outer, inner) for (outer, inner, _, _) in flow.inlets[2] if inner in Set(flow.free_cells)]
+        for (outer, inner) in leaving
+            flow.k[inner] *= 2
+            flow.k[outer] = flow.k[inner]
+        end
+        NuriFlow3D.update_frequency!(changed, flow, frequency)
+        @test !isempty(leaving) && all(((outer, inner),) -> frequency.omega[outer] == frequency.omega[inner], leaving)
         @test all(cell -> model.epsilon[cell] ≈ 0.09 * model.k[cell] * model.frequency.omega[cell], model.free_cells)
         @test all(share -> 0 <= share <= 1, model.frequency.near_wall)
     end
