@@ -145,6 +145,37 @@ end
         @test_throws ArgumentError NuriGeometry.BSplineCurve(2, [0.0, 0.0, 1.0, 1.0], [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0)], ones(2))
     end
 
+    @testset "닫힌 유리 B-스플라인의 시작 꼭짓점" begin
+        # 0.01 × 3 × (1/3)은 0.01과 다르다. 역계산으로 시작 매듭이 밀리면 끝에 길이 0인 변이 생긴다.
+        start_m = (0.01, 0.0, 0.0)
+        poles_m = [start_m, (0.02, 0.0, 0.0), (0.01, 0.01, 0.0), start_m]
+        for (left, right) in ((0.0, 1.0), (-0.1, 0.3), (-0.7, 0.2))
+            knots = vcat(fill(left, 4), fill(right, 4))
+            curve = NuriGeometry.BSplineCurve(3, knots, poles_m, [3.0, 1.0, 1.0, 3.0])
+            points = NuriGeometry.curve_polyline(curve, start_m, start_m, true, 1e-6)
+            @test first(points) == last(points) == start_m
+            @test length(points) > 3
+            @test allunique(points[1:(end - 1)])
+            @test all(i -> points[i] != points[i + 1], 1:(length(points) - 1))
+
+            # 첫 제어점과 첫 표본이 반올림으로 다를 때도 정의역의 끝을 넘지 않는다.
+            sampled_m = NuriGeometry.curve_point(curve, left)
+            sampled = NuriGeometry.curve_polyline(curve, sampled_m, sampled_m, true, 1e-6)
+            @test first(sampled) == last(sampled) == sampled_m
+            @test all(i -> sampled[i] != sampled[i + 1], 1:(length(sampled) - 1))
+
+            # 닫힌 곡선이라도 모서리가 중간에서 시작하면 그 자리에서 한 바퀴 돈다.
+            middle = (left + right) / 2
+            cuts = NuriGeometry.initial_breaks(curve, middle, middle + NuriGeometry.curve_period(curve))
+            @test length(cuts) == 5
+            @test all(diff(cuts) .> 0)
+            middle_m = NuriGeometry.curve_point(curve, middle)
+            shifted = NuriGeometry.curve_polyline(curve, middle_m, middle_m, true, 1e-6)
+            @test first(shifted) == last(shifted) == middle_m
+            @test any(point -> all(isapprox.(point, start_m)), shifted)
+        end
+    end
+
     @testset "곡면 곡률" begin
         frame = NuriGeometry.AxisFrame((0.0, 0.0, 0.0), (0.0, 0.0, 1.0), nothing)
         torus = NuriGeometry.TorusSurface(frame, 2.0, 0.5)

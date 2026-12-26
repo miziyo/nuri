@@ -47,7 +47,7 @@ Julia를 설치하는 법, 함께 쓰는 프로그램, 시험을 나눠 돌리�
 | STEP, 관 속 흐름, 1D와 3D 잇기 | 층류의 정상과 시간 변화, 난류의 정상 | [handoff/step-and-coupling.md](handoff/step-and-coupling.md) | |
 | 구조 | 기본 예제 64개 모두 맞음. 진동, 접촉, 마찰, 볼트, 소성, 피로가 된다 | [handoff/structure.md](handoff/structure.md) | [structural-tutorials.md](structural-tutorials.md) |
 | 충돌 | OpenCourant를 불러 푼다. 솔리드끼리의 충돌이 3~7 % 다르다 | [handoff/crash.md](handoff/crash.md) | [crash.md](crash.md) |
-| CAD | 다른 CAD의 튜토리얼 115개 모두 만들었다. 조립품이 된다 | [handoff/cad.md](handoff/cad.md) | [cad.md](cad.md) |
+| CAD | 다른 CAD의 튜토리얼 115개 모두 만들었다. 조립품이 된다. [닫힌 STEP 모서리 판독을 고쳤다](reports/109-step-closed-spline.md) | [handoff/cad.md](handoff/cad.md) | [cad.md](cad.md) |
 | 화면 | 3D 해석 화면, CAD 화면, 1D 블록 화면이 된다 | [handoff/screen.md](handoff/screen.md) | [screen.md](screen.md) |
 | 에이전트, 솔버 추가 | MCP와 명령줄은 끝났다. 솔버를 폴더로 더하는 일은 중간에 멈췄다 | [handoff/agents.md](handoff/agents.md) | [agents.md](agents.md) |
 

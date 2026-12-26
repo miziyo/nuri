@@ -197,6 +197,10 @@ function initial_breaks(curve::BSplineCurve, t0::Float64, t1::Float64)
     period = curve_period(curve)
     for shift in (0.0, period)
         for knot in distinct_domain_knots(curve.knots, curve.degree, length(curve.poles))
+            # 다음 주기의 첫 매듭과 이번 주기의 끝 매듭은 같은 자리다. 더할 때의 반올림 차이로 변을 만들지 않는다.
+            if shift > 0 && knot == curve.first_parameter
+                continue
+            end
             if t0 < knot + shift < t1
                 push!(breaks, knot + shift)
             end
@@ -394,7 +398,12 @@ function curve_polyline(curve::StepCurve, start_point::Point3, end_point::Point3
     period = curve_period(curve)
     t0 = curve_parameter(curve, start_point)
     t1 = curve_parameter(curve, end_point)
-    if period > 0
+    # 처음 매듭이 p+1번인 곡선은 첫 제어점을 정확히 지난다. 그 점에서 한 바퀴 돌 때는
+    # 역계산한 값에 주기를 더하지 않고 두 끝 매듭을 그대로 써서 길이가 0인 변을 막는다.
+    if closed_edge && curve isa BSplineCurve && starts_at_first_knot(curve, start_point, t0)
+        t0 = curve.first_parameter
+        t1 = curve.last_parameter
+    elseif period > 0
         if closed_edge
             t1 = t0 + period
         else
@@ -423,6 +432,14 @@ function curve_polyline(curve::StepCurve, start_point::Point3, end_point::Point3
         append_curve_segment!(points, curve, breaks[index], a, breaks[index + 1], b, tolerance_m, 0)
     end
     return points
+end
+
+# 제어점과 곡선에서 계산한 점이 반올림 때문에 다를 수 있어, 정확히 같은 두 경우를 각각 본다.
+function starts_at_first_knot(curve::BSplineCurve, point::Point3, t::Float64)
+    if t == curve.first_parameter
+        return true
+    end
+    return first(curve.knots) == curve.first_parameter && point == first(curve.poles)
 end
 
 const MAX_CURVE_DEPTH = 16
