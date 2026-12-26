@@ -105,4 +105,29 @@ using NuriODE: BDF, DormandPrince
             "D" => [[0.0]], "x0" => [4.0], "sample_time" => 0.5))
         @test (delay.A, delay.x0) == ([0.0;;], [4.0])
     end
+
+    @testset "9. 표본 시각에 현재 입력을 기록하는 선택" begin
+        mapping = Dict{String, Any}("D" => [[2.0]], "sample_time" => 0.1, "record_current_sample" => true)
+        sample = NuriSystem.discrete_state_space_from_params(mapping)
+        @test sample.record_current_sample
+        @test !DiscreteStateSpace(no_state([2.0;;])...; sample_time_s=0.1).record_current_sample
+        @test_throws ArgumentError DiscreteStateSpace([0.0;;], [1.0;;], [1.0;;], [0.0;;];
+            sample_time_s=0.1, record_current_sample=true)
+        @test_throws ArgumentError DiscreteStateSpace(no_state([2.0;;])...;
+            sample_time_s=0.1, record_current_sample=1)
+        for method in (DormandPrince(), BDF())
+            system = BlockSystem()
+            add_block!(system, "source", Ramp(; slope=1.0))
+            add_block!(system, "sample", sample)
+            add_block!(system, "gain", Gain(3.0))
+            connect!(system, ("source", 1), ("sample", 1))
+            connect!(system, ("sample", 1), ("gain", 1))
+            result = simulate(system, method; t_end=0.4, n_steps=8)
+            expected = [0.0, 0.0, 0.2, 0.2, 0.4, 0.4, 0.6, 0.6, 0.8]
+            @test signal(result, "sample") ≈ expected atol=1e-12
+            @test signal(result, "gain") ≈ 3 .* expected atol=1e-12
+            first_sample = first(event for event in result.events if event.block == "sample")
+            @test first_sample.outputs["sample"] == [0.0]
+        end
+    end
 end

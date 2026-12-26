@@ -278,3 +278,18 @@ end
         end
     end
 end
+
+@testset "표본 신호의 반올림은 문턱 사건 없이 입력을 따른다" begin
+    mktempdir() do folder
+        path = joinpath(folder, "rounding.toml")
+        for kind in (:round, :floor, :ceil, :fix)
+            block = RoundingFunction(kind; zero_crossing=false)
+            @test n_events(block) == 0
+            @test isempty(event_directions(block))
+            @test isempty(event_terminal(block))
+            @test n_events(RoundingFunction(kind)) == 2
+            params = Dict("zero_crossing" => false)
+            check_physical_signal_case(path, String(kind), params, block, (-1.5,))
+        end
+    end
+end

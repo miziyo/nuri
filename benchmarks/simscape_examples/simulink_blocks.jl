@@ -149,7 +149,7 @@ function physical_width(builder, driver)
     return is_input_converter(block) ? signal_width(builder, block.path, 1) : 1
 end
 
-const ELEMENTWISE_TYPES = ("Gain", "Sum", "Product", "Saturate", "Switch", "Abs", "Bias", "MinMax", "Lookup_n-D", "LookupNDDirect", "Math",
+const ELEMENTWISE_TYPES = ("Quantizer", "Gain", "Sum", "Product", "Saturate", "Switch", "Abs", "Bias", "MinMax", "Lookup_n-D", "LookupNDDirect", "Math",
     "Trigonometry", "UnaryMinus", "Signum", "RelationalOperator", "Logic", "Rounding", "Polyval", "MultiPortSwitch",
     "Integrator", "TransferFcn", "UnitDelay", "Memory", "ZeroOrderHold", "RateLimiter", "DeadZone", "Derivative", "Delay")
 
@@ -229,6 +229,9 @@ function simulink_block!(builder, block, port)
     build = get(SIMULINK_BLOCKS, block.type, nothing)
     if isnothing(build)
         throw(UnsupportedBlock(path, "옮기지 않은 Simulink 블록 $(block.type)"))
+    end
+    if block.type == "ZeroOrderHold" && sampled_quantizer!(builder, block, port, value)
+        return nothing
     end
     elementwise!(builder, block, port) do i, name, inputs
         build(builder, block, name, inputs, key -> element(value(key), i))
@@ -405,6 +408,64 @@ function direct_lookup_block!(builder, block, name, inputs, value)
     table = vec(parameter(builder, block, "Table"))
     return signal_block!(builder, name, "ps_lookup_table_1d", inputs; x=collect(0.0:length(table)-1), f=table,
         extrap_method="nearest")
+end
+
+# 기억이 없는 양자화기 Q 바로 뒤의 홀드는 Q(u(tₖ))를 유지한다. 홀드 시각
+# 사이의 양자화 경계를 찾지 않아도 되도록 이 출력에서만 Q와 홀드의 순서를 바꾼다.
+function sampled_quantizer!(builder, block, port, value)
+    source = get(builder.netlist.sources, (block.path, 1), nothing)
+    if isnothing(source) || last(source) != 1
+        return false
+    end
+    quantizer = get(builder.netlist.blocks, first(source), nothing)
+    if isnothing(quantizer) || quantizer.type != "Quantizer" || !isempty(quantizer.library)
+        return false
+    end
+    if quantizer.path in builder.netlist.duplicates || input_ports(builder, quantizer.path) != [1]
+        return false
+    end
+    if get(quantizer.parameters, "SampleTime", "-1") != "-1"
+        return false
+    end
+    period = sample_time(block, value)
+    name = safe_name(builder, block.path)
+    width = signal_width(builder, quantizer.path, 1)
+    builder.outputs[(block.path, port)] = ["$name $i:1" for i in 1:width]
+    inputs = source_signal(builder, quantizer.path, 1)
+    for i in 1:width
+        held = signal_block!(builder, "$name $i sample", "discrete_state_space", [inputs[i]];
+            D=[[1.0]], sample_time=period, record_current_sample=true)
+        quantizer_block!(builder, quantizer, "$name $i", [held], nothing; sampled=true)
+    end
+    return true
+end
+
+# y = q round(u/q). 절반은 0에서 먼 쪽으로 반올림한다.
+# 1/q를 미리 곱하면 반올림 경계가 달라질 수 있으므로 나눗셈을 유지한다.
+function quantizer_block!(builder, block, name, inputs, value; sampled=false)
+    interval = parameter(builder, block, "QuantizationInterval")
+    if !isa(interval, Real) || !isfinite(interval) || interval <= 0
+        throw(UnsupportedBlock(block.path, "양자화 간격은 양의 유한한 상수 하나여야 합니다"))
+    end
+    if length(inputs) != 1
+        throw(UnsupportedBlock(block.path, "양자화에는 신호 입력 하나가 필요합니다"))
+    end
+    input = only(inputs)
+    if !sampled && haskey(block.parameters, "SampleTime")
+        period = parameter(builder, block, "SampleTime")
+        if !isa(period, Real) || !isfinite(period) || (period < 0 && period != -1)
+            throw(UnsupportedBlock(block.path, "양자화기의 표본 간격을 읽을 수 없습니다"))
+        end
+        if period > 0
+            input = signal_block!(builder, "$name sample", "discrete_state_space", [input];
+                D=[[1.0]], sample_time=period, record_current_sample=true)
+            sampled = true
+        end
+    end
+    step = constant_signal!(builder, interval)
+    scaled = signal_block!(builder, "$name scaled", "divide", [input, step])
+    level = signal_block!(builder, "$name level", "round", [scaled]; zero_crossing=!sampled)
+    return signal_block!(builder, name, "gain", [level]; k=interval)
 end
 
 function math_block!(builder, block, name, inputs, value)
@@ -639,6 +700,7 @@ const SIMULINK_BLOCKS = Dict{String, Any}(
     "Switch" => switch_block!,
     "Lookup_n-D" => lookup_block!,
     "LookupNDDirect" => direct_lookup_block!,
+    "Quantizer" => quantizer_block!,
     "Math" => math_block!,
     "Trigonometry" => math_block!,
     "Sqrt" => math_block!,
@@ -685,8 +747,28 @@ end
 function stair_library!(builder, block, port)
     name = single_output!(builder, block, port)
     values = vec(parameter(builder, block, "OutValues"))
-    return signal_block!(builder, name, "repeating_sequence", String[]; durations=fill(parameter(builder, block, "tsamp"),
-        length(values)), y_start=values, y_end=values)
+    interval = parameter(builder, block, "tsamp")
+    if !isa(interval, Real) || !isfinite(interval) || interval <= 0 || isempty(values)
+        throw(UnsupportedBlock(block.path, "계단 신호에는 양의 표본 간격과 값이 필요합니다"))
+    end
+    if length(values) <= 100
+        return signal_block!(builder, name, "repeating_sequence", String[]; durations=fill(interval, length(values)),
+            y_start=values, y_end=values)
+    end
+    # 같은 높이가 이어지는 구간은 시작과 끝이 같다. 원래 표본 번호로 길이를 구한다.
+    # 첫 값과 마지막 값이 같아도 주기의 경계는 그대로 둔다.
+    starts = [1]
+    for i in 2:length(values)
+        if !isequal(values[i], values[i - 1])
+            push!(starts, i)
+        end
+    end
+    if length(starts) > 100
+        throw(UnsupportedBlock(block.path, "계단 신호의 서로 이어지는 구간이 100개를 넘습니다"))
+    end
+    durations = diff(vcat(starts, length(values) + 1)) .* interval
+    levels = values[starts]
+    return signal_block!(builder, name, "repeating_sequence", String[]; durations, y_start=levels, y_end=levels)
 end
 
 function compare_library!(builder, block, port)

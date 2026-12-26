@@ -1,7 +1,7 @@
 # 일정한 간격으로 입력을 읽는 이산 상태 공간 블록과 되돌림이 있는 계전기 블록을 정의한다.
 
 """
-    DiscreteStateSpace(A, B, C, D; sample_time_s, x0)
+    DiscreteStateSpace(A, B, C, D; sample_time_s, x0, record_current_sample=false)
 
 tₖ = k·Ts마다 입력을 읽어 다음 표본까지 출력을 유지한다 (Ts = sample_time_s, 단위 [s]).
 
@@ -10,6 +10,8 @@ tₖ = k·Ts마다 입력을 읽어 다음 표본까지 출력을 유지한다 (
 
 상태가 없으면 (A가 0×0) 표본을 읽어 유지하는 블록이다. 한 표본 늦추기는 A = 0, B = 1, C = 1, D = 0이다.
 첫 표본은 시작 시각 0에 읽는다. 같은 시각에 표본을 읽는 블록이 이어져 있으면 앞 블록의 새 값을 쓴다.
+상태 없는 표본 유지 블록에서 `record_current_sample=true`를 고르면, 기록 시각이 표본 시각과 같을 때
+그 시각의 사건 직전 입력 u(tₖ)으로 D u(tₖ)를 기록한다. 실제 상태와 사건 기록은 유지한다.
 """
 struct DiscreteStateSpace <: Block
     A::Matrix{Float64}
@@ -18,8 +20,10 @@ struct DiscreteStateSpace <: Block
     D::Matrix{Float64}
     sample_time_s::Float64
     x0::Vector{Float64}
+    record_current_sample::Bool
 
-    function DiscreteStateSpace(A, B, C, D; sample_time_s, x0=zeros(size(A, 1)))
+    function DiscreteStateSpace(A, B, C, D; sample_time_s, x0=zeros(size(A, 1)),
+            record_current_sample=false)
         order = size(A, 1)
         inputs, outputs = size(D, 2), size(D, 1)
         if size(A) != (order, order) || size(B) != (order, inputs) || size(C) != (outputs, order) || length(x0) != order
@@ -34,7 +38,13 @@ struct DiscreteStateSpace <: Block
         if !isfinite(sample_time_s) || sample_time_s <= 0
             throw(ArgumentError("DiscreteStateSpace sample time must be positive"))
         end
-        return new(A, B, C, D, sample_time_s, x0)
+        if !isa(record_current_sample, Bool)
+            throw(ArgumentError("record_current_sample must be a Boolean"))
+        end
+        if record_current_sample && order != 0
+            throw(ArgumentError("record_current_sample requires a memoryless sample and hold"))
+        end
+        return new(A, B, C, D, sample_time_s, x0, record_current_sample)
     end
 end
 

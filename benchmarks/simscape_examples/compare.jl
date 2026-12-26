@@ -84,6 +84,32 @@ end
 # 표의 짧은 봉우리를 건너뛰는 모델의 가장 긴 걸음 [s]. Simscape는 표의 꺾임을 사건으로 찾는다.
 const MAXIMUM_STEPS_S = Dict("ConfiguringAngleDependentBrakeIrregularity" => 2e-3)
 
+# 수치뿐 아니라 작업 공간에서 정해지는 최대 걸음의 식도 읽는다. 예제별 상한은 그대로 적용한다.
+function example_maximum_step(netlist, warnings)
+    limit = get(MAXIMUM_STEPS_S, netlist.model, Inf)
+    text = strip(get(netlist.settings, "MaxStep", "auto"))
+    if isempty(text) || lowercase(text) in ("auto", "inf")
+        return limit
+    end
+    numeric = tryparse(Float64, text)
+    if !isnothing(numeric)
+        return min(numeric, limit)
+    end
+    value = try
+        evaluate_expression(text, netlist.workspace)
+    catch problem
+        if !isa(problem, Union{ArgumentError, DimensionMismatch, MethodError, DomainError})
+            rethrow()
+        end
+        nothing
+    end
+    if !isa(value, Real) || isnan(value) || value <= 0
+        push!(warnings, "MaxStep 식을 양의 초 단위 수치로 읽지 못해 기존 상한을 사용함")
+        return limit
+    end
+    return min(value, limit)
+end
+
 const INPUT_FILTER_SHARE = 1e-6
 
 # 신호를 받고 모드가 없는 원천에 입력 필터를 넣는다.
@@ -143,7 +169,7 @@ function run_example(folder; relative_tolerance=nothing, absolute_tolerance=noth
     builder = build_case(netlist, reference.names, reference.values[1, :]; inline_signals,
         fixed_inputs=netlist.model in FIXED_INPUT_EXAMPLES,
         first_motions=netlist.model in FIRST_MOTION_EXAMPLES)
-    maximum_step = min(something(tryparse(Float64, netlist.settings["MaxStep"]), Inf), get(MAXIMUM_STEPS_S, netlist.model, Inf))
+    maximum_step = example_maximum_step(netlist, builder.warnings)
     case = case_dictionary(builder; t_end=reference.times[end] - reference.times[1], n_steps=length(reference.times) - 1,
         relative_tolerance, absolute_tolerance, maximum_step)
     if any(block -> startswith(get(block.parameters, "DoDC", "off"), "on"), values(netlist.blocks))

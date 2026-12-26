@@ -200,17 +200,48 @@ function prepare_simulation(system)
     return rhs, x
 end
 
+# 표본 시각과 출력 기록이 겹치면 표본 유지 블록은 새 값을 기록할 수 있다.
+# 사건 함수는 변경 전 값을 써야 하므로 기록이 끝나면 임시 출력만 되돌린다.
 function record_dense_sample!(recorded, rhs, state, t, record_index)
-    # 보간 상태로 출력을 계산해도 다음 걸음의 풀이에 쓰는 내부 상태는 유지한다.
+    previous = nothing
     for internal_state in rhs.internal_states
         save_recording_state!(internal_state)
     end
     try
         evaluate_all_outputs!(rhs, state, t)
+        for i in eachindex(rhs.internal_states)
+            mode = rhs.internal_states[i]
+            if !isa(mode, DiscreteStateSpaceMode)
+                continue
+            end
+            block = rhs.system.blocks[i]::DiscreteStateSpace
+            if !block.record_current_sample
+                continue
+            end
+            next_s = (mode.sample + 1) * block.sample_time_s
+            if abs(t - next_s) > 8 * eps(max(t, next_s))
+                continue
+            end
+            if isnothing(previous)
+                previous = Tuple{DiscreteStateSpaceMode, Vector{Float64}}[]
+            end
+            # 같은 시각의 입력을 한꺼번에 읽는다. 실제 표본 번호나 다음 상태는 바꾸지 않는다.
+            inputs!(rhs.input_sources, rhs.y, rhs.u, i)
+            push!(previous, (mode, mode.held))
+            mode.held = block.D * rhs.u[i]
+        end
+        if !isnothing(previous)
+            evaluate_all_outputs!(rhs, state, t)
+        end
         for i in eachindex(rhs.system.blocks)
             recorded[rhs.system.names[i]][:, record_index] = rhs.y[i]
         end
     finally
+        if !isnothing(previous)
+            for (mode, values) in previous
+                mode.held = values
+            end
+        end
         for internal_state in rhs.internal_states
             restore_recording_state!(internal_state)
         end

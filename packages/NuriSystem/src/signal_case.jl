@@ -119,7 +119,8 @@ function discrete_state_space_from_params(params)
         A, B, C = zeros(0, 0), zeros(0, size(D, 2)), zeros(size(D, 1), 0)
     end
     return DiscreteStateSpace(A, B, C, D; sample_time_s=required(params, "sample_time"),
-        x0=Float64.(get(params, "x0", zeros(size(A, 1)))))
+        x0=Float64.(get(params, "x0", zeros(size(A, 1)))),
+        record_current_sample=get(params, "record_current_sample", false))
 end
 
 function bounded_signal_from_params(block_type, params)

@@ -174,7 +174,8 @@ end
 const PARAMETER_ALIASES = Dict("environment_spec" => "pressure_spec", "p0" => "p_I", "T0" => "T_I", "p_init" => "p_I",
     "T_init" => "T_I", "p_I" => "p_init", "T_I" => "T_init", "breakaway_coefficient" => "brkwy_coef",
     "coulomb_coefficient" => "Col_coef", "viscous_coefficient" => "visc_coef", "normal_force" => "N_constant",
-    "restitution" => "coeff_rest", "force_tolerance" => "f_tol", "mdot0" => "mdot_init")
+    "restitution" => "coeff_rest", "force_tolerance" => "f_tol", "mdot0" => "mdot_init",
+    "Vdot" => "Vdotmax")
 
 # 기체 물성의 종류. Simscape는 이름이나 번호 (1, 2, 3)로 준다.
 function gas_model_name(parameters)
