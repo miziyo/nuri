@@ -10,6 +10,9 @@
 느린 예제: `VehicleWithDualClutchTransmission`은 혼자 돌릴 때 약 18분, `RegenerativeFrictionBrakingControl`은 6분에 3 ms쯤만 나아가서 풀지 못한다.
 `TorsenDifferential`은 허용 오차 1e-10이 필요하다.
 
+추가 제품이 없는 128개도 다시 풀었다. 맞던 117개는 모두 그대로 맞는다. 이미 다르던 `PEMFuelCellSystem`의 차이는 1.3e-4에서 2.2e-4로
+커졌다 (정답의 허용 오차는 1e-6). 사건 뒤의 모드를 고친 뒤의 값이고, 커진 까닭은 확인하지 않았다.
+
 ## 원인을 찾아 고친 것
 
 ### 풀이
