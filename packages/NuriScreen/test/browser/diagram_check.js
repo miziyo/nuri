@@ -89,6 +89,7 @@ async function main() {
     });
     await step('R로 돌리고, 끌어 옮기고, 되돌린다', async () => {
       await click(await center(source));
+      assert.ok(await page.evaluate(() => document.activeElement === window.nuri.diagramView.svg));
       await page.keyboard.press('r');
       await page.keyboard.press('r');
       await settled();

@@ -273,6 +273,66 @@ async function main() {
       await page.waitForFunction(() => window.nuri.model.features.at(-1).id === 'hole1');
       await volume(block - 8 * 20 + boss - Math.PI * 16 * 20);
     });
+    await step('자판으로 연 작업 질문은 그만두기에서 시작하고 취소하면 원래 조작으로 돌아간다', async () => {
+      const before = await page.evaluate(() => window.nuri.model.read.revision);
+      const focused = (node) => node.evaluate((element) => element === document.activeElement);
+      const remove = model.getByLabel('작업 sketch2 지우기');
+      const toggle = model.getByLabel('작업 sketch2 켜기');
+      for (const [trigger, key, exit] of [[remove, 'Enter', 'Escape'], [toggle, 'Space', 'Enter']]) {
+        await trigger.focus();
+        await page.keyboard.press(key);
+        const question = model.getByRole('alertdialog', { name: /sketch2/ });
+        const cancel = question.getByRole('button', { name: '그만두기' });
+        assert.equal(await focused(cancel), true);
+        assert.ok(await question.evaluate((node) => document.getElementById(node.getAttribute('aria-describedby'))?.textContent.includes('extrude2')));
+        // 같은 파일을 다시 그리면 원래 목록의 단추는 이미 사라져 있다.
+        await page.evaluate(() => window.nuri.tell('model'));
+        assert.equal(await focused(cancel), true);
+        if (exit === 'Escape') {
+          await page.keyboard.press('Shift+Tab');
+          assert.equal(await focused(question.getByRole('button', { name: '이것만 지우기' })), true);
+        }
+        await page.keyboard.press(exit);
+        assert.equal(await question.count(), 0);
+        assert.equal(await focused(trigger), true);
+        assert.equal(await history.locator('.feature.affected').count(), 0);
+        assert.equal(await toggle.isChecked(), true);
+        assert.equal(await page.evaluate(() => window.nuri.model.read.revision), before);
+      }
+    });
+    await step('내용이 같은 다른 파일을 여는 동안에도 이전 질문으로 작업을 지울 수 없다', async () => {
+      const original = path.join(project, 'part.toml');
+      const copy = path.join(project, 'copy.toml');
+      const before = fs.readFileSync(original, 'utf8');
+      fs.copyFileSync(original, copy);
+      const requested = [];
+      const track = (request) => {
+        if (request.url().endsWith('/api/feature_remove')) requested.push(request.postDataJSON().path);
+      };
+      page.on('request', track);
+      const remove = model.getByLabel('작업 sketch2 지우기');
+      const question = model.getByRole('alertdialog');
+      const together = question.getByRole('button', { name: '함께 지우기' });
+      await remove.press('Enter');
+      await together.evaluate(async (oldButton) => {
+        const loading = window.nuri.open('copy.toml');
+        oldButton.click(); // 파일 이름은 이미 바뀌었고 아직 앞 모델의 단추가 남아 있다.
+        await loading;
+      });
+      await page.waitForFunction(() => window.nuri.model.path === 'copy.toml' && window.nuri.model.read);
+      assert.equal(await question.count(), 0);
+      await remove.press('Enter');
+      await together.evaluate(async (oldButton) => {
+        await window.nuri.open('part.toml');
+        oldButton.click(); // 화면에서 사라진 단추의 응답도 무효다.
+      });
+      await page.waitForFunction(() => window.nuri.model.path === 'part.toml' && window.nuri.model.read);
+      page.off('request', track);
+      assert.deepEqual(requested, []);
+      assert.equal(await question.count(), 0);
+      assert.equal(fs.readFileSync(original, 'utf8'), before);
+      assert.equal(fs.readFileSync(copy, 'utf8'), before);
+    });
     await step('가운데 작업을 지우면 기대는 작업을 먼저 보이고, 한 번에 되돌린다', async () => {
       const before = await page.evaluate(() => window.nuri.model.read.text);
       await model.getByLabel('작업 sketch2 지우기').click();

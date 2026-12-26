@@ -39,8 +39,9 @@ export function show(body, app) {
   const undo = button('되돌리기', () => model.undo(), { title: 'Ctrl+Z' });
   const redo = button('다시 하기', () => model.redo(), { title: 'Ctrl+Y' });
   const build = button('다시 만들기', () => model.build());
-  const removeLast = button('마지막 작업 지우기', () => model.features.length && askThenRemove(model.features.at(-1).id));
-  const question = make('div', { className: 'card question', role: 'alertdialog', hidden: true });
+  const removeLast = button('마지막 작업 지우기', () => model.features.length && askThenRemove(model.features.at(-1).id, removeLast));
+  const question = make('div', { className: 'card question', role: 'alertdialog', hidden: true,
+    'aria-labelledby': 'model-question-title', 'aria-describedby': 'model-question-users' });
 
   // 그려 둔 스케치로 3D를 만든다. 고른 스케치, 없으면 아직 쓰지 않은 마지막 스케치를 쓴다.
   function makeSolid(type) {
@@ -107,37 +108,66 @@ export function show(body, app) {
     return `${id} (${TYPE_TEXTS[feature?.type] ?? feature?.type})`;
   };
   const usersOf = (id) => model.read?.features?.find((entry) => entry.id === id)?.used_by ?? [];
-  let affected = []; // 물어보는 동안 표시할 작업
-  let askedRevision;
+  let pending = null;
+  const current = (request) => request.path === app.target && request.path === model.path && request.revision === model.read?.revision;
+
+  // 목록은 다시 그릴 때마다 새 단추가 된다. 작업 이름과 조작이 모두 같은 단추를 찾는다.
+  function restoreFocus(trigger) {
+    if (trigger === removeLast) return removeLast.focus();
+    const label = trigger.getAttribute('aria-label');
+    const replacement = [...features.querySelectorAll('[aria-label]')].find((node) => node.getAttribute('aria-label') === label);
+    replacement?.focus();
+  }
+
+  function dismiss() {
+    pending = null;
+    question.hidden = true;
+    question.replaceChildren();
+  }
+
+  function finish(request, action) {
+    // 파일을 읽는 중이거나 다른 질문으로 바뀐 뒤에는 이전 단추의 응답을 쓰지 않는다.
+    if (request !== pending) return;
+    dismiss();
+    drawFeatures();
+    if (!current(request)) return;
+    if (action) action();
+    else restoreFocus(request.trigger);
+  }
+
+  question.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !pending) return;
+    event.preventDefault();
+    event.stopPropagation();
+    finish(pending);
+  });
 
   // 기대는 작업이 있으면 무엇이 함께 영향을 받는지 먼저 보인다. act(withUsers)가 실제로 한다.
-  function ask(text, users, together, alone, act) {
+  function ask(trigger, text, users, together, alone, act) {
+    if (!trigger.isConnected || !model.read || model.path !== app.target) return;
     if (!users.length) return act(false);
-    const answer = (withUsers) => () => { closeQuestion(); act(withUsers); };
-    affected = users;
-    askedRevision = model.read.revision;
-    question.replaceChildren(make('p', {}, text), make('ul', { className: 'list' }, ...users.map((id) => make('li', {}, `· ${textOf(id)}`))),
-      make('div', { className: 'row' }, button(together, answer(true), { className: 'main' }), button(alone, answer(false)), button('그만두기', closeQuestion)));
+    const request = { path: model.path, revision: model.read.revision, trigger, users };
+    pending = request;
+    const answer = (withUsers) => () => finish(request, () => act(withUsers));
+    const cancel = button('그만두기', () => finish(request));
+    question.replaceChildren(make('p', { id: 'model-question-title' }, text),
+      make('ul', { id: 'model-question-users', className: 'list' }, ...users.map((id) => make('li', {}, `· ${textOf(id)}`))),
+      make('div', { className: 'row' }, button(together, answer(true), { className: 'main' }), button(alone, answer(false)), cancel));
     question.hidden = false;
     drawFeatures();
     question.scrollIntoView({ block: 'nearest' });
+    cancel.focus();
   }
 
-  function closeQuestion() {
-    affected = [];
-    question.hidden = true;
-    drawFeatures();
+  function askThenRemove(id, trigger) {
+    ask(trigger, `${textOf(id)}을(를) 지우면 이 작업도 만들 수 없습니다.`, usersOf(id), '함께 지우기', '이것만 지우기', (withUsers) => model.removeFeature(id, withUsers));
   }
 
-  function askThenRemove(id) {
-    ask(`${textOf(id)}을(를) 지우면 이 작업도 만들 수 없습니다.`, usersOf(id), '함께 지우기', '이것만 지우기', (withUsers) => model.removeFeature(id, withUsers));
-  }
-
-  function askThenSwitch(id, off) {
+  function askThenSwitch(id, off, trigger) {
     const states = new Map((model.read.features ?? []).map((entry) => [entry.id, entry.state]));
     const users = usersOf(id).filter((user) => (states.get(user) === 'off') !== off);
-    if (off) ask(`${textOf(id)}을(를) 끄면 이 작업도 만들 수 없습니다.`, users, '함께 끄기', '이것만 끄기', (withUsers) => model.switchFeature(id, true, withUsers));
-    else ask(`${textOf(id)}에 기대는 작업도 꺼져 있습니다.`, users, '함께 켜기', '이것만 켜기', (withUsers) => model.switchFeature(id, false, withUsers));
+    if (off) ask(trigger, `${textOf(id)}을(를) 끄면 이 작업도 만들 수 없습니다.`, users, '함께 끄기', '이것만 끄기', (withUsers) => model.switchFeature(id, true, withUsers));
+    else ask(trigger, `${textOf(id)}에 기대는 작업도 꺼져 있습니다.`, users, '함께 켜기', '이것만 켜기', (withUsers) => model.switchFeature(id, false, withUsers));
   }
 
   // 고른 작업에 할 수 있는 일
@@ -151,19 +181,20 @@ export function show(body, app) {
   }
 
   function drawFeatures() {
+    if (pending && !current(pending)) dismiss();
     const wrong = model.problem?.where?.match(/^feature\.([^.]+)/)?.[1];
     const states = new Map((model.read?.features ?? []).map((entry) => [entry.id, entry.state]));
     features.replaceChildren(...model.features.map((feature, index) => {
       const { id } = feature, isChosen = model.feature?.id === id && !model.feature.isNew, state = states.get(id) ?? 'on';
       const isOn = make('input', { type: 'checkbox', checked: !feature.off, 'aria-label': `작업 ${id} 켜기`, title: '끄면 형상에서 빠지고 파일에는 남습니다.' });
-      isOn.addEventListener('change', () => { const off = !isOn.checked; isOn.checked = !off; askThenSwitch(id, off); });
+      isOn.addEventListener('change', () => { const off = !isOn.checked; isOn.checked = !off; askThenSwitch(id, off, isOn); });
       const kind = feature.operation === 'cut' ? `${TYPE_TEXTS[feature.type]} 파내기` : TYPE_TEXTS[feature.type] ?? String(feature.type);
-      return make('li', { className: `feature ${state}${affected.includes(id) ? ' affected' : ''}` },
+      return make('li', { className: `feature ${state}${pending?.users.includes(id) ? ' affected' : ''}` },
         make('div', { className: 'row tight' }, isOn,
           make('button', { type: 'button', className: 'grow', 'data-feature': id, 'aria-pressed': String(isChosen), title: feature.type === 'sketch' ? '두 번 누르면 스케치를 고칩니다.' : '', onclick: (event) => (event.detail === 2 && feature.type === 'sketch' ? model.editSketch(id) : model.chooseFeature(id)) },
             make('span', { className: id === wrong ? 'name warning' : 'name' }, `${index + 1}. ${id}${id === wrong ? ' (문제)' : ''}`),
             make('span', { className: 'weak' }, kind)),
-          button('×', () => askThenRemove(id), { title: '지우기', 'aria-label': `작업 ${id} 지우기` })),
+          button('×', (event) => askThenRemove(id, event.currentTarget), { title: '지우기', 'aria-label': `작업 ${id} 지우기` })),
         isChosen ? featureActions(feature, index) : null);
     }));
     removeLast.hidden = !model.features.length;
@@ -193,8 +224,7 @@ export function show(body, app) {
   // 치수 칸을 고른 동안에는 치수 칸을 다시 만들지 않는다. 고른 자리나 적던 글을 잃기 때문이다.
   let isWaiting = false;
   function draw() {
-    if (!question.hidden && model.read?.revision !== askedRevision) closeQuestion(); // 그 사이에 파일이 바뀌었다.
-    if (!model.path) return;
+    if (!model.path) return dismiss();
     drawState();
     drawFeatures();
     drawActions();

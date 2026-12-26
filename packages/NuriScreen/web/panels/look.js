@@ -6,6 +6,23 @@ const AREA_TEXTS = { left: '왼쪽', right: '오른쪽', top: '위', bottom: '�
 const group = (title, ...children) => make('div', { className: 'group' }, make('h3', {}, title), ...children);
 const button = (text, onclick, settings = {}) => make('button', { type: 'button', textContent: text, onclick, ...settings });
 
+// 키보드로 열었을 때도 취소에 먼저 초점을 둔다. Esc와 취소는 저장 파일을 건드리지 않는다.
+function confirmPreset(question, action) {
+  return new Promise((resolve) => {
+    const dialog = make('dialog', { className: 'preset-question', 'aria-labelledby': 'preset-question-title' },
+      make('h3', { id: 'preset-question-title' }, question),
+      make('div', { className: 'row' },
+        button('취소', () => dialog.close(), { autofocus: true }),
+        button(action, () => dialog.close('apply'), { className: 'main' })));
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      resolve(dialog.returnValue === 'apply');
+    }, { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+
 export function show(body, app) {
   const presets = make('div', { className: 'row' }), panels = make('div', { className: 'group' }), theme = make('div', { className: 'group' });
   const undo = button('되돌리기', () => app.editLook({ undo: true }));
@@ -14,21 +31,75 @@ export function show(body, app) {
   let cssShown = '';
   const save = make('form', { className: 'row', onsubmit: async (event) => {
     event.preventDefault();
-    if (name.value.trim() && await app.editLook({ save_as: name.value.trim() })) name.value = '';
+    const preset = name.value.trim();
+    if (!preset) return name.focus();
+    if (app.look.presets.own.includes(preset)) {
+      const overwrite = await confirmPreset('‘' + preset + '’을 지금 모양으로 바꿀까요?', '덮어쓰기');
+      if (!overwrite) return name.focus();
+    }
+    if (await app.editLook({ save_as: preset }) && name.value.trim() === preset) name.value = '';
   } }, name, make('button', { type: 'submit' }, '지금 모양 저장'));
-  body.append(
+  // 숫자 입력은 한 번에 저장한다. 편집 중 다른 곳에서 바뀐 항목까지 덮어쓰지 않는다.
+  const sizes = new Map();
+  const sizeFields = make('div', { className: 'size-fields' });
+  for (const area of ['left', 'right', 'top', 'bottom']) {
+    const title = AREA_TEXTS[area] + (area === 'left' || area === 'right' ? ' 너비' : ' 높이');
+    const input = make('input', { type: 'number', min: 60, max: 4000, step: 'any', required: true });
+    input.addEventListener('input', () => { input.dataset.edited = 'yes'; });
+    sizes.set(area, input);
+    sizeFields.append(make('label', {}, title + ' (px)', input));
+  }
+  const report = make('span', { role: 'status', className: 'weak' });
+  const apply = make('button', { type: 'submit' }, '크기 적용');
+  const form = make('form', { className: 'group' }, sizeFields, make('div', { className: 'row' }, apply, report));
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const areas = {};
+    for (const [area, input] of sizes) {
+      if (input.dataset.edited) areas[area] = { size: input.valueAsNumber };
+    }
+    if (!Object.keys(areas).length || apply.disabled) return;
+    apply.disabled = true;
+    const result = await app.editLook({ layout: { areas } });
+    apply.disabled = false;
+    const done = result && Object.entries(areas).every(([key, change]) => result.layout.areas[key].size === change.size);
+    report.textContent = done ? '크기를 저장했습니다.' : '크기를 저장하지 못했습니다.';
+    if (!done) return;
+    for (const [area, input] of sizes) {
+      if (input.valueAsNumber === areas[area]?.size) delete input.dataset.edited;
+    }
+  });
+  const jump = make('div', { className: 'jump' });
+  body.append(jump,
     group('모양', presets, make('div', { className: 'row' }, undo, button('처음 모양으로', () => app.editLook({ reset: true }))), save),
+    group('자리 크기', make('p', { className: 'weak' }, '좁은 창에서는 작업 영역을 남기고 자동으로 줄입니다.'), form),
     group('패널', make('p', { className: 'weak' }, '패널의 이름 줄을 끌어도 옮길 수 있습니다.'), panels),
     group('색과 글자', theme),
     group('CSS로 더 바꾸기', make('p', { className: 'weak' }, '화면이 이상해지면 주소 끝에 ?look=default를 붙여 여십시오.'), css,
       make('div', { className: 'row' }, button('적용', () => app.editLook({ css: css.value })))));
+
+  for (const heading of body.querySelectorAll(':scope > .group > h3')) {
+    heading.tabIndex = -1;
+    jump.append(button(heading.textContent.replace('로 더 바꾸기', ''), () => {
+      heading.focus({ preventScroll: true });
+      body.scrollTop += heading.getBoundingClientRect().top - body.getBoundingClientRect().top - 6;
+    }));
+  }
+  sizeFields.addEventListener('input', () => { report.textContent = ''; });
+
+  async function removePreset(preset) {
+    if (await confirmPreset('저장한 모양 ‘' + preset + '’을 지울까요?', '지우기')) {
+      await app.editLook({ remove_preset: preset });
+      name.focus();
+    }
+  }
 
   function drawPresets() {
     const { own, built_in: builtIn } = app.look.presets;
     presets.replaceChildren(
       ...builtIn.filter((preset) => !own.includes(preset)).map((preset) => button(preset, () => app.editLook({ use: preset }))),
       ...own.map((preset) => make('span', { className: 'row' }, button(preset, () => app.editLook({ use: preset })),
-        button('지우기', () => app.editLook({ remove_preset: preset }), { 'aria-label': `저장한 모양 ${preset} 지우기` }))));
+        button('지우기', () => removePreset(preset), { 'aria-label': `저장한 모양 ${preset} 지우기` }))));
     undo.disabled = !app.look.can_undo;
   }
 
@@ -67,6 +138,9 @@ export function show(body, app) {
   }
 
   app.on('look', () => {
+    for (const [area, input] of sizes) {
+      if (!input.dataset.edited) input.value = app.look.layout.areas[area].size;
+    }
     drawPresets();
     // 이 패널에서 글을 적는 동안에는 칸을 다시 만들지 않는다.
     if (!panels.contains(document.activeElement) || document.activeElement.type !== 'text') drawPanels();

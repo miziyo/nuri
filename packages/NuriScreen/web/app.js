@@ -3,6 +3,7 @@
 
 import { call, watch } from './operations.js';
 import { make } from './dom.js';
+import { icon } from './tool_icons.js';
 import { Layout } from './layout.js';
 import { ModelFile } from './model.js';
 import { AssemblyFile } from './assembly.js';
@@ -83,7 +84,9 @@ class App extends EventTarget {
       this.view.setShapes(parts, keepsView);
       this.marks = conditionMarks(this);
       this.closeDiagram();
-      this.showPanels(CASE_PANELS, !shape.is_model && !shape.is_assembly);
+      // 형상만 열었을 때는 해석을 고를 공간을 온전히 쓴다. 저장한 배치는 바꾸지 않는다.
+      this.showPanels(['conditions'], !shape.is_model && !shape.is_assembly);
+      this.showPanels(['settings', 'results', 'history'], Boolean(this.case.data));
       this.showTools();
       this.select(keepCamera ? this.sameFaces(before) : []);
       const notes = shape.shapes.map((mesh) => mesh.faces_note).filter(Boolean);
@@ -290,22 +293,54 @@ class App extends EventTarget {
 
   // ---- 위쪽 단추 ----
 
+  // 집중 보기는 잠깐 패널을 가리기만 한다. 저장한 배치와 되돌리기 기록에는 남기지 않는다.
+  setFocusView(enabled) {
+    this.layout.frame.classList.toggle('focus-view', enabled);
+    this.showTools();
+    byId('tools').querySelector('[data-tool="focus"]').focus();
+  }
+
+  async openPanel(name) {
+    const panel = this.look.layout.panels[name];
+    const opening = panel.hidden || this.layout.frame.classList.contains('focus-view');
+    this.layout.frame.classList.remove('focus-view');
+    if (panel.hidden || !opening) {
+      await this.editLook({ layout: { panels: { [name]: { hidden: !opening } } } });
+    } else this.showTools();
+    const target = this.layout.panels.get(name).element;
+    if (target.hidden) return;
+    target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: 'nearest' });
+  }
+
   showTools() {
     const { panels, view } = this.look.layout, tools = byId('tools');
-    const button = (text, onclick, pressed) => make('button', { type: 'button', textContent: text, onclick, 'aria-pressed': pressed });
-    const toggle = (text, name) => button(text, () => this.editLook({ layout: { view: { [name]: !view[name] } } }), String(view[name]));
+    const focused = this.layout.frame.classList.contains('focus-view');
+    const active = tools.contains(document.activeElement) ? document.activeElement.dataset.tool : null;
+    const button = (name, text, hint, onclick, pressed, drawing = name) => make('button', {
+      type: 'button', title: hint, 'data-tool': name, onclick, 'aria-pressed': pressed,
+    }, icon(drawing), make('span', {}, text));
+    const toggle = (text, name) => button(name, text, text + ' 표시 전환', () => this.editLook({ layout: { view: { [name]: !view[name] } } }), String(view[name]));
     const hidden = Object.entries(panels).filter(([name, panel]) => panel.hidden && name !== 'look' && !this.layout.absent.has(name));
     const views = this.diagram.data ? [
-      button('맞추기', () => this.diagramView.fit()), button('크게', () => this.diagramView.zoom(1.25)), button('작게', () => this.diagramView.zoom(0.8)),
-      make('span', { className: 'gap' }), button('되돌리기', () => this.diagram.undo()),
+      button('fit', '맞추기', '회로 전체 보기', () => this.diagramView.fit()),
+      button('larger', '크게', '회로 확대', () => this.diagramView.zoom(1.25)),
+      button('smaller', '작게', '회로 축소', () => this.diagramView.zoom(0.8)),
+      button('undo', '되돌리기', '마지막 회로 편집 취소', () => this.diagram.undo()),
     ] : [
-      button('맞추기', () => this.view.fit()),
-      ...[['비스듬히', 'corner'], ['앞', 'front'], ['오른쪽', 'right'], ['위', 'top']].map(([text, name]) => button(text, () => this.view.look(name))),
-      make('span', { className: 'gap' }), toggle('모서리', 'edges'), toggle('면 이름표', 'labels'),
+      button('fit', '맞추기', '전체 형상 맞추기 (0)', () => this.view.fit()),
+      ...[['비스듬히', 'corner'], ['앞', 'front'], ['오른쪽', 'right'], ['위', 'top']].map(([text, name]) =>
+        button(name, text, text === '비스듬히' ? '비스듬히 보기' : text + '에서 보기', () => this.view.look(name))),
+      toggle('모서리', 'edges'), toggle('면 이름표', 'labels'),
     ];
-    tools.replaceChildren(...views, make('span', { className: 'gap' }),
-      ...hidden.map(([name, panel]) => button(`${panel.title} 열기`, () => this.editLook({ layout: { panels: { [name]: { hidden: false } } } }))),
-      button('화면 바꾸기', () => this.editLook({ layout: { panels: { look: { hidden: !panels.look.hidden } } } }), String(!panels.look.hidden)));
+    tools.setAttribute('aria-label', this.diagram.data ? '회로 보기' : '3D 보기');
+    tools.replaceChildren(...views,
+      ...hidden.map(([name, panel]) => button(name, panel.title + ' 열기', panel.title + ' 패널 열기', () => this.openPanel(name), undefined, 'panel')),
+      button('focus', focused ? '패널 복원' : '집중 보기', focused ? '원래 배치로 돌아가기 (Esc)' : '작업 영역만 크게 보기',
+        () => this.setFocusView(!focused), String(focused), focused ? 'restore' : 'focus'),
+      button('look', '화면 바꾸기', '배치와 색, 글자 크기 설정', () => this.openPanel('look'), String(!panels.look.hidden && !focused)));
+    if (active) [...tools.children].find((item) => item.dataset.tool === active)?.focus({ preventScroll: true });
   }
 
   async start() {
@@ -319,6 +354,11 @@ class App extends EventTarget {
     this.guide = new ModelGuide(this); // 평면 고르기와 그려 둔 스케치
     this.message('왼쪽 목록에서 부품이나 1D 회로를 고르십시오.');
     this.layout = new Layout(byId('frame'), (layout) => this.editLook({ layout }));
+    window.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || this.sketch.isOpen || this.guide.isPicking) return;
+      if (event.target.closest?.('input, select, textarea, [contenteditable], dialog, [role="alertdialog"]')) return;
+      if (this.layout.frame.classList.contains('focus-view')) this.setFocusView(false);
+    });
     const look = await call('ui_read', { default: this.opensDefaultLook });
     await Promise.all(Object.keys(look.layout.panels).map(async (name) => {
       const panel = await import(`./panels/${name}.js`);
@@ -327,7 +367,8 @@ class App extends EventTarget {
     this.showLook(look);
     this.model.showPanels();
     this.assembly.showPanels();
-    this.showPanels(DIAGRAM_PANELS, false);
+    this.showPanels([...DIAGRAM_PANELS, ...CASE_PANELS, ...SHAPE_PANELS], false);
+    this.showTools();
     if (this.opensDefaultLook) {
       this.notice('처음 모양으로 열었습니다. 바꾼 모양은 그대로 남아 있습니다.', false,
         make('button', { type: 'button', textContent: '내 모양으로 열기', onclick: () => this.leaveDefaultLook() }),
