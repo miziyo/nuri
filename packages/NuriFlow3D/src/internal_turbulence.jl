@@ -274,7 +274,7 @@ function refresh_inlet!(simulation, number::Integer)
     opening = simulation.openings[number]
     if !is_slanted(opening.port)
         profile = turbulent_profile(simulation.nu, opening.port, inlet_speed(simulation, opening))
-        opening = port_opening(simulation.grid, simulation.region, simulation.cuts, opening.port; wall_profile=profile)
+        opening = port_opening(simulation.grid, simulation.region, simulation.cuts, opening.port, simulation.nu; wall_profile=profile)
         simulation.openings[number] = opening
     end
     simulation.turbulence.inlets[number] = inlet_turbulence(simulation, opening, simulation.turbulence)

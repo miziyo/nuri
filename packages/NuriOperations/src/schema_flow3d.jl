@@ -122,7 +122,7 @@ function internal_flow_keys()
             key("name", :string, "이름. 결과 이름의 앞에 붙는다"), faces_key(; required=true),
             choice("type", ["inflow", "pressure", "outflow"], "inflow: 유량을 정함, pressure와 outflow: 압력을 정함"; required=true),
             number("velocity", "m/s", "평균 속도"), number("flow_rate", "m³/s", "유량"),
-            choice("profile", ["auto", "developed", "uniform"], "유입 속도의 분포"; default="auto"),
+            choice("profile", ["auto", "developed", "steady_developed", "uniform"], "유입 속도의 분포"; default="auto"),
             number("swirl", "rad/s", "들어오는 유체가 면의 중심을 축으로 도는 각속도. 들어오는 쪽을 오른손 엄지로 가리킬 때 손가락이 감기는 쪽이 양수"),
             number("pressure", "Pa", "압력"; default=0.0),
             number("total_pressure", "Pa", "전압력 p + ρU²/2. 큰 통에서 유체가 들어오는 자리에 pressure 대신 쓴다"), signal, number("temperature", "K", "들어오는 유체의 온도 (온도를 풀 때)"),

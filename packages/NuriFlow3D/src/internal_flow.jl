@@ -9,7 +9,8 @@
 유체가 드나드는 면. 한 평면 위에 있어야 한다.
 
 - `velocity`: 평균 유입 속도 (m/s, 안으로 들어오는 쪽이 양수). `profile`은 `:uniform` (고른 속도),
-  `:developed` (긴 관을 지나 완전히 발달한 속도) 또는 점 x (m)에서 속도의 모양을 주는 함수다. 함수의 값은 비율만 쓴다.
+  `:developed` (긴 관을 지나 완전히 발달한 속도. 유량이 변하면 모양도 `ChangingProfile`로 변한다. 비스듬한 면과 난류에서는 변하지 않는다),
+  `:steady_developed` (유량이 변해도 모양이 그대로인 발달한 속도) 또는 점 x (m)에서 속도의 모양을 주는 함수다. 함수의 값은 비율만 쓴다.
 - `pressure`: 면의 압력 p/ρ (m²/s²). 유량은 풀이가 정한다. 둘 가운데 하나만 준다.
 - `is_total_pressure`: `pressure`가 전압력 p + U²/2인지. 큰 통에서 유체가 들어오는 자리다. 유체가 나가면 정압이다.
 - `swirl_rad_s`: 들어오는 유체가 면의 중심을 축으로 도는 각속도 (rad/s). 들어오는 쪽을 오른손 엄지로 가리킬 때 손가락이 감기는 쪽이 양수다.
@@ -49,8 +50,8 @@ function FlowPort(name::AbstractString, catalog::FaceCatalog, selection; velocit
     if swirl_rad_s != 0 && (velocity === nothing || !is_steady_signal(time_factor))
         throw(ArgumentError("port $(repr(name)): swirl needs an inflow that does not change with time"))
     end
-    if profile isa Symbol && profile ∉ (:uniform, :developed)
-        throw(ArgumentError("port $(repr(name)): profile must be uniform or developed, got $(repr(profile))"))
+    if profile isa Symbol && profile ∉ INFLOW_PROFILES
+        throw(ArgumentError("port $(repr(name)): profile must be uniform, developed or steady_developed, got $(repr(profile))"))
     end
     numbers = NuriGeometry.face_numbers(catalog, selection)
     first_face = catalog.faces[numbers[1]]
@@ -667,6 +668,7 @@ abstract type FlowOpening end
 영역 경계에 놓인 포트의 면들. `faces`는 면 번호, `inner_faces`는 유체 쪽 바로 옆 면의 `WallCuts.faces` 안 위치,
 `velocities`는 유입 속도 (축의 양의 방향이 양수, m/s; 압력 포트는 빈 목록)다.
 `boundary_pressure`는 영역 경계에 주는 압력 (m²/s²)이다. 포트 면의 평균 압력이 `port.pressure`가 되게 풀이가 고친다.
+`changing_profile`은 유량이 변할 때 함께 변하는 유입 속도의 모양이다. 모양이 그대로이면 `nothing`이다.
 """
 mutable struct PortOpening <: FlowOpening
     port::FlowPort
@@ -674,6 +676,7 @@ mutable struct PortOpening <: FlowOpening
     inner_faces::Vector{Int}
     velocities::Vector{Float64}
     boundary_pressure::Float64
+    changing_profile::Union{Nothing, ChangingProfile}
 end
 
 # 내부 유동 풀이: 균일 격자 (`InternalFlowSimulation`)와 옥트리 (`InternalOctreeSimulation`)
@@ -821,7 +824,7 @@ function InternalFlowSimulation(region::FluidRegion, h::Real; nu::Real, density:
             opening, cuts = slanted_opening(grid, region, cuts, port; wall_profile=shape_of(port))
             push!(openings, opening)
         else
-            push!(openings, port_opening(grid, region, cuts, port; wall_profile=shape_of(port)))
+            push!(openings, port_opening(grid, region, cuts, port, nu; wall_profile=shape_of(port)))
         end
     end
     u = fill_wall_velocity!(vector_field(grid), grid, region, cuts)
@@ -909,7 +912,7 @@ function check_port_paths(grid::StaggeredGrid, region::FluidRegion)
     return nothing
 end
 
-function port_opening(grid::StaggeredGrid, region::FluidRegion, cuts::WallCuts, port::FlowPort; wall_profile=nothing)
+function port_opening(grid::StaggeredGrid, region::FluidRegion, cuts::WallCuts, port::FlowPort, nu::Real; wall_profile=nothing)
     axis = port.axis
     face_index = port.side < 0 ? 2 : grid.dims[axis] + 2
     inner_shift = port.side < 0 ? unit_offset(axis) : -unit_offset(axis)
@@ -928,37 +931,41 @@ function port_opening(grid::StaggeredGrid, region::FluidRegion, cuts::WallCuts, 
         throw(ArgumentError("port $(repr(port.name)) is covered by only $(length(faces)) cells; use a smaller cell size"))
     end
     velocities = Float64[]
+    changing = nothing
     if is_inflow(port)
+        open_area = [cuts.aperture[face, axis] * grid.h^2 for face in faces]
         weights = if port.profile == :uniform
             ones(length(faces))
         elseif !isa(port.profile, Symbol)
             [port.profile(face_center(grid, face, axis)) for face in faces]
         elseif wall_profile === nothing
-            developed_profile(cuts, axis, inner_faces, faces) do face, other, side
+            stiffness = section_stiffness(cuts, axis, inner_faces, faces) do face, other, side
                 neighbor = face + side * unit_offset(other)
                 any(plane -> plane.axis == other && plane.side == side && neighbor[other] == ghost_cell_index(grid, other, side < 0 ? :lower : :upper),
                     region.symmetry)
             end
+            shape = stiffness \ ones(length(faces))
+            changing = changing_profile(port, shape, stiffness ./ grid.h^2, open_area, nu)
+            shape
         else
             # 중심이 벽 속에 있는 면은 열린 부분의 가운데를 거리로 쓴다.
             [wall_profile(max(cuts.distance[face, axis], cuts.aperture[face, axis] * grid.h / 4)) for face in faces]
         end
-        open_area = [cuts.aperture[face, axis] * grid.h^2 for face in faces]
         # 격자에서 센 유량이 (평균 속도) × (면의 실제 넓이)와 정확히 같게 맞춘다.
         scale = port.velocity * port.area_m2 / sum(weights .* open_area)
         velocities = -port.side * scale .* weights
     end
-    return PortOpening(port, faces, inner_faces, velocities, is_inflow(port) ? 0.0 : port.pressure * port.time_factor(0.0))
+    return PortOpening(port, faces, inner_faces, velocities, is_inflow(port) ? 0.0 : port.pressure * port.time_factor(0.0), changing)
 end
 
 """
-    developed_profile(meets_symmetry, cuts, axis, inner_faces, faces) -> Vector{Float64}
+    section_stiffness(meets_symmetry, cuts, axis, inner_faces, faces) -> SparseMatrixCSC
 
-단면 위에서 완전히 발달한 속도의 모양: ∇²w = −1, 벽에서 w = 0, 대칭면에서 ∂w/∂n = 0. 단면이 어떤 모양이어도 된다.
+단면 위의 −h²∇² (벽에서 w = 0, 대칭면에서 ∂w/∂n = 0). 답이 1인 풀이가 완전히 발달한 속도의 모양이다. 단면이 어떤 모양이어도 된다.
 `meets_symmetry(face, other, side)`는 면의 `other`축 `side` 쪽이 대칭면인지다.
 벽 마찰은 풀이와 같은 계수를 쓴다.
 """
-function developed_profile(meets_symmetry, cuts, axis::Integer, inner_faces, faces)
+function section_stiffness(meets_symmetry, cuts, axis::Integer, inner_faces, faces)
     number_of = Dict(face => number for (number, face) in enumerate(faces))
     rows, columns, entries = Int[], Int[], Float64[]
     for (number, face) in enumerate(faces)
@@ -981,7 +988,7 @@ function developed_profile(meets_symmetry, cuts, axis::Integer, inner_faces, fac
         end
         push!(rows, number); push!(columns, number); push!(entries, diagonal)
     end
-    return sparse(rows, columns, entries) \ ones(length(faces))
+    return sparse(rows, columns, entries, length(faces), length(faces))
 end
 
 # 포트 바깥 유령 칸. 접선 속도는 유입면에서 0, 압력 포트에서 안쪽 값과 같다. 법선 속도는 바깥으로 그대로 잇는다.
@@ -1159,9 +1166,8 @@ end
 
 # 유입 면의 속도를 시각 `time`의 값으로 정한다.
 function set_inflow!(u, opening::PortOpening, time::Real)
-    factor = opening.port.time_factor(time)
-    for (face, velocity) in zip(opening.faces, opening.velocities)
-        u[face, opening.port.axis] = factor * velocity
+    for (face, velocity) in zip(opening.faces, inflow_velocities(opening, time))
+        u[face, opening.port.axis] = velocity
     end
     return u
 end

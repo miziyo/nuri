@@ -156,7 +156,8 @@ max_pressure_drop = 1.0"""
         @test amount("max_pressure_drop_time") ≈ 1.0
         @test friction_pa + inertia_pa < amount("max_pressure_drop") < 2 * friction_pa + 4 / 3 * inertia_pa
         @test amount("max_speed_time") >= 1.0
-        @test 1.7e-3 < amount("max_speed") < 2.05e-3
+        # 유량이 빨리 늘면 가운데는 평균의 두 배 (2.0e-3)까지 빨라지지 못한다. 둥근 관의 정확한 답은 1.685e-3 m/s다 (반지름 방향 식을 칸 1000개로 풂).
+        @test amount("max_speed") ≈ 1.685e-3 rtol = 0.01
         @test Dict(check["name"] => check["status"] for check in result["checks"]) == Dict("laminar_flow" => "ok", "flow_start" => "ok", "flow_convergence" => "ok", "flow_balance" => "ok")
         @test result["judgement"]["verdict"] == "ok"
         @test occursin("1.0초에 가장 크고", result["judgement"]["reasons"][1])

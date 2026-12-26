@@ -8,7 +8,7 @@
 포트의 칸 면. `faces`는 면 번호, `sides`는 유체에서 바깥으로 가는 방향 (+1 또는 −1), `cells`는 유체 쪽 칸,
 `velocities`는 유입 속도 (축의 양의 방향이 양수)다. `inner_faces`는 이웃 값을 빌려 읽는 면이다: 축에 수직인 포트는
 영역 경계에 있으므로 바로 안쪽 면, 비스듬한 포트는 자기 자신이다. `section_weights`는 포트 면의 평균 압력을 읽는 무게다.
-`ghosts`는 비스듬한 포트의 바깥 면이다. 유입이면 `ghost_velocities`를, 압력 포트면 안쪽 면 `donors`의 값을 쓴다.
+`changing_profile`은 `PortOpening`과 같다. `ghosts`는 비스듬한 포트의 바깥 면이다. 유입이면 `ghost_velocities`를, 압력 포트면 안쪽 면 `donors`의 값을 쓴다.
 """
 mutable struct OctreeOpening <: FlowOpening
     port::FlowPort
@@ -23,6 +23,7 @@ mutable struct OctreeOpening <: FlowOpening
     ghosts::Vector{Int}
     ghost_velocities::Vector{Float64}
     donors::Vector{Int}
+    changing_profile::Union{Nothing, ChangingProfile}
 end
 
 """
@@ -81,7 +82,7 @@ function InternalOctreeSimulation(region::FluidRegion, tree::Octree; nu::Real, d
     grid = InternalOctreeGrid(tree, region; previous=previous)
     check_port_paths(grid, region)
     openings = [is_slanted(port) ? octree_slanted_opening(grid, region, port, region.slanted_reach_m[number] / WALL_REACH_CELLS) :
-                octree_opening(grid, region, port) for (number, port) in enumerate(region.ports)]
+                octree_opening(grid, region, port, nu) for (number, port) in enumerate(region.ports)]
     port_faces = Set(face for opening in openings for face in opening.faces)
     is_boundary(f) = grid.lower_cells[f] == 0 || grid.upper_cells[f] == 0
     # 포트가 아닌 영역 경계의 면은 막는다.
@@ -130,7 +131,7 @@ function InternalOctreeSimulation(region::FluidRegion, tree::Octree; nu::Real, d
     return simulation
 end
 
-function octree_opening(grid::InternalOctreeGrid, region::FluidRegion, port::FlowPort)
+function octree_opening(grid::InternalOctreeGrid, region::FluidRegion, port::FlowPort, nu::Real)
     axis = port.axis
     faces, inner_faces, cells = Int[], Int[], Int[]
     for (f, (level, cell, d)) in enumerate(grid.faces)
@@ -159,13 +160,16 @@ function octree_opening(grid::InternalOctreeGrid, region::FluidRegion, port::Flo
     level = levels[1]
     h = level_grid(grid, level).h
     velocities = Float64[]
+    changing = nothing
     if is_inflow(port)
         weights = ones(length(faces))
-        if port.profile == :developed
+        if port.profile in DEVELOPED_PROFILES
             list(values) = ntuple(d -> d == axis ? values : eltype(values)[], 3)
             cuts = (friction=list(grid.friction[inner_faces]), open_neighbors=list(grid.open_neighbors[inner_faces]),
                     diffusion_scale=list(grid.diffusion_scale[inner_faces]))
-            weights = developed_profile((face, other, side) -> false, cuts, axis, eachindex(faces), [grid.faces[f][2] for f in faces])
+            stiffness = section_stiffness((face, other, side) -> false, cuts, axis, eachindex(faces), [grid.faces[f][2] for f in faces])
+            weights = stiffness \ ones(length(faces))
+            changing = changing_profile(port, weights, stiffness ./ h^2, grid.aperture[faces] .* h^2, nu)
         end
         if !isa(port.profile, Symbol)
             weights = [port.profile(face_center(level_grid(grid, level), grid.faces[f][2], axis)) for f in faces]
@@ -174,7 +178,7 @@ function octree_opening(grid::InternalOctreeGrid, region::FluidRegion, port::Flo
         velocities = -port.side * scale .* weights
     end
     return OctreeOpening(port, h, faces, fill(port.side, length(faces)), inner_faces, cells, velocities, section_weights(grid, port, level, faces),
-                         is_inflow(port) ? 0.0 : port.pressure * port.time_factor(0.0), Int[], Float64[], Int[])
+                         is_inflow(port) ? 0.0 : port.pressure * port.time_factor(0.0), Int[], Float64[], Int[], changing)
 end
 
 # 비스듬한 포트를 잇는 길이를 포트가 놓인 칸 크기에 맞춘 영역. 크기가 다른 칸도 같은 곳까지 잇는다.
@@ -277,7 +281,7 @@ function octree_slanted_opening(grid::InternalOctreeGrid, region::FluidRegion, p
     end
     weights = plane_weights(port, h, (number => (center_of(number), volumes[number]) for number in eachindex(grid.cells) if grid.active_cells[number]))
     return OctreeOpening(port, h, faces, sides, faces, cells, velocities, weights, is_inflow(port) ? 0.0 : port.pressure * port.time_factor(0.0),
-                         ghosts, ghost_velocities, donors)
+                         ghosts, ghost_velocities, donors, nothing)
 end
 
 # 비스듬한 압력 포트의 바깥 면에 안쪽 면의 값을 넣고, 보간한 값을 다시 채운다.
@@ -422,7 +426,7 @@ end
 function set_inflow!(u, opening::OctreeOpening, time::Real)
     if is_inflow(opening.port)
         factor = opening.port.time_factor(time)
-        u[opening.faces] .= factor .* opening.velocities
+        u[opening.faces] .= inflow_velocities(opening, time)
         u[opening.ghosts] .= factor .* opening.ghost_velocities
     end
     return u
