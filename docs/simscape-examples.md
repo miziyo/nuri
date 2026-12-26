@@ -197,21 +197,18 @@
 
 | 상태 | 수 | 예제 |
 |---|---|---|
-| 맞음 (1e-4) | 41 | 마지막 소스로 다시 푼 것은 일부다. 병합 전에 모두 다시 풀어야 한다 |
+| 맞음 (1e-4) | 44 | 마지막 소스로 다시 푼 것은 일부다. 병합 전에 모두 다시 풀어야 한다 |
 | 다시 확인할 것 | 2 | `TwoSpeedTransmission`, `VariableRatioGear`. 고친 뒤 맞은 것으로 적어 두었지만 결과 파일이 없다 |
-| 풀리지만 다름 | 4 | 아래 표 |
-| 변환되지만 못 풂 | 5 | 아래 표 |
+| 풀리지만 다름 | 2 | 아래 표 |
+| 변환되지만 못 풂 | 4 | 아래 표 |
 | 변환하지 못함 | 24 | 아래 표 |
 
 | 풀리지만 다르거나 못 푸는 예제 | 지금 아는 것 |
 |---|---|
-| `TorsenDifferential` | 1.1e-2. 허용 오차를 1e-10으로 줄이면 한 점 (t = 13.0 s)만 2.4e-4다. `compare.jl`에 1e-10을 넣었다. 다시 푸는 중 |
-| `VehicleWithDualClutchTransmission` | 7.4e-3. 현가장치의 표를 옮기게 고쳤다. 400 s 안에 끝나지 않아 한도를 1,200 s로 늘려 다시 푸는 중 |
 | `PistonEngineTestbed` | 1.95e-4. 8기통의 속도만 다르다. 정답 자체의 오차가 6e-5쯤이다 |
 | `VehicleFourWheelDriveTestbed` | 0.25. 노면을 정하는 마스크의 초기화 코드가 자료에 없다 |
-| `RavigneauxFourSpeedTransmission` | 정상 상태를 못 찾았다. 계속 도는 각도를 뺀 뒤 (`steady_start.jl`) 다시 푸는 중 |
-| `TransmissionFaultDetection`, `FixedCaliperDiskBrake` | 시작에서 "inconsistent dependent states"로 멈춘다. 둘 다 정상 상태에서 시작한다. `find_steady_start!`의 걸음은 차분한 야코비안을 쓰므로, 가짜 시간 간격이 커지면 상태가 구속에서 벗어난다고 본다 (확인 전). 구속의 한계를 1e-7로 넓혀도 해결되지 않았다. 걸음 뒤에 상태를 구속으로 되돌리는 방법을 해 볼 차례다 |
-| `RegenerativeFrictionBrakingControl` | 12분 안에 끝나지 않는다. 원인을 모른다. 유압 브레이크의 작은 질량과 멈춤 장치를 먼저 본다 |
+| `TransmissionFaultDetection`, `FixedCaliperDiskBrake` | 정상 상태에서 시작하는 예제다. `find_steady_start!`가 수렴하지 않는다. 앞의 것은 속도가 0 근처의 두 값을 오간다 (마찰이 0에서 급히 바뀐다). 간격을 줄이는 규칙을 넣어도 200번 안에 끝나지 않았다. 구속에서 벗어나는 문제는 고쳤다. 다음에는 긴 시간을 보통의 적분으로 풀어 정상 상태를 얻는 방법을 해 본다 |
+| `RegenerativeFrictionBrakingControl` | 6분에 3 ms쯤만 나아간다. 브레이크 패드가 멈춤 장치에 닿은 (t = 3.08 ms) 뒤에 매우 느리다. 회로와 신호가 고리를 이루어 (algebraic loop) 한 번 푸는 값도 비싸다. 신호를 회로와 함께 푸는 방법 (`inline_signals=true`)은 타이어가 합성 부품이라 오류가 난다 |
 | `SimpleRotationalMechanicalSystem_thermal` | 열 포트가 있는 Simple Gear의 케이스를 만들지 못했다. 초기의 결과이므로 다시 풀어 본다 |
 
 | 변환하지 못한 까닭 | 예제 |
