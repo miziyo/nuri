@@ -164,7 +164,7 @@ Driveline의 표는 "Driveline 예제" 절에 따로 있다. 이어서 하는 �
 | Medical Ventilator with Lung Model (`MedicalVentilatorWithLungModel`) | 6.4e-04 | 압축기가 켜지는 짧은 순간의 온도만 약 0.002 K 다름. 원인을 아직 모름 |
 | PEM Fuel Cell System (`PEMFuelCellSystem`) | 2.2e-04 | 냉각수 온도. 정답을 허용 오차 1e-6으로 풀었음. 사건 뒤의 모드를 고치기 (보고서 245) 전에는 1.3e-4였음. 커진 까닭은 확인하지 않음. 26분 걸림 |
 | Permanent Magnet Attached to Iron Wall (`PermanentMagnetOnWall`) | 9.2e-01 | 불안정한 평형에서 벗어나는 순간이 약 0.06초 다름. 자라는 비율은 같음 |
-| Water Hammer Effect (`WaterHammerEffect`) | 2.1e-04 | 온도의 6e-7 K. 허용 오차 1e-9로 풂 |
+| Water Hammer Effect (`WaterHammerEffect`) | 2.1e-04 | 온도의 6e-7 K. 상대 허용 오차 1e-9, 절대 허용 오차 1e-11로 풂. 밸브가 닫힌 뒤의 유량이 1e-7 kg/s라서 기본값 1e-8로는 밸브 옆의 압력이 1.6 % 다름 |
 
 ## 아직 풀지 못함
 
@@ -344,6 +344,8 @@ Fluids의 셋째와 넷째 zip은 LZMA로 압축되어 `unzip` 대신 Python `zi
 - `packages/`의 소스를 고치면 다음 실행 전에 컴파일이 1~9분 걸린다. 먼저 `julia --project=. -e 'using NuriDiagram'`을 끝까지 돌린다.
   예제가 도는 동안 소스를 고치지 않는다. `benchmarks/simscape_examples/`의 파일은 컴파일하지 않는다.
 - 정답의 허용 오차가 모델마다 다르다 (`summary.csv`의 `ref_tol`). 1e-6으로 푼 정답과는 1e-4까지 맞지 않을 수 있다.
+- 값이 절대 허용 오차 (기본 1e-8)보다 조금 큰 변수에서 다른 변수를 계산하면 오류 없이 틀린다. 거의 닫힌 밸브의 유량에서 압력을 구하는
+  경우가 그렇다. 그런 예제는 `SMALL_QUANTITY_TOLERANCES`에 넣는다.
 - 값이 뛰는 순간에는 두 툴이 다른 쪽의 값을 적는다. `compare.jl`이 그런 점을 빼고 수를 적는다.
 - 신호가 회로로 되돌아오는 예제를 따로 풀면 다른 답에서 출발해 오류 없이 틀릴 수 있다. 반대로 고리가 없는데 신호를 회로에 이으면
   시작 Newton이 실패할 수 있다 (`JOINT_SIGNAL_EXAMPLES`).
