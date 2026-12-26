@@ -150,6 +150,7 @@
 | 195h | 유입 높이가 수면을 따라가는 경계 (`follow_surface`), `weirOverflow`가 달랐던 까닭 (2026-12-25) | NuriFlow3D, NuriOperations | 둑 앞과 둑 위의 물 깊이가 난류 모형을 끈 OpenFOAM과 0.3 % 안 (`long_openfoam_tutorials.jl weir`) |
 | 195i | 도는 영역 (`[rotating_zone]`, MRF), 표준 k-ε (`k_epsilon`), 2D 흐름의 벽 힘, 벽이 닿지 않은 포트 (2026-12-25) | NuriFlow3D, NuriOperations | `mixerVessel2D` 토크 −4.6 %, 회전 속도 1.9 %. `airFoil2D`는 195j에서 맞음 (`long_openfoam_aerodynamic.jl`) |
 | 195j | 묶은 QUICK (`scheme = "bounded_quick"`), 형상 안쪽의 흐름에서 `initial_field` (2026-12-25) | NuriFlow3D, NuriOperations | `airFoil2D` 양력 +4.4 %, 벽 압력 차이 0.051. 저항은 −20 % (`long_openfoam_aerodynamic.jl`) |
+| 195k | 상자 유동의 벽 마찰을 두 칸으로 재기, 벽의 열을 풀이가 쓰는 값으로 재기 (2026-12-26) | NuriFlow3D | 자연 대류의 열전달 (칸 32개): Ra 10만 +5.0 → +0.8 %, Ra 1만 +1.3 → +0.2 % (`bench_natural_convection.jl`) |
 | 196 | 구조 해석 툴의 기본 예제 43개를 CalculiX와 비교, 원심력, 법선 고정, 토크, 모서리와 점의 하중, 온도 변화 (2026-12-24) | NuriSolid3D, NuriOperations | 케이스 32개 가운데 27개가 1.5% 안, 가장 큰 차이 4.6% (I 단면 보의 좌굴) |
 | 197 | 3D 열전도에 주위로 나가는 복사열 (`kind = "radiation"`), 열전도 기본 예제 4개 (2026-12-24) | NuriHeat3D, NuriOperations | NAFEMS T2의 끝 온도 927.004 K (목표 927.0, CalculiX 927.004), 만든 해에서 격자의 2차 |
 | 197 | 다른 CAD의 기본 튜토리얼 108개를 만들어 비교하기. 기울인 평면, 길·나선 따라 밀기, 매끈한 곡선, 여러 단면 잇기, 빼기 기울기, 바깥 껍질, 글자, 비틀며 밀기를 더함 (2026-12-24) | NuriCAD, NuriGeometry, NuriOperations, NuriScreen | 부품 모델 92개의 부피 차이가 최대 0.012%, 조립품 2개의 자리 차이가 0.0000 mm. 표는 `docs/cad-tutorials.md` |

@@ -255,14 +255,12 @@ end
     side_heat_flow(simulation, axis, side; patch=nothing) -> Float64
 
 상자 면 하나 (또는 그 면의 조각 `patch`)에서 전도로 유체에 들어가는 열을 ρ c로 나눈 값 α ∫ ∂T/∂n dA (K m³/s). ρ c를 곱하면 W다.
-온도를 정한 면의 기울기는 벽 온도와 안쪽 두 칸을 지나는 2차식으로 잰다: (8 T_b − 9 T₁ + T₂) / (3 h).
-풀이가 쓰는 칸 하나의 기울기 2 (T_b − T₁) / h보다 정확하다.
+온도를 정한 면의 기울기는 풀이가 쓰는 값 2 (T_b − T₁) / h다. 그래서 면으로 들어온 열의 합이 유체에 쌓이는 열과 같다.
 """
 function side_heat_flow(simulation, axis::Integer, side::Symbol; patch=nothing)
     heat = simulation.heat
     grid = simulation.grid
     inner_index = adjacent_cell_index(grid, axis, side)
-    next_index = side == :lower ? inner_index + 1 : inner_index - 1
     field = heat.side_conditions[(axis, side)]
     total = 0.0
     for plane_cell in boundary_plane(grid, axis)
@@ -276,9 +274,7 @@ function side_heat_flow(simulation, axis::Integer, side::Symbol; patch=nothing)
         if condition.kind == :gradient
             total += condition.value
         else
-            first_cell = heat.temperature[replace_index(plane_cell, axis, inner_index)]
-            second_cell = heat.temperature[replace_index(plane_cell, axis, next_index)]
-            total += (8 * condition.value - 9 * first_cell + second_cell) / (3 * grid.h)
+            total += 2 * (condition.value - heat.temperature[replace_index(plane_cell, axis, inner_index)]) / grid.h
         end
     end
     return heat.diffusivity * total * grid.h^2

@@ -211,14 +211,20 @@ end
 function NuriSystem.simulation_derivatives!(dx, block::NetworkBlock, x, u, t,
         work::Union{NetworkWorkspace, SparseNetworkWorkspace}, workspace)
     solve_network!(work, block, x, u, t)
-    visit_groups!(state_derivatives!, (dx,), block.groups, NetworkPoint(work.z, x, u, t), work.modes)
+    if work.linearization.ratio < 1.0
+        return visit_linearized!(state_derivatives!, dx, work, block, x, u, t)
+    end
+    visit_network!(state_derivatives!, dx, block, NetworkPoint(work.z, x, u, t), work.modes)
     return nothing
 end
 
 function NuriSystem.simulation_output!(y, block::NetworkBlock, x, u, t,
         work::Union{NetworkWorkspace, SparseNetworkWorkspace}, workspace)
     solve_network!(work, block, x, u, t)
-    visit_groups!(component_outputs!, (y,), block.groups, NetworkPoint(work.z, x, u, t), work.modes)
+    if work.linearization.ratio < 1.0
+        return visit_linearized!(component_outputs!, y, work, block, x, u, t)
+    end
+    visit_network!(component_outputs!, y, block, NetworkPoint(work.z, x, u, t), work.modes)
     return nothing
 end
 

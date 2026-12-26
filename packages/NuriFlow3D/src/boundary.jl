@@ -15,7 +15,9 @@ abstract type BoundaryCondition end
 `velocity`는 상수 3성분 튜플 (m/s)이거나 함수 `(x, t) -> (u₁, u₂, u₃)`이다.
 
 - 수직 성분: 경계 면의 값을 그대로 둔다.
-- 접선 성분: 유령 칸 값 u_g = 2 u_b − u_c로 경계 위 평균이 u_b가 되게 한다.
+- 접선 성분, 유체가 지나는 면 (유입): 유령 칸 값 u_g = 2 u_b − u_c로 경계 위 평균이 u_b가 되게 한다.
+- 접선 성분, 막힌 면 (벽): u_g = (8 u_b − 6 u₁ + u₂) / 3. 경계값과 안쪽 두 칸 u₁, u₂를 지나는 2차식의 값이다.
+  벽의 마찰 ν (u₁ − u_g) / h가 2차 정확도가 된다. 앞의 식은 벽 옆에서 속도가 휘는 흐름 (부력, 압력 기울기)의 마찰을 작게 셈한다.
 """
 struct VelocityBC{F} <: BoundaryCondition
     velocity::F
@@ -284,9 +286,13 @@ function tangential_ghost_value(u, grid, condition::VelocityBC, inner, d, axis, 
     on_boundary = (axis == 1 ? boundary_coordinate : position[1],
                    axis == 2 ? boundary_coordinate : position[2],
                    axis == 3 ? boundary_coordinate : position[3])
-    boundary_value = condition.velocity(on_boundary, t)[d]
-    # 경계 위 평균 (u_g + u_c)/2 = u_b
-    return 2 * boundary_value - u[inner, d]
+    boundary_velocity = condition.velocity(on_boundary, t)
+    boundary_value = boundary_velocity[d]
+    if boundary_velocity[axis] != 0
+        return 2 * boundary_value - u[inner, d]
+    end
+    second = replace_index(inner, axis, inner[axis] == 2 ? 3 : inner[axis] - 1)
+    return (8 * boundary_value - 6 * u[inner, d] + u[second, d]) / 3
 end
 
 tangential_ghost_value(u, grid, condition::SlipBC, inner, d, axis, boundary_coordinate, t) = u[inner, d]
