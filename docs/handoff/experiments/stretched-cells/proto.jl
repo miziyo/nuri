@@ -1,13 +1,19 @@
+# 늘인 칸의 시제품 (notes.md). 제품 코드가 아니다. 쓰는 법: julia --project=. 이 파일 strip (또는 ibeam)
+# 아래에서 LinearElastic의 강성 함수를 덮어쓴다. 다른 풀이에 섞이지 않게 따로 켠 Julia에서만 돈다.
+abspath(PROGRAM_FILE) == (@__FILE__) || error("proto.jl은 include하지 않는다. julia로 따로 켠다.")
 using NuriGeometry, NuriSolid3D, Printf, LinearAlgebra
 const S3=NuriSolid3D
-const R=Ref(1.0)          # x 방향으로 늘인 배수. x' = x/r, u_x' = r u_x
+const R=Ref(1.0)          # x 방향으로 늘인 배수. x' = x/r, u_x' = r u_x. 1이면 원래 강성과 같다
 function S3.voigt_elasticity(m::LinearElastic)
     l=m.lame_lambda_pa; g=m.shear_modulus_pa; r=R[]; s=(r,1.0,1.0); D=zeros(6,6)
     for i in 1:3, j in 1:3; D[i,j]=r*(l+(i==j)*2g)/(s[i]^2*s[j]^2); end
     D[4,4]=r*g; D[5,5]=g/r; D[6,6]=g/r
     return D
 end
-function run(name,boxes,h,force,r; probes)
+function run(args...;probes)
+    try run_stretched(args...;probes) finally R[]=1.0 end
+end
+function run_stretched(name,boxes,h,force,r; probes)
     R[]=r
     parts=[Box((c[1]/r,c[2],c[3]),(d[1]/r,d[2],d[3])) for (c,d) in boxes]
     shape=length(parts)==1 ? parts[1] : reduce(union_shape,parts)
