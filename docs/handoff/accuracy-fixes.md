@@ -15,8 +15,21 @@
 | 251 | 1D 사건의 속도 | 483 |
 | 192b | 맥동하는 관의 유입 모양 | 486 |
 | 195k | 상자 유동의 벽 마찰 (자연 대류) | 489 |
-| 175b | Simscape와 다르던 밸브 27개 | 이 문서를 넣은 PR |
-| 251b | 강성 회로의 기록 출력 (미분 회로) | 시험하는 중 |
+
+## 지금 하고 있는 것 (2026-12-26 05시 40분 UTC)
+
+둘 다 코드는 끝났고 시험을 돌리는 중이다. 가지 `claude/project-thread-mwx580`, [PR 493](https://github.com/miziyo/nuri/pull/493) (초안)에 커밋 두 개로 있다.
+
+| 작업 | 끝난 것 | 남은 단계 |
+|---|---|---|
+| 175b 밸브 27개 ([보고서](../reports/175b-valve-equations.md)) | 코드, 새 시험, 기록 CSV, 문서. `bench_valve_sweep.jl` 통과 (114개). 밸브, 유체, 전기 시험 통과. `NuriDiagram` 시험 통과 | 아래의 시험, 병합 |
+| 251b 미분 회로 ([보고서](../reports/251b-stiff-recorded-outputs.md)) | 코드, 새 시험, 문서. `NuriODE`, `NuriDiagram` 시험 통과. Simscape 예제 약 100개가 전과 같거나 나아짐 | 아래의 확인과 시험, 병합 |
+
+남은 확인: 예제 `HydraulicFluidWarmingDueToLosses`가 고친 코드에서 0.21 다르다 (표의 값은 4.6e-6). 이 예제는 시작 순간의 식에 답이 둘 있다.
+Simscape 라이브러리 원본 없이 풀어서 생긴 차이인지, 251b 때문인지 고치기 전 코드로 확인하고 있다. **251b 때문이면 고친 뒤에 병합한다.**
+
+남은 시험 (두 커밋을 합친 코드로 돌린다): `NuriSystem`, `NuriNetwork` 전체, `NuriDiagram`의 `catalog_tests.jl`, `NuriMultibody`, `NuriCoupling3D`, `NuriOperations`, 1D 벤치마크 251개.
+이어받는 법: 가지를 받아 [시험을 나눠 돌리는 법](environment-and-testing.md)대로 위의 시험을 돌린다. 모두 통과하면 PR 493을 병합하고 이 절을 지운다.
 
 ## 남은 후보
 

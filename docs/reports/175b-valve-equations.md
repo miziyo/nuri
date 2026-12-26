@@ -57,7 +57,7 @@ Simscape 표의 건공기 값 (엔탈피, 점도, 열전도도)은 CoolProp의 1
 
 ## 테스트
 
-@TESTS@
+시험은 아직 돌리는 중이다. 통과한 것과 남은 것은 `docs/handoff/accuracy-fixes.md`의 "지금 하고 있는 것"에 있다.
 
 새 시험:
 

@@ -107,7 +107,7 @@ DOPRI5는 hρ ≤ 0.5이면 θ = (t − tₗ)/h에서 다음 5차 보간을 쓴�
     h f₀ = r₃ + r₂,  h f₁ = r₂ − r₃ − r₄
 
 A는 양 끝 상태와 θ = 0, 1/3, 2/3, 1의 기울기를 정하는 조건 행렬이다.
-강성 걸음과 BDF·NDF는 `interpolate_state!`의 보간식을 쓰고,
+강성 걸음은 `interpolate_state!`의 보간식을 쓴다. BDF·NDF는 보간한 상태를 강성 걸음에서만 `settle_record_state!`로 방정식에 맞추고,
 사건 시각 앞의 기록에는 사건 전 풀이기의 걸음을 쓴다.
 """
 function record_state!(y, integrator::DormandPrinceIntegrator, t)
@@ -124,7 +124,7 @@ end
 
 다음 기록에서 추가 우변 평가가 필요할 수 있으면 `true`를 반환한다.
 DOPRI5는 받아들인 걸음이 있고 자료의 (걸음 번호, 시각 [s])가 그 걸음과 다를 때
-참이다. 사건 적분기는 안쪽 풀이기의 판정을 쓰며 그 밖의 적분기에서는 거짓이다.
+참이다. BDF·NDF에는 따로 메서드가 있다. 사건 적분기는 안쪽 풀이기의 판정을 쓰며 그 밖의 적분기에서는 거짓이다.
 """
 function record_slopes_pending(integrator::DormandPrinceIntegrator)
     if integrator.steps == 0

@@ -92,3 +92,26 @@ end
         end
     end
 end
+
+@testset "미분 회로의 출력 (작은 직렬 저항)" begin
+    # 이상 연산 증폭기의 미분 회로: v_out = −R C du/dt. R C = 1/(2π 1000)이라 출력은 −cos(2π 1000 t)다.
+    # 커패시터의 직렬 저항이 1e-6 Ω이라 상태의 오차가 출력에서 1e10배로 커진다. 출력은 기록 상태가 방정식에 맞아야 맞는다.
+    frequency_rad_s = 2π * 1e3
+    for linear_solver in (:dense, :sparse), method_type in (BDF, NDF)
+        network = PhysicalNetwork()
+        add_component!(network, "source", ControlledVoltageSource(), "input", "ground")
+        add_component!(network, "C", Capacitor(; capacitance_F=1 / (1e4 * frequency_rad_s), series_resistance_Ohm=1e-6), "input", "minus")
+        add_component!(network, "R", Resistor(1e4), "minus", "output")
+        add_component!(network, "amplifier", OpAmp(), "ground", "minus", "output")
+        add_component!(network, "sensor", VoltageSensor(), "output", "ground")
+        system = BlockSystem()
+        add_block!(system, "input", SineWave(; amplitude=1.0, bias=0.0, frequency_Hz=1e3, phase_rad=0.0))
+        add_block!(system, "net", NetworkBlock(network; linear_solver))
+        connect!(system, ("input", 1), ("net", 1))
+        result = simulate(system, method_type(; relative_tolerance=1e-8, absolute_tolerance=1e-8); t_end=2e-3, n_steps=200)
+        # 처음 상태는 입력의 기울기와 맞지 않는다. 첫 기록 시각은 직렬 저항의 시간 상수 (1.6e-14 s)보다 훨씬 뒤다.
+        error = maximum(abs, result.outputs["net"][1, 2:end] + cos.(frequency_rad_s .* result.t[2:end]))
+        @test error < 2e-6
+        println("미분 회로 ", linear_solver, " ", method_type, " 출력의 최대 오차 [V] ", error)
+    end
+end
