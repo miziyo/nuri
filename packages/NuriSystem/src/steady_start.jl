@@ -35,6 +35,7 @@ function find_steady_start!(rhs, x, t_end; ranges=())
         accepted = false
         while !accepted
             step = pseudo_time_step(jacobian, rate, pseudo_step_s)
+            step[is_free] .= 0
             trial = x .+ step
             accepted = all(isfinite, trial) && try_steady_rate!(trial_rate, rhs, trial, ranges)
             if accepted
