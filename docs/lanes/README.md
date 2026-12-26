@@ -4,6 +4,10 @@
 남은 1D 블록 769개를 라이브러리별 작업 폴더 4개로 나눠 클라우드 스레드 4개가 동시에 만든다.
 Foundation의 남은 2개 (Multibody Interface)는 이 규칙 밖이다 (PC 스레드가 한다).
 
+**지금 상태 (2026-12-26):** 작업 폴더 4개의 블록은 1개를 빼고 모두 만들었다. 병렬로 만드는 단계는 끝났다. 남은 1개는 `System-Level Refrigeration Cycle (2P)`다.
+이제 하는 일은 다른 것 고치기 ([accuracy.md](../accuracy.md) "라. 1D에서 덜 정확한 것")와 빠진 선택지 채우기다. 아래 절차는 1D 블록을 고칠 때도 쓴다.
+"코디네이터"와 "스레드"는 이 프로젝트를 나눠 맡은 AI를 뜻한다. AI 하나가 이어서 하면 알리는 단계는 건너뛴다.
+
 ## 작업 폴더
 
 | 작업 폴더 | 범위 | 블록 수 | 작업 번호 |
@@ -47,7 +51,7 @@ Foundation의 남은 2개 (Multibody Interface)는 이 규칙 밖이다 (PC 스�
 클라우드에는 MATLAB이 없고 mathworks.com도 막혀 있다. 그래서 PC가 `.ssc` 원본을 한 번 복사해 둔다.
 
 - PC 큐 `benchmarks/matlab/queue/lib_shared.txt`의 `export_ssc_sources()`가 `toolbox/physmod` 아래 `.ssc`를
-  PC 폴더 `C:\Users\miziyo\Desktop\julia\local\ssc\`로 복사한다 (`local/`은 커밋하지 않는다).
+  사용자 PC의 `julia` 폴더 아래 `local\ssc\`로 복사한다 (`local/`은 커밋하지 않는다).
 - 작업 폴더 스레드는 PC 폴더 도구 (device 파일 복사)로 필요한 `.ssc`만 클라우드에 가져와 읽는다.
 - PC가 꺼져 있으면 그 작업을 미루고, 이미 받은 `.ssc`가 있는 다른 작업을 먼저 한다.
 - 식은 우리 기호로 다시 쓴다. `.ssc` 본문을 저장소에 넣지 않는다.

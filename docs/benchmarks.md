@@ -143,7 +143,7 @@
 |---|---|---|---|
 | 압력 풀이기 제조해 φ = cos πx cos πy cos πz, 격자 3개 2차 수렴 (단위 시험) | 해석해 | 작업 104 | 해석해 |
 | Kovasznay 유동 Re 40, h = 1/12, 1/20, 1/32: 관측 차수 ≥ 1.7, 가장 가는 격자 오차 ≤ 0.01 m/s (`bench_flow3d.jl`) | 해석해 | Kovasznay (1948) | 해석해 |
-| 3D 뚜껑 공동 Re 100 (64³)·1000 (32³): 중심선 속도 차이 ≤ 2% U (`long_flow3d_cavity.jl`) | 코드 간 비교 | OpenFOAM 2412 icoFoam, 같은 격자 (Re 1000은 32³) (`benchmarks/openfoam/cavity3d.sh`) | 2026-12-17 클라우드에서 계산 |
+| 3D 뚜껑 공동 Re 100 (64³): 중심선 속도 차이 ≤ 2% U. Re 1000 (32³): 칸 크기 0으로 늘인 답과의 차이가 같은 격자의 OpenFOAM보다 10% 이상 작음 (`long_flow3d_cavity.jl`) | 코드 간 비교 | OpenFOAM icoFoam 2412 (64³, 32³), 1912 (48³) (`benchmarks/openfoam/cavity3d.sh`) | 2026-12-17, 2026-12-26 클라우드에서 계산 |
 | 구 Re 100: C_D 차이 ≤ 3% (`long_flow3d_sphere.jl`) | 코드 간 비교 + 문헌 | OpenFOAM 2412 snappyHexMesh 같은 영역 (`benchmarks/openfoam/sphere.sh`); Johnson·Patel (1999) C_D = 1.087 (출력만) | 2026-12-17 |
 | DFG 3D-1Z (Re 20): c_D ∈ [6.05, 6.25], Δp ∈ [0.165, 0.175] Pa (`long_flow3d_dfg.jl`) | 표준 | Schäfer·Turek (1996) 표 7; Bayraktar·Mierka·Turek (2012) c_D = 6.18533, Δp = 0.17121 | 2026-12-17 (Hron 강의 자료의 표 7 사본) |
 | DFG 2D-2 (Re 100, 균일 H/96): c_D,max, c_L,max, St가 기준의 3% 안 (`long_flow3d_unsteady.jl 2d2 96`, 작업 106, 254) | 표준 | Schäfer·Turek (1996): c_D,max 3.22–3.24, c_L,max 0.99–1.01, St 0.295–0.305 | 2026-12-18 (보고서 106) |

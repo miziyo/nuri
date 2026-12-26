@@ -240,7 +240,7 @@
   찾아서 고친 것: (1) 비동기형 Buck·Boost·반전 Buck-Boost 스위치에도 역병렬 보호 다이오드가 있다 (One-Quadrant Chopper는 없음).
   (2) Six-Pulse Gate Multiplexer 순서는 aH, aL, bH, bL, cH, cL. (3) Converter (Three-Phase) 꺼짐 컨덕턴스 기본 1e-6 S.
   나머지 회로 가정 (반전 출력 음수, 동기형·초퍼 다이오드 위치, class B, 기본 보호 다이오드 유무)은 맞았다.
-  PC 세션 사용법: start_remote_control (C:\Users\miziyo\Desktop\julia)에 fixture 경로와 CSV 형식을 주면 worktree
+  PC 세션 사용법: start_remote_control (PC의 `julia` 폴더)에 fixture 경로와 CSV 형식을 주면 worktree
   `Desktop\nuri_ee`에서 스크립트를 쓰고 브랜치를 push한다. 문서 회로가 그림뿐인 블록은 이렇게 일찍 확인한다.
 - 앞 묶음 311f: `src/lib_electrical/three_phase_converters.jl` (3상 브리지 2종, 포트 5개). 기준해
   `three_phase_converters_fixtures.jl`은 가장 일반적인 꼴 (여러 L·C 상태 + 원천 진동자 + 스위치·다이오드 사건).
@@ -337,7 +337,7 @@
 |---|---|
 | 전체 블록 | 301 |
 | 끝난 블록 | 245 (Electrical) + Battery 14 |
-| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2, 310j T1~T3, 310k A1~A2, 310l F1~F3, 310m S1~S3, 310n C1~C3, 320a E1~E3, 320b K1~K5, 320c H1~H3, 320d F1~F3, 320e Q1~Q3, 310o F1~F6·D1·S1, 310p N1~P2, 310q J1~P2, 310r M1~P2, 310s G1·M1·L1, 310t V1·D1·I1, 310u S1~T2, 310v W1·Z1, 310w P1·S1, 310x S1·D1·H1·N1, 310y W1·I1, 310z D1·M1, 311a B1·B2, 311b P1·Z1, 311c B1·D1·C1, 311k U1·U2 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
+| Simscape 비교 | PC의 비교는 끝났다. 아직 다른 블록은 [accuracy.md](../accuracy.md) "라. 1D에서 덜 정확한 것"에 있다 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
