@@ -1,11 +1,19 @@
 # Nuri
 
-Nuri는 순수 Julia 수치 해석 프로젝트다. Julia 1.12 이상을 지원하며, 현재는 workspace 패키지 구조, 수렴 검증 도구, TOML 케이스 로더, 솔버 등록 API, CLI와 벤치마크 실행기를 제공한다. 물리 솔버는 후속 작업에서 구현한다.
+Nuri는 순수 Julia로 만드는 CAD, CAE, CFD 프로그램이다. Julia 1.12 이상에서 돈다.
+
+- 1D 회로: Simscape의 블록 1,096개 가운데 1,095개. 기계, 전기, 유체, 열, 배터리.
+- 3D 해석: 열전도, 구조 (진동, 접촉, 소성, 피로), 유동 (난류, 자유 수면, 열전달), 기구 동역학. 충돌은 바깥 솔버 OpenCourant로 푼다.
+- CAD: 모델 파일이나 화면에서 부품과 조립품을 만든다. STEP을 읽고 쓴다.
+- 브라우저 화면과 에이전트 연결 (MCP, 명령줄)이 있다.
+
+**이어서 만들 사람이나 AI는 [docs/handoff.md](docs/handoff.md)를 먼저 읽는다.**
+쓰는 법: [화면](docs/screen.md), [CAD](docs/cad.md), [에이전트](docs/agents.md), [충돌](docs/crash.md). 다른 툴과의 비교: [정확도](docs/accuracy.md).
 
 ```sh
 julia --project=. -e "using Pkg; Pkg.instantiate()"
-julia --project=. -e "using Pkg; Pkg.test()"
-julia --project=. benchmarks/run.jl
+julia --project=. bin/nuri.jl gui   # 화면 (docs/screen.md)
+julia --project=. test/run_changed.jl   # 바뀐 부분의 시험. 전체 시험은 docs/handoff/environment-and-testing.md
 julia --project=. bin/nuri.jl version
 julia --project=. bin/nuri.jl solvers
 julia --project=. bin/nuri.jl run case.toml

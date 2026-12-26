@@ -2,7 +2,27 @@
 
 사용자 요청 (2026-12-14): "하면서 계속 어디까지 했는지 작성해 놓으라고". 검수 에이전트가 작업 단계가 바뀔 때마다 이 파일을 고친다. 최신 내용이 위에 온다.
 
-## 지금 (2026-12-18)
+## 지금 (2026-12-26)
+
+- 1D 블록: 1,095 / 1,096. 남은 1개는 `System-Level Refrigeration Cycle (2P)`다. 1,067개를 Simscape와 비교했고 69개가 아직 다르다 ([`accuracy.md`](accuracy.md)).
+- 예제: Simscape 공식 예제 128개 가운데 117개, OpenFOAM 튜토리얼 41개 가운데 37개, 구조 예제 64개, CAD 튜토리얼 115개가 맞는다.
+- 지금 단계: 솔버를 거의 다 만들었다. 다른 툴보다 느리거나 덜 정확한 것을 고친다.
+- 이어서 할 일: [`handoff.md`](handoff.md). 2026-12-19부터의 작업 기록은 `docs/reports/`와 [`handoff/finished-3d.md`](handoff/finished-3d.md)에 있다.
+
+## 블록 완료 수 (재고표 `docs/simscape-inventory.csv` 기준)
+
+| 라이브러리 | 완료 / 전체 | 비율 |
+|---|---|---|
+| Simscape Foundation | 294 / 294 | 100% |
+| Simscape Driveline | 196 / 196 | 100% |
+| Simscape Electrical | 286 / 286 | 100% |
+| Simscape Fluids, Fluids (Hydraulics) | 303 / 304 | 99.7% |
+| Simscape Battery | 16 / 16 | 100% |
+| 합계 | 1,095 / 1,096 | 99.9% |
+
+계획표 (끝난 일과 다음 순서): [`plan.md`](plan.md).
+
+## 2026-12-18의 기록
 
 - 작업: Simscape Foundation 294개를 모두 끝냈다 (060b Multibody Interface 2개가 마지막). 남은 1D 블록 769개는 라이브러리 작업 폴더 4개가 나눠 만든다 (`docs/lanes/`).
 - 3D: 기반 (101), 기구 동역학 (060), 열전도 (102), 구조 (103), 유동 (104), 좌굴 (105)이 병합됐다.
@@ -21,20 +41,7 @@
 - 2026-12-17 사용자 결정 ("그래 그 방법이 맞겠다. 일단 만들고 최적화 하자"): 남은 1D 블록 769개를 라이브러리 작업 폴더 4개 (Driveline, Electrical+Battery, 유체 밸브, 유체 나머지)로 나눠 클라우드 스레드 4개가 동시에 만든다. 작업마다 바뀐 부분 시험 (`test/run_changed.jl`)만, 전체 시험은 하루 한 번, MATLAB은 PC에서 큐 (`benchmarks/matlab/run_queue.m`)로 몰아서. 규칙은 `docs/lanes/README.md`.
 - 구현 담당: 검수 에이전트 (Codex는 2026-12-19 13:00에 돌아온다).
 
-## 블록 완료 수 (재고표 `docs/simscape-inventory.csv` 기준)
-
-| 라이브러리 | 완료 / 전체 | 비율 |
-|---|---|---|
-| Simscape Foundation | 294 / 294 | 100% |
-| Simscape Driveline | 196 / 196 | 100% |
-| Simscape Electrical | 278 / 286 | 97.2% |
-| Simscape Fluids, Fluids (Hydraulics) | 303 / 304 | 99.7% |
-| Simscape Battery | 16 / 16 | 100% |
-| 합계 | 1,087 / 1,096 | 99.2% |
-
-계획표 (끝난 일과 다음 순서): [`plan.md`](plan.md).
-
-## 남은 순서
+## 2026-12-18까지의 순서
 
 1. (완료) 유체 묶음 7 (등온 액체 17개, 유압 23개). 사용자 승인 2026-12-14 "예, 시작".
    1. (완료) 058a 등온 액체 기본 망 12개: 액체 물성, Reservoir, Cap, 압력 원천, 유량 원천, 압력 센서, 유량 센서, Infinite Flow Resistance, Laminar Leakage, Flow Resistance, Local Restriction, Constant Volume Chamber.
@@ -59,7 +66,7 @@
 3. Foundation 완료. 열린 질문: 사용자가 2026-12-15에 "그리고 나서 3D"라고 했다. 아래 Driveline 등 다른 라이브러리를 3D 뒤로 미루는지 묶음 8이 끝날 때 묻는다. 지금 계획은 그 뒤 Driveline, Electrical, Fluids, Battery 라이브러리.
 4. ROADMAP 4~8단계 (2D 유한요소, 2D 유동, 연성, 3D, CAD).
 
-## 예상 (2026-12-14 기준, 지난 이틀의 속도로 셈)
+## 2026-12-14의 예상 (기록)
 
 - 지난 이틀 (12-13, 12-14)에 Foundation 블록 63개를 끝냈다 (113 → 176). 기존 분야를 쓰는 블록이었다.
 - 유체는 새 분야 (압력, 질량 유량)와 물성 계산이 필요해서 더 느리다.
@@ -73,7 +80,7 @@
 
 예상은 수치 문제 (새 풀이 기능이 필요한 블록)가 나오면 늘어난다. 작업마다 이 표를 다시 계산한다.
 
-## 끝난 작업 (최근)
+## 끝난 작업 (2026-12-18까지)
 
 | 작업 | 내용 | 병합 |
 |---|---|---|

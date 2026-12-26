@@ -402,7 +402,7 @@ test/lib_fluid_systems/case_registry.jl 표에도 더한다.
 - 한 묶음 = 구현 + 단위 시험 (`packages/NuriNetwork/test/lib_fluid_systems/`) + 독립 기준해 벤치마크 (`benchmarks/lib_fluid_systems/`, 기준해는 문서 식을 따로 다시 써서 이분법 또는 NuriODE DOPRI5 rtol 1e-12)
   + MATLAB 기록 스크립트 (`benchmarks/matlab/simscape_lib_fluid_systems_*.m`, 큐 `benchmarks/matlab/queue/lib_fluid_systems.txt`) + `docs/tasks|reports/5NN-*.md`.
 - 시험: `julia --project=. test/run_changed.jl`. 작업 폴더 밖 공통 파일은 고치지 않는다 (전체 시험 2시간).
-- Simscape 기록: 사용자 PC 원격 세션 (worktree `C:\Users\miziyo\Desktop\nuri_fs`, 사용자 main 브랜치는 건드리지 않음)에서 스크립트를 돌려 CSV를 PC 브랜치로 푸시한다.
+- Simscape 기록: 사용자 PC 원격 세션 (worktree `nuri_fs`, 사용자 main 브랜치는 건드리지 않음)에서 스크립트를 돌려 CSV를 PC 브랜치로 푸시한다.
   클라우드는 그 브랜치에서 `git checkout FETCH_HEAD -- <파일>`로 가져오고 PC PR은 닫는다. 한계는 측정 최대의 4배를 한 자리로 올림.
 - 문서에 없는 식은 추정으로 적고 Simscape 대조로 확인한다. 지금까지 대조로 찾은 규칙은 각 `docs/tasks/5NN-*.md`의 추정 표와 `docs/reports/5NN-*.md`의 겪은 문제 표에 있다.
   예: 고정 용량 기계의 손실 표 마찰은 ω에 홀함수이고 tanh(4ω/ω_th)를 곱하지만, 가변 용량 기계는 곱하지 않는다.
