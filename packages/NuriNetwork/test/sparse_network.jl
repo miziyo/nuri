@@ -268,6 +268,17 @@ end
     @test sum(length, state_rows) == 105
     @test sum(length, dense_rows) == 625
 
+    # 힘 입력은 질량의 속도와 위치에 상태를 거쳐서만 닿으므로, 제어기와 이어도 대수 고리가 생기지 않는다.
+    plant = PhysicalNetwork()
+    add_component!(plant, "mass", Mass(; mass_kg=3.6, initial_velocity_m_s=10.0), "n1")
+    add_component!(plant, "force", ControlledForceSource(), "n1", "ground")
+    add_component!(plant, "sensor", TranslationalMotionSensor(), "n1", "ground")
+    for linear_solver in (:dense, :sparse)
+        block = NetworkBlock(plant; linear_solver)
+        @test NuriSystem.n_inputs(block) == 1
+        @test !NuriSystem.has_direct_feedthrough(block)
+    end
+
     x = initial_state(sparse)
     u = Float64[]
     baseline = similar(x)

@@ -73,7 +73,9 @@ end
             result = simulate(system, method; t_end=friction_probe_end_s(name), n_steps=FRICTION_PROBE_STEPS)
             torque_difference, position_difference, velocity_difference, skipped =
                 friction_probe_differences(result, table)
-            event_count = length(result.events)
+            # 링이 마찰 한계가 0인 자리로 빠지는 순간 (H6)에는 반올림 크기의 토크 (약 1e-16)로 잠김과 풀림이 함께 생길 수 있다.
+            # 출력은 바뀌지 않으므로 같은 순간의 사건은 하나로 센다.
+            event_count = length(unique(event.time_s for event in result.events))
             @printf("FRICTION_PROBE %s %s torque=%.9e x=%.9e w=%.9e skipped=%d events=%d\n", name, solver,
                 torque_difference, position_difference, velocity_difference, skipped, event_count)
             @test torque_difference <= torque_limit

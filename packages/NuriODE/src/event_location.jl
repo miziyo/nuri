@@ -75,6 +75,11 @@ function crosses_event(left_value, right_value, direction)
     return falling || rising
 end
 
+# 걸음 안에서 본 `value`가 아직 교차하지 않은 쪽인가. 올라가는 감시 함수의 정확한 0은 교차하지 않은 쪽이다 (끄는 전압과 같으면 아직 켜져 있다).
+# 다만 걸음 끝에서도 0이면 (`ends_at_zero`, 접촉이 끝난 뒤의 힘처럼 0에 머문다) 0은 교차를 지난 쪽이다. 처음 0이 된 때를 찾아야 한다.
+@inline stays_before(value, left_positive::Bool, ends_at_zero::Bool) =
+    left_positive ? value > 0 : value < 0 || (value == 0 && !ends_at_zero)
+
 function locate_event!(integrator, index, left_s, right_s)
     probe_guards!(integrator, integrator.g_probe, left_s)
     left_value = integrator.g_probe[index]
@@ -84,22 +89,32 @@ function locate_event!(integrator, index, left_s, right_s)
         # 보간의 반올림이 0에서 출발한 값의 부호를 바꾸지 않게 걸음 왼쪽 끝의 값을 쓴다.
         left_value = integrator.g_left[index]
     end
-    # Illinois 법의 가중치가 `before_crossing`의 값을 0으로 만들 수 있으므로 왼쪽의 부호를 따로 둔다.
-    left_positive = left_value > 0
+    # Illinois 법의 가중치와 보간의 반올림이 왼쪽 값을 0으로 만들 수 있으므로 왼쪽의 부호를 따로 둔다.
+    left_positive = integrator.g_left[index] > 0
+    ends_at_zero = right_value == 0
     updated_side = 0
+    tried_beside_end = false
     for iteration in 1:200
-        if right_s - left_s <= 4 * eps(right_s)
+        margin_s = 2 * eps(right_s)
+        if right_s - left_s <= 2 * margin_s
             break
         end
-        # 할선으로 근을 추정한다. 구간을 줄이지 못하면 이분점을 쓴다.
+        # 할선으로 근을 추정한다. 유한하지 않으면 이분점을 쓴다.
         t = right_s - right_value * (right_s - left_s) / (right_value - left_value)
-        if !isfinite(t) || t <= left_s || t >= right_s
+        beside_end = t < left_s + margin_s || t > right_s - margin_s
+        if !isfinite(t) || (beside_end && tried_beside_end)
             t = (left_s + right_s) / 2
+            beside_end = false
+        elseif beside_end
+            # 한쪽 끝이 이미 근이다 (시각에 비례하는 감시 함수는 할선 한 번에 닿는다). 그 끝의 바로 옆을 보면
+            # 반대쪽 끝도 붙는다. 붙지 않으면 다음에는 이분점을 써서 끝을 따라 조금씩 기지 않게 한다.
+            t = clamp(t, left_s + margin_s, right_s - margin_s)
         end
+        tried_beside_end = beside_end
         probe_guards!(integrator, integrator.g_probe, t)
         value = integrator.g_probe[index]
         # Illinois 법은 같은 끝점이 연속으로 남으면 그 함수값만 절반으로 줄인다.
-        if (value > 0) == left_positive
+        if stays_before(value, left_positive, ends_at_zero)
             left_s = t
             left_value = value
             if updated_side == 1

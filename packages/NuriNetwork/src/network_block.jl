@@ -64,7 +64,7 @@ function NetworkBlock(network::PhysicalNetwork; linear_solver=:auto)
         layout.initial, initial_algebraic, layout.directions, layout.rest_directions, layout.owners, layout.modes,
         layout.internal_end, layout.input_end, layout.output_end, all(is_linear, network_copy.components),
         any(has_state_dependent_coefficients, network_copy.components), solver, nothing)
-    dependencies = network_dependencies(block, solver)
+    dependencies = network_dependencies(block)
     if dependencies === nothing
         return block
     end
@@ -91,12 +91,11 @@ NuriSystem.n_inputs(block::NetworkBlock) = block.input_count
 NuriSystem.n_outputs(block::NetworkBlock) = block.output_count
 NuriSystem.n_states(block::NetworkBlock) = length(block.initial)
 NuriSystem.initial_state(block::NetworkBlock) = copy(block.initial)
-NuriSystem.has_direct_feedthrough(block::NetworkBlock) = block.input_count > 0
 NuriSystem.n_events(block::NetworkBlock) = length(block.directions)
 NuriSystem.event_directions(block::NetworkBlock) = copy(block.directions)
 NuriSystem.event_terminal(block::NetworkBlock) = fill(true, length(block.directions))
 
-function NuriSystem.has_direct_feedthrough(block::NetworkBlock{<:Tuple, SparseNetworkSolver})
+function NuriSystem.has_direct_feedthrough(block::NetworkBlock)
     return block.input_count > 0 && any(!isempty, NuriSystem.output_dependencies(block)[2])
 end
 
@@ -191,21 +190,15 @@ function NuriSystem.restore_recording_state!(work::SparseNetworkWorkspace)
     return nothing
 end
 
-function NuriSystem.derivative_dependencies(block::NetworkBlock)
-    if block.dependencies === nothing
+# 조밀 경로는 상태가 적으므로 미분의 의존 구조를 줄이지 않는다.
+function NuriSystem.derivative_dependencies(block::NetworkBlock{<:Tuple, S}) where {S <: NetworkLinearSolver}
+    if block.dependencies === nothing || S === DenseNetworkSolver
         return invoke(NuriSystem.derivative_dependencies, Tuple{NuriSystem.Block}, block)
     end
     return block.dependencies.derivatives
 end
 
 function NuriSystem.output_dependencies(block::NetworkBlock)
-    if block.dependencies === nothing
-        return invoke(NuriSystem.output_dependencies, Tuple{NuriSystem.Block}, block)
-    end
-    return block.dependencies.outputs
-end
-
-function NuriSystem.output_dependencies(block::NetworkBlock{<:Tuple, SparseNetworkSolver})
     if block.dependencies === nothing
         # 의존 구조가 없으면 모든 입력과 상태에 의존한다고 본다.
         # 기본 메서드는 직통 여부를 다시 묻기 때문에 여기서 직접 반환한다.

@@ -58,6 +58,7 @@ function system_speed_missing_columns(rhs, x, pattern, random)
     missing_count = 0
     base_rhs = similar(x)
     trial_rhs = similar(x)
+    wide_rhs = similar(x)
     for sample in 1:3
         # 고정 시드로 상태를 흔들어 한 점에서만 0인 편미분도 찾는다.
         state = x .+ 0.37 .* randn(random, length(x))
@@ -69,12 +70,18 @@ function system_speed_missing_columns(rhs, x, pattern, random)
             step = sqrt(eps(Float64)) * state_scale
             state[column] += step
             rhs(trial_rhs, state, 0.0)
+            # 회로망을 풀 때의 반올림 (약 1e-16)도 작은 걸음으로 나누면 문턱값 가까이 커진다.
+            # 걸음을 1000배로 해도 남는 것만 진짜 편미분이다. 반올림이면 1000분의 1로 준다.
+            wide_step = 1000 * step
+            state[column] = original + wide_step
+            rhs(wide_rhs, state, 0.0)
             state[column] = original
             # 013 기준의 상대 문턱값을 넘는 전진 차분 원소만 센다.
             threshold = 1e-8 * scale / state_scale
             for row in eachindex(state)
                 derivative = (trial_rhs[row] - base_rhs[row]) / step
-                if abs(derivative) > threshold && iszero(pattern[row, column])
+                wide_derivative = (wide_rhs[row] - base_rhs[row]) / wide_step
+                if min(abs(derivative), abs(wide_derivative)) > threshold && iszero(pattern[row, column])
                     missing_count += 1
                 end
             end

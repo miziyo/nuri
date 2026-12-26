@@ -8,6 +8,11 @@ function event_solver(problem, method, first_stop_s)
     throw(ArgumentError("state events need method DormandPrince, BDF or NDF; fixed-step methods handle events in NuriSystem.simulate"))
 end
 
+restarted_solver(::DormandPrinceIntegrator, problem, method, first_stop_s) =
+    DormandPrinceIntegrator(problem, method, first_stop_s)
+restarted_solver(previous::BDFIntegrator, problem, method, first_stop_s) =
+    BDFIntegrator(previous, problem, first_stop_s)
+
 event_step!(solver::DormandPrinceIntegrator, stop_s) = advance_dopri5_step!(solver, stop_s)
 event_step!(solver::BDFIntegrator, stop_s) = advance_bdf_step!(solver, stop_s)
 event_state(solver::DormandPrinceIntegrator) = solver.state
@@ -86,7 +91,7 @@ function restart_event_solver!(integrator, stop_s)
         state_constraints=original.state_constraints)
     # 재설정 뒤의 우변과 기울기에서 시작 간격을 다시 구한다.
     previous_peak = integrator.solver.state_peak
-    integrator.solver = event_solver(problem, integrator.method, stop_s)
+    integrator.solver = restarted_solver(integrator.solver, problem, integrator.method, stop_s)
     if integrator.method.auto_scale_absolute_tolerance
         # "지금까지 본 최대"의 뜻이 사건 뒤에도 같도록 pᵢ = max(새 |xᵢ|, 옛 pᵢ)로 이어 간다.
         integrator.solver.state_peak .= max.(integrator.solver.state_peak, previous_peak)
