@@ -1,7 +1,7 @@
-# 인수인계 (2026-12-26)
+# 인수인계 (2026-12-27)
 
 Nuri를 이어서 만들 AI나 사람이 처음 읽는 문서다. 이 저장소만 있으면 다음 작업을 시작할 수 있게 썼다.
-**하던 작업은 모두 main에 들어갔다. 다음 작업은 4절에서 고른다.**
+**다음 작업은 4절에서 고른다. Simscape 추가 제품의 진행 상황은 [예제 인수인계](simscape-examples.md#인수인계-2026-12-27)에 있다.**
 차례: 이 문서 → 맡을 분야의 문서 (3절) → [`AGENTS.md`](../AGENTS.md) (코드 규칙).
 
 ## 1. Nuri가 무엇인가
@@ -41,7 +41,7 @@ Julia를 설치하는 법, 함께 쓰는 프로그램, 시험을 나눠 돌리�
 | 분야 | 상태 (2026-12-26) | 이어서 할 일 | 쓰는 법 |
 |---|---|---|---|
 | 1D 블록 | Simscape 블록 1,096개 가운데 1,095개. 1,067개를 Simscape와 비교했고 42개가 아직 다르다 | [lanes/](lanes/README.md)의 `lib_*.md` | [screen.md](screen.md) |
-| Simscape 공식 예제 | 추가 제품이 없는 128개: 맞음 117, 다름 10, 못 풂 1. Driveline 76개: 맞음 47, 다름 2, 못 풂 27. Battery, Fluids, Electrical은 시작하지 않았다 | [simscape-examples.md](simscape-examples.md) | |
+| Simscape 공식 예제 | 추가 제품이 없는 128개: 맞음 117, 다름 10, 못 풂 1. Driveline 76개: 맞음 47, 다름 2, 못 풂 27. Battery 35개 가운데 단일 입자 전지 2개가 맞음. Fluids와 Electrical은 변환 점검 중 | [simscape-examples.md](simscape-examples.md) | |
 | 유동, 자유 수면 | OpenFOAM 튜토리얼 41개: 맞음 37, 맞지 않음 1, OpenFOAM을 기준으로 못 씀 3 | [handoff/flow.md](handoff/flow.md) | [openfoam-tutorials.md](openfoam-tutorials.md) |
 | 난류 | Realizable k-ε과 벽 법칙. 불합격 1개 (방의 옆벽 복사열 −19 %) | [turbulence.md](turbulence.md) | |
 | STEP, 관 속 흐름, 1D와 3D 잇기 | 층류의 정상과 시간 변화, 난류의 정상 | [handoff/step-and-coupling.md](handoff/step-and-coupling.md) | |
@@ -71,7 +71,7 @@ Julia를 설치하는 법, 함께 쓰는 프로그램, 시험을 나눠 돌리�
 아래 순서는 AI의 제안이다. 사용자가 확인한 순서가 아니다.
 
 1. **전체 시험을 한 번 돌린다.** 1D 시험은 마지막 코드에서 통과했다. 1D 벤치마크 전체는 PR 494 앞의 코드에서 통과했다. 전에 떨어졌던 벤치마크 4개도 통과한다. 3D까지 넣은 전체 시험은 마지막 병합들 뒤로 돌리지 않았다 ([환경 문서](handoff/environment-and-testing.md) 2절).
-2. **Simscape의 추가 제품 예제를 이어서 푼다.** 차례: Battery (35개), Fluids (139개), Electrical (261개). 하는 법은 [simscape-examples.md](simscape-examples.md)의 "인수인계" 절에 있다. 자료는 저장소 밖에 있다 (6절).
+2. **Simscape의 추가 제품 예제를 이어서 푼다.** Battery는 [단일 입자 전지 2개](reports/311o-single-particle-examples.md)를 마쳤다. 남은 33개에서 등가 회로와 표 기반 전지를 먼저 살핀다. 그다음은 Fluids 139개, Electrical 261개다. 하는 법은 [simscape-examples.md](simscape-examples.md)의 "인수인계" 절에 있다. 자료는 저장소 밖에 있다 (6절).
 3. **[accuracy.md](accuracy.md)의 "고칠 것"을 하나씩 고친다.** 1D의 후보와 요령은 [handoff/accuracy-fixes.md](handoff/accuracy-fixes.md)에 있다. 밸브 블록 132개는 케이스 파일에 등록되지 않아서 Julia 코드로만 쓸 수 있다. 이것도 남은 일이다. 3D의 후보: 접촉 자리의 요소 나누기, 자연 대류의 속도.
 4. **솔버를 폴더로 더하는 틀을 끝낸다** (PR 226, [handoff/agents.md](handoff/agents.md)). 사용자가 원하는 핵심 기능이다.
 5. **CAD와 화면을 Windows에서 써 본다.** 에이전트가 글만 보고 부품을 만들고 해석하는지도 본다 ([handoff/cad.md](handoff/cad.md)).

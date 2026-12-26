@@ -272,14 +272,29 @@ Simscape Driveline의 예제 가운데 정답이 있는 모델 76개다. 다른 
   `LimitedSlipDifferentialWithClutches` (117 s), `AutomotiveClutch` (103 s). Simscape가 푼 시간은 재지 않았다.
 - `TorsenDifferential`은 허용 오차 1e-10으로 푼다. 두 바퀴의 속도 차이 1e-9 rad/s가 토크 0.04 N·m가 되기 때문이다.
 
-## 인수인계 (2026-12-26)
+## Battery 예제 (2026-12-27)
+
+현재는 단일 입자 전지 두 예제를 풀 수 있다. 같은 시각 401개를 대조했다. 두 예제 모두 뺀 점이 없다.
+
+| 모델 | 기본 4열 최대 상대오차 | 추가 112열 최대 상대오차 | 견준 열 |
+|---|---:|---:|---:|
+| `BatterySingleParticleDiffusion` | 1.89e-7 | 8.15e-6 | 116/212 |
+| `BatterySingleParticleVolumeFraction` | 3.10e-7 | 2.60e-6 | 116/212 |
+
+표의 차이는 끝자리를 올려 쓴 상한이다. 보통 명령은 전압, 두 온도, 시계 신호 4열을 견준다.
+추가로 농도, 충전 상태와 파생값을 견주려면 `julia --project=. benchmarks/simscape_examples/check_particle_states.jl <Battery 예제 모음 폴더>`를 실행한다.
+온도와 같은 양이 여러 곳에 기록되고 농도에서 농도 비도 구한다. 116열 모두가 독립적인 측정은 아니다.
+두 예제 모두 그래프에 쓰는 탐침 8건은 아직 옮기지 못한다. [검증 방법과 남은 일](reports/311o-single-particle-examples.md)에 범위를 적었다.
+
+## 인수인계 (2026-12-27)
 
 이 절만 읽고 다음 예제를 이어서 풀 수 있게 썼다. MathWorks의 자료는 저장소에 없으므로 먼저 "자료를 다시 만드는 법"을 본다.
 
 ### 지금 상태
 
 - 추가 제품이 없는 예제와 Driveline은 끝냈다. 예제마다의 상태는 위의 표에 있다.
-- **Battery, Fluids, Electrical은 시작하지 않았다.** 사용자가 지금 하던 일까지만 끝내고 정리하기로 했다 (2026-12-26).
+- **추가 제품의 첫 변환 점검을 마쳤다.** 435개 중 Nuri 케이스를 쓴 것은 Battery 2/35, Fluids 7/139, Electrical 71/261이다. 이 수에는 풀이 실패나 연결한 신호가 없는 경우도 포함한다.
+- Battery에서 남은 33개는 변환 단계에서 막힌다. 등가 회로, 표 기반 전지, 복합 부품의 식 해석을 구분해서 살핀다. 5개는 변환 중 스택이 넘친다.
 - 사용자의 PC에서 Electrical 예제의 자료를 다 뽑았다 (2026-12-26). 정답까지 있는 것은 261개, 원래 설정의 결과만 있는 것은 81개다.
   PC의 `julia\local\` 아래 `simscape-examples-electrical.zip` (71.9 MB)이다. 클라우드로는 아직 옮기지 않았다.
 - Electrical 정답의 허용 오차는 1e-9가 172개, 1e-8이 19개, 1e-7이 3개, 1e-6이 66개, 1e-4가 1개다 (`ClassEDCDCConverter`).
@@ -297,9 +312,9 @@ Simscape Driveline의 예제 가운데 정답이 있는 모델 76개다. 다른 
 
 ### 다음 순서
 
-1. **Battery** (정답이 있는 예제 35개). 수가 적고, 필요한 블록이 이미 있다.
+1. **Battery**의 남은 33개. 먼저 등가 회로(`Battery Equivalent Circuit`)와 표 기반 전지(`Battery (Table-Based)`)의 선택지와 포트부터 확인한다.
 2. **Fluids** (139개). 큰 회로가 많아 푸는 시간이 길다.
-3. **Electrical** (정답이 있는 예제 261개). 먼저 PC의 zip을 옮긴다.
+3. **Electrical** (정답이 있는 예제 261개). 사용자 PC에서 로컬 자료로 계속할 수 있다.
 4. Driveline에서 변환하지 못한 예제. 버스에 담은 입력, Stateflow의 변속 논리, 켜고 끄는 하위 시스템 (Enabled, Triggered)을 옮기면 여러 예제가 함께 풀린다.
 5. 추가 제품이 없는 예제의 남은 11개.
 
@@ -319,7 +334,7 @@ Simscape Driveline의 예제 가운데 정답이 있는 모델 76개다. 다른 
 |---|---|
 | `netlist.jl` | 넷리스트를 읽는다 |
 | `component_blocks.jl` | Simscape 블록과 Nuri 부품의 이름표 (`COMPONENT_NAMES`), 포트 차례 (`PORT_LAYOUTS`) |
-| `driveline_blocks.jl`, `electrical_blocks.jl` | 이름이나 선택지가 1:1이 아닌 블록을 함수로 옮긴다 |
+| `driveline_blocks.jl`, `electrical_blocks.jl`, `battery_blocks.jl` | 이름이나 선택지가 1:1이 아닌 블록을 함수로 옮긴다 |
 | `simulink_blocks.jl`, `bus_signals.jl` | 신호 블록과 버스 |
 | `ssc_syntax.jl`, `ssc_component.jl`, `custom_blocks.jl` | 예제가 직접 만든 `.ssc`를 Nuri의 식 부품으로 옮긴다 |
 | `convert.jl`, `initial_positions.jl` | 케이스 전체를 만든다. 시작값을 정한다 |

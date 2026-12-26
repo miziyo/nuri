@@ -135,10 +135,12 @@ function place_components(builder, groups, columns)
 end
 
 function place_component(builder, block, absolute_nodes)
-    if !startswith(block.library, r"fl_lib/|ee_lib/|sdl_lib/|batteryecm_lib/|SimscapeFluids_lib/")
+    if haskey(BATTERY_BLOCKS, block.library)
+        params = BATTERY_BLOCKS[block.library](builder.netlist, block)
+        type = params["type"]
+    elseif !startswith(block.library, r"fl_lib/|ee_lib/|sdl_lib/|batteryecm_lib/|SimscapeFluids_lib/")
         throw(UnsupportedBlock(block.path, "예제 자체 부품 $(block.library)"))
-    end
-    if haskey(ELECTRICAL_BLOCKS, block.library)
+    elseif haskey(ELECTRICAL_BLOCKS, block.library)
         params = ELECTRICAL_BLOCKS[block.library](builder.netlist, block)
         type = params["type"]
     else
