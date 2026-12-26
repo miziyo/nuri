@@ -1,7 +1,7 @@
 # 인수인계 (2026-12-26)
 
 Nuri를 이어서 만들 AI나 사람이 처음 읽는 문서다. 이 저장소만 있으면 다음 작업을 시작할 수 있게 썼다.
-**하던 일을 이어받으려면 3절 다음의 "지금 하고 있는 일"부터 읽는다.**
+**하던 작업은 모두 main에 들어갔다. 다음 작업은 4절에서 고른다.**
 차례: 이 문서 → 맡을 분야의 문서 (3절) → [`AGENTS.md`](../AGENTS.md) (코드 규칙).
 
 ## 1. Nuri가 무엇인가
@@ -41,7 +41,7 @@ Julia를 설치하는 법, 함께 쓰는 프로그램, 시험을 나눠 돌리�
 | 분야 | 상태 (2026-12-26) | 이어서 할 일 | 쓰는 법 |
 |---|---|---|---|
 | 1D 블록 | Simscape 블록 1,096개 가운데 1,095개. 1,067개를 Simscape와 비교했고 42개가 아직 다르다 | [lanes/](lanes/README.md)의 `lib_*.md` | [screen.md](screen.md) |
-| Simscape 공식 예제 | 추가 제품이 없는 128개: 맞음 117, 다름 10, 못 풂 1. 추가 제품의 예제를 푸는 중 | [simscape-examples.md](simscape-examples.md) | |
+| Simscape 공식 예제 | 추가 제품이 없는 128개: 맞음 117, 다름 10, 못 풂 1. Driveline 76개: 맞음 47, 다름 2, 못 풂 27. Battery, Fluids, Electrical은 시작하지 않았다 | [simscape-examples.md](simscape-examples.md) | |
 | 유동, 자유 수면 | OpenFOAM 튜토리얼 41개: 맞음 37, 맞지 않음 1, OpenFOAM을 기준으로 못 씀 3 | [handoff/flow.md](handoff/flow.md) | [openfoam-tutorials.md](openfoam-tutorials.md) |
 | 난류 | Realizable k-ε과 벽 법칙. 불합격 1개 (방의 옆벽 복사열 −19 %) | [turbulence.md](turbulence.md) | |
 | STEP, 관 속 흐름, 1D와 3D 잇기 | 층류의 정상과 시간 변화, 난류의 정상 | [handoff/step-and-coupling.md](handoff/step-and-coupling.md) | |
@@ -63,42 +63,18 @@ Julia를 설치하는 법, 함께 쓰는 프로그램, 시험을 나눠 돌리�
 
 옛 보고서가 이 문서의 절을 가리키면 다음에서 찾는다: "자유 수면", "OpenFOAM 튜토리얼" → `handoff/flow.md`. "STEP CAD" → `handoff/step-and-coupling.md`. "구조" → `handoff/structure.md`. "충돌 해석" → `handoff/crash.md`. "에이전트 연결" → `handoff/agents.md`. "해석 화면", "1D 블록 화면" → `handoff/screen.md`. "CAD 만들기" → `handoff/cad.md`.
 
-## 지금 하고 있는 일 (2026-12-26 18:00 KST에 적음)
-
-아래 일은 아직 main에 없다. 코드는 가지에 올려 두었다. 이어받기 전에 GitHub에서 PR의 상태를 먼저 본다. 병합되었으면 이 절은 옛 상태다.
-
-| 일 | 가지와 PR | 끝난 것 | 남은 것 |
-|---|---|---|---|
-| Simscape의 Driveline 예제 풀기 | `claude/project-thread-15e2gi`, [PR 494](https://github.com/miziyo/nuri/pull/494) (초안) | 정답이 있는 76개 가운데 맞음 47, 다름 2, 못 풂 27 (변환 안 됨 포함). Driveline 벤치마크 통과 | 수격 예제의 차이, 전체 시험, main과 합치기, 병합 |
-
-### Driveline 예제 (PR 494)
-
-- **자세한 인수인계는 그 가지의 `docs/simscape-examples.md` 맨 아래 "인수인계" 절에 있다.** 예제마다 아는 원인, 푸는 명령, 자료를 다시 만드는 법, 함정이 있다: `git show origin/claude/project-thread-15e2gi:docs/simscape-examples.md`
-- 추가 제품이 없는 128개도 그 가지의 코드로 다시 풀었다. 맞던 예제는 모두 그대로 맞는다.
-- 찾는 중인 것: 수격 예제 (`WaterHammerEffect`)의 차이가 2.1e-4에서 0.061로 커졌다. 원인은 아직 모른다.
-- 전체 시험은 18갈래 가운데 6갈래가 통과했다. 나머지는 돌리는 중이거나 남았다. 블록 화면 시험의 실패 4개는 고쳤고 다시 확인해야 한다.
-- main과 두 파일에서 충돌한다: `benchmarks/simscape_examples/compare.jl`, `docs/simscape-examples.md`. 합칠 때 `OpAmpCircuitDifferentiator`의 1e-13 예외를 되살리지 않는다. 이제 기본 허용 오차로 맞는다 (보고서 251b).
-- main을 합친 뒤 크랭크 기구를 쓰는 예제를 다시 푼다. main에서 크랭크 기구의 오류를 고쳤다 (보고서 251c).
-- 시작하지 않은 것: Battery, Fluids, Electrical 예제. 이 차례로 한다.
-
-### 이어받는 법
-
-1. `git fetch origin <가지>`로 받는다. 원래 가지에 push하지 말고 새 가지를 만든다. 원래 작업이 아직 그 가지에서 돌고 있을 수 있다.
-2. main을 합치고 미리 컴파일한다.
-3. 위의 "남은 것"을 차례로 한다. 돌리는 중이라고 적은 시험의 결과는 저장소에 없다. 이어받으면 다시 돌린다.
-4. 병합한 뒤 이 절에서 그 일을 지우고 3절과 4절의 숫자를 고친다.
+**하던 작업은 모두 끝나서 main에 있다 (2026-12-26).** 열린 PR은 멈춘 PR 226 하나다 (5절). 다음 작업은 4절에서 고른다.
 
 ## 4. 다음 할 일
 
 사용자가 정한 순서는 "솔버를 다 완성한 뒤, 다른 툴과 비교해 문제가 있던 것의 원인을 찾아 고친다"다 (2026-12-24). 솔버는 거의 다 만들었다. 그래서 지금은 고치는 단계다.
 아래 순서는 AI의 제안이다. 사용자가 확인한 순서가 아니다.
 
-1. **전체 시험을 한 번 돌린다.** 마지막 전체 시험에서 떨어진 벤치마크 4개를 PR 476이 고쳤다. 그 뒤 PR 493에서 1D의 시험과 벤치마크는 통과했다. 3D까지 넣은 전체 시험은 아직 없다 ([환경 문서](handoff/environment-and-testing.md) 2절).
-2. **"지금 하고 있는 일" (Driveline 예제)을 끝내고 병합한다.**
-3. **Simscape의 추가 제품 예제를 이어서 푼다.** 차례: Driveline, Battery, Fluids, Electrical. 자료는 저장소 밖에 있다 (6절).
-4. **[accuracy.md](accuracy.md)의 "고칠 것"을 하나씩 고친다.** 1D의 후보와 요령은 [handoff/accuracy-fixes.md](handoff/accuracy-fixes.md)에 있다. 첫 후보는 예제 `HydraulicFluidWarmingDueToLosses`다. 표에는 맞는다고 되어 있지만 클라우드에서 다시 풀면 압력이 21 % 다르고, 원인을 모른다. 밸브 블록 132개는 케이스 파일에 등록되지 않아서 Julia 코드로만 쓸 수 있다. 이것도 남은 일이다. 3D의 후보: 접촉 자리의 요소 나누기, 자연 대류의 속도.
-5. **솔버를 폴더로 더하는 틀을 끝낸다** (PR 226, [handoff/agents.md](handoff/agents.md)). 사용자가 원하는 핵심 기능이다.
-6. **CAD와 화면을 Windows에서 써 본다.** 에이전트가 글만 보고 부품을 만들고 해석하는지도 본다 ([handoff/cad.md](handoff/cad.md)).
+1. **전체 시험을 한 번 돌린다.** 1D 시험은 마지막 코드에서 통과했다. 1D 벤치마크 전체는 PR 494 앞의 코드에서 통과했다. 전에 떨어졌던 벤치마크 4개도 통과한다. 3D까지 넣은 전체 시험은 마지막 병합들 뒤로 돌리지 않았다 ([환경 문서](handoff/environment-and-testing.md) 2절).
+2. **Simscape의 추가 제품 예제를 이어서 푼다.** 차례: Battery (35개), Fluids (139개), Electrical. 하는 법은 [simscape-examples.md](simscape-examples.md)의 "인수인계" 절에 있다. 자료는 저장소 밖에 있다 (6절).
+3. **[accuracy.md](accuracy.md)의 "고칠 것"을 하나씩 고친다.** 1D의 후보와 요령은 [handoff/accuracy-fixes.md](handoff/accuracy-fixes.md)에 있다. 밸브 블록 132개는 케이스 파일에 등록되지 않아서 Julia 코드로만 쓸 수 있다. 이것도 남은 일이다. 3D의 후보: 접촉 자리의 요소 나누기, 자연 대류의 속도.
+4. **솔버를 폴더로 더하는 틀을 끝낸다** (PR 226, [handoff/agents.md](handoff/agents.md)). 사용자가 원하는 핵심 기능이다.
+5. **CAD와 화면을 Windows에서 써 본다.** 에이전트가 글만 보고 부품을 만들고 해석하는지도 본다 ([handoff/cad.md](handoff/cad.md)).
 
 사용자에게 먼저 물어야 하는 것:
 
