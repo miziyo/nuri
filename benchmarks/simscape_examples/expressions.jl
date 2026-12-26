@@ -11,7 +11,7 @@ struct ExpressionTokens
 end
 
 const TOKEN_PATTERN =
-    r"\G(\s*)(?:((?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)|([A-Za-z_][\w.]*)|(\.\*|\./|\.\^|==|~=|<=|>=|&&|\|\||.))"
+    r"\G(\s*)(?:((?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)|([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)|(\.\*|\./|\.\^|==|~=|<=|>=|&&|\|\||.))"
 
 function read_tokens(text, names)
     tokens = String[]
@@ -163,6 +163,13 @@ function read_atom!(stream)
         argument = read_range!(stream, false)
         expect_token!(stream, ")")
         return normalized(EXPRESSION_FUNCTIONS[token].(argument))
+    elseif token in ("max", "min") && peek_token(stream) == "("
+        take_token!(stream)
+        first_value = read_range!(stream, false)
+        expect_token!(stream, ",")
+        second_value = read_range!(stream, false)
+        expect_token!(stream, ")")
+        return normalized(token == "max" ? max.(first_value, second_value) : min.(first_value, second_value))
     end
     throw(ArgumentError("'$token'의 값을 모릅니다"))
 end

@@ -104,7 +104,7 @@ export PistonEngine, Piston, piston_torque, AirIntake, throttle_area_coefficient
 
 include("belt_pulley.jl")
 
-export BeltPulley, belt_capstan_ratio, belt_modal_guard
+export BeltPulley, BeltPulleyWithInertia, belt_pulley_from_case, belt_capstan_ratio, belt_modal_guard
 
 include("gear_transmission.jl")
 

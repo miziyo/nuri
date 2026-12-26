@@ -24,6 +24,25 @@ end
     @test test_event_output(block, x, u, started) == test_event_output(block, x, u, refreshed) == [2.0]
 end
 
+@testset "뛴 입력이 문턱과 같을 때의 모드" begin
+    # 앞 스위치가 0.5초에 1.4에서 2로 뛴다. 내림 블록은 다음 정수를 기다리지 않고 바로 2를 내야 한다.
+    system = BlockSystem()
+    add_block!(system, "ramp", Ramp(slope=1.0, start_time_s=0.0, initial_output=0.0))
+    add_block!(system, "low", Constant(1.4))
+    add_block!(system, "high", Constant(2.0))
+    add_block!(system, "switch", Switch(0.5))
+    add_block!(system, "floor", RoundingFunction(:floor))
+    add_block!(system, "area", Integrator(0.0))
+    connect!(system, ("high", 1), ("switch", 1))
+    connect!(system, ("ramp", 1), ("switch", 2))
+    connect!(system, ("low", 1), ("switch", 3))
+    connect!(system, ("switch", 1), ("floor", 1))
+    connect!(system, ("floor", 1), ("area", 1))
+    result = simulate(system, DormandPrince(; relative_tolerance=1e-9, absolute_tolerance=1e-9); t_end=1.0, n_steps=4)
+    @test signal(result, "floor")[[2, 4, 5]] == [1.0, 2.0, 2.0]
+    @test last(signal(result, "area")) ≈ 1.5 atol = 1e-8
+end
+
 @testset "감시 함수에 필요한 출력만 평가한다" begin
     # 스위치의 감시 함수는 입력을 정하는 앞쪽 블록만 있으면 된다.
     system = BlockSystem()

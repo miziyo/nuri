@@ -276,15 +276,19 @@ end
 """
     LongitudinalVehicle(; mass_kg=1200, wheel_radius_m=0.3, rolling_coefficient=0.0136, drag_coefficient=0.31,
                         frontal_area_m2=2.3, air_density_kg_m3=1.184, gravity_m_s2=9.81,
-                        velocity_threshold_m_s=0.3, speed_threshold_rad_s=0.01, initial_speed_rad_s=0)
+                        velocity_threshold_m_s=0.3, speed_threshold_rad_s=0.01, initial_speed_rad_s=0,
+                        resistance_model=:coefficients, resistance_N=120, resistance_slope_N_s_m=1.8,
+                        resistance_square_N_s2_m2=0.389, slope_input=:grade_percent, acceleration_output=false)
 
-Simscape Driveline Longitudinal Vehicle (Regular 매개변수화). 포트 Axle 하나, 입력은 (제동력 F_b [N],
-경사 [%], 바람 V_w [m/s]), 출력은 차속 V [m/s]다. 상태는 축 각속도 ω, V = R ω이고
+Simscape Driveline Longitudinal Vehicle. 포트 Axle 하나, 입력은 (제동력 F_b [N], 경사, 바람 V_w [m/s]),
+출력은 차속 V [m/s]이고 `acceleration_output`을 켜면 둘째 출력이 가속도 a/g [1]다. 상태는 축 각속도 ω, V = R ω이고
 
     M dV/dt = τ / R − max(0, F_b) tanh(ω / ω₁)
               − [(A + B max(0, V)) cos θ + C (V + V_w) |V + V_w|] tanh(V / V₁) − M g sin θ
 
-이다. θ = atan(경사 / 100), A = C_r M g, B = 0, C = ½ C_d A_f ρ.
+이다. A = C_r M g, B = 0, C = ½ C_d A_f ρ이고, `resistance_model=:measured`이면 잰 값 A = `resistance_N`,
+B = `resistance_slope_N_s_m`, C = `resistance_square_N_s2_m2`를 쓴다. 경사 입력은 `slope_input`이 정한다:
+`:grade_percent`는 θ = atan(경사 / 100), `:grade`는 θ = atan(경사), `:angle`은 θ = 경사 [rad]다.
 """
 struct LongitudinalVehicle <: Component
     mass_kg::Float64
@@ -296,11 +300,15 @@ struct LongitudinalVehicle <: Component
     velocity_threshold_m_s::Float64
     speed_threshold_rad_s::Float64
     initial_speed_rad_s::Float64
+    slope_input::Symbol
+    acceleration_output::Bool
 
     function LongitudinalVehicle(; mass_kg=1200, wheel_radius_m=0.3, rolling_coefficient=0.0136,
                                  drag_coefficient=0.31, frontal_area_m2=2.3, air_density_kg_m3=1.184,
                                  gravity_m_s2=9.81, velocity_threshold_m_s=0.3, speed_threshold_rad_s=0.01,
-                                 initial_speed_rad_s=0)
+                                 initial_speed_rad_s=0, resistance_model=:coefficients, resistance_N=120,
+                                 resistance_slope_N_s_m=1.8, resistance_square_N_s2_m2=0.389,
+                                 slope_input=:grade_percent, acceleration_output=false)
         mass_kg = checked_positive_parameter(mass_kg, :mass_kg)
         wheel_radius_m = checked_positive_parameter(wheel_radius_m, :wheel_radius_m)
         rolling_coefficient = checked_nonnegative_parameter(rolling_coefficient, :rolling_coefficient)
@@ -311,9 +319,23 @@ struct LongitudinalVehicle <: Component
         velocity_threshold_m_s = checked_positive_parameter(velocity_threshold_m_s, :velocity_threshold_m_s)
         speed_threshold_rad_s = checked_positive_parameter(speed_threshold_rad_s, :speed_threshold_rad_s)
         initial_speed_rad_s = finite_mechanical_parameter(initial_speed_rad_s, :initial_speed_rad_s)
-        quadratic = 0.5 * drag_coefficient * frontal_area_m2 * air_density_kg_m3
-        return new(mass_kg, wheel_radius_m, rolling_coefficient * mass_kg * gravity_m_s2, 0.0, quadratic,
-            gravity_m_s2, velocity_threshold_m_s, speed_threshold_rad_s, initial_speed_rad_s)
+        if resistance_model == :measured
+            resistance = checked_nonnegative_parameter.((resistance_N, resistance_slope_N_s_m, resistance_square_N_s2_m2),
+                (:resistance_N, :resistance_slope_N_s_m, :resistance_square_N_s2_m2))
+        elseif resistance_model == :coefficients
+            resistance = (rolling_coefficient * mass_kg * gravity_m_s2, 0.0,
+                0.5 * drag_coefficient * frontal_area_m2 * air_density_kg_m3)
+        else
+            throw(ArgumentError("resistance_model must be :coefficients or :measured"))
+        end
+        if slope_input ∉ (:grade_percent, :grade, :angle)
+            throw(ArgumentError("slope_input must be :grade_percent, :grade or :angle"))
+        end
+        if acceleration_output && gravity_m_s2 == 0
+            throw(ArgumentError("acceleration_output needs a positive gravity_m_s2"))
+        end
+        return new(mass_kg, wheel_radius_m, resistance..., gravity_m_s2, velocity_threshold_m_s, speed_threshold_rad_s,
+            initial_speed_rad_s, slope_input, acceleration_output)
     end
 end
 
@@ -322,18 +344,19 @@ component_states(::LongitudinalVehicle) = 1
 momentum_states(::LongitudinalVehicle) = (1,)
 component_internals(::LongitudinalVehicle) = 1
 component_inputs(::LongitudinalVehicle) = 3
-component_outputs(::LongitudinalVehicle) = 1
+component_outputs(vehicle::LongitudinalVehicle) = vehicle.acceleration_output ? 2 : 1
 initial_states(vehicle::LongitudinalVehicle) = [vehicle.initial_speed_rad_s]
 
 """
-    longitudinal_resistance(vehicle, speed_rad_s, brake_N, grade_percent, wind_m_s)
+    longitudinal_resistance(vehicle, speed_rad_s, brake_N, slope, wind_m_s)
 
 축 토크를 뺀 저항력 합 [N] (제동, 구름·공기, 경사)을 반환한다.
 """
-@inline function longitudinal_resistance(vehicle::LongitudinalVehicle, speed_rad_s, brake_N, grade_percent,
+@inline function longitudinal_resistance(vehicle::LongitudinalVehicle, speed_rad_s, brake_N, slope,
                                          wind_m_s)
     velocity_m_s = vehicle.wheel_radius_m * speed_rad_s
-    incline_rad = atan(grade_percent / 100)
+    incline_rad = vehicle.slope_input === :grade_percent ? atan(slope / 100) :
+        vehicle.slope_input === :grade ? atan(slope) : slope
     brake_force_N = max(0.0, brake_N) * tanh(speed_rad_s / vehicle.speed_threshold_rad_s)
     air_speed_m_s = velocity_m_s + wind_m_s
     road_N = (vehicle.constant_resistance_N + vehicle.linear_resistance_N_s_m * max(0.0, velocity_m_s)) *
@@ -346,16 +369,22 @@ end
     return evaluate_across_store!(residual, jacobian, view, point, 0.0)
 end
 
-@inline function state_derivatives!(dx, vehicle::LongitudinalVehicle, view, point, mode)
+# 가속도 a = (τ/R − 저항)/M [m/s²].
+@inline function vehicle_acceleration(vehicle::LongitudinalVehicle, view, point)
     resistance_N = longitudinal_resistance(vehicle, state(point, view, 1), input(point, view, 1),
         input(point, view, 2), input(point, view, 3))
-    radius_m = vehicle.wheel_radius_m
-    # M R dω/dt = τ / R − 저항.
-    dx[view.states[1]] = (internal(point, view, 1) / radius_m - resistance_N) / (vehicle.mass_kg * radius_m)
+    return (internal(point, view, 1) / vehicle.wheel_radius_m - resistance_N) / vehicle.mass_kg
+end
+
+@inline function state_derivatives!(dx, vehicle::LongitudinalVehicle, view, point, mode)
+    dx[view.states[1]] = vehicle_acceleration(vehicle, view, point) / vehicle.wheel_radius_m
     return nothing
 end
 
 @inline function component_outputs!(y, vehicle::LongitudinalVehicle, view, point, mode)
     y[view.outputs[1]] = vehicle.wheel_radius_m * state(point, view, 1)
+    if vehicle.acceleration_output
+        y[view.outputs[2]] = vehicle_acceleration(vehicle, view, point) / vehicle.gravity_m_s2
+    end
     return nothing
 end

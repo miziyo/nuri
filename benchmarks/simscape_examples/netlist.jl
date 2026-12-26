@@ -52,7 +52,7 @@ function read_netlist(folder)
     for line in eachline(joinpath(folder, "$model.netlist.txt"))
         if startswith(line, "## ")
             section = startswith(line, "## 블록") ? "blocks" : startswith(line, "## 신호") ? "signals" :
-                startswith(line, "## 기본 작업") ? "workspace" : "other"
+                contains(line, "작업 공간 변수") ? "workspace" : "other"
             if startswith(line, "## MATLAB Function: ") && haskey(blocks, line[21:end])
                 section = "function"
                 block = blocks[line[21:end]]
@@ -192,8 +192,11 @@ function physical_value(netlist, block, text)
 end
 
 # 마스크의 초기화 코드가 만드는 값. 코드는 자료에 없어서 뜻으로 정했다. 실린더의 안지름 D는 피스톤 면적 A에서 나온다.
+# 7단 변속기의 처음 클러치 상태는 처음 단 (후진, 중립)의 클러치 표다.
 const MASK_CODE_VALUES = Dict(
-    "ActuationCircuitWithCustomPneumaticComponents/Double-Acting Pneumatic Actuator" => ("D" => "2*sqrt(A/pi)"))
+    "ActuationCircuitWithCustomPneumaticComponents/Double-Acting Pneumatic Actuator" => ("D" => "2*sqrt(A/pi)"),
+    "TransmissionTestbed/Transmission/7-Speed Lepelletier/Actuator dynamics" => ("x_initial" => "[1 0 0 1 0 1]"),
+    "TransmissionFaultDetection/7-Speed Lepelletier/Actuator dynamics" => ("x_initial" => "[0 0 0 1 0 1]"))
 
 # 블록이 볼 수 있는 이름: 기본 작업 공간과 바깥 마스크의 매개변수. 안쪽 마스크가 바깥 것을 가린다.
 function block_names(netlist, path)

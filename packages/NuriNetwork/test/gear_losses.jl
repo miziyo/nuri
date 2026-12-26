@@ -446,8 +446,12 @@ end
     end
 
     @testset "8. 기하 효율" begin
+        # 스스로 잠기는 웜 기어는 역구동 토크를 전하지 않고, 이송 나사는 음수 효율을 쓴다. 손실의 첫째가 역구동이다.
+        self_locking = (; friction_model=:constant, lead_angle_deg=3, friction_coefficient=0.2)
+        @test NuriNetwork.gear_efficiencies(WormGear(; self_locking...).loss, 300.0, 1)[1] == 0.0
+        @test NuriNetwork.gear_efficiencies(Leadscrew(; self_locking...).loss, 300.0, 1)[1] < -1
         cases = ((20, 0.08, 0.7878887089734415, 0.746736816118555),
-            (5, 0.1, 0.4506882661650323, 0.0), (87, 0.08, -0.5979416015458224, 0.3828406214877196))
+            (5, 0.1, 0.4506882661650323, -0.19667013224229601), (87, 0.08, -0.5979416015458224, 0.3828406214877196))
         for (lead_angle_deg, friction_coefficient, forward, backdrive) in cases
             gear = WormGear(; friction_model=:constant, parameterization=:geometry, lead_angle_deg, friction_coefficient)
             @test abs(gear.loss.efficiency_reverse - forward) <= 1e-15

@@ -404,6 +404,11 @@ function refresh_mode!(mode, block::RoundingFunction, x, u, t)
     return nothing
 end
 
+function jump_mode!(mode, block::RoundingFunction, x, u, t)
+    mode.region = rounding_value(block.kind, u[1])
+    return nothing
+end
+
 function start_mode!(mode, block::RoundingFunction, x, u, t, x_probe, u_probe, t_probe)
     mode.region = rounding_value(block.kind, u[1])
     return nothing

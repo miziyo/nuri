@@ -63,6 +63,7 @@ function join_nodes!(groups, first_node, second_node)
 end
 
 const TWO_PORT_BODIES = ("Mass", "Inertia", "Thermal Mass", "Inertia (AB)", "Mass (PB)")
+is_two_port_body(block) = title(block) in TWO_PORT_BODIES || is_rigid_shaft(block)
 
 struct PlacedComponent
     path::String
@@ -111,7 +112,7 @@ function place_components(builder, groups, columns)
             if length(block.ports) == 2 && all(port -> is_used_node(netlist, used_blocks, last(port), path), block.ports)
                 join_nodes!(groups, last(block.ports[1]), last(block.ports[2]))
             end
-        elseif is_component(block) && title(block) in TWO_PORT_BODIES && length(block.ports) == 2
+        elseif is_component(block) && is_two_port_body(block) && length(block.ports) == 2
             join_nodes!(groups, last(block.ports[1]), last(block.ports[2]))
         end
     end
@@ -134,18 +135,20 @@ function place_components(builder, groups, columns)
 end
 
 function place_component(builder, block, absolute_nodes)
-    if !startswith(block.library, r"fl_lib/|ee_lib/|sdl_lib/|batteryecm_lib/")
+    if !startswith(block.library, r"fl_lib/|ee_lib/|sdl_lib/|batteryecm_lib/|SimscapeFluids_lib/")
         throw(UnsupportedBlock(block.path, "예제 자체 부품 $(block.library)"))
     end
     if haskey(ELECTRICAL_BLOCKS, block.library)
         params = ELECTRICAL_BLOCKS[block.library](builder.netlist, block)
         type = params["type"]
     else
-        type = component_name(title(block))
+        type = is_rigid_shaft(block) ? "inertia" : component_name(title(block))
         if !NuriDiagram.is_network_component(type)
             throw(UnsupportedBlock(block.path, "Nuri에 없는 블록 $(block.library)"))
         end
-        params = component_parameters(builder.netlist, block, type, builder.warnings)
+        params = is_rigid_shaft(block) ? rigid_shaft_parameters(builder.netlist, block) :
+            component_parameters(builder.netlist, block, type, builder.warnings)
+        type = params["type"]
     end
     ports = block.ports
     if startswith(type, "pressure_") && contains(type, "_sensor_") && length(ports) >= 2 && last(ports[2]) in absolute_nodes
@@ -153,9 +156,13 @@ function place_component(builder, block, absolute_nodes)
         params["reference"] = "absolute"
         ports = [ports[1]; ports[3:end]]
     end
-    params, shape = fit_component(params)
-    roles = contains(type, "motion_sensor") ? motion_sensor_roles(type, block) : port_roles(type, shape, length(ports), block)
-    is_body = title(block) in TWO_PORT_BODIES
+    params, shape = try
+        fit_component(params)
+    catch error
+        throw(UnsupportedBlock(block.path, sprint(showerror, error)))
+    end
+    roles = contains(type, "motion_sensor") ? motion_sensor_roles(type, block) : port_roles(type, shape, length(ports), block, params)
+    is_body = is_two_port_body(block)
     if is_body
         ports, roles = ports[1:1], roles[1:1]
     end
@@ -169,6 +176,14 @@ function place_component(builder, block, absolute_nodes)
     for ((port, node), (kind, index)) in zip(ports, roles)
         if kind == :node
             nodes[is_body ? (1:length(nodes)) : (index:index)] .= node
+        elseif kind == :reference
+            if node ∉ absolute_nodes
+                throw(UnsupportedBlock(block.path, "$(port)이 기준점에 이어지지 않음"))
+            end
+        elseif kind == :input && index isa UnitRange
+            append!(inputs, [number => "$node[$k]" for (k, number) in enumerate(index)])
+        elseif kind == :input && index isa Tuple
+            append!(inputs, [number => node for number in index])
         elseif kind == :input
             push!(inputs, index => node)
         else
@@ -358,7 +373,21 @@ end
 # 것을 보고 정했다.
 const PROBE_BLOCKS = Dict(
     "CircuitBreakerWithProbeBlock/Switch Probe" => ("CircuitBreakerWithProbeBlock/Switch", ["i", "v"]),
-    "CircuitBreakerWithProbeBlock/Probe" => ("CircuitBreakerWithProbeBlock/R2", ["v"]))
+    "CircuitBreakerWithProbeBlock/Probe" => ("CircuitBreakerWithProbeBlock/R2", ["v"]),
+    "RegenerativeFrictionBrakingControl/Probe" => ("RegenerativeFrictionBrakingControl/Battery (System-Level)", ["charge"]))
+
+# 전지의 전하 [A·hr]는 잰 충전 전류를 적분해 얻는다.
+function probe_output!(builder, path, k)
+    measured = builder.outputs[("$path $k", "1")]
+    target_path, variables = PROBE_BLOCKS[path]
+    if variables[k] != "charge"
+        return measured
+    end
+    target = builder.netlist.blocks[target_path]
+    initial = physical_value(builder.netlist, target, target.parameters["charge"]).value
+    hourly = signal_block!(builder, "$path $k A*hr per s", "gain", measured; k=1 / 3600)
+    return [signal_block!(builder, "$path $k charge", "integrator", [hourly]; x0=initial)]
+end
 
 # 탐침마다 전류계 (부품과 직렬)나 전압계 (병렬)를 놓는다.
 function place_probe_blocks!(builder, placed)
@@ -369,9 +398,9 @@ function place_probe_blocks!(builder, placed)
         target_path, variables = PROBE_BLOCKS[path]
         target = only(filter(component -> component.path == target_path, placed))
         for (k, variable) in enumerate(variables)
-            params = Dict{String, Any}("type" => variable == "i" ? "current_sensor" : "voltage_sensor")
+            params = Dict{String, Any}("type" => variable == "v" ? "voltage_sensor" : "current_sensor")
             nodes = target.nodes[1:2]
-            if variable == "i"
+            if variable != "v"
                 nodes = [target.nodes[1], "$path $k"]
                 target.nodes[1] = "$path $k"
             end
@@ -588,7 +617,7 @@ function physical_signal!(builder, block)
         signal_block!(builder, name, "product", from; inputs=2)
     elseif kind == "PS Divide"
         signal_block!(builder, name, "divide", from)
-    elseif kind in ("PS Abs", "PS Sign", "PS Max", "PS Min")
+    elseif kind in ("PS Abs", "PS Sign", "PS Max", "PS Min", "PS Round", "PS Floor", "PS Ceil", "PS Fix")
         signal_block!(builder, name, lowercase(kind[4:end]), from)
     elseif kind == "PS Math Function"
         choice = value("fcn_choice")
@@ -611,6 +640,12 @@ function physical_signal!(builder, block)
     elseif kind == "PS Ramp"
         signal_block!(builder, name, "ramp", from; slope=value("slope"), start_time=value("start_time"),
             initial_output=value("initial_output"))
+    elseif kind == "PS Repeating Sequence"
+        shape = something(findfirst(==(value("sig_type")), ("Discontinuous", "Continuous", "Discrete")), value("sig_type"))
+        starts = vec(matrix_value(value("y_start")))
+        ends = shape == 1 ? vec(matrix_value(value("y_end"))) : shape == 2 ? circshift(starts, -1) : starts
+        signal_block!(builder, name, "repeating_sequence", from; y_init=value("y_init"), offset=value("offset"),
+            durations=vec(matrix_value(value("durations"))), y_start=starts, y_end=ends)
     elseif kind == "PS Sine Wave"
         frequency = contains(get(block.parameters, "frequency_spec", "SI"), "angular") ? value("frequency_angular") :
             2pi * value("frequency_SI")
@@ -707,7 +742,7 @@ function build_case(netlist, columns, first_values=Float64[]; inline_signals=fal
     inputs = build_networks!(builder, groups, placed, columns)
     for path in keys(PROBE_BLOCKS), k in 1:2
         if haskey(builder.outputs, ("$path $k", "1"))
-            builder.outputs[(path, k)] = builder.outputs[("$path $k", "1")]
+            builder.outputs[(path, k)] = probe_output!(builder, path, k)
         end
     end
     for (network, index, node, path) in inputs

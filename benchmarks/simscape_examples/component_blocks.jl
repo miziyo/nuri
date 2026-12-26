@@ -59,11 +59,15 @@ end
 
 Simscape 포트 `count`개의 역할을 차례로 준다: `(:node, i)`는 Nuri의 i번째 마디, `(:input, i)`와 `(:output, 범위)`는 신호다.
 """
-function port_roles(type, shape, count, block)
+function port_roles(type, shape, count, block, params)
     if type == "flow_rate_sensor_ma"
         return flow_sensor_ma_roles(block)
     end
-    layout = haskey(PORT_LAYOUTS, type) ? split(PORT_LAYOUTS[type]) : default_layout(shape)
+    if startswith(block.library, "sdl_lib/")
+        layout = driveline_layout(type, shape, count, params)
+    else
+        layout = haskey(PORT_LAYOUTS, type) ? split(PORT_LAYOUTS[type]) : default_layout(shape)
+    end
     names = [port.name for port in shape.ports]
     if type in ("wheel_and_axle_ab_pb", "cam_and_follower_ab_pb") && count == length(names) - 1
         # 회전 포트 하나는 보이지 않을 수 있다. 값의 앞부분이 보이는 포트의 이름이다.
@@ -88,6 +92,14 @@ function port_roles(type, shape, count, block)
         elseif token == ">F"
             push!(roles, (:output, output+1:length(shape.outputs)))
             output = length(shape.outputs)
+        elseif (shared = match(r"^<(\d+)\+(\d+)$", token)) !== nothing
+            push!(roles, (:input, parse.(Int, Tuple(shared.captures))))
+        elseif token == "_"
+            push!(roles, (:reference, 0))
+        elseif (found = match(r"^([<>])(\d+)(?::(\d+))?$", token)) !== nothing
+            first_number = parse(Int, found[2])
+            last_number = something(found[3] === nothing ? nothing : parse(Int, found[3]), first_number)
+            push!(roles, (found[1] == "<" ? :input : :output, first_number:last_number))
         else
             index = findfirst(==(token), names)
             if index !== nothing
@@ -198,8 +210,13 @@ function parameter_source(parameters, name)
     return get(PARAMETER_ALIASES, name, name)
 end
 
-function component_mapping(type)
-    if haskey(NuriNetwork.LANE_COMPONENT_TYPES, type)
+# Dog Clutch는 모델마다 쓰는 매개변수가 다르다. 옛 블록은 이름 대신 번호를 준다.
+const DOG_CLUTCH_MODELS = Dict{Any, Any}(1 => "clutch", 2 => "backlash", 3 => "dynamicmodal")
+
+function component_mapping(type, model=nothing)
+    if type == "dog_clutch" && model !== nothing
+        return merge((model=:model,), NuriNetwork.DOG_CLUTCH_COMPONENTS[Symbol(model)][2])
+    elseif haskey(NuriNetwork.LANE_COMPONENT_TYPES, type)
         return NuriNetwork.LANE_COMPONENT_TYPES[type][2]
     elseif type in NuriNetwork.MIXTURE_COMPONENT_KINDS
         return NuriNetwork.moist_air_case_keys(type)
@@ -212,14 +229,25 @@ end
 # 결과에 영향이 없거나 초기 추정에만 쓰는 매개변수. 경고하지 않는다.
 const QUIET_PARAMETERS = ("num_ports", "acceleration_port", "velocity_port", "position_port", "input_error_spec")
 
+# Nuri의 키워드가 SI 단위가 아닌 값을 받으면 SI 값에 곱할 배율.
+const CASE_UNIT_SCALES = ("_N_m_rpm2" => (pi / 30)^2, "_rpm" => 30 / pi, "_deg" => 180 / pi, "_bar" => 1e-5, "_Ah" => 1 / 3600,
+    "_per_revolution_kg" => 2pi)
+
+function case_unit_scale(keyword)
+    index = findfirst(entry -> endswith(keyword, first(entry)), CASE_UNIT_SCALES)
+    return isnothing(index) ? 1.0 : last(CASE_UNIT_SCALES[index])
+end
+
 function case_value(value, keyword)
+    scale = case_unit_scale(String(keyword))
+    if scale != 1 && value isa Union{Float64, Matrix}
+        value = value .* scale
+    end
     if value isa Matrix
         if 1 in size(value)
             return vec(value)
         end
         return [value[row, :] for row in axes(value, 1)]
-    elseif value isa Float64 && endswith(String(keyword), "_deg")
-        return rad2deg(value)
     elseif value isa Float64 && isinteger(value) && abs(value) < 1e9 &&
             keyword in (:tooth_count, :port_count)
         return Int(value)
@@ -233,7 +261,8 @@ end
 블록의 매개변수를 Nuri 케이스 키로 옮긴다. 대응이 없는 켜진 초기 목표와 읽지 못한 값은 `warnings`에 적는다.
 """
 function component_parameters(netlist, block, type, warnings)
-    mapping = component_mapping(type)
+    dog_model = type == "dog_clutch" ? physical_value(netlist, block, block.parameters["model"]).value : nothing
+    mapping = component_mapping(type, get(DOG_CLUTCH_MODELS, dog_model, dog_model))
     params = Dict{String, Any}("type" => type)
     used = Set{String}()
     for (key, keyword) in pairs(mapping)
@@ -256,6 +285,12 @@ function component_parameters(netlist, block, type, warnings)
             continue
         end
         params[name] = case_value(found.value, keyword)
+    end
+    if type == "dog_clutch"
+        params["model"] = get(DOG_CLUTCH_MODELS, params["model"], params["model"])
+    end
+    if startswith(block.library, "sdl_lib/")
+        adapt_driveline!(params, netlist, block, type)
     end
     if type == "gas_properties_g"
         params["gas_spec"] = gas_model_name(block.parameters)
@@ -305,7 +340,7 @@ Simscape가 번호로 준 선택값은 그 차례의 이름으로 읽는다.
 """
 function fit_component(params)
     params = copy(params)
-    mapping = component_mapping(params["type"])
+    mapping = component_mapping(params["type"], get(params, "model", nothing))
     numbers = Dict{String, Any}()   # 이름을 알아보려고 잠깐 "?"로 바꾼 번호
     for _ in 1:12
         try
@@ -344,7 +379,11 @@ end
 function requested_choice(params, mapping, message)
     found = match(r"unknown ([\w -]+?) (\S+); available: (.*)$"m, message)
     if found !== nothing
-        key = findfirst(pair -> string(pair) == found[2], params)
+        # 같은 값의 키가 여럿이면 (기어비 2와 손실 모델 2) 오류가 부르는 이름과 낱말이 가장 많이 겹치는 키를 고른다.
+        matching = [name for (name, value) in params if string(value) == found[2]]
+        wanted = split(lowercase(found[1]), r"[\W_]+")
+        shared(name) = count(word -> contains(lowercase("$name $(get(mapping, Symbol(name), name))"), word), wanted)
+        key = isempty(matching) ? nothing : argmax(shared, matching)
         return key, [String(m.match) for m in eachmatch(r"\w+", found[3])]
     end
     found = match(r"(\w+) must be (.*)$"m, message)
@@ -361,6 +400,9 @@ end
 const CHOICE_SYNONYMS = Dict("constant" => "fixed", "1" => "positive", "-1" => "negative")
 
 function matching_choice(value, choices)
+    if value isa Bool
+        value = value ? "on" : "off"
+    end
     wanted = squashed(value)
     if haskey(CHOICE_SYNONYMS, string(value)) && CHOICE_SYNONYMS[string(value)] in choices
         return CHOICE_SYNONYMS[string(value)]

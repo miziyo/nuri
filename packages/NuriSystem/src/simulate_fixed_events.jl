@@ -170,6 +170,7 @@ function apply_fixed_terminal_events!(work, x, t, max_events)
     end
     rhs = work.rhs
     evaluate_all_outputs!(rhs, x, t)
+    seen_inputs = event_inputs(rhs, work.ranges)
     # 동시 사건의 리셋 입력은 상태나 모드를 바꾸기 전에 모두 보관한다.
     held_inputs = Vector{Float64}[]
     for index in work.indices
@@ -184,7 +185,7 @@ function apply_fixed_terminal_events!(work, x, t, max_events)
         apply_event!(view(x, rhs.ranges[block_number]), rhs.system.blocks[block_number],
             held_inputs[position], t, local_index, rhs.internal_states[block_number])
     end
-    refresh_event_modes!(rhs, work.ranges, x, t)
+    settle_event_modes!(rhs, work.ranges, x, t, seen_inputs)
     if work.check_edges
         check_event_edges!(rhs, work.ranges, x, t, work.event_log)
     end

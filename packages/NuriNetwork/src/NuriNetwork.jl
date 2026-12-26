@@ -119,6 +119,7 @@ include("gear_blocks.jl")
 include("slider_crank.jl")
 include("free_ends.jl")
 include("thermal_elements.jl")
+include("thermal_friction_clutch.jl")
 include("planetary_mesh.jl")
 include("planetary_gears.jl")
 include("gear_assemblies.jl")
@@ -211,7 +212,7 @@ export Hydraulic, HydraulicFluid, CustomHydraulicFluid, ConstantAreaHydraulicOri
     HydraulicFlowRateSource, HydraulicMassFlowRateSource, HydraulicPressureSensor, HydraulicFlowRateSensor,
     TranslationalHydroMechanicalConverter, RotationalHydroMechanicalConverter,
     InterfaceHIL
-export FrictionClutch, FundamentalFrictionClutch, LogicControlledClutch, UnidirectionalClutch,
+export FrictionClutch, FundamentalFrictionClutch, ThermalFrictionClutch, LogicControlledClutch, UnidirectionalClutch,
        LoadedContactRotationalFriction, LoadedContactTranslationalFriction, DiscFrictionClutch, ConeClutch
 export BandBrake, DoubleShoeBrake, DiscBrake
 export RotationalDetent, TranslationalDetent

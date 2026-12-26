@@ -2,7 +2,7 @@
 
 """
     TorqueConverter(; speed_ratio=[0, 0.5, 0.8, 0.9, 1, 1.1], torque_ratio=[2.2, 1.6, 1.1, 1, 1, 1],
-                    capacity_factor=[12, 12.5, 14, 17, 30, 30], speed_threshold_rad_s=1)
+                    capacity_factor=[12, 12.5, 14, 17, 30, 30], speed_threshold_rad_s=1, extrapolation=:nearest)
 
 Simscape Driveline Torque Converter. 포트는 (I 임펠러, T 터빈)이고 하우징은 기준에 고정한다.
 속도비 SR = ω_T / ω_I [무차원], 용량 계수 K(SR) [rad/s/√(N·m)], 토크비 TR(SR) [무차원]는 표의 구간 선형 함수다.
@@ -12,6 +12,7 @@ Simscape Driveline Torque Converter. 포트는 (I 임펠러, T 터빈)이고 하
 
 |ω_I| < ω_th에서는 SR = ω_T ω_I / ω_th²로 바꿔 ω_I = 0의 0 나눗셈을 피한다 (|ω_I| = ω_th에서 연속).
 하우징 반력 τ_I + τ_T는 기준이 받는다. K는 양수다. tanh 인자는 SR = 1 근처에서 토크를 0으로 보낸다
+표 밖은 `extrapolation`이 정한다 (`:nearest` 끝 값, `:linear` 직선)
 (Simscape 기록, PC 2026-12-24, docs/problems/174-pc-driveline-comparison.md).
 """
 struct TorqueConverter <: Component
@@ -21,12 +22,13 @@ struct TorqueConverter <: Component
 
     function TorqueConverter(; speed_ratio=[0.0, 0.5, 0.8, 0.9, 1.0, 1.1],
                              torque_ratio=[2.2, 1.6, 1.1, 1.0, 1.0, 1.0],
-                             capacity_factor=[12.0, 12.5, 14.0, 17.0, 30.0, 30.0], speed_threshold_rad_s=1)
+                             capacity_factor=[12.0, 12.5, 14.0, 17.0, 30.0, 30.0], speed_threshold_rad_s=1,
+                             extrapolation=:nearest)
         if any(value -> value <= 0, capacity_factor)
             throw(ArgumentError("capacity_factor must be positive"))
         end
-        capacity_curve = TabulatedCurve(speed_ratio, capacity_factor; extrapolation=:nearest)
-        torque_ratio_curve = TabulatedCurve(speed_ratio, torque_ratio; extrapolation=:nearest)
+        capacity_curve = TabulatedCurve(speed_ratio, capacity_factor; extrapolation)
+        torque_ratio_curve = TabulatedCurve(speed_ratio, torque_ratio; extrapolation)
         speed_threshold_rad_s = finite_mechanical_parameter(speed_threshold_rad_s, :speed_threshold_rad_s)
         if speed_threshold_rad_s <= 0
             throw(ArgumentError("speed_threshold_rad_s must be positive"))
@@ -214,4 +216,17 @@ end
         guard_values[view.guards[1]] = impeller_rad_s - band - turbine_rad_s
     end
     return nothing
+end
+
+# 케이스의 값으로 토크 컨버터를 만든다: 역구동 모델이 두 모드면 `TwoModeTorqueConverter`, 연속이면 `TorqueConverter`.
+function torque_converter_from_case(; coast_model=:twomode, continuous_speed_ratio=[0.0, 0.5, 0.8, 0.9, 1.0, 1.1],
+        continuous_torque_ratio=[2.2, 1.6, 1.1, 1.0, 1.0, 1.0], capacity_factor=[12.0, 12.5, 14.0, 17.0, 30.0, 30.0],
+        extrapolation=:nearest, keywords...)
+    if coast_model == :twomode
+        return TwoModeTorqueConverter(; keywords...)
+    elseif coast_model == :continuous
+        return TorqueConverter(; speed_ratio=continuous_speed_ratio, torque_ratio=continuous_torque_ratio, capacity_factor,
+            extrapolation)
+    end
+    throw(ArgumentError("coast_model must be :twomode or :continuous"))
 end

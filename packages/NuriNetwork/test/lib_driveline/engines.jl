@@ -5,7 +5,7 @@
         rotational = (MechanicalRotational, MechanicalRotational)
         @test port_domains(GenericEngine()) == rotational
         @test component_inputs(GenericEngine()) == 1
-        @test component_outputs(GenericEngine()) == 1
+        @test component_outputs(GenericEngine()) == 2
         @test port_domains(AerodynamicPropeller()) == (MechanicalRotational, MechanicalTranslational)
         @test port_domains(MarinePropeller()) == (MechanicalRotational, MechanicalTranslational)
         @test port_domains(WindTurbine()) == (MechanicalRotational,)

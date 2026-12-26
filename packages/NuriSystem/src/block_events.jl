@@ -47,6 +47,16 @@ function refresh_mode!(mode, ::Block, x, u, t)
 end
 
 """
+    jump_mode!(mode, block::Block, x, u, t)
+
+앞 블록의 사건으로 입력 u가 뛴 뒤의 모드 m = M(x,u,t)를 정한다. 뛴 입력이 문턱과 꼭 같으면 교차한 방향이 없으므로
+출력 식의 값을 고른다. 기본 메서드는 `refresh_mode!`를 부른다. t의 단위는 [s]다.
+"""
+function jump_mode!(mode, block::Block, x, u, t)
+    return refresh_mode!(mode, block, x, u, t)
+end
+
+"""
     start_mode!(mode, block::Block, x, u, t, x_probe, u_probe, t_probe)
 
 초기 모드 m = M(x,u,t)를 정한다. 시작점에서 g = 0일 때 탐침점의 상태와 입력을 쓸 수 있다.

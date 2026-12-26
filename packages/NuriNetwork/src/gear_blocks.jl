@@ -108,7 +108,7 @@ struct Leadscrew <: LossGear
         viscous = gear_viscous(screw_viscous_N_m_s_rad, "screw_viscous_N_m_s_rad")
         loss = directional_gear_loss(friction_model, parameterization, efficiency_sn, efficiency_ns,
             thread_half_angle_deg, lead_angle_deg, friction_coefficient, power_threshold_W,
-            temperature_table_K, efficiency_sn_table, efficiency_ns_table)
+            temperature_table_K, efficiency_sn_table, efficiency_ns_table; lowest_geometry_backdrive=-Inf)
         return new(coefficient_rad_m, viscous, loss)
     end
 end

@@ -17,7 +17,7 @@ function settle_network_modes!(work, block, x, u, t, probe=nothing; reset=false)
     try
         # 한 회차에 모드 하나를 바꾼다. 감시 함수마다 모드가 바뀌는 부품 (HBridge)이 있어 감시 함수의 수도 센다.
         for round in 1:(2 * max(length(block.components), length(block.directions)) + 2)
-            solve_network!(work, block, x, u, t)
+            solve_released_network!(work, block, x, u, t)
             visit_groups!(guards!, (work.guard_values,), block.groups, p, work.modes)
             changed = settle_one_mode!(work, block, p, probe, saved_guards, saved_z, reset)
             if !changed
@@ -29,6 +29,32 @@ function settle_network_modes!(work, block, x, u, t, probe=nothing; reset=false)
     finally
         fill!(work.frozen, false)
     end
+end
+
+# 멈춘 회로망에서는 힘이 없는 클러치도 상대 속도가 0이라 고착으로 시작한다. 그런 클러치가 많으면 구속이 겹쳐
+# 식이 특이하다. 버틸 힘이 없는 고착 부품을 하나씩 놓아 다시 푼다.
+function solve_released_network!(work, block, x, u, t)
+    while true
+        try
+            return solve_network!(work, block, x, u, t)
+        catch failure
+            if !is_singular_failure(failure) || !release_idle_component!(work, block, x, u, t)
+                rethrow()
+            end
+        end
+    end
+end
+
+function release_idle_component!(work, block, x, u, t)
+    point = NetworkPoint(work.z, x, u, t)
+    for i in eachindex(block.components)
+        released = idle_released_mode(block.components[i], work.modes[i], block.views[i], point)
+        if released != work.modes[i]
+            work.modes[i] = released
+            return true
+        end
+    end
+    return false
 end
 
 # reset이 참이면 `resets_while_settling` 부품의 양수 감시 함수에서 `velocity_reset`을 먼저 부르고,

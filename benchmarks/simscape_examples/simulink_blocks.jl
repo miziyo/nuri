@@ -68,6 +68,8 @@ function simulink_signal(builder, path, port)
     block = builder.netlist.blocks[path]
     if block.type in ("Mux", "Concatenate", "BusCreator")
         return reduce(vcat, [source_signal(builder, path, input) for input in input_ports(builder, path)])
+    elseif block.type == "BusSelector"
+        return simulink_signal(builder, bus_element_source(builder, path, port)...)
     elseif block.type == "Demux"
         signals = source_signal(builder, path, 1)
         outputs = parameter(builder, block, "Outputs")
@@ -90,11 +92,18 @@ function signal_width(builder, path, port, visited=Set{Tuple{String, Int}}())
     return output_width(builder, source..., visited)
 end
 
-function output_width(builder, path, port, visited)
-    if (path, port) in visited
+# 되먹임 고리에서 이미 세는 중인 신호는 1로 본다. 고리 밖에서 오는 신호가 폭을 정한다.
+function output_width(builder, path, port, visiting)
+    if (path, port) in visiting
         return 1
     end
-    push!(visited, (path, port))
+    push!(visiting, (path, port))
+    width = traced_width(builder, path, port, visiting)
+    delete!(visiting, (path, port))
+    return width
+end
+
+function traced_width(builder, path, port, visited)
     kind, path, port = resolve_virtual(builder, path, port)
     if kind == :follow
         return signal_width(builder, path, port, visited)
@@ -104,9 +113,11 @@ function output_width(builder, path, port, visited)
     block = builder.netlist.blocks[path]
     if block.type in ("Mux", "Concatenate", "BusCreator")
         return sum(input -> signal_width(builder, path, input, visited), input_ports(builder, path))
+    elseif block.type == "BusSelector"
+        return output_width(builder, bus_element_source(builder, path, port)..., visited)
     elseif block.type == "Demux"
         outputs = parameter(builder, block, "Outputs")
-        return outputs isa Matrix ? Int(vec(outputs)[port]) : signal_width(builder, path, 1, visited) ÷ Int(outputs)
+        return outputs isa Matrix ? Int(vec(outputs)[port]) : max(1, signal_width(builder, path, 1, visited) ÷ Int(outputs))
     elseif block.type == "Selector"
         return length(parameter(builder, block, "Indices"))
     elseif block.type in ("FromFile", "FromWorkspace")
@@ -117,7 +128,10 @@ function output_width(builder, path, port, visited)
         driver = get(builder.drivers, last(only(block.ports)), nothing)
         return isnothing(driver) ? 1 : physical_width(builder, driver)
     elseif block.type in ELEMENTWISE_TYPES || title(block) in ("Compare To Constant", "Compare To Zero")
-        return maximum(input -> signal_width(builder, path, input, visited), input_ports(builder, path))
+        width = maximum(input -> signal_width(builder, path, input, visited), input_ports(builder, path))
+        # 처음값이나 이득이 벡터면 스칼라 입력도 벡터가 된다.
+        return haskey(ARRAY_PARAMETERS, block.type) ?
+            max(width, length(parameter(builder, block, ARRAY_PARAMETERS[block.type]))) : width
     end
     return 1
 end
@@ -135,8 +149,9 @@ function physical_width(builder, driver)
     return is_input_converter(block) ? signal_width(builder, block.path, 1) : 1
 end
 
-const ELEMENTWISE_TYPES = ("Gain", "Sum", "Product", "Saturate", "Switch", "Abs", "Bias", "MinMax", "Lookup_n-D", "Math",
-    "Trigonometry", "UnaryMinus", "Signum", "RelationalOperator", "Logic", "Rounding", "Polyval")
+const ELEMENTWISE_TYPES = ("Gain", "Sum", "Product", "Saturate", "Switch", "Abs", "Bias", "MinMax", "Lookup_n-D", "LookupNDDirect", "Math",
+    "Trigonometry", "UnaryMinus", "Signum", "RelationalOperator", "Logic", "Rounding", "Polyval", "MultiPortSwitch",
+    "Integrator", "TransferFcn", "UnitDelay", "Memory", "ZeroOrderHold", "RateLimiter", "DeadZone", "Derivative", "Delay")
 
 element(value::Real, index) = value
 element(value::Matrix, index) = length(value) == 1 ? only(value) : value[index]
@@ -160,7 +175,8 @@ function elementwise!(build, builder, block, port)
     return nothing
 end
 
-const ARRAY_PARAMETERS = Dict("Constant" => "Value", "Gain" => "Gain", "Step" => "FinalValue")
+const ARRAY_PARAMETERS = Dict("Constant" => "Value", "Gain" => "Gain", "Step" => "FinalValue",
+    "Integrator" => "InitialCondition")
 
 const TIME_SIGNAL = "simulation time"
 
@@ -179,12 +195,17 @@ function constant_signal!(builder, value)
     return "$name:1"
 end
 
-# 참이면 1, 거짓이면 0인 비교. >와 >=, <와 <=는 경계 한 점만 다르므로 같게 둔다.
+# 참이면 1, 거짓이면 0인 비교. ps_switch는 문턱과 같은 값을 위쪽으로 본다. 그래서 >와 <=는 부호를 바꿔 견준다.
+# 신호가 문턱의 값으로 뛰어 머물 때 두 쪽의 답이 다르다.
 function comparison!(builder, name, operator, from, limit)
     one, zero_value = constant_signal!(builder, 1.0), constant_signal!(builder, 0.0)
-    if operator in (">", ">=")
+    if operator in (">", "<=")
+        from = signal_block!(builder, "$name negated", "gain", [from]; k=-1.0)
+        limit = -limit
+    end
+    if operator in (">=", "<=")
         return signal_block!(builder, name, "ps_switch", [one, from, zero_value]; Threshold=limit)
-    elseif operator in ("<", "<=")
+    elseif operator in ("<", ">")
         return signal_block!(builder, name, "ps_switch", [zero_value, from, one]; Threshold=limit)
     end
     throw(UnsupportedBlock(name, "비교 연산 $operator"))
@@ -359,8 +380,14 @@ function lookup_block!(builder, block, name, inputs, value)
     if dimensions > 2
         throw(UnsupportedBlock(block.path, "$(dimensions)차원 표"))
     end
-    grids = [vec(parameter(builder, block, "BreakpointsForDimension$i")) for i in 1:dimensions]
     table = parameter(builder, block, "Table")
+    if dimensions == 1 && length(table) == 1
+        # 점이 하나인 표는 상수다.
+        return signal_block!(builder, name, "constant", []; value=Float64(first(table)))
+    elseif get(block.parameters, "InterpMethod", "Linear point-slope") == "Flat"
+        throw(UnsupportedBlock(block.path, "계단 보간 표"))
+    end
+    grids = [vec(parameter(builder, block, "BreakpointsForDimension$i")) for i in 1:dimensions]
     extrapolation = get(block.parameters, "ExtrapMethod", "Linear") == "Clip" ? "nearest" : "linear"
     if dimensions == 1
         return signal_block!(builder, name, "ps_lookup_table_1d", inputs; x=grids[1], f=vec(table),
@@ -368,6 +395,16 @@ function lookup_block!(builder, block, name, inputs, value)
     end
     return signal_block!(builder, name, "ps_lookup_table_2d", inputs; x1=grids[1], x2=grids[2],
         f=[table[row, :] for row in axes(table, 1)], extrap_method=extrapolation)
+end
+
+# 입력을 0부터 세는 칸 번호로 읽는 표. 번호는 정수로 들어온다.
+function direct_lookup_block!(builder, block, name, inputs, value)
+    if Int(parameter(builder, block, "NumberOfTableDimensions")) != 1 || is_on(block, "TableIsInput")
+        throw(UnsupportedBlock(block.path, "1차원이 아닌 Direct Lookup Table"))
+    end
+    table = vec(parameter(builder, block, "Table"))
+    return signal_block!(builder, name, "ps_lookup_table_1d", inputs; x=collect(0.0:length(table)-1), f=table,
+        extrap_method="nearest")
 end
 
 function math_block!(builder, block, name, inputs, value)
@@ -488,13 +525,96 @@ function signal_editor!(builder, block, port)
     return nothing
 end
 
-# Fcn은 `u > 20` 꼴의 비교만 읽는다.
-function comparison_function!(builder, block, name, inputs, value)
-    found = match(r"^u\s*(>|>=|<|<=)\s*([\d.eE+-]+)$", strip(block.parameters["Expr"]))
-    if found === nothing
+# 앞 입력이 색인이다. 색인이 데이터 포트의 번호와 같으면 그 입력을, 맞는 것이 없으면 마지막 입력을 내보낸다.
+function multiport_switch_block!(builder, block, name, inputs, value)
+    if get(block.parameters, "DataPortForDefault", "Last data port") != "Last data port"
+        throw(UnsupportedBlock(block.path, "따로 둔 기본 입력이 있는 MultiPortSwitch"))
+    end
+    count = length(inputs) - 1
+    order = block.parameters["DataPortOrder"]
+    indices = order == "Zero-based contiguous" ? (0:count-1) : order == "One-based contiguous" ? (1:count) :
+        parse.(Float64, split(strip(block.parameters["DataPortIndices"], ['{', '}', ' ']), ','))
+    from = fallback = inputs[end]
+    part(k, side) = "$name $side$k"
+    for (k, port) in enumerate(sortperm(collect(indices)))
+        from = signal_block!(builder, part(k, "from"), "ps_switch", [inputs[port+1], inputs[1], from]; Threshold=indices[port] - 0.5)
+        last_index = k == count || !any(==(indices[port] + 1), indices)
+        if last_index
+            from = signal_block!(builder, part(k, "after"), "ps_switch", [fallback, inputs[1], from]; Threshold=indices[port] + 0.5)
+        end
+    end
+    return signal_block!(builder, name, "gain", [from]; k=1.0)
+end
+
+"""
+    expression_block!(builder, block, name, inputs, value)
+
+Fcn 블록의 식을 읽어 신호 블록으로 옮긴다. 더하기, 빼기, 곱하기, 나누기, 거듭제곱, 비교와 `abs`를 안다. `==`은 값이
+띄엄띄엄 바뀌는 신호 (기어 번호)를 고르는 데 쓰므로 1e-6 안에서 같은 것으로 본다.
+"""
+function expression_block!(builder, block, name, inputs, value)
+    text = strip(block.parameters["Expr"])
+    single = match(r"^u\s*(>|>=|<|<=)\s*([\d.eE+-]+)$", text)
+    if single !== nothing
+        return comparison!(builder, name, single[1], only(inputs), parse(Float64, single[2]))
+    end
+    signals = source_signal(builder, block.path, 1)
+    counter = Ref(0)
+    result = expression_signal!(builder, block, Meta.parse(text), signals, () -> "$name part$(counter[] += 1)")
+    if result isa Real
+        return signal_block!(builder, name, "constant", String[]; value=result)
+    end
+    return signal_block!(builder, name, "gain", [result]; k=1.0)
+end
+
+# 식의 값: 수이면 `Float64`, 신호이면 그 이름.
+function expression_signal!(builder, block, expression, signals, next_name)
+    recurse(part) = expression_signal!(builder, block, part, signals, next_name)
+    as_signal(part) = part isa Real ? constant_signal!(builder, part) : part
+    if expression isa Real
+        return Float64(expression)
+    elseif expression === :u
+        return only(signals)
+    elseif expression isa Symbol
+        value = try_value(string(expression), block_names(builder.netlist, block.path), builder.netlist.folder;
+            builder.netlist.workspace)
+        if !isa(value, Real)
+            throw(UnsupportedBlock(block.path, "Fcn 식의 이름 $expression"))
+        end
+        return Float64(value)
+    elseif !isa(expression, Expr) || expression.head != :call
         throw(UnsupportedBlock(block.path, "Fcn 식 $(block.parameters["Expr"])"))
     end
-    return comparison!(builder, name, found[1], only(inputs), parse(Float64, found[2]))
+    operator = expression.args[1]
+    if operator === :u
+        return signals[expression.args[2]]
+    end
+    operands = recurse.(expression.args[2:end])
+    if all(operand -> operand isa Real, operands)
+        return Float64(getfield(Base, operator)(operands...))
+    elseif operator in (:+, :-)
+        signs = operator === :+ ? fill(1, length(operands)) : length(operands) == 1 ? [-1] : [1, -1]
+        return signal_block!(builder, next_name(), "sum", as_signal.(operands); signs)
+    elseif operator === :*
+        return signal_block!(builder, next_name(), "product", as_signal.(operands); inputs=length(operands))
+    elseif operator === :/
+        return signal_block!(builder, next_name(), "divide", as_signal.(operands))
+    elseif operator === :^ && operands[2] == 2
+        return signal_block!(builder, next_name(), "math_function", operands[1:1]; fcn_choice="square")
+    elseif operator === :abs
+        return signal_block!(builder, next_name(), "abs", operands)
+    elseif operator in (:>, :>=, :<, :<=, :(==))
+        difference = operands[2] isa Real ? operands[1] :
+            signal_block!(builder, next_name(), "sum", as_signal.(operands); signs=[1, -1])
+        limit = operands[2] isa Real ? operands[2] : 0.0
+        if operator === :(==)
+            above = comparison!(builder, next_name(), ">", difference, limit - 1e-6)
+            below = comparison!(builder, next_name(), "<", difference, limit + 1e-6)
+            return signal_block!(builder, next_name(), "product", [above, below]; inputs=2)
+        end
+        return comparison!(builder, next_name(), string(operator), difference, limit)
+    end
+    throw(UnsupportedBlock(block.path, "Fcn 식의 $operator"))
 end
 
 const SIMULINK_BLOCKS = Dict{String, Any}(
@@ -518,15 +638,17 @@ const SIMULINK_BLOCKS = Dict{String, Any}(
     "MinMax" => minmax_block!,
     "Switch" => switch_block!,
     "Lookup_n-D" => lookup_block!,
+    "LookupNDDirect" => direct_lookup_block!,
     "Math" => math_block!,
     "Trigonometry" => math_block!,
     "Sqrt" => math_block!,
     "Logic" => logic_block!,
+    "Rounding" => (b, block, name, inputs, value) -> signal_block!(b, name, block.parameters["Operator"], inputs),
     "RelationalOperator" => relational_block!,
     "Polyval" => polyval_block!,
     "FromWorkspace" => table_signal_block!,
     "FromFile" => table_signal_block!,
-    "Fcn" => comparison_function!,
+    "Fcn" => expression_block!,
     "Clock" => (b, block, name, inputs, value) -> signal_block!(b, name, "gain", [time_signal!(b)]; k=1.0),
     "DigitalClock" => (b, block, name, inputs, value) -> signal_block!(b, name, "gain", [time_signal!(b)]; k=1.0),
     "ZeroOrderHold" => (b, block, name, inputs, value) -> signal_block!(b, name, "discrete_state_space", inputs;
@@ -535,6 +657,7 @@ const SIMULINK_BLOCKS = Dict{String, Any}(
         A=[[0.0]], B=[[1.0]], C=[[1.0]], D=[[0.0]], x0=[value("InitialCondition")], sample_time=sample_time(block, value)),
     "DiscreteTransferFcn" => discrete_transfer_function_block!,
     "Relay" => relay_block!,
+    "MultiPortSwitch" => multiport_switch_block!,
     "ManualSwitch" => manual_switch_block!,
     "TransportDelay" => (b, block, name, inputs, value) -> signal_block!(b, name, "constant_delay", inputs;
         DelayTime=value("DelayTime"), InputHistory=value("InitialOutput")),
@@ -556,6 +679,14 @@ function repeating_library!(builder, block, port)
     values = vec(parameter(builder, block, "rep_seq_y"))
     return signal_block!(builder, name, "repeating_sequence", String[]; durations=diff(times), y_start=values[1:end-1],
         y_end=values[2:end])
+end
+
+# 표본 시각마다 다음 값으로 바뀌는 신호. 끝나면 처음부터 되풀이한다.
+function stair_library!(builder, block, port)
+    name = single_output!(builder, block, port)
+    values = vec(parameter(builder, block, "OutValues"))
+    return signal_block!(builder, name, "repeating_sequence", String[]; durations=fill(parameter(builder, block, "tsamp"),
+        length(values)), y_start=values, y_end=values)
 end
 
 function compare_library!(builder, block, port)
@@ -637,5 +768,6 @@ function flip_flop_library!(builder, block, port)
 end
 
 const SIMULINK_LIBRARY = Dict{String, Any}("Ramp" => ramp_library!, "Repeating Sequence" => repeating_library!,
+    "Repeating Sequence Stair" => stair_library!,
     "Compare To Constant" => compare_library!, "Compare To Zero" => compare_library!, "PID Controller" => pid_library!,
     "Signal Editor" => signal_editor!, "S-R Flip-Flop" => flip_flop_library!)

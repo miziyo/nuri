@@ -85,6 +85,17 @@ function component_guards(gear::SimpleGear)
     return invoke(component_guards, Tuple{LossGear}, gear)
 end
 
+# 멈춘 기어의 종동축 토크는 푸는 때마다 1e-33 N·m쯤 달라져 부호가 바뀐다. 정격 토크의 이 비율보다 작으면 0으로 본다.
+const GEAR_ROUNDING_TORQUE_RATIO = 1e-20
+
+@inline function gear_follower_torque(gear::SimpleGear, point, view)
+    torque_N_m = -gear.signed_ratio * internal(point, view, 2)
+    if abs(torque_N_m) <= GEAR_ROUNDING_TORQUE_RATIO * gear.load_efficiency.nominal_output_torque_N_m
+        return 0.0
+    end
+    return torque_N_m
+end
+
 """
     guards!(guards, gear::SimpleGear, view, point, mode)
 
@@ -98,7 +109,7 @@ function guards!(guards, gear::SimpleGear, view, point, mode)
         return invoke(guards!, Tuple{Any, LossGear, Any, Any, Any}, guards, gear, view, point, mode)
     end
     guards[view.guards[1]] = across(point, view, 2)
-    guards[view.guards[2]] = -gear.signed_ratio * internal(point, view, 2)
+    guards[view.guards[2]] = gear_follower_torque(gear, point, view)
     if model === :temperature_load
         temperature_K = across(point, view, 3)
         base_torque_N_m = internal(point, view, 1)
@@ -167,7 +178,7 @@ function settled_mode(gear::SimpleGear, view, point, mode)
         return invoke(settled_mode, Tuple{LossGear, Any, Any, Any}, gear, view, point, mode)
     end
     follower_speed_rad_s = across(point, view, 2)
-    follower_torque_N_m = -gear.signed_ratio * internal(point, view, 2)
+    follower_torque_N_m = gear_follower_torque(gear, point, view)
     positive_speed = follower_speed_rad_s > 0 || (follower_speed_rad_s == 0 && isodd(mode))
     positive_torque = follower_torque_N_m > 0 || (follower_torque_N_m == 0 && isodd(mode ÷ 2))
     quadrant = Int(positive_speed) + 2 * Int(positive_torque)

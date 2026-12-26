@@ -40,7 +40,8 @@ end
 
 """
     VariableRatioTransmission(; ratio_threshold=0.01, stiffness_N_m_rad=5e5, damping_N_m_s_rad=5e3,
-                              initial_deflection_rad=0)
+                              initial_deflection_rad=0, efficiency=1, power_threshold_W=0.001,
+                              viscous_N_m_s_rad=[0, 0])
 
 Simscape Driveline Variable Ratio Transmission. 포트는 (B, F), 입력 u₁은 기어비 g = ω_B / ω_F [무차원]다.
 연결부 유연성 (`.ssc` 기본 k 5e5, c 5e3)으로 미끄럼 w = ω_B − g ω_F를 적분한다.
@@ -51,15 +52,26 @@ Simscape Driveline Variable Ratio Transmission. 포트는 (B, F), 입력 u₁은
     τ = α (k δ + c w),  q_B = τ,  q_F = −g τ [N·m]
 
 α = 0이면 토크가 없고 δ는 시간 상수 c / k로 0에 돌아간다. `.ssc`의 상태 φ는 −δ다.
+
+효율 η가 1보다 작으면 맞물림 손실을 F 쪽 토크에 준다. 일률 τ ω_B가 문턱 p_th보다 충분히 크면 F는 η배,
+거꾸로 구동하면 1/η배의 토크를 받는다. 그 사이는 두 토크가 평균에서 같은 비율로 벌어진다 (Simscape 결과에서 찾은 식):
+
+    q_F = −g τ (1 − λ s) / (1 + λ s),  λ = (1 − η) / (1 + η),  s = tanh(4 τ ω_B / p_th)
+
+`viscous_N_m_s_rad`는 기준에 대한 B와 F의 점성 마찰 계수다.
 """
 struct VariableRatioTransmission <: Component
     ratio_threshold::Float64
     stiffness_N_m_rad::Float64
     damping_N_m_s_rad::Float64
     initial_deflection_rad::Float64
+    efficiency::Float64
+    power_threshold_W::Float64
+    viscous_N_m_s_rad::NTuple{2, Float64}
 
     function VariableRatioTransmission(; ratio_threshold=0.01, stiffness_N_m_rad=5e5, damping_N_m_s_rad=5e3,
-                                       initial_deflection_rad=0)
+                                       initial_deflection_rad=0, efficiency=1, power_threshold_W=0.001,
+                                       viscous_N_m_s_rad=[0, 0])
         ratio_threshold = finite_mechanical_parameter(ratio_threshold, :ratio_threshold)
         if ratio_threshold <= 0
             throw(ArgumentError("ratio_threshold must be positive"))
@@ -69,7 +81,20 @@ struct VariableRatioTransmission <: Component
             throw(ArgumentError("damping_N_m_s_rad must be positive"))
         end
         initial_deflection_rad = finite_mechanical_parameter(initial_deflection_rad, :initial_deflection_rad)
-        return new(ratio_threshold, stiffness_N_m_rad, damping_N_m_s_rad, initial_deflection_rad)
+        efficiency = finite_mechanical_parameter(efficiency, :efficiency)
+        if efficiency <= 0 || efficiency > 1
+            throw(ArgumentError("efficiency must be in (0, 1]"))
+        end
+        power_threshold_W = finite_mechanical_parameter(power_threshold_W, :power_threshold_W)
+        if power_threshold_W <= 0
+            throw(ArgumentError("power_threshold_W must be positive"))
+        end
+        viscous = finite_mechanical_parameter.(Tuple(vec(collect(viscous_N_m_s_rad))), :viscous_N_m_s_rad)
+        if length(viscous) != 2 || any(<(0), viscous)
+            throw(ArgumentError("viscous_N_m_s_rad must be two nonnegative coefficients (B, F)"))
+        end
+        return new(ratio_threshold, stiffness_N_m_rad, damping_N_m_s_rad, initial_deflection_rad, efficiency,
+            power_threshold_W, viscous)
     end
 end
 
@@ -94,8 +119,37 @@ end
 @inline function evaluate!(residual, jacobian, component::VariableRatioTransmission, view, point, mode)
     ratio = input(point, view, 1)
     engagement = transmission_engagement(component, ratio)
-    return evaluate_ratio_coupling!(residual, jacobian, view, point, ratio,
-        engagement * component.stiffness_N_m_rad, engagement * component.damping_N_m_s_rad, state(point, view, 1))
+    for index in 1:2
+        viscous = component.viscous_N_m_s_rad[index]
+        add_flow!(residual, view, index, viscous * across(point, view, index))
+        add_jacobian!(jacobian, port_node(view, index), port_node(view, index), viscous)
+    end
+    stiffness = engagement * component.stiffness_N_m_rad
+    damping = engagement * component.damping_N_m_s_rad
+    if component.efficiency < 1
+        stamp_ratio_mesh_loss!(residual, jacobian, component, view, point, ratio, stiffness, damping)
+    end
+    return evaluate_ratio_coupling!(residual, jacobian, view, point, ratio, stiffness, damping, state(point, view, 1))
+end
+
+# 이상 전달의 q_F = −g τ에 손실 몫 g τ (1 − f)를 더한다. f = (1 − λ s) / (1 + λ s)다.
+@inline function stamp_ratio_mesh_loss!(residual, jacobian, component, view, point, ratio, stiffness, damping)
+    base_node = port_node(view, 1)
+    follower_node = port_node(view, 2)
+    base_speed_rad_s = across(point, view, 1)
+    torque_N_m = stiffness * state(point, view, 1) + damping * (base_speed_rad_s - ratio * across(point, view, 2))
+    loss_ratio = (1 - component.efficiency) / (1 + component.efficiency)
+    sharpness = 4 / component.power_threshold_W
+    transition = tanh(sharpness * torque_N_m * base_speed_rad_s)
+    factor = 2 * loss_ratio * transition / (1 + loss_ratio * transition)
+    # d(1 − f)/dx, x = 4 τ ω_B / p_th.
+    slope = 2 * loss_ratio * (1 - transition^2) / (1 + loss_ratio * transition)^2
+    per_torque = ratio * (factor + torque_N_m * slope * sharpness * base_speed_rad_s)
+    per_speed = ratio * torque_N_m^2 * slope * sharpness
+    add_flow!(residual, view, 2, ratio * torque_N_m * factor)
+    add_jacobian!(jacobian, follower_node, base_node, per_torque * damping + per_speed)
+    add_jacobian!(jacobian, follower_node, follower_node, -per_torque * damping * ratio)
+    return nothing
 end
 
 @inline function state_derivatives!(dx, component::VariableRatioTransmission, view, point, mode)
