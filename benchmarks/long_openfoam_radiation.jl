@@ -1,7 +1,7 @@
 # 복사를 빨아들이는 공기의 OpenFOAM 튜토리얼 hotRadiationRoom: 찬 방에 놓인 500 K의 상자 (난류 + 부력 + P1 복사).
 # 쓰임: julia -t 2 --project=. benchmarks/long_openfoam_radiation.jl [light] [room]   (인수가 없으면 light만)
 # light: OpenFOAM이 구한 공기의 온도를 그대로 넣고 복사만 견준다. room: 흐름과 온도까지 모두 푼다.
-# room은 가는 칸과 튜토리얼의 격자에 견주면 불합격이다 (천장과 옆벽의 복사). 벽 법칙과 벽까지 푸는 방법의 차이다. 같은 방법으로 푼 OpenFOAM (same)과는 맞는다 (보고서 137m).
+# room은 불합격이 남았다. 가는 칸의 기준과는 옆벽의 복사, 튜토리얼의 격자와는 바닥, 천장, 옆벽의 복사다. 같은 방법으로 푼 OpenFOAM (same)과는 맞는다 (보고서 137n).
 # light의 기준은 튜토리얼의 격자 (칸 약 0.1 m)를 열이 맞을 때까지 푼 OpenFOAM이다. 만드는 명령: benchmarks/openfoam/radiation_room.sh
 # room은 튜토리얼의 격자와, 벽까지 가는 칸으로 푼 OpenFOAM 둘 다와 견준다. 가는 칸의 기준을 만드는 명령: benchmarks/openfoam/radiation_room_fine.sh. 튜토리얼의 격자는 상자를 감싼 얇은 층을 풀지 못한다.
 # same은 Nuri와 같은 칸 (0.25 m), 같은 모형 (Realizable k-ε), 벽 법칙으로 푼 OpenFOAM이다. 만드는 명령: benchmarks/openfoam/radiation_room_same.sh
