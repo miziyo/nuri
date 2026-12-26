@@ -239,5 +239,6 @@ include("lib_driveline/index.jl")
 include("lib_electrical/index.jl")
 include("lib_fluid_valves/index.jl")
 include("lib_fluid_systems/index.jl")
+include("lib_fluid_valves/case_registry.jl")
 
 end

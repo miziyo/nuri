@@ -264,6 +264,23 @@ end
     end
 end
 
+@testset "오리피스의 유체 구분과 입력 단위" begin
+    for domain in ("il", "g", "ma", "tl", "2p")
+        entry = catalog_entry("orifice_$domain")
+        @test entry["label"] == "오리피스 ($(uppercase(domain)))"
+        @test only(entry["inputs"])["unit"] == "m"
+        # 한 유체 포트는 압력과 온도 등 여러 내부 변수를 가질 수 있다.
+        @test length(entry["ports"]) == 2
+        part = NuriNetwork.network_component_from_params(Dict("type" => entry["type"]))
+        network = NuriNetwork.PhysicalNetwork()
+        NuriNetwork.add_component!(network, "part", part, "inlet", "outlet")
+        @test all(node -> haskey(network.nodes, node), ("inlet", "outlet"))
+    end
+    @test isempty(catalog_entry("fixed_orifice_h")["inputs"])
+    @test only(catalog_entry("variable_orifice_h")["inputs"])["name"] == "조절부 변위"
+    @test only(catalog_entry("flow_coefficient_valve_tl")["inputs"])["name"] == "열림 비율 (0~1)"
+end
+
 @testset "찾기" begin
     search(input...) = NuriDiagram.block_catalog_operation(nothing, Dict{String, Any}(input...))
     found_types(result) = [entry["type"] for group in result["groups"] for entry in group["blocks"]]
@@ -276,6 +293,8 @@ end
     @test all(group -> !isempty(group["blocks"]), resistors["groups"])
     @test "resistor" in found_types(search("search" => "RESISTOR"))
     @test found_types(search("search" => "three_phase 차단기")) == ["circuit_breaker_three_phase"]
+    @test "spool_orifice_il" in found_types(search("search" => "스풀 오리피스"))
+    @test "orifice_variable_area_slot_h" in found_types(search("search" => "슬롯 가변"))
     nothing_found = search("search" => "없는낱말")
     @test nothing_found["count"] == 0
     @test isempty(nothing_found["groups"])
