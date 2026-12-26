@@ -8,7 +8,7 @@
 |---|---|
 | 전체 블록 | 132 |
 | 끝난 블록 | 132 |
-| Simscape 비교 대기 | 400 (V1, V2), 402 (D1, D2). 매개변수 이름표는 PC 폴더 `local/ssc/lib_fluid_valves_block_parameters.csv`에 있다 (2026-12-18, 132블록) |
+| Simscape 비교 | PC의 비교는 끝났다. 아직 다른 블록은 [accuracy.md](../accuracy.md) "라. 1D에서 덜 정확한 것"에 있다 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 

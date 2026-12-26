@@ -8,7 +8,7 @@
 |---|---|
 | 전체 블록 | 164 |
 | 끝난 블록 | 164 (변속기 7종의 하위 블록 102줄 포함) |
-| Simscape 비교 대기 | 200 (S1~S10), 201 (P1~P4), 202 (C1~C4), 202b (R1~R4), 203 (V1~V3), 204 (E1~E4), 205 (T1~T6), 212 (C7, T7). 213 E1은 Simscape 표와 비교함. 매개변수 이름표는 PC 폴더 `local/ssc/lib_driveline_block_parameters.csv`에 있다 (2026-12-18, 3,576줄). 변속기 7종 구조표는 `local/ssc/lib_driveline_transmissions/` (하위 블록 915개, 연결망 `nets.csv` 104개, 클러치 표 `masks.csv`) |
+| Simscape 비교 | PC의 비교는 끝났다. 아직 다른 블록은 [accuracy.md](../accuracy.md) "라. 1D에서 덜 정확한 것"에 있다 |
 | 원본과 다른 점 (고칠 것) | `.ssc` 대조 결과 (2026-12-18). 206 1차에서 고침: Torsional Spring-Damper·Shock Absorber, Universal Joint (입력 A, 강체 대신 유연), Rope Drum (강체). 206b에서 고침: Tire (Magic Formula) peak·Pacejka·smoothSat·유연부·구름 저항, Tire (Simple) 유연성·관성, Vehicle Body 피치. 206d에서 고침: 비선형 스프링·감쇠기 다항식, Vehicle Body 출력, Tire 관성 기본값, Variable Ratio Transmission 가중, 사인 원천 포트 순서. 210에서 고침 (MATLAB 탐침): Air Spring 표 모델, Torque Converter 두 모드. 남음: 없음 |
 
 ## 인수인계 (다음 작업자가 먼저 읽는다, 2026-12-22)
