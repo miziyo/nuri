@@ -50,4 +50,5 @@
 
 ## 테스트 결과
 
-아직 다 돌리지 않았다. 정리 규칙 시험은 통과했다.
+main (PR 493 포함)을 합친 코드로 돌렸다. 모두 통과했다: NuriODE, NuriSystem, NuriNetwork (공통, Driveline, Electrical, 밸브, 유체 시스템),
+NuriDiagram, NuriMultibody, 정리 규칙, Driveline과 기어의 벤치마크. 3D와 CAD의 시험, 다른 제품의 벤치마크는 돌리지 않았다.
