@@ -54,19 +54,27 @@ expected_il_path_area(opening, travel, largest, leakage) = leakage + min(max(ope
     flow_23 = expected_il_orifice_flow(leakage, pressures[2], pressures[3])
     @test residual[3] ≈ -flow_13 - flow_23 rtol = 1e-12
 
-    solenoid = SolenoidValveIL(; opening_time_constant_s=0.05, closing_time_constant_s=0.2, maximum_area_m2=largest)
+    solenoid = SolenoidValveIL(; opening_switching_time_s=0.05, closing_switching_time_s=0.2, maximum_area_m2=largest)
     @test initial_states(solenoid) == [0.0]
     residual, _ = valve_residual(solenoid, pressures[1:2]; states=[0.25], inputs=[1.0])
     @test residual[1] ≈ expected_il_orifice_flow(leakage + 0.25 * (largest - leakage), pressures[1], pressures[2]) rtol = 1e-12
     view = valve_local_view(solenoid)
     dx = zeros(1)
     state_derivatives!(dx, solenoid, view, NetworkPoint(pressures[1:2], [0.25], [1.0], 0.0), 0)
-    @test dx[1] ≈ 0.75 / 0.05
+    # 문서의 면적 식 λ(s) = 1 + (e^(−2s) − 8 e^(−s))/7, s = t/τ_o의 기울기와 같다. λ = 0.25인 s에서 비교한다.
+    opening_constant = -0.05 / log(4 - sqrt(15.3))
+    decay = 4 - sqrt(16 - 7 * (1 - 0.25))
+    @test 1 + (decay^2 - 8 * decay) / 7 ≈ 0.25
+    opening_rate = (-2 * decay^2 + 8 * decay) / 7 / opening_constant
+    @test dx[1] ≈ opening_rate
     state_derivatives!(dx, solenoid, view, NetworkPoint(pressures[1:2], [0.25], [0.0], 0.0), 0)
-    @test dx[1] ≈ -0.25 / 0.2
-    normally_open = SolenoidValveIL(; normally_open=true, opening_time_constant_s=0.05)
+    @test dx[1] ≈ -0.25 * log(10) / 0.2
+    normally_open = SolenoidValveIL(; normally_open=true, opening_switching_time_s=0.05)
     state_derivatives!(dx, normally_open, view, NetworkPoint(pressures[1:2], [0.25], [0.0], 0.0), 0)
-    @test dx[1] ≈ 0.75 / 0.05
+    @test dx[1] ≈ opening_rate
+    # 다 열린 자리에서는 멈춘다.
+    state_derivatives!(dx, solenoid, view, NetworkPoint(pressures[1:2], [1.0], [1.0], 0.0), 0)
+    @test abs(dx[1]) <= 1e-12
 
     @test_throws ArgumentError MWayNPositionValveIL(; paths=[(1, 1, 0.0, 1.0)], port_count=2)
     @test_throws ArgumentError MWayNPositionValveIL(; paths=[(1, 3, 0.0, 1.0)], port_count=2)
@@ -74,7 +82,7 @@ expected_il_path_area(opening, travel, largest, leakage) = leakage + min(max(ope
     @test_throws ArgumentError FourWayThreePositionValveIL(; parameterization=:other)
     @test_throws ArgumentError FourWayThreePositionValveIL(; maximum_area_m2=1e-3, port_area_m2=1e-4)
     @test_throws ArgumentError SolenoidValveIL(; initial_opening=2)
-    @test_throws ArgumentError SolenoidValveIL(; closing_time_constant_s=0)
+    @test_throws ArgumentError SolenoidValveIL(; closing_switching_time_s=0)
 end
 
 @testset "402. 방향 밸브 (H)" begin

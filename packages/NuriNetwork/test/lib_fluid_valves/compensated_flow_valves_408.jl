@@ -1,21 +1,21 @@
 # 작업 408: 압력 보상 유량 제어 밸브 (2방향, 3방향) IL과 H.
 
 @testset "408. 압력 보상 유량 제어 밸브 (IL, H): 잔차와 야코비안" begin
-    # 2방향: 부품 안에서 푼 중간 압력 p_M에서 오리피스 유량 = 보상 밸브 유량이다.
+    # 2방향: A → 보상 밸브 → p_M → 오리피스 → B. 부품 안에서 푼 p_M에서 두 유량이 같다.
     valve = PressureCompensatedFlowControlValveIL(; smoothing_factor=0)
     position = 2e-3
     pressure_a = 3e6
     orifice_area = 1e-10 + 0.4 * (8e-5 - 1e-10)
     function expected_compensator(pressure_m, pressure_b)
-        fraction = min(max((pressure_a - pressure_m - 6e5) / 1e5, 0.0), 1.0)
+        fraction = min(max((pressure_m - pressure_b - 6e5) / 1e5, 0.0), 1.0)
         area = 1.2e-4 - fraction * (1.2e-4 - 1e-10)
-        return expected_il_orifice_flow(area, pressure_m, pressure_b)
+        return expected_il_orifice_flow(area, pressure_a, pressure_m)
     end
     for pressure_b in (1e6, 2.3e6, 2.45e6, 3.5e6)
         residual, _ = valve_residual(valve, [pressure_a, pressure_b]; inputs=[position])
         pressure_m = NuriNetwork.compensated_middle_pressure(valve, orifice_area, pressure_a, pressure_b)
         @test min(pressure_a, pressure_b) <= pressure_m <= max(pressure_a, pressure_b)
-        orifice = expected_il_orifice_flow(orifice_area, pressure_a, pressure_m)
+        orifice = expected_il_orifice_flow(orifice_area, pressure_m, pressure_b)
         @test residual[1] ≈ orifice rtol = 1e-10
         @test residual[2] ≈ -orifice rtol = 1e-10
         @test orifice ≈ expected_compensator(pressure_m, pressure_b) rtol = 1e-8
@@ -24,7 +24,7 @@
     end
     # 보상 구간에서는 오리피스 차압이 설정값 0.6 MPa와 범위 0.1 MPa 안에 머문다.
     pressure_m = NuriNetwork.compensated_middle_pressure(valve, orifice_area, pressure_a, 1e6)
-    @test 6e5 <= pressure_a - pressure_m <= 7e5
+    @test 6e5 <= pressure_m - 1e6 <= 7e5
     # 3방향: 오리피스 A → B, 릴리프 A → R (p_c = p_A − p_B).
     three = PressureCompensatedThreeWayFlowControlValveIL(; smoothing_factor=0)
     pressure_b = 2.35e6

@@ -111,15 +111,19 @@ function event_pending(integrator::EventIntegrator)
     return integrator.pending_terminal
 end
 
-function record_state!(y, integrator::BDFIntegrator, t)
-    return interpolate_state!(y, integrator, t)
-end
+# Dormand–Prince의 기록은 걸음 끝에서 현재 상태를 그대로 쓴다.
+settle_record_state!(y, integrator::DormandPrinceIntegrator, t) = y
 
 function record_state!(y, integrator::EventIntegrator, t)
     right_s = integrator.time_s
     check_interpolation_time(t, integrator.step_start_s, right_s)
     if t == right_s
-        return copyto!(y, integrator.state)
+        copyto!(y, integrator.state)
+        # 종료 사건의 앞뒤 상태는 사건이 정하므로 받아들인 걸음의 끝 상태만 바로잡는다.
+        if integrator.pending_terminal || integrator.pending_restart
+            return y
+        end
+        return settle_record_state!(y, integrator.solver, t)
     end
     # 사건 전 시각에는 재시작하기 전의 풀이기로 보간한다.
     return record_event_state!(y, integrator.solver, t)
@@ -127,10 +131,6 @@ end
 
 function record_event_state!(y, solver::DormandPrinceIntegrator, t)
     return dopri5_record_interpolate!(y, solver, t)
-end
-
-function record_event_state!(y, solver::BDFIntegrator, t)
-    return bdf_interpolate!(y, solver, t)
 end
 
 function record_slopes_pending(integrator::EventIntegrator)

@@ -5,8 +5,9 @@
     CompensatedFlowValve(three_way, closed_position_m, travel_m, maximum_area_m2, leakage_area_m2, smoothing_factor,
         compensator, set_Pa, flow)
 
-- 2방향 (포트 A, B): A → 오리피스 → 중간 압력 p_M → 보상 밸브 → B. 보상 밸브는 상시 열림이고 제어 압력은
-  오리피스 차압 p_A − p_M이다. p_M은 ṁ_orifice(p_A, p_M) = ṁ_comp(p_M, p_B)를 부품 안에서 푼다
+- 2방향 (포트 A, B): A → 보상 밸브 → 중간 압력 p_M → 오리피스 → B. 보상 밸브는 상시 열림이고 제어 압력은
+  오리피스 차압 p_M − p_B다. 이 차례는 Simscape 기록에서 거꾸로 찾았다 (작업 175b): 차례가 바뀌면 오리피스에 쓰는
+  밀도가 달라진다. p_M은 ṁ_comp(p_A, p_M) = ṁ_orifice(p_M, p_B)를 부품 안에서 푼다
   (`compensated_middle_pressure`). 회로망 미지수로 두면 보상 밸브 면적이 Δp_range 안에서 급히 바뀌어
   회로망 Newton이 p_M을 양 끝 사이로 튀기기 때문이다.
 - 3방향 (포트 A, B, R): 오리피스 A → B, 보상 밸브 (릴리프) A → R. 상시 닫힘, 제어 압력 p_A − p_B.
@@ -71,14 +72,13 @@ function compensator_flow(component::CompensatedFlowValve, pressure_from, pressu
     return value, slope_from, slope_to, control_slope
 end
 
-# 중간 압력 식 g(p_M) = ṁ_orifice(p_A, p_M) − ṁ_comp(p_M, p_B; p_c = p_A − p_M)과 (∂g/∂p_A, ∂g/∂p_M, ∂g/∂p_B),
-# 그리고 오리피스 유량과 (∂/∂p_A, ∂/∂p_M)를 반환한다.
+# 중간 압력 식 g(p_M) = ṁ_comp(p_A, p_M; p_c = p_M − p_B) − ṁ_orifice(p_M, p_B)와 (∂g/∂p_A, ∂g/∂p_M, ∂g/∂p_B),
+# 그리고 오리피스 유량과 (∂/∂p_M, ∂/∂p_B)를 반환한다.
 function compensated_balance(component::CompensatedFlowValve, orifice_area_m2, pressure_a, pressure_m, pressure_b)
-    orifice, orifice_a, orifice_m = liquid_valve_flow_at(component.flow, orifice_area_m2, pressure_a, pressure_m)
-    flow, flow_m, flow_b, flow_control = compensator_flow(component, pressure_m, pressure_b, pressure_a - pressure_m)
-    balance = orifice - flow
-    return balance, orifice_a - flow_control, orifice_m - flow_m + flow_control, -flow_b, orifice, orifice_a,
-        orifice_m
+    orifice, orifice_m, orifice_b = liquid_valve_flow_at(component.flow, orifice_area_m2, pressure_m, pressure_b)
+    flow, flow_a, flow_m, flow_control = compensator_flow(component, pressure_a, pressure_m, pressure_m - pressure_b)
+    return flow - orifice, flow_a, flow_m + flow_control - orifice_m, -flow_control - orifice_b, orifice, orifice_m,
+        orifice_b
 end
 
 """
@@ -130,15 +130,15 @@ end
     compensated_two_way_flow(component, orifice_area_m2, pressure_a, pressure_b)
 
 2방향 밸브의 유량 ṁ (A → B)과 (∂ṁ/∂p_A, ∂ṁ/∂p_B)다. 기울기는 음함수 정리로 구한다:
-∂p_M/∂p_X = −(∂g/∂p_X)/(∂g/∂p_M), ∂ṁ/∂p_X = ∂ṁ_o/∂p_X + ∂ṁ_o/∂p_M ∂p_M/∂p_X.
+∂p_M/∂p_X = −(∂g/∂p_X)/(∂g/∂p_M), ∂ṁ/∂p_X = ∂ṁ_o/∂p_X + ∂ṁ_o/∂p_M ∂p_M/∂p_X (오리피스는 p_M과 p_B 사이에 있다).
 """
 function compensated_two_way_flow(component::CompensatedFlowValve, orifice_area_m2, pressure_a, pressure_b)
     pressure_m = compensated_middle_pressure(component, orifice_area_m2, pressure_a, pressure_b)
-    _, balance_a, balance_m, balance_b, orifice, orifice_a, orifice_m = compensated_balance(component,
+    _, balance_a, balance_m, balance_b, orifice, orifice_m, orifice_b = compensated_balance(component,
         orifice_area_m2, pressure_a, pressure_m, pressure_b)
     middle_a = -balance_a / balance_m
     middle_b = -balance_b / balance_m
-    return orifice, orifice_a + orifice_m * middle_a, orifice_m * middle_b
+    return orifice, orifice_m * middle_a, orifice_b + orifice_m * middle_b
 end
 
 @inline function evaluate!(residual, jacobian, component::CompensatedFlowValve, view, point, mode)

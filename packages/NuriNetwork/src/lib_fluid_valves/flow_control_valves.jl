@@ -163,8 +163,16 @@ end
 function geometry_valve_area(component::GeometryValve, view, point)
     opening = input(point, view, 1) - component.closed_position
     return geometric_opening_area(component.geometry, opening, component.leakage_area_m2,
-        component.smoothing_factor)
+        component.smoothing_factor, smooths_valve_area(component.flow))
 end
+
+"""
+    smooths_valve_area(flow)
+
+기체와 습공기 밸브는 열림이 아니라 면적의 비를 매끈하게 한다 (`geometric_opening_area`의 `smooth_area`).
+"""
+smooths_valve_area(flow) = false
+smooths_valve_area(::Union{LocalRestrictionG, LocalRestrictionMA}) = true
 
 @inline function evaluate!(residual, jacobian, component::GeometryValve{LiquidOrificeFlow}, view, point, mode)
     flow = component.flow

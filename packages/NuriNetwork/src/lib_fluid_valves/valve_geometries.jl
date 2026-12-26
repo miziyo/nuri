@@ -204,17 +204,25 @@ end
 geometry_maximum_area(geometry::ValveGeometry) = geometry_area(geometry, geometry_travel(geometry))
 
 """
-    geometric_opening_area(geometry, opening, leakage_area_m2, smoothing_factor)
+    geometric_opening_area(geometry, opening, leakage_area_m2, smoothing_factor, smooth_area=false)
 
 열림 h를 [0, h_max]로 (매끈하게) 자른 h_s로 면적을 반환한다: S = S_open(h_s) + S_leak.
 h_s = h_max λ_s(h/h_max), λ_s는 `smoothed_opening_fraction`이다.
+`smooth_area`이면 열림은 바로 자르고 면적의 비를 매끈하게 한다: S = S_max λ_s(S_open(h)/S_max) + S_leak
+(Simscape의 기체·습공기 게이트와 포핏).
 """
-function geometric_opening_area(geometry::RotaryBallGeometry, opening, leakage_area_m2, smoothing_factor)
+function geometric_opening_area(geometry::RotaryBallGeometry, opening, leakage_area_m2, smoothing_factor,
+        smooth_area=false)
     return geometry_area(geometry, clamp(opening, zero(opening), geometry_travel(geometry))) + leakage_area_m2
 end
 
-function geometric_opening_area(geometry::ValveGeometry, opening, leakage_area_m2, smoothing_factor)
+function geometric_opening_area(geometry::ValveGeometry, opening, leakage_area_m2, smoothing_factor, smooth_area=false)
     travel = geometry_travel(geometry)
+    if smooth_area
+        maximum_m2 = geometry_maximum_area(geometry)
+        open_m2 = geometry_area(geometry, clamp(opening, zero(opening), travel))
+        return maximum_m2 * smoothed_opening_fraction(open_m2 / maximum_m2, smoothing_factor) + leakage_area_m2
+    end
     smoothed = travel * smoothed_opening_fraction(opening / travel, smoothing_factor)
     return geometry_area(geometry, smoothed) + leakage_area_m2
 end

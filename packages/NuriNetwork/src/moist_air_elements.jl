@@ -439,11 +439,10 @@ x는 부품 안의 조성 (비습도 x_w,I 또는 혼합 조성)이다.
     # 식 1: ṁ = blend(…).
     flow_equation = mass_flow - blended_flow
     if component.nozzle_flow
-        # 밸브 블록: 이상 노즐 유량 식. γ는 들어오는 쪽 포트 온도와 블록의 습도로 구한다.
-        inlet_temperature = forward ? temperature_a : temperature_b
-        inlet_heat = moist_air_specific_heat(air, inlet_temperature, humidity)
+        # 밸브 블록: 이상 노즐 유량 식. γ는 두 포트의 평균 온도와 블록의 습도로 구한다 (Simscape 기록에서 찾은 꼴, 작업 175b).
+        average_heat = moist_air_specific_heat(air, (temperature_a + temperature_b) / 2, humidity)
         flow_equation = mass_flow - nozzle_valve_flow(pressure_a, pressure_b, pressure_a / (gas_constant * temperature_a),
-            pressure_b / (gas_constant * temperature_b), dual_value(inlet_heat / (inlet_heat - gas_constant)), restriction_m2,
+            pressure_b / (gas_constant * temperature_b), dual_value(average_heat / (average_heat - gas_constant)), restriction_m2,
             port_area_m2, discharge, component.laminar_pressure_ratio)
     end
 
@@ -462,7 +461,8 @@ x는 부품 안의 조성 (비습도 x_w,I 또는 혼합 조성)이다.
 
     # 식 7~9: 전엔탈피 (행 단위 K).
     scale = moist_air_enthalpy_scale(air)
-    port_flow_area = discharge * port_area_m2
+    # 밸브 블록의 포트 속도는 유량 계수로 나누지 않는다 (기체 국부 조임과 같다).
+    port_flow_area = component.nozzle_flow ? port_area_m2 : discharge * port_area_m2
     restriction_flow_area = discharge * restriction_m2
     enthalpy_r = moist_air_inner_total_enthalpy(air, restriction_pressure, restriction_temperature, humidity,
         mass_flow, restriction_flow_area)

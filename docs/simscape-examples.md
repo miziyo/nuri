@@ -110,7 +110,7 @@
 |  (`NonlinearBipolarTransistor`) | 7.0e-07 | 25/119 |  |
 | Nonlinear Electromechanical Circuit with Partitioning Solver (`NonlinearElectromechanicalCircuitWithPartitioningSolver`) | 1.0e-06 | 11/41 |  |
 | Nonlinear Inductor (`NonlinearInductor`) | 2.0e-06 | 38/53 |  |
-| Manage Block Data Sets with JSON Files (`OpAmpCircuitDifferentiator`) | 7.2e-05 | 16/34 |  |
+| Manage Block Data Sets with JSON Files (`OpAmpCircuitDifferentiator`) | 5.5e-07 | 16/34 |  |
 | Manage Block Data Sets with JSON Files (`OpAmpCircuitInvertingAmplifier`) | 2.4e-13 | 12/33 |  |
 | Manage Block Data Sets with JSON Files (`OpAmpCircuitNoninvertingAmplifier`) | 2.1e-12 | 12/33 |  |
 | Operating Point RLC Transient Response (`OperatingPointRLCTransientResponse`) | 5.3e-07 | 10/37 |  |
@@ -179,5 +179,4 @@
 - `Camshaft`, `InterfacingRotationalAndTranslationalCarOnSlope`는 일정한 신호를 부품의 값 (`input_values`)으로 바꾼다. 이 둘과
   `ConfiguringHardStopsPreloadedSpring`, `InterpretingAngleDiscsOnCompliantShaft`는 시작 속도와 길이에 정답의 첫 값을 쓴다. Nuri는 시작
   순간의 힘이나 토크 목표를 풀지 않는다.
-- `OpAmpCircuitDifferentiator`는 허용 오차 1e-13으로 푼다. 커패시터의 직렬 저항 1e-6 Ω이 상태의 작은 오차를 출력에서 키운다. 기본값 1e-8에서는
-  출력이 7배 다르다.
+- `OpAmpCircuitDifferentiator`는 이제 기본 허용 오차 1e-8로 맞는다 (보고서 251b). 전에는 1e-13으로 풀어야 했다.

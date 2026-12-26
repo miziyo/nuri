@@ -234,7 +234,9 @@ const GAS_CHOKED_TOLERANCE = 0.02
 r = p_out/p_in, a = (S/S_port)², r_cr = (2/(γ+1))^(γ/(γ−1))일 때
 - 막히지 않음 (r ≥ r_cr): ṁ_t = C_d S √(2γ/(γ−1) p_in ρ_in r^(2/γ) (1 − r^((γ−1)/γ)) / (1 − a r^(2/γ))),
 - 막힘 (r < r_cr): ṁ_t = C_d S √(2γ/(γ+1) p_in ρ_in / (((γ+1)/2)^(2/(γ−1)) − a)),
-- 층류 쪽 전이: ṁ = ṁ_t √(x/√(x² + (1 − B_lam)²)), x = 1 − r (PC Simscape 비교로 찾은 꼴, 작업 175).
+- 막히지 않는 식이 막힘 값보다 크면 막힘 값을 쓴다 (a가 크면 r_cr보다 높은 r에서 이미 막힌다),
+- 층류 쪽 전이: 위 식의 x = 1 − r을 x_s = x²/√(x² + x_c²)로 바꾼다. x_c = (1 − B_lam)(1 + r)/2다: 문턱 압력차가 평균 압력의
+  (1 − B_lam)배다 (PC Simscape 비교로 찾은 꼴, 작업 175, 175b).
 부호는 p_A − p_B의 부호다. ρ_A, ρ_B는 포트 A, B 쪽 밀도라 ρ_B는 쓰지 않을 수도 있다.
 """
 @inline function nozzle_valve_flow(pressure_a, pressure_b, density_a, density_b, heat_ratio, area_m2, port_area_m2,
@@ -246,29 +248,36 @@ r = p_out/p_in, a = (S/S_port)², r_cr = (2/(γ+1))^(γ/(γ−1))일 때
     inlet_pressure = forward ? pressure_a : pressure_b
     outlet_pressure = forward ? pressure_b : pressure_a
     inlet_density = forward ? density_a : density_b
-    ratio = outlet_pressure / inlet_pressure
     area_term = (area_m2 / port_area_m2)^2
     exponent = (heat_ratio - 1) / heat_ratio
     critical_ratio = (2 / (heat_ratio + 1))^(1 / exponent)
-    drop_ratio = 1 - ratio
-    transition_width = 1 - laminar_ratio
-    if ratio < critical_ratio
-        magnitude = discharge * area_m2 * sqrt(2 * heat_ratio / (heat_ratio + 1) * inlet_pressure * inlet_density /
-            (((heat_ratio + 1) / 2)^(2 / (heat_ratio - 1)) - area_term)) *
-            sqrt(drop_ratio / sqrt(drop_ratio^2 + transition_width^2))
-    else
-        # ṁ_t² ∝ (1 − r^e)이고 x → 0에서 (1 − r^e)/x → e이므로 ṁ = C √((1 − r^e)/x) x/(x² + w²)^¼로 쓴다
-        # (x = 0에서도 매끈하다).
+    drop_ratio = 1 - outlet_pressure / inlet_pressure
+    transition_width = (1 - laminar_ratio) * (2 - drop_ratio) / 2
+    # 층류 쪽 전이: 난류 식의 x를 x_s = x²/√(x² + x_c²)로 바꾼다. √x_s = x/(x² + x_c²)^¼이라 x = 0에서도 매끈하다.
+    transition = sqrt(drop_ratio^2 + transition_width^2)
+    smoothed_drop = drop_ratio^2 / transition
+    root_drop = drop_ratio / sqrt(transition)
+    ratio = 1 - smoothed_drop
+    # 막힌 유량의 ṁ²/(C_d² S² p_in ρ_in)이다.
+    choked_square = 2 * heat_ratio / (heat_ratio + 1) / (((heat_ratio + 1) / 2)^(2 / (heat_ratio - 1)) - area_term)
+    choked = ratio < critical_ratio
+    if !choked
+        # ṁ_t² ∝ (1 − r^e)이고 x → 0에서 (1 − r^e)/x → e다.
         power = ratio^(2 / heat_ratio)
-        if drop_ratio < 1e-4
+        if smoothed_drop < 1e-4
             # (1 − (1 − x)^e)/x의 급수 (잘린 항 O(x³) < 1e-12).
-            drop_quotient = exponent - exponent * (exponent - 1) / 2 * drop_ratio +
-                exponent * (exponent - 1) * (exponent - 2) / 6 * drop_ratio^2
+            drop_quotient = exponent - exponent * (exponent - 1) / 2 * smoothed_drop +
+                exponent * (exponent - 1) * (exponent - 2) / 6 * smoothed_drop^2
         else
-            drop_quotient = (1 - ratio^exponent) / drop_ratio
+            drop_quotient = (1 - ratio^exponent) / smoothed_drop
         end
-        magnitude = discharge * area_m2 * sqrt(2 * heat_ratio / (heat_ratio - 1) * inlet_pressure * inlet_density *
-            power * drop_quotient / (1 - area_term * power)) * drop_ratio / sqrt(sqrt(drop_ratio^2 + transition_width^2))
+        turbulent_square = 2 * heat_ratio / (heat_ratio - 1) * power * drop_quotient / (1 - area_term * power)
+        choked = turbulent_square * smoothed_drop > choked_square
+    end
+    if choked
+        magnitude = discharge * area_m2 * sqrt(inlet_pressure * inlet_density * choked_square)
+    else
+        magnitude = discharge * area_m2 * sqrt(inlet_pressure * inlet_density * turbulent_square) * root_drop
     end
     return forward ? magnitude : -magnitude
 end
@@ -482,8 +491,10 @@ end
         recovery_equation = restriction_pressure - inlet_pressure
     end
     # 식 8~10 (전엔탈피, c_p로 나눈 K 단위): ht_R, ht_A, ht_B = ht_I.
-    port_velocity_a = mass_flow / (discharge * density_a * component.area_m2)
-    port_velocity_b = mass_flow / (discharge * density_b * component.area_m2)
+    # 밸브 블록의 포트 속도는 유량 계수로 나누지 않는다 (볼 밸브의 Simscape 기록과 맞는 꼴).
+    port_discharge = component.nozzle_flow ? 1.0 : discharge
+    port_velocity_a = mass_flow / (port_discharge * density_a * component.area_m2)
+    port_velocity_b = mass_flow / (port_discharge * density_b * component.area_m2)
     restriction_equation = (gas_enthalpy(gas, restriction_temperature, restriction_pressure) + velocity^2 / 2 - inner_total_enthalpy) /
         enthalpy_scale
     port_equation_a = (gas_enthalpy(gas, port_temperature_a, pressure_a) + port_velocity_a^2 / 2 - inner_total_enthalpy) /

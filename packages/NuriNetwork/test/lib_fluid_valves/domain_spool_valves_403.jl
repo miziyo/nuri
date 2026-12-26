@@ -106,6 +106,9 @@ const DOMAIN_VALVE_CASES = (
             if domain === :G || domain === :MA
                 # 기체·습공기 밸브는 이상 노즐 유량 식을 쓴다 (작업 175).
                 restriction = NuriNetwork.valve_nozzle(restriction)
+            elseif domain === :TwoPhase
+                # 2상 밸브는 압력 회복이 없는 오리피스 식을 쓴다 (작업 175b).
+                restriction = NuriNetwork.two_phase_valve(restriction, false)
             end
             push!(parts, ("path_$k", restriction, path_nodes[k]))
         end

@@ -88,6 +88,9 @@ const DOMAIN_ORIFICE_CASES = (
         if domain === :G || domain === :MA
             # 기체·습공기 밸브는 이상 노즐 유량 식을 쓴다 (작업 175, Simscape 밸브와 같음).
             restriction = NuriNetwork.valve_nozzle(restriction)
+        elseif domain === :TwoPhase
+            # 2상 밸브는 압력 회복이 없는 오리피스 식을 쓴다 (작업 175b).
+            restriction = NuriNetwork.two_phase_valve(restriction, false)
         end
         slope = (largest - leakage) / travel
         orifice_outputs = domain_orifice_outputs(domain_orifice_network(domain, orifice), 1.5e-3, 2e-3)
@@ -100,6 +103,21 @@ const DOMAIN_ORIFICE_CASES = (
         @test_throws ArgumentError orifice_type(; maximum_area_m2=2e-3, port_area_m2=1e-3)
         @test_throws ArgumentError orifice_type(; leakage_area_m2=0)
     end
+end
+
+@testset "401. Orifice (2P)의 유량 식" begin
+    # 차압이 문턱보다 크면 ṁ = C_d S √(2Δp/v)/√(PLR (1 − r²))다.
+    plain = LocalRestriction2P(; restriction_type=:fixed, restriction_area_m2=2e-3, area_m2=4e-3,
+        discharge_coefficient=0.6)
+    volume = 1e-3
+    ideal = 0.6 * 2e-3 * sqrt(2 * 1e6 / volume / (1 - 0.5^2))
+    without = NuriNetwork.two_phase_valve(plain, false)
+    @test NuriNetwork.two_phase_valve_flow(without, 2e-3, 0.4, 1.1e6, 1e5, volume) ≈ ideal rtol = 1e-6
+    with = NuriNetwork.two_phase_valve(plain, true)
+    @test NuriNetwork.two_phase_valve_flow(with, 2e-3, 0.4, 1.1e6, 1e5, volume) ≈ ideal / sqrt(0.4) rtol = 1e-6
+    # 부호가 바뀌면 유량도 뒤집힌다. 차압이 0이면 0이다.
+    @test NuriNetwork.two_phase_valve_flow(without, 2e-3, 0.4, 1e5, 1.1e6, volume) ≈ -ideal rtol = 1e-6
+    @test NuriNetwork.two_phase_valve_flow(without, 2e-3, 0.4, 1e5, 1e5, volume) == 0
 end
 
 @testset "401. 열림 면적 규칙과 Flow Coefficient Parameterized Valve (TL)" begin

@@ -11,8 +11,8 @@
 `ratio(θ) = −r sinθ − r² sinθ cosθ / √(L² − r² sin²θ)` [m/rad]를 구한다.
 
 `ω_C = ω`이고 S 포트의 유입 힘은 `f = −b (ratio ω − v_S) − k (x_int − x)` [N]이다.
-미분식은 `θ̇ = ω`, `ω̇ = (q + ratio f)/J`, `ẋ_int = ratio ω`, `ẋ = v_S`다.
-q는 C 포트의 유입 토크 [N·m]이며 내부 대수 미지수다.
+미분식은 `θ̇ = ω`, `ω̇ = α`, `ẋ_int = ratio ω`, `ẋ = v_S`다.
+크랭크의 각가속도 α [rad/s²]가 내부 대수 미지수이고, C 포트의 유입 토크는 `J α − ratio f` [N·m]다.
 J [kg·m²], k [N/m], b [N·s/m]와 r은 양수이고 L > r이어야 한다. 모든 값은 유한해야 한다.
 """
 struct SliderCrank <: Component
@@ -59,6 +59,8 @@ component_states(::SliderCrank) = 4
 momentum_states(::SliderCrank) = (2,)
 component_internals(::SliderCrank) = 1
 has_state_dependent_coefficients(::SliderCrank) = true
+# 크랭크 절점의 식에서 v_S의 계수 −ratio(θ) b가 각도에 따라 바뀐다.
+is_linear(::SliderCrank) = false
 initial_states(crank::SliderCrank) = [crank.initial_angle_rad, crank.initial_velocity_rad_s, 0.0, 0.0]
 
 function slider_crank_ratio(crank::SliderCrank, angle_rad)

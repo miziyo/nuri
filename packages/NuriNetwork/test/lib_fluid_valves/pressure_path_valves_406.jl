@@ -33,6 +33,15 @@ end
     check_valve_jacobian(PilotOperatedCheckValveIL(; pilot_ratio=0.2), [2e5, 1.9e5, 2.4e5]; rtol=1e-5)
 end
 
+@testset "406. 파일럿 체크 밸브 (TL): 파일럿 압력은 밸브를 열기만 한다" begin
+    # k_p = 2, p_A = 200 kPa, p_B = 195 kPa. p_X가 p_A보다 크면 2 (p_X − p_A)를 더하고, 작으면 더하지 않는다.
+    valve = PilotOperatedCheckValveTL(; pilot_ratio=2)
+    control_Pa(pilot_Pa) = NuriNetwork.path_control_pressure(valve, valve.paths[1].control, valve_local_view(valve),
+        NetworkPoint([2e5, 300.0, 1.95e5, 300.0, pilot_Pa, 300.0], Float64[], Float64[], 0.0))
+    @test control_Pa(2.04e5) ≈ 5e3 + 2 * 4e3
+    @test control_Pa(1.0e5) ≈ 5e3
+end
+
 @testset "406. 카운터밸런스, 3방향 감압, 셔틀 (IL): 경로 면적과 야코비안" begin
     # 카운터밸런스: 포트 (L, B, P). 릴리프 L→B p_c = 3 p_P + p_L − 4 p_B, 체크 B→L p_c = p_B − p_L.
     valve = CounterbalanceValveIL(; smoothing_factor=0)
@@ -105,7 +114,11 @@ end
 @testset "406. 분야별 파일럿 체크, 카운터밸런스 (G, TL, MA): 국부 조임 위임" begin
     cases = (
         ("pilot G", PilotOperatedCheckValveG(; maximum_area_m2=1e-5, pilot_ratio=0.5), [3e5, 2.9e5, 1.35e5]),
-        ("pilot TL", PilotOperatedCheckValveTL(; maximum_area_m2=1e-5, pilot_ratio=0.5), [3e5, 2.9e5, 1.35e5]),
+        # TL은 p_X < p_A이면 파일럿 몫이 0이다: 두 점 모두 p_c = 1.5e4 Pa (열리는 구간의 가운데)다.
+        ("pilot TL, 낮은 파일럿 압력", PilotOperatedCheckValveTL(; maximum_area_m2=1e-5, pilot_ratio=0.5),
+            [3e5, 2.85e5, 1.35e5]),
+        ("pilot TL, 높은 파일럿 압력", PilotOperatedCheckValveTL(; maximum_area_m2=1e-5, pilot_ratio=0.5),
+            [3e5, 2.9e5, 3.1e5]),
         ("pilot MA", PilotOperatedCheckValveMA(; maximum_area_m2=1e-5, pilot_ratio=0.5), [3e5, 2.9e5, 1.35e5]),
         ("counterbalance TL", CounterbalanceValveTL(; maximum_area_m2=1e-5, check_maximum_area_m2=1e-5),
             [5.8e6, 2e5, 1e5]),
