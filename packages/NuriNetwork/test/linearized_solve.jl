@@ -36,5 +36,20 @@
         @test !work.linearization.active
         @test work.z ≈ z rtol = 1e-9
         @test evaluate(x) ≈ base rtol = 1e-9
+
+        # 보정량이 부품의 한도 (온도 25 K)를 넘으면 변화를 줄여 구하고 되돌린다. 기울기는 줄인 만큼 옮긴 점과 같다.
+        # 물·습공기 열교환기의 멈춘 시작에서는 온도가 4,452 K 움직여 물성을 계산하지 못했다.
+        heated(change) = [i == pressure + 1 ? x[i] + change : x[i] for i in 1:N]
+        evaluate(x)
+        NuriSystem.start_block_linearization!(work, block)
+        far_change = evaluate(heated(60.0)) .- base
+        ratio = work.linearization.ratio
+        @test 0.0 < ratio < 1.0
+        near_change = evaluate(heated(60.0 * ratio * (1.0 - 1e-12))) .- base
+        @test work.linearization.ratio == 1.0
+        @test far_change .* ratio ≈ near_change rtol = 1e-9
+        NuriSystem.finish_block_linearization!(work)
+        @test work.linearization.ratio == 1.0
+        @test evaluate(x) ≈ base rtol = 1e-9
     end
 end

@@ -335,25 +335,6 @@ function refresh_dependent_coefficients!(work, block, zero_point, reduction)
     return nothing
 end
 
-"""
-    prepare_dependent_states(work, block, point)
-
-J의 왼쪽 영공간 W (Wᵀ J = 0)를 찾아 숨은 제약을 시간 미분한 식으로 대수 행을 바꾼다.
-
-    F(z; x, u, t) = 0,   Wᵀ F = Wᵀ b(x, u, t) = 0   →   Wᵀ (B_x ẋ(z) + b_t) = 0
-
-W의 독립 열에 해당하는 J의 행 k개를 지우고 미분한 제약 k개를 넣는다.
-
-비선형 회로망에서도 W 안의 제약 Wᵀ b가 상태에 대해 일차이면 준비할 수 있다. 일차성은 Wᵀ B_x를
-두 섭동 크기 (1과 1e-3)로 구해 비교한다. 다르면 제약을 매번 다시 미분하는 풀이 (`VaryingConstraintReduction`)로 넘긴다.
-
-겹친 제약: 병렬로 잠긴 클러치 둘은 같은 제약 ω_a − ω_b = 0을 두 번 준다. W의 어떤 조합 α는
-상태 계수가 0이라 (Cᵀ α = 0, C = Wᵀ B_x) Wᵀ F ≡ 0이고, 미분해도 새 식이 생기지 않는다. 이 조합이 m개이면
-미분한 제약은 W_s = W · null(αᵀ) (k − m개)만 쓰고, 줄인 행렬 [J_keep; W_sᵀ B_x D]의 오른쪽 영공간 V (N × m)가
-정하지 못하는 방향이다. 행 Vᵀ z = 0을 더해 그 방향의 성분을 0으로 둔다. 병렬 클러치 둘의 토크 차가 0이 되어
-토크를 똑같이 나눈다. Simscape도 같다. V에 절점 성분이 있으면 (땅에 연결되지 않은 섬)
-`singular_network` 오류다. 내부 미지수 (토크, 반력)만 정해지지 않을 때 허용한다.
-"""
 # 겹친 제약을 찾는 상대 허용 오차. 첫 값으로 줄인 식이 특이할 때만 다음 값을 쓴다.
 const OVERLAP_RETRY_TOLERANCES = (1e-10, 1e-8, 1e-6)
 
@@ -380,13 +361,27 @@ function overlap_reduction(work, block, point, left_null, keep_rows, all_constra
     return reduction
 end
 
-@noinline function prepare_dependent_states(work, block, point)
-    left_null = left_null_space(work.jacobian)
-    constraint_count = size(left_null, 2)
-    if constraint_count == 0
-        return nothing
-    end
+"""
+    prepare_dependent_states(work, block, point, left_null)
 
+J의 왼쪽 영공간 W (`left_null`, Wᵀ J = 0)로 숨은 제약을 찾아 시간 미분한 식으로 대수 행을 바꾼다.
+
+    F(z; x, u, t) = 0,   Wᵀ F = Wᵀ b(x, u, t) = 0   →   Wᵀ (B_x ẋ(z) + b_t) = 0
+
+W의 독립 열에 해당하는 J의 행 k개를 지우고 미분한 제약 k개를 넣는다.
+
+비선형 회로망에서도 W 안의 제약 Wᵀ b가 상태에 대해 일차이면 준비할 수 있다. 일차성은 Wᵀ B_x를
+두 섭동 크기 (1과 1e-3)로 구해 비교한다. 다르면 제약을 매번 다시 미분하는 풀이 (`VaryingConstraintReduction`)로 넘긴다.
+
+겹친 제약: 병렬로 잠긴 클러치 둘은 같은 제약 ω_a − ω_b = 0을 두 번 준다. W의 어떤 조합 α는
+상태 계수가 0이라 (Cᵀ α = 0, C = Wᵀ B_x) Wᵀ F ≡ 0이고, 미분해도 새 식이 생기지 않는다. 이 조합이 m개이면
+미분한 제약은 W_s = W · null(αᵀ) (k − m개)만 쓰고, 줄인 행렬 [J_keep; W_sᵀ B_x D]의 오른쪽 영공간 V (N × m)가
+정하지 못하는 방향이다. 행 Vᵀ z = 0을 더해 그 방향의 성분을 0으로 둔다. 병렬 클러치 둘의 토크 차가 0이 되어
+토크를 똑같이 나눈다. Simscape도 같다. V에 절점 성분이 있으면 (땅에 연결되지 않은 섬)
+`singular_network` 오류다. 내부 미지수 (토크, 반력)만 정해지지 않을 때 허용한다.
+"""
+@noinline function prepare_dependent_states(work, block, point, left_null)
+    constraint_count = size(left_null, 2)
     N = length(work.z)
     zero_z = zeros(N)
     x = collect(point.x)
@@ -761,8 +756,9 @@ function solve_nonlinear_dependent_states!(work, block, point, reduction)
             if !structural_null_holds!(reduction.structural_cache, reduction.full_left_null, work.jacobian)
                 # W가 상태에 따라 바뀐다. 이 모드에서는 제약을 매번 다시 구해 푼다.
                 left_null = left_null_space(work.jacobian)
-                work.reduction = prepare_varying_constraints(work, block, point, left_null, reduction.state_matrix)
-                return solve_nonlinear_dependent_states!(work, block, point, work.reduction)
+                work.reduction = Base.invokelatest(prepare_varying_constraints, work, block, point, left_null, reduction.state_matrix)
+                Base.invokelatest(solve_varying_constraints!, work, block, point, work.reduction)
+                return nothing
             end
         end
         # 현재 z에서 상태 미분 ẋ(z)를 구한다.
