@@ -54,7 +54,7 @@ Simscape 라이브러리 원본이 클라우드에 없어서 풀지 못한 예�
 - `NuriODE`의 `bdf_record.jl`: 시간 상수 1e-10 s로 sin t를 따라가는 상태의 출력 오차가 7~10에서 1e-6 아래로 준다. BDF와 NDF, 조밀과 희소, 사건 적분기를 모두 본다. 기록해도 적분 걸음은 한 비트도 바뀌지 않는다. 우변을 풀지 못하면 채운 값을 쓴다.
 - `NuriNetwork`의 `recording.jl`: 미분 회로의 출력이 2e-6 안에서 맞는다.
 
-시험은 아직 돌리는 중이다. 통과한 것과 남은 것은 `docs/handoff/accuracy-fixes.md`의 "지금 하고 있는 것"에 있다.
+합친 코드로 모두 통과했다 (2026-12-26): `bench_valve_sweep.jl` 114개 비교, `NuriNetwork` 전체, `NuriODE`, `NuriSystem`, `NuriDiagram`, `NuriMultibody`, `NuriCoupling3D`, `NuriOperations`, 1D 벤치마크 251개, 정리 규칙. 처음에는 `bench_slider_crank.jl` 하나가 실패했다. main에 이미 있던 문제였고 251c에서 고쳤다.
 
 ## 명세와 다른 점
 

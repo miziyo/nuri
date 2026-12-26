@@ -15,26 +15,18 @@
 | 251 | 1D 사건의 속도 | 483 |
 | 192b | 맥동하는 관의 유입 모양 | 486 |
 | 195k | 상자 유동의 벽 마찰 (자연 대류) | 489 |
+| [175b](../reports/175b-valve-equations.md) | Simscape와 다르던 밸브 27개 | 493 |
+| [251b](../reports/251b-stiff-recorded-outputs.md) | 미분 회로처럼 강성인 회로의 기록 출력 | 493 |
+| [251c](../reports/251c-slider-crank-coefficients.md) | 크랭크 기구의 계수를 각도마다 새로 구함 | 493 |
 
-## 지금 하고 있는 것 (2026-12-26 05시 40분 UTC)
-
-둘 다 코드는 끝났고 시험을 돌리는 중이다. 가지 `claude/project-thread-mwx580`, [PR 493](https://github.com/miziyo/nuri/pull/493) (초안)에 커밋 두 개로 있다.
-
-| 작업 | 끝난 것 | 남은 단계 |
-|---|---|---|
-| 175b 밸브 27개 ([보고서](../reports/175b-valve-equations.md)) | 코드, 새 시험, 기록 CSV, 문서. `bench_valve_sweep.jl` 통과 (114개). 밸브, 유체, 전기 시험 통과. `NuriDiagram` 시험 통과 | 아래의 시험, 병합 |
-| 251b 미분 회로 ([보고서](../reports/251b-stiff-recorded-outputs.md)) | 코드, 새 시험, 문서. `NuriODE`, `NuriDiagram` 시험 통과. Simscape 예제 약 100개가 전과 같거나 나아짐 | 아래의 확인과 시험, 병합 |
-
-남은 확인: 예제 `HydraulicFluidWarmingDueToLosses`가 고친 코드에서 0.21 다르다 (표의 값은 4.6e-6). 이 예제는 시작 순간의 식에 답이 둘 있다.
-Simscape 라이브러리 원본 없이 풀어서 생긴 차이인지, 251b 때문인지 고치기 전 코드로 확인하고 있다. **251b 때문이면 고친 뒤에 병합한다.**
-
-남은 시험 (두 커밋을 합친 코드로 돌린다): `NuriSystem`, `NuriNetwork` 전체, `NuriDiagram`의 `catalog_tests.jl`, `NuriMultibody`, `NuriCoupling3D`, `NuriOperations`, 1D 벤치마크 251개.
-이어받는 법: 가지를 받아 [시험을 나눠 돌리는 법](environment-and-testing.md)대로 위의 시험을 돌린다. 모두 통과하면 PR 493을 병합하고 이 절을 지운다.
+지금 하고 있는 작업은 없다 (2026-12-26). 다음은 아래의 후보에서 고른다.
 
 ## 남은 후보
 
 쉬운 것부터 적었다. 순서는 AI의 제안이다.
 
+- **예제 `HydraulicFluidWarmingDueToLosses`:** 표의 값은 4.6e-6인데 클라우드에서 다시 풀면 압력이 21% 다르다 (2026-12-26). 이 예제는 시작 순간의 식에 답이 둘 있다. 251과 251b를 넣기 전의 코드에서도 똑같다.
+  클라우드에는 Simscape 라이브러리 원본 (`.ssc`)이 없다. 그 탓인지 그 앞의 변경 탓인지는 가리지 않았다. 원본이 있는 곳에서 먼저 다시 푼다.
 - **Accelerometer (9.1e-2):** Simscape는 먼저 자르고 그다음 지연한다. Nuri의 회로망이 속도의 미분을 신호로 주지 않아서 순서를 바꾸지 못했다 (보고서 312g).
 - **사건 시각의 강성 출력:** 251b는 기록 출력만 바로잡는다. 사건 시각의 출력, 감시 함수, `SystemStepper` (1D와 3D 잇기)는 그대로다 (251b의 "알려진 제한").
 - **Dynamic Load (2.7e-5), Piezo Bender (1e-3).**
@@ -57,6 +49,7 @@ Simscape 라이브러리 원본 없이 풀어서 생긴 차이인지, 251b 때�
 
 ## 함정
 
+- 부품의 식을 바꿔 야코비안이 상태나 입력에 따라 바뀌게 되면 `is_linear`를 `false`로 바꾼다. 아니면 회로망이 옛 계수를 계속 써서 오류 없이 틀린다 (251c). 한 부품을 고치면 그 부품의 `bench_*.jl`도 돌린다.
 - 시험이 도는 폴더의 `src`와 도는 bash 스크립트를 고치지 않는다. `git worktree`로 폴더를 나눈다.
 - main이 나아간 뒤 `git reset --soft origin/main`으로 커밋을 합치면 남의 변경이 되돌아간다. rebase를 쓴다.
 - 1D 벤치마크를 따로 돌릴 때는 `using NuriCore`와 `benchmarks/integrated_cubic_loop.jl`을 먼저 읽는다.

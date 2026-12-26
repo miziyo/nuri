@@ -193,7 +193,6 @@
 | Simscape 예제, 흩어진 점의 압축기 지도 (CompressorMapWithScatteredLookup) | 3.6e-2. 401점 가운데 40점만 다르다 | 표의 점이 직사각형을 이루면 나누는 대각선이 둘이다. Simscape가 칸마다 고르는 규칙을 찾지 못했다 | 고칠 것 | 237 |
 | Simscape 예제, 시작 상태 (BandLimitedOpAmp) | 0.36 | Simscape는 교류의 주기 정상 상태에서 시작하고, Nuri는 0에서 시작한다. 시작 순간의 힘이나 토크 목표도 풀지 못한다. 그래서 예제 4개 (Camshaft, InterfacingRotationalAndTranslationalCarOnSlope, ConfiguringHardStopsPreloadedSpring, InterpretingAngleDiscsOnCompliantShaft)는 시작 속도와 길이에 정답의 첫 값을 넣고 풀었다 | 고칠 것 | simscape-examples.md, 243 |
 | Simscape 예제, 감쇠 없는 진동과 떨림 (ConfiguringHardStopsPreloadedSpring, BoilingWaterin2PDomain) | 2.8e-3, 0.86. 끓는 물은 압력과 속도만 다르고 온도, 에너지, 위치는 1.7e-5 안이다 | 앞의 것은 정답의 위상이 정확한 식에서 더 많이 밀린다 (7초에 2.9e-3 rad, Nuri 1.3e-3 rad). 뒤의 것은 뚜껑이 약 2 kHz로 떠는데 401점이 담지 못한다 | 받아들임 | simscape-examples.md, 243 |
-| 미분 회로 (Simscape 예제 OpAmpCircuitDifferentiator) | **기본 허용 오차 1e-8에서 출력이 7배 틀리고, 오류를 내지 않는다.** 1e-10에서 9%, 1e-13에서 7.2e-5다. Simscape는 1e-9로도 맞는다. 예제의 "맞음"은 1e-13으로 푼 값이다 | 커패시터의 직렬 저항이 1e-6 Ω이라 상태의 작은 오차가 출력에서 커진다 | 고칠 것 | simscape-examples.md, 243 |
 | Simscape 예제, 철벽에 붙는 자석 (PermanentMagnetOnWall) | 0.92. 불안정한 평형에서 벗어나는 순간이 약 0.06초 다름. 자라는 비율은 같다 | 아주 작은 처음 차이가 순간을 정한다고 본다 | 받아들임 | simscape-examples.md, 228 |
 | Simscape 예제, 아직 풀지 못한 1개 (OxygenConcentrator) | 비교하지 못함 | 상태 기계 (Stateflow)를 옮기지 않는다 | 고칠 것 | simscape-examples.md, 243 |
 
