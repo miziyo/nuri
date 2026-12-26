@@ -21,6 +21,9 @@ collect(model);
 
 parent = containers.Map('KeyType', 'double', 'ValueType', 'double');
 everything = [leaves, subsystems];
+% 같은 한 줄 경로로 줄어드는 잎 블록은 선언과 신호 양 끝에 같은 별칭을 쓴다.
+% 서로 다른 원본 경로를 먼저 구별하므로 출력 순서로 연결을 추측할 필요가 없다.
+leaf_names = unique_leaf_names(leaves, everything);
 for b = 1:numel(everything)
     handles = get_param(everything{b}, 'PortHandles');
     connectivity = get_param(everything{b}, 'PortConnectivity');
@@ -72,7 +75,7 @@ for k = 1:numel(lines)
         type = get_param(d, 'PortType');
         suffix_text = '';
         if ~strcmp(type, 'inport'), suffix_text = [' (' type ')']; end
-        text = sprintf('%s:%d -> %s:%d%s', clean(from), get_param(source, 'PortNumber'), clean(get_param(d, 'Parent')), get_param(d, 'PortNumber'), suffix_text);
+        text = sprintf('%s:%d -> %s:%d%s', output_path(from), get_param(source, 'PortNumber'), output_path(get_param(d, 'Parent')), get_param(d, 'PortNumber'), suffix_text);
         if ~isKey(written, text)
             written(text) = true;
             fprintf(fid, '%s\n', text);
@@ -246,11 +249,19 @@ count = numel(kinds);
         end
     end
 
+    function path = output_path(original)
+        if isKey(leaf_names, original)
+            path = leaf_names(original);
+        else
+            path = clean(original);
+        end
+    end
+
     function write_block(block)
         reference = clean(get_param(block, 'ReferenceBlock'));
         type = get_param(block, 'BlockType');
         if strcmp(type, 'PMIOPort'), return, end
-        fprintf(fid, '### %s\n', clean(block));
+        fprintf(fid, '### %s\n', output_path(block));
         if isempty(reference)
             fprintf(fid, 'type: %s\n', type);
             kinds{end + 1} = ['BlockType:' type];
@@ -395,7 +406,7 @@ count = numel(kinds);
         if isempty(machine), return, end
         functions = machine.find('-isa', 'Stateflow.EMChart');
         for i = 1:numel(functions)
-            fprintf(fid, '\n## MATLAB Function: %s\nsample time: %s, update: %s\n%s\n', clean(functions(i).Path), functions(i).SampleTime, functions(i).ChartUpdate, functions(i).Script);
+            fprintf(fid, '\n## MATLAB Function: %s\nsample time: %s, update: %s\n%s\n', output_path(functions(i).Path), functions(i).SampleTime, functions(i).ChartUpdate, functions(i).Script);
             write_chart_data(functions(i));
         end
         for class_name = {'Stateflow.Chart', 'Stateflow.StateTransitionTableChart', 'Stateflow.TruthTableChart'}
@@ -405,7 +416,7 @@ count = numel(kinds);
     end
 
     function write_chart(chart)
-        fprintf(fid, '\n## Stateflow: %s\nsample time: %s, update: %s, action language: %s, decomposition: %s\n', clean(chart.Path), ...
+        fprintf(fid, '\n## Stateflow: %s\nsample time: %s, update: %s, action language: %s, decomposition: %s\n', output_path(chart.Path), ...
             get_or(chart, 'SampleTime'), get_or(chart, 'ChartUpdate'), get_or(chart, 'ActionLanguage'), get_or(chart, 'Decomposition'));
         for item = reshape(chart.find('-isa', 'Stateflow.State'), 1, [])
             fprintf(fid, 'state [%s] %s, decomposition %s:\n%s\n', clean([item.Path '/' item.Name]), item.Type, item.Decomposition, indent(item.LabelString));
@@ -478,6 +489,26 @@ end
 
 function text = get_or(item, name)
 try, text = char(item.(name)); catch, text = ''; end
+end
+
+function names = unique_leaf_names(leaves, everything)
+% 줄바꿈과 끝 공백을 정리한 뒤에 중복되는 이름만 바꾼다. 하위 시스템의 경로는 유지한다.
+names = containers.Map('KeyType', 'char', 'ValueType', 'char');
+if isempty(leaves), return, end
+paths = cellfun(@clean, everything, 'UniformOutput', false);
+[distinct, ~, groups] = unique(paths);
+if numel(distinct) == numel(paths), return, end
+counts = accumarray(groups(:), 1);
+reserved = containers.Map(distinct, num2cell(true(size(distinct))));
+for index = 1:numel(leaves)
+    if counts(groups(index)) == 1, continue, end
+    candidate = sprintf('%s__nuri_%d', paths{index}, index);
+    while isKey(reserved, candidate)
+        candidate = [candidate '_']; %#ok<AGROW>
+    end
+    reserved(candidate) = true;
+    names(leaves{index}) = candidate;
+end
 end
 
 function text = clean(text)

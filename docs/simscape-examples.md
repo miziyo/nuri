@@ -29,6 +29,14 @@ Driveline의 표는 "Driveline 예제" 절에 따로 있다. 이어서 하는 �
 | 풀리지만 다름 | 10 | 2 |
 | 아직 풀지 못함 | 1 | 27 |
 
+## 기본 예제를 다시 풀 때 (2026-12-27)
+
+[재검증 기록](reports/236-example-replay.md)에 원래 입력으로 164개를 실행한 결과, 서로 다른 두 실행 방법과 재추출 절차를 적었다.
+
+- 아래 표의 `NonlinearInductor`, `CircuitBreakerWithProbeBlock`, `OpAmpCircuitDifferentiator`, `SimpleMotorArmatureWindingFault`는 신호를 회로와 함께 풀 때의 열 수다. 기본 경로의 열을 모두 포함한다. 이 네 예제에서 두 경로를 모두 확인하려면 `julia --project=. benchmarks/simscape_examples/check_signal_columns.jl <기본 예제 폴더>`를 실행한다.
+- `BuildingVentilation`의 방마다 바깥 벽 두 면, 바닥과 지붕의 넓이를 초기 크기에서 구한다. 이 예제의 최대 상대 차이는 급변점 처리 전 약 1.0, 처리 후 4.9671e-6 이내다.
+- `LithiumPackThermalRunaway`의 빈 이름이 겹치는 옛 넷리스트는 새 추출기로 **다른 폴더에 다시 뽑아야 한다**. 기존 자료에서 신호의 순서를 추정하지 않는다. 수정한 입력으로 26/115열을 비교했고 연결되지 않은 입력을 0으로 둔 경고 43건이 있다. 나머지 89열과 이 가정의 영향은 추가 확인이 필요하다.
+
 ## 맞음
 
 | 예제 | 가장 큰 차이 | 견준 열 | 뺀 사건 점 |
@@ -99,7 +107,7 @@ Driveline의 표는 "Driveline 예제" 절에 따로 있다. 이어서 하는 �
 | Lithium Battery Cell - Two RC-Branch Equivalent Circuit (`LithiumBatteryCellTwoRCBranchEquivalentCircuit`) | 1.2e-05 | 75/93 |  |
 | Lithium-Ion Battery Pack with Fault (`LithiumIonBatteryPackWithFault`) | 2.2e-06 | 52/58 |  |
 | Lithium-Ion Battery Pack with Fault Using Arrays (`LithiumIonBatteryPackWithFaultUsingArrays`) | 8.6e-07 | 7/72 |  |
-| Lithium Pack Thermal Runaway (`LithiumPackThermalRunaway`) | 2.5e-07 | 26/115 |  |
+| Lithium Pack Thermal Runaway (`LithiumPackThermalRunaway`) | 3.25e-07 | 26/115 |  |
 | Mask Workspace Variable in Variant Connector Block (`MaskWorkspaceVariableInVariantConnectorBlock`) | 0.0e+00 | 7/20 |  |
 | Mass on Cart Using an Ideal Hard Stop (`MassOnCartUsingAnIdealHardStop`) | 3.1e-07 | 16/33 |  |
 | Mass-Spring-Damper in Simulink and Simscape (`MassSpringDamperInSimulinkAndSimscape`) | 8.2e-07 | 6/22 |  |
@@ -322,7 +330,8 @@ Simscape Driveline의 예제 가운데 정답이 있는 모델 76개다. 다른 
 
 1. 자료 폴더를 준비한다 (아래 절). 폴더 하나가 모델 하나이고 `<모델>.netlist.txt`와 `<모델>.ref.csv`가 들어 있다.
 2. 환경 변수 `SIMSCAPE_LIBRARY`에 Simscape 라이브러리의 `.ssc` 폴더를 준다.
-3. 한 예제를 푼다: `julia --project=. benchmarks/simscape_examples/run_examples.jl <예제 모음 폴더> <모델>`.
+3. 한 예제는 `julia --project=. benchmarks/simscape_examples/run_examples.jl <예제 모음 폴더> <모델>`로 푼다.
+   신호까지 회로와 함께 풀려면 폴더 앞에 `--inline-signals`를 넣는다. Julia에서는 `run_example(folder; inline_signals=true)`다. 두 경로에서 비교하는 열이 다를 수 있다.
 4. 모두 푼다: `WORKERS=3 LIMIT_S=300 python3 -I benchmarks/simscape_examples/run_parallel.py <예제 모음 폴더> <결과 파일>`.
    4코어에서 앞의 128개는 약 1시간, Driveline은 약 40분 걸린다. `VehicleWithDualClutchTransmission`은 따로 `LIMIT_S=5400`으로 푼다.
 5. 변환하지 못한 블록은 메시지에 이름이 나온다. 옮기는 규칙을 더하는 자리는 아래 표다.
