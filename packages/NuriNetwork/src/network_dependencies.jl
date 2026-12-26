@@ -7,9 +7,9 @@ struct NetworkDependencies
     outputs::NetworkDependencyRows
 end
 
-network_dependencies(block, ::DenseNetworkSolver) = nothing
-
-function network_dependencies(block, ::SparseNetworkSolver)
+# 회로망의 방정식은 풀이 경로와 관계없이 같으므로 조밀 경로에서도 같은 분석을 쓴다.
+# 분석이 없으면 입력이 하나라도 있는 회로망의 출력이 모두 그 입력에 바로 의존한다고 보고, 제어기와 이을 때 가짜 대수 고리를 만든다.
+function network_dependencies(block)
     if !block.linear || !isempty(block.owners)
         return nothing
     end

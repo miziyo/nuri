@@ -92,6 +92,7 @@ function locate_fixed_event!(work, x, t, dt, index)
     tolerance_s = 4 * eps(t + dt)
     # Illinois 법의 가중치가 `before_crossing`의 값을 0으로 만들 수 있으므로 왼쪽의 부호를 따로 둔다.
     left_positive = left_value > 0
+    ends_at_zero = right_value == 0
     updated_side = 0
     for iteration in 1:200
         if right_s - left_s <= tolerance_s
@@ -105,7 +106,7 @@ function locate_fixed_event!(work, x, t, dt, index)
         probe_fixed_guards!(work, work.g_probe, x, t, offset_s)
         value = work.g_probe[index]
         # 같은 끝점이 연속으로 남으면 Illinois 법의 가중치를 적용한다.
-        if (value > 0) == left_positive
+        if NuriODE.stays_before(value, left_positive, ends_at_zero)
             left_s = offset_s
             left_value = value
             if updated_side == 1
