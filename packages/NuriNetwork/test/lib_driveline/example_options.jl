@@ -1,5 +1,7 @@
 # 작업 245: Simscape Driveline 공식 예제를 풀며 더한 선택지 (엔진, 클러치의 열 포트, 변속기 손실, 타이어, 벨트)를 시험한다.
 
+using NuriODE: NDF
+
 const EXAMPLE_NDF = NDF(; relative_tolerance=1e-8, absolute_tolerance=1e-10)
 
 # 회로망 하나와 상수 입력으로 시스템을 만든다.

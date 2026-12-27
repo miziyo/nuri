@@ -153,6 +153,16 @@ end
         @test mapped["base_loss_W"] == 0.5
         @test mapped["iron_loss_W"] == 0.25
         @test first(Examples.fit_component(mapped))["inertia_kg_m2"] == 0
+        # 저장된 토크 표가 4점이 아니어도 비활성 표가 변환을 막지 않는다.
+        for count in (3, 5)
+            trial = copy(params)
+            trial["w_t"] = "[" * join(0:count-1, " ") * "] [rad/s]"
+            trial["T_t"] = "[" * join(count-1:-1:0, " ") * "] [N*m]"
+            converted = Examples.motor_drive_parameters(model, synthetic_device(trial))
+            fitted = first(Examples.fit_component(converted))
+            @test fitted["limit_torques_N_m"] == collect(count-1:-1:0)
+            @test fitted["limit_speeds_rad_s"] == collect(0:count-1)
+        end
         params["torque_speed_param"] = "choice = torque_power (enum.name) [1]"
         params["torque_max"] = "2 [N*m]"
         params["power_max"] = "20 [W]"

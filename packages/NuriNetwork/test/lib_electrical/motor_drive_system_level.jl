@@ -140,3 +140,29 @@ end
         @test 24 .* values[1, :] .+ values[7, :] .* speeds ≈ values[6, :]
     end
 end
+
+@testset "선택한 토크 표와 속도 축의 점 수" begin
+    for count in (3, 5)
+        speeds = collect(range(0.0, 40.0; length=count))
+        torques = collect(range(10.0, 0.0; length=count))
+        drive = MotorDriveSystemLevel(; limit_speeds_rad_s=speeds, limit_torques_N_m=torques)
+        @test NuriNetwork.motor_drive_torque_limit(drive, -15.0, 24.0, false) ≈ 6.25
+        @test_throws ArgumentError NuriNetwork.motor_drive_torque_limit(drive, 15.0, 24.0, true)
+
+        params = Dict{String, Any}("name" => "drive", "limit_speeds_rad_s" => speeds, "limit_torques_N_m" => torques)
+        loaded = NuriNetwork.lane_component_from_params(params, "motor_drive_system_level")
+        @test NuriNetwork.motor_drive_torque_limit(loaded, 15.0, 24.0, false) ≈ 6.25
+        @test_throws ArgumentError MotorDriveSystemLevel(; limit_speeds_rad_s=speeds, limit_torques_N_m=torques,
+            overtorque=true)
+        boosted = MotorDriveSystemLevel(; limit_speeds_rad_s=speeds, limit_torques_N_m=torques,
+            overtorque=true, intermittent_torques_N_m=2 .* torques)
+        @test NuriNetwork.motor_drive_torque_limit(boosted, 15.0, 24.0, true) ≈ 12.5
+
+        # 전압별 토크 표는 1차원 표와 관계없이 속도와 전압 축에 맞아야 한다.
+        envelope = MotorDriveSystemLevel(; limit_model=:table_2d, limit_speeds_rad_s=speeds,
+            limit_voltages_V=[12, 24], limit_torques_2d_N_m=hcat(torques, 2 .* torques))
+        @test NuriNetwork.motor_drive_torque_limit(envelope, 15.0, 18.0, false) ≈ 9.375
+        @test_throws ArgumentError MotorDriveSystemLevel(; limit_model=:table_2d, limit_speeds_rad_s=speeds)
+        @test_throws ArgumentError MotorDriveSystemLevel(; limit_speeds_rad_s=speeds)
+    end
+end

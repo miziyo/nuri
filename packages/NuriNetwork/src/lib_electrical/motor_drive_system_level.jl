@@ -77,9 +77,9 @@ struct MotorDriveSystemLevel <: Component
     memory::Vector{EEMotorDriveRecord}
 end
 
-function ee_motor_drive_vector(values, name, count)
+function ee_motor_drive_vector(values, name, count, active)
     vector = [finite_electrical_parameter(value, name) for value in values]
-    if length(vector) != count
+    if active && length(vector) != count
         throw(ArgumentError("$name must have $count values"))
     end
     return vector
@@ -129,11 +129,13 @@ function MotorDriveSystemLevel(; time_constant_s=0.02, limit_model=:table, limit
     if speeds[1] < 0
         throw(ArgumentError("limit_speeds_rad_s must be nonnegative"))
     end
-    torques = ee_motor_drive_vector(limit_torques_N_m, :limit_torques_N_m, length(speeds))
-    intermittent = ee_motor_drive_vector(intermittent_torques_N_m, :intermittent_torques_N_m, length(speeds))
+    # 속도 축의 길이는 선택한 표에만 적용한다. 다른 방식의 기본 표는 4점일 수 있다.
+    torques = ee_motor_drive_vector(limit_torques_N_m, :limit_torques_N_m, length(speeds), limit_model === :table)
+    intermittent = ee_motor_drive_vector(intermittent_torques_N_m, :intermittent_torques_N_m,
+        length(speeds), Bool(overtorque))
     voltages = ee_increasing_points(limit_voltages_V, :limit_voltages_V)
     table_2d = ee_table_matrix(limit_torques_2d_N_m)
-    if size(table_2d) != (length(speeds), length(voltages))
+    if limit_model === :table_2d && size(table_2d) != (length(speeds), length(voltages))
         throw(ArgumentError("limit_torques_2d_N_m must have size (length(limit_speeds_rad_s), length(limit_voltages_V))"))
     end
     # 효율 한 점의 손실 계수 k.
@@ -229,6 +231,10 @@ end
 function motor_drive_torque_limit(component::MotorDriveSystemLevel, speed_rad_s, voltage_V, intermittent)
     speed = abs(speed_rad_s)
     if intermittent
+        # 과토크를 끈 부품에서도 사용자가 표를 직접 조회할 수 있다.
+        if length(component.intermittent_torques_N_m) != length(component.limit_speeds_rad_s)
+            throw(ArgumentError("intermittent_torques_N_m must match limit_speeds_rad_s for intermittent operation"))
+        end
         return ee_motor_drive_clamped(component.limit_speeds_rad_s, component.intermittent_torques_N_m, speed)
     elseif component.limit_model === :torque_power
         if speed * component.max_torque_N_m > component.max_power_W

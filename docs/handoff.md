@@ -63,20 +63,20 @@ Julia를 설치하는 법, 함께 쓰는 프로그램, 시험을 나눠 돌리�
 
 옛 보고서가 이 문서의 절을 가리키면 다음에서 찾는다: "자유 수면", "OpenFOAM 튜토리얼" → `handoff/flow.md`. "STEP CAD" → `handoff/step-and-coupling.md`. "구조" → `handoff/structure.md`. "충돌 해석" → `handoff/crash.md`. "에이전트 연결" → `handoff/agents.md`. "해석 화면", "1D 블록 화면" → `handoff/screen.md`. "CAD 만들기" → `handoff/cad.md`.
 
-**하던 작업은 모두 끝나서 main에 있다 (2026-12-26).** 열린 PR은 멈춘 PR 226 하나다 (5절). 다음 작업은 4절에서 고른다.
+**2026-12-26까지 하던 작업은 모두 main에 있다.** 그 뒤에 시작한 작업은 [열린 PR](https://github.com/miziyo/nuri/pulls)에서 본다. 다음 작업은 4절에서 고른다.
 
 ## 4. 다음 할 일
 
-> 2026-12-27 18:05 KST 문맥 초기화로 사용자 지시대로 중단했다. [최신 중단 인계](handoff/stop-20261227-1801.md)를 먼저 읽는다. 전기 변환은 81개를 복구했으며 IGBT 추가 수정은 검증 중이다. 사용자가 재개를 지시할 때까지 실행과 병합을 보류한다.
+> 2026-12-27 19:09 KST. 사용자가 다시 진행하라고 했다. 이 백업 브랜치의 [검증 인계](handoff/open-tools-20261227.md)를 먼저 읽는다. 아래의 main 전체 시험은 이번 변경분보다 앞선 결과다.
 
 사용자가 정한 순서는 "솔버를 다 완성한 뒤, 다른 툴과 비교해 문제가 있던 것의 원인을 찾아 고친다"다 (2026-12-24). 솔버는 거의 다 만들었다. 그래서 지금은 고치는 단계다.
 아래 순서는 AI의 제안이다. 사용자가 확인한 순서가 아니다.
+3D까지 넣은 전체 시험은 2026-12-27에 모두 통과했다 (커밋 `76b1cda`, [환경 문서](handoff/environment-and-testing.md) 2절).
 
-1. **전체 시험을 한 번 돌린다.** 1D 시험은 마지막 코드에서 통과했다. 1D 벤치마크 전체는 PR 494 앞의 코드에서 통과했다. 전에 떨어졌던 벤치마크 4개도 통과한다. 3D까지 넣은 전체 시험은 마지막 병합들 뒤로 돌리지 않았다 ([환경 문서](handoff/environment-and-testing.md) 2절).
-2. **Simscape의 추가 제품 예제를 이어서 푼다.** Battery는 [단일 입자 전지 2개](reports/311o-single-particle-examples.md)를 마쳤다. 남은 33개에서 등가 회로와 표 기반 전지를 먼저 살핀다. 그다음은 Fluids 139개, Electrical 261개다. 하는 법은 [simscape-examples.md](simscape-examples.md)의 "인수인계" 절에 있다. 자료는 저장소 밖에 있다 (6절).
-3. **[accuracy.md](accuracy.md)의 "고칠 것"을 하나씩 고친다.** 1D의 후보와 요령은 [handoff/accuracy-fixes.md](handoff/accuracy-fixes.md)에 있다. 밸브 블록 132개는 케이스 파일에 등록되지 않아서 Julia 코드로만 쓸 수 있다. 이것도 남은 일이다. 3D의 후보: 접촉 자리의 요소 나누기, 자연 대류의 속도.
-4. **솔버를 폴더로 더하는 틀을 끝낸다** (PR 226, [handoff/agents.md](handoff/agents.md)). 사용자가 원하는 핵심 기능이다.
-5. **CAD와 화면을 Windows에서 써 본다.** 에이전트가 글만 보고 부품을 만들고 해석하는지도 본다 ([handoff/cad.md](handoff/cad.md)).
+1. **Simscape의 추가 제품 예제를 이어서 푼다.** Battery는 [단일 입자 전지 2개](reports/311o-single-particle-examples.md)를 마쳤다. 남은 33개에서 등가 회로와 표 기반 전지를 먼저 살핀다. 그다음은 Fluids 139개, Electrical 261개다. 하는 법은 [simscape-examples.md](simscape-examples.md)의 "인수인계" 절에 있다. 자료는 저장소 밖에 있다 (6절).
+2. **[accuracy.md](accuracy.md)의 "고칠 것"을 하나씩 고친다.** 1D의 후보와 요령은 [handoff/accuracy-fixes.md](handoff/accuracy-fixes.md)에 있다. 밸브 블록 132개는 케이스 파일에 등록되지 않아서 Julia 코드로만 쓸 수 있다. 이것도 남은 일이다. 3D의 후보: 접촉 자리의 요소 나누기, 자연 대류의 속도.
+3. **솔버를 폴더로 더하는 틀을 끝낸다** (PR 226, [handoff/agents.md](handoff/agents.md)). 사용자가 원하는 핵심 기능이다.
+4. **CAD와 화면을 Windows에서 써 본다.** 에이전트가 글만 보고 부품을 만들고 해석하는지도 본다 ([handoff/cad.md](handoff/cad.md)).
 
 사용자에게 먼저 물어야 하는 것:
 
