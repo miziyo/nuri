@@ -6,13 +6,13 @@ using TOML
 
 export module_case, write_module_case
 
-# 셀과 판 이름은 TOML·CSV·화면에서 그대로 쓴다. 내부의 일반 공백만 허용한다.
+# 셀과 판 이름은 TOML·CSV·화면에서 그대로 쓴다. 이름 안의 일반 공백과 소괄호를 허용한다.
 # 양 끝의 공백이나 탭을 잘라 서로 다른 부품이 같은 이름이 되는 일을 막는다.
 function valid_part_name(name)
     if !isa(name, AbstractString) || endswith(name, " ")
         return false
     end
-    return occursin(r"^[\p{L}\p{N}_][\p{L}\p{N}_. -]{0,79}\z", name)
+    return occursin(r"^[\p{L}\p{N}_][\p{L}\p{N}_. ()-]{0,79}\z", name)
 end
 
 function scalar(item, key; positive=false)

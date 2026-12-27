@@ -26,13 +26,13 @@ using .ModuleThermal
     @test module_case(direct) == (generated, powers)
     zero = deepcopy(original)
     named = deepcopy(original)
-    for name in ("Battery Equivalent Circuit", "전지  모듈 A-02", "A" * repeat("B", 79))
+    for name in ("Battery (Table-Based)", "셀 (B01) A", "Battery Equivalent Circuit", "전지  모듈 A-02", "A" * repeat("B", 79))
         named["cell"][1]["id"] = name
         assembled, by_name = module_case(named)
         @test first(assembled["part"])["name"] == name
         @test by_name[name] == powers["C01"]
     end
-    for name in (" A", "A ", "A\tB", "A\nB", "A,B", "A/B", "A<B", "=A", " ", "", repeat("전", 81))
+    for name in (" A", "A ", "(A)", "A();B", "A(,)", "A (B)/C", "A\tB", "A\nB", "A,B", "A/B", "A<B", "=A", " ", "", repeat("전", 81))
         named["cell"][1]["id"] = name
         @test_throws ArgumentError module_case(named)
     end

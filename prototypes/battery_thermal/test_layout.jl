@@ -48,6 +48,11 @@ function check_layouts(output)
     write(named, replace(saved_cell, "C01" => "전지 셀 A"))
     editor = prepare_layout(named, joinpath(output, "named.html"))
     @test last(read_layout(read(editor, String))) == base64encode("전지 셀 A") * ",1,1"
+    # 표 기반 셀은 괄호를 포함한 부품 이름이 곧 1D와 3D의 연결 키다.
+    table_cell = joinpath(output, "table.toml")
+    write(table_cell, replace(saved_cell, "C01" => "Battery (Table-Based)"))
+    table_editor = prepare_layout(table_cell, joinpath(output, "table.html"))
+    @test last(read_layout(read(table_editor, String))) == base64encode("Battery (Table-Based)") * ",1,1"
     for (index, bad) in enumerate((" 전지", "전지 ", "전지,셀", "전지/셀"))
         invalid = joinpath(output, "invalid$index.toml")
         write(invalid, replace(saved_cell, "C01" => bad))
