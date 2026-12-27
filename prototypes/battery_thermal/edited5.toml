@@ -1,0 +1,39 @@
+# Nuri 전지 모듈 배치표. 전류와 발열은 원래 1D 회로에서 구한다.
+# 예시값을 바탕으로 작성했다. 실제 전지의 치수와 열 물성을 별도로 확인한다.
+[thermal_layout]
+block = "pack"
+cell_size_m = [0.026, 0.024, 0.048]
+pitch_m = [0.034, 0.032]
+plate_thickness_m = 0.008
+cell_conductivity_W_mK = 2.4
+plate_conductivity_W_mK = 160
+contact_W_m2K = 1200
+film_W_m2K = 350
+coolant_K = 293.15
+
+[[thermal_layout.cell]]
+id = "C01"
+slot = [2, 2]
+
+[[thermal_layout.cell]]
+id = "C02"
+slot = [2, 1]
+
+[[thermal_layout.cell]]
+id = "C03"
+slot = [3, 1]
+
+[[thermal_layout.cell]]
+id = "C04"
+slot = [1, 2]
+
+[[thermal_layout.cell]]
+id = "셀-05"
+slot = [1, 1]
+
+[thermal_inertia]
+cell_density_kg_m3 = 2400
+cell_specific_heat_J_kgK = 900
+plate_density_kg_m3 = 2700
+plate_specific_heat_J_kgK = 900
+initial_K = 298.15

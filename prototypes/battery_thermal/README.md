@@ -154,3 +154,7 @@ path = launch_module([circuit, "drive5.layout.toml"], "battery-runs"; spacing_m=
 ```
 
 [검증 기록](../../docs/reports/320a-module-layout.md)에 배치 변경 후 좌표, 최고 온도, 시간 간격과 열수지 검사를 적었다. 3D 온도를 1D 물성에 다시 반영하는 연성은 남아 있다.
+
+## 두 계산법의 온도 차이 확인
+
+[편집한 5셀 배치](edited5.toml)에서 중심 온도와 각 계산의 가장 높은 온도를 비교했다. [비교 화면 만드는 법](verification.md)으로 `compare5.html`을 만든 뒤 셀과 시각을 고른다. **차이 확대**는 Nuri에서 별도 계산값을 뺀 차이를 보여 준다. **가장 큰 차이**를 누르면 해당 셀과 시각으로 이동한다. 바탕이 되는 [305개 값](../../docs/reports/320a-drive5-centers.csv)과 [검산 결과](../../docs/reports/320a-five-cell-crosscheck.md)를 함께 볼 수 있다.

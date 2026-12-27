@@ -135,3 +135,34 @@ foreach ($mm in 4,3,2) {
     & $julia --startup-file=no "$p/run_transient.jl" "$p/drive5.toml" "grid-$mm" ($mm / 1000) 8 layout-check/raw-firefox-roundtrip.toml
 }
 ```
+
+## 편집한 5셀의 독립 계산과 시간별 대조
+
+[셀을 옮긴 배치표](edited5.toml)는 위 브라우저에서 내보낸 값이다. 화면 자동화 없이도 이 파일로 재현할 수 있다. Nuri 출력과 별도인 유한체적 검산에는 Python 3.11 이상과 NumPy 2 이상, SciPy가 필요하다. 검산 코드는 5셀 합성 입력에 한정된다. `$py`는 해당 환경의 Python 실행 파일이다.
+
+```powershell
+$env:OPENBLAS_NUM_THREADS = "1"
+$env:OMP_NUM_THREADS = "1"
+foreach ($mm in 4,3,2) {
+    & $julia --startup-file=no "$p/run_transient.jl" "$p/drive5.toml" "sample-$mm" ($mm / 1000) 8 "$p/edited5.toml"
+}
+& $julia --startup-file=no "$p/run_transient.jl" "$p/drive5.toml" sample-quick 0.004 2 "$p/edited5.toml"
+& $py -X utf8 "$p/reference_drive5.py" fv5 --all
+$ref5 = "fv5/ref-1mm-0.25s.csv"
+& $py -X utf8 "$p/test_drive5.py" sample-2 $ref5
+& $py -X utf8 "$p/compare_drive5.py" sample-2 $ref5 centers.csv
+& $py -X utf8 "$p/render_drive5.py" $ref5 sample-2 sample-3 sample-4 sample-quick compare5.html
+```
+
+`--all`은 13가지 공간·시간 간격을 계산한다. 생략하면 0.25 s에서 세 격자만 계산한다. 온도 CSV에서 `volume_max_K`는 유한체적 중심의 최고 온도, `top_max_K`는 단열 조건을 쓴 윗면 최고 온도다. `centers.csv`는 5개 셀의 중심에서 Nuri와 독립 계산의 온도와 그 차이를 담는다. 격자가 다른 두 결과는 각 셀의 기하학적 중심에서 비교한다.
+
+Playwright와 두 브라우저가 설치돼 있으면 아래 절차로 화면 크기와 테마, 시간 이동, 셀 선택, 저장한 305개의 값을 검사한다. 이미지 이름이 겹치지 않도록 새 폴더에 저장한다. 첫 인수는 만든 HTML이고 뒤에는 화면 파일 이름의 앞부분과 예약 인수, 브라우저 이름을 쓴다.
+
+```powershell
+New-Item -ItemType Directory -Path compare5-check
+foreach ($browser in "firefox","chromium") {
+    node "$p/check_compare_drive5.cjs" compare5.html "compare5-check/$browser-" none $browser
+}
+```
+
+[방법과 결과](../../docs/reports/320a-five-cell-crosscheck.md)에서 각 격자의 결과와 해석 범위를 확인할 수 있다.

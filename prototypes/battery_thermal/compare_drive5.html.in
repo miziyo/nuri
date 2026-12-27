@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
+<title>Nuri · 다섯 셀의 온도 대조</title>
+<style>
+*{box-sizing:border-box} :root{--paper:#f4f6f8;--card:#fff;--ink:#182b39;--sub:#526674;--line:#d6e0e7;--soft:#f3f7fa;--a:#075cba;--b:#b44b11;--dark:#12354b;--pos:#056959;--accent:#e2efff;--glass:#ffffff20;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--paper:#0d1720;--card:#142330;--ink:#edf5fc;--sub:#afc3d2;--line:#344958;--soft:#1b2f3c;--a:#87bfff;--b:#ffb982;--dark:#15364d;--pos:#7be4c6;--accent:#233f5c}}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 "Pretendard","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+button,select,input{font:inherit;color:inherit}button,select{cursor:pointer;min-height:44px;padding:7px 12px;border:1px solid var(--line);border-radius:9px;background:var(--card);font-weight:600}button:hover,select:hover{border-color:var(--a)}:focus-visible{outline:3px solid var(--a);outline-offset:3px}
+.cell[aria-pressed=true],.seg button[aria-pressed=true]{background:var(--accent);color:var(--a);border-color:var(--a)}.cell[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--a)}
+.wrap{width:min(1180px, calc(100% - 64px));margin:auto}main{padding:26px 0 58px}header{background:var(--dark);color:#fff;padding:24px 0 26px}header p{margin:6px 0 0;color:#d0e4f3}.top,.controls,.row,.legend,.timeline,.download{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.top,.controls,.row{justify-content:space-between}.top strong{display:flex;gap:10px;align-items:center;font-size:18px;letter-spacing:.05em}.top span{font-size:14px;color:#cfdfeb}.pill{display:inline-block;background:var(--glass);border:1px solid #7594a7;padding:3px 12px;border-radius:50px;font-size:13px;margin-top:15px}
+svg{display:block}h1{margin:8px 0 0;font-size:clamp(24px,3vw,34px);line-height:1.28;letter-spacing:-.045em}h2{margin:0;font-size:19px;letter-spacing:-.035em}.controls{margin:0 0 16px}.controls label{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.controls label span{font-weight:700}.controls .download{color:var(--a);gap:6px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.box,details{background:var(--card);border-radius:15px;border:1px solid var(--line);min-width:0;padding:20px}.metric{position:relative}.metric span{color:var(--sub);font-weight:600}.metric strong{display:block;font-size:clamp(23px,2.4vw,31px);line-height:1.35;letter-spacing:-.03em;margin:7px 0 3px}.metric small,.sub,small{color:var(--sub);font-size:14px;line-height:1.55}.focus{border-top:4px solid var(--a);padding-top:17px}.focus strong{color:var(--a)}
+.mainview{display:grid;grid-template-columns:minmax(0,1.81fr) minmax(320px,1fr);gap:14px;margin:14px 0}.seg{display:flex;gap:5px;align-items:center}.seg button{font-size:14px;min-height:40px}.legend{font-size:14px;gap:17px;margin:14px 0 0;color:var(--sub)}.legend span{display:inline-flex;align-items:center;gap:6px}.legend i{width:20px;display:inline-block;border-top:3px solid var(--a)}.legend .ref{border-top:3px dashed var(--b)}
+.chart{display:block;width:100%;height:270px;touch-action:pan-y;cursor:crosshair;margin:5px 0}.chart text{fill:var(--sub);font:12px system-ui,sans-serif;font-variant-numeric:tabular-nums}.chart .grid{stroke:var(--line)}.chart .trace{fill:none;stroke-width:2.8;stroke-linejoin:round;stroke-linecap:round}.chart .cursor{stroke:var(--sub);stroke-width:1.1;stroke-dasharray:4 3}.chart .stamp{fill:var(--card);stroke:var(--line)}.chart .value{fill:var(--ink);font-weight:bold}.timeline{gap:7px}.timeline input{flex:1;min-width:65px;accent-color:var(--a);cursor:pointer}.timeline time{font-weight:700;font-size:17px;min-width:54px;text-align:right}.timeline button{display:grid;place-items:center;width:44px;padding:0}.jump{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0 0}.jump button{border:1px solid var(--line);background:var(--soft);color:var(--a);min-height:40px;font-size:14px;flex:1 1 auto}
+.cells{margin:12px 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px;border-radius:13px;background:var(--soft);border:1px solid var(--line)}
+.cell,.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:9px 2px;min-height:80px}.cell b{font-size:15px}.cell span{font-size:14px;white-space:nowrap;font-weight:500}.cell i{width:70%;height:5px;border-radius:5px;background:var(--line);display:block;overflow:hidden}.cell i:after{content:'';display:block;width:var(--bar);height:100%;background:var(--a);border-radius:5px}.empty{font-size:13px;color:var(--sub);border:1px dashed var(--line);border-radius:8px}
+dl{margin:14px 0 0}dl div{display:flex;gap:8px;align-items:baseline;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)}dt{color:var(--sub)}dd{font-weight:650;white-space:nowrap;margin:0}.hi{color:var(--a)}.alt{color:var(--b)}.pos{color:var(--pos)}
+.table{overflow:auto;margin:10px 0 0}table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap}td,th{padding:10px 13px;border-top:1px solid var(--line)}th{text-align:right;color:var(--sub);font-size:14px;font-weight:600}table :is(td,th):first-child{text-align:left}tr.current{background:var(--accent)}tr.current th{color:var(--a)}.data-note{color:var(--sub);font-size:14px;margin:8px 0 0}.long{margin-top:14px}summary{font-weight:700;cursor:pointer}details p{margin:10px 0 0}.foot{font-size:14px;color:var(--sub);margin:18px 0 0}strong{font-weight:740}
+@media(max-width:950px){.wrap{width:calc(100% - 36px)}.box,details{padding:16px}.focus{padding-top:13px}.mainview{grid-template-columns:minmax(0,1.35fr) minmax(280px,1fr)}.cells{padding:6px;gap:5px}}
+@media(max-width:795px){.mainview{grid-template-columns:minmax(0,1fr)}.cells{max-width:480px}.cell{min-height:70px}.kpis{gap:8px}.metric{padding:12px}.focus{padding-top:9px}.metric span,.metric small{font-size:13px}.metric strong{font-size:21px}}
+@media(max-width:625px){.wrap{width:calc(100% - 24px)}main{padding:14px 0 34px}.top span{font-size:12px}header{padding:16px 0 18px}.controls,.controls label{gap:7px}.controls label{display:grid;grid-template-columns:auto minmax(0,1fr);width:100%}.controls label span{font-size:14px}.controls select{max-width:100%;font-size:14px}.controls .download{font-size:14px;margin-left:auto}.kpis{grid-template-columns:1fr 1fr}.metric:first-child{grid-column:1/-1}.metric:first-child strong{font-size:25px}.metric strong{font-size:clamp(16px,4.4vw,21px)}.box:not(.metric),details{padding:13px}body{font-size:14px}.seg{width:100%}.seg button{flex:1}.legend{gap:11px}.chart{height:225px}.jump button{padding:6px;font-size:13px}.row{gap:6px}.cell{min-height:72px}.cell span{font-size:13px}td,th{padding:8px}.table table{font-size:13px}.table th{font-size:13px}.timeline{gap:6px}.timeline button{width:40px}.timeline input{margin:0;min-width:48px}h2{font-size:17px}.mainview{gap:10px;margin:10px 0}.long{margin-top:10px}small,.sub,.data-note{font-size:13px}}
+@media(max-width:640px){.table{overflow:visible}.table table,.table tbody{display:block}.table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.table tr{display:grid;grid-template-columns:1fr;gap:1px;margin:8px 0;padding:8px 11px;border-radius:10px;background:var(--soft)}.table tr.current{background:var(--accent)}.table th,.table td{display:flex;justify-content:space-between;gap:8px;padding:2px 0;border:0}.table th{font-size:14px;padding-bottom:4px}.table td:before{content:attr(data-label);color:var(--sub)}.table tr.current th:after{content:"선택함";font-size:12px;align-self:center}.controls label{display:flex;flex-direction:column;align-items:stretch;gap:6px}.controls .download{width:100%;justify-content:center}.controls select{width:100%}.timeline button{min-height:44px;width:44px}.jump button,.seg button{min-height:44px}}
+@media print{header{background:none;color:var(--ink)}header p,.top span{color:var(--sub)}.wrap{width:100%}button.download,.jump{display:none}.box,details{break-inside:avoid}}
+</style>
+</head>
+<body><header><div class="wrap">
+<div class="top"><strong><svg width="34" height="26" viewBox="0 0 34 26" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 7v15h28V4H2v3M32 10v6M8 9v8M14 9v8M20 9v8"/></svg>NURI</strong><span>1D 전기 회로 · 3D 열전도</span></div>
+<span class="pill">합성 조건 · 5셀 · 600초</span><h1>두 계산에서 셀 온도는 얼마나 다를까?</h1>
+<p>같은 발열을 사용해 Nuri의 결과와 독립 유한체적 계산을 대조했습니다. 실측 자료는 포함하지 않았습니다.</p>
+</div></header>
+<main class="wrap">
+<div class="controls"><label><span>Nuri 격자와 시간 간격</span><select id="grid">
+<option value="0">2 mm · 1.25초</option><option value="1">3 mm · 1.25초</option><option value="2">4 mm · 1.25초</option><option value="3">4 mm · 5초 (배포 예제)</option></select></label>
+<button class="download" id="download"><svg width="19" height="19" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 2V14M6 9l5 5 5-5M3 14v5h16v-5"/></svg>중심 온도 CSV 저장</button></div>
+<div class="kpis"><section class="box metric focus"><span>중심 온도 최대 차이</span><strong id="worst"></strong><small id="where"></small></section>
+<section class="box metric"><span>Nuri 최고 온도</span><strong id="hot"></strong><small id="hottime"></small></section>
+<section class="box metric"><span>독립 계산 최고 온도</span><strong id="refhot"></strong><small id="reftime"></small></section></div>
+<div class="mainview">
+<section class="box"><div class="row"><h2 id="title">셀-05의 중심</h2>
+<div class="seg" role="group" aria-label="그래프 항목"><button id="temp" aria-pressed="true">중심 온도</button><button id="delta" aria-pressed="false">차이 확대</button></div></div>
+<div class="legend" id="legend"></div>
+<svg viewBox="0 0 600 270" id="chart" class="chart" role="img" aria-label="시간에 따른 중심 온도"></svg>
+<div class="timeline"><button id="prev" aria-label="10초 전">◀</button><input type="range" min="0" max="60" step="1" value="16" id="scrub" aria-label="시각"><button id="next" aria-label="10초 뒤">▶</button><time id="time"></time></div>
+<div class="jump"><button id="maxdelta">가장 큰 차이</button><button id="off">방전 종료</button><button id="end">600초</button></div>
+<p class="data-note" id="hint">그래프를 누르거나 시간 막대를 움직여 보세요. 두 선이 겹치면 차이를 확대할 수 있습니다.</p>
+</section>
+<section class="box"><div class="row"><h2>셀 선택</h2><span class="sub">냉각판을 위에서 본 배치</span></div>
+<div class="cells" id="cells" role="group" aria-label="셀 위치와 중심 온도"></div>
+<span class="sub" id="desc">막대 길이는 Nuri 중심 온도를 20~32°C 범위로 나타냅니다.</span>
+<dl id="readout" aria-live="polite" aria-atomic="true"></dl>
+</section></div>
+<section class="box"><div class="row"><h2>격자를 더 잘게 나누면</h2><span class="sub">독립 계산은 1 mm · 0.25초로 고정</span></div>
+<div class="table" tabindex="0" aria-label="격자별 대조표"><table><thead><tr><th>Nuri 격자 / 간격</th><th>최대 차이</th><th>평균 절대 차이</th><th>최고 온도 차이</th></tr></thead><tbody id="table"></tbody></table></div>
+<p class="data-note">앞의 두 차이는 10초마다 5개 셀의 중심을 비교한 305개 값입니다. 최고 온도는 각 계산의 전체 최고값끼리 비교하므로 시각과 위치가 다를 수 있습니다.</p>
+</section>
+<details class="long"><summary>모델과 검증 범위</summary>
+<p><strong>회로와 배치</strong>　셀 5개에 0~12 A로 방전 부하를 주고 300초 뒤부터 식혔습니다. 1D 전류에서 셀마다 저항 발열을 구해 3D로 보냈습니다. 열 결과를 전기 모델에 되돌리지는 않았습니다.</p>
+<p>처음 온도는 25°C, 냉각수는 20°C입니다. 셀 1개의 크기는 26 × 24 × 48 mm, 냉각판은 102 × 64 × 8 mm입니다. 바닥 대류 계수는 350 W/(m²·K), 접촉 열전달계수는 1,200 W/(m²·K)입니다. 600초 누적 발열은 1,524.48 J입니다.</p>
+<p><strong>독립 대조</strong>　별도의 유한체적 계산에서 216,576개의 온도 미지수를 풀었습니다. 셀 윗면에서는 단열 경계의 기울기를 이용해 온도를 복원했습니다. 시간 적분은 Crank–Nicolson 방식입니다. Nuri는 첫 단계에 후진 오일러, 이후에는 BDF2를 썼습니다.</p>
+<p>차이는 두 계산 사이의 차이입니다. 실물 셀의 물성, 접촉 상태, 냉각수 분포에 따른 불확실성은 이 비교로 판단할 수 없습니다.</p>
+</details><p class="foot">Nuri · 2026년 12월 28일　이 파일은 오프라인에서 열립니다. 격자를 바꾸면 미리 계산한 이력을 표시합니다.</p>
+</main><script>
+"use strict";
+const data=__DATA__;
+const byId=id=>document.getElementById(id);
+let sample=16, cell=4, setup=0, mode="temp", toSample=()=>0;
+const fmt=(value,precision=4)=>value.toFixed(precision);
+const delta=(j,t,i)=>data.candidate[j].c[t][i]-data.refs[t][i];
+const signed=(value,digits=5)=>(value>Math.pow(10,-digits)*.5?"+":"")+(Math.abs(value)<Math.pow(10,-digits)*.5?(0).toFixed(digits):value.toFixed(digits)).replace("-","−");
+const stats=data.candidate.map((v,j)=>{
+ let largest={abs:-1,i:0,t:0},sum=0;
+ v.c.forEach((row,t)=>row.forEach((value,i)=>{
+   const abs=Math.abs(delta(j,t,i));
+   if(abs>largest.abs)largest={abs,i,t};
+   sum+=abs;
+ }));
+ return {...largest,mae:sum/305,peak:v.hot[0]-data.peak[0]};
+});
+for(const i of [3,0,-1,4,1,2]){
+  const button=document.createElement(i<0?"span":"button");
+  if(i<0){button.className="empty";button.textContent="빈자리";}
+  else{
+    button.id="cell"+i;
+    button.className="cell";
+    button.innerHTML="<b>"+data.cells[i]+"</b><span></span><i aria-hidden='true'></i>";
+    button.onclick=()=>{cell=i;update();};
+  }
+  byId("cells").append(button);
+}
+function graph(){
+ const chart=byId("chart"),W=Math.floor(chart.getBoundingClientRect().width),H=Math.floor(chart.getBoundingClientRect().height);
+ if(W<100||H<100)return;
+ const a=mode==="temp",curr=data.candidate[setup];
+ const first=curr.c.map((r,t)=>a?r[cell]:1000*delta(setup,t,cell));
+ const second=data.refs.map(r=>r[cell]);
+ const all=a?first.concat(second):first.concat([0]);
+ let min=Math.min(...all),max=Math.max(...all),step=Math.max((max-min)/4,.00001);
+ const scale=10**Math.floor(Math.log10(step));
+ step=scale*([1,1.25,1.5,2,2.5,3,4,5,6,7.5,8,10].find(u=>u>=step/scale)||10);
+ min=Math.floor(min/step)*step;
+ max=Math.ceil(max/step)*step;
+ if(max===min)max+=step;
+ const left=W<350?44:52,right=W-17,top=31,bottom=H-28;
+ const x=t=>left+(right-left)*t/60,y=v=>bottom-(bottom-top)*(v-min)/(max-min);
+ const toXY=(v,t)=>x(t)+","+y(v);
+ toSample=client=>Math.max(0,Math.min(60,Math.round((client-chart.getBoundingClientRect().left-left)*60/(right-left))));
+ let html="";
+ function line(x1,y1,x2,y2,c="grid"){return '<line class="'+c+'" x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'"/>';}
+ function label(px,py,value,cls="",anchor="middle"){return '<text x="'+px+'" y="'+py+'" text-anchor="'+anchor+'" class="'+cls+'">'+value+'</text>';}
+ chart.setAttribute("viewBox","0 0 "+W+" "+H);
+ chart.setAttribute("aria-label",data.cells[cell]+" 중심의 "+(a?"온도":"두 계산 차이")+", 가로축 0초부터 600초");
+ html+=label(left-7,15,a?"°C":"m°C","value","end");
+ for(let k=0;k<=Math.round((max-min)/step);k++){
+   const value=min+step*k;
+   html+=line(left,y(value),right,y(value))+label(left-7,y(value)+4,String(+value.toFixed(3)),"","end");
+ }
+ for(let t=0;t<=60;t+=W<420?15:10){
+   html+=label(x(t),H-6,t*10+(t===60?"초":""),"",t===60?"end":"middle");
+ }
+ function trace(points,color,dash=""){
+   return '<polyline class="trace" points="'+points.map(toXY).join(" ")+'" stroke="'+color+'" stroke-dasharray="'+dash+'"/>';
+ }
+ if(!a)html+=line(left,y(0),right,y(0),"cursor");
+ html+=trace(first,"var(--a)");
+ if(a)html+=trace(second,"var(--b)","5 6");
+ html+=line(x(sample),top-4,x(sample),bottom,"cursor");
+ const tx=Math.min(right-22,Math.max(left+12,x(sample)));
+ html+='<rect class="stamp" x="'+(tx-25)+'" y="1" width="50" height="22" rx="6"/>'+label(tx,16,sample*10+"초","value");
+ function dot(v,color,r){return '<circle cx="'+x(sample)+'" cy="'+y(v[sample])+'" r="'+r+'" fill="var(--card)" stroke="'+color+'" stroke-width="2.5"/>';}
+ html+=dot(first,"var(--a)",5);
+ if(a)html+=dot(second,"var(--b)",2);
+ chart.innerHTML=html;
+}
+function update(){
+ const curr=data.candidate[setup],stat=stats[setup];
+ byId("worst").textContent=fmt(stat.abs,5)+" °C";
+ byId("where").textContent=data.cells[stat.i]+" · "+stat.t*10+"초 · 총 305개 값";
+ byId("hot").textContent=fmt(curr.hot[0])+" °C";
+ byId("hottime").textContent="셀-05 · "+String(curr.hot[1])+"초";
+ byId("refhot").textContent=fmt(data.peak[0])+" °C";
+ byId("reftime").textContent="셀-05 · "+data.peak[1]+"초";
+ byId("time").textContent=sample*10+"초";
+ byId("scrub").value=sample;
+ byId("scrub").setAttribute("aria-valuetext",sample*10+"초");
+ for(let i=0;i<5;i++){
+   const b=byId("cell"+i),value=curr.c[sample][i];
+   b.querySelector("span").textContent=fmt(value,2)+"°C";
+   b.style.setProperty("--bar",Math.max(0,Math.min(100,100*(value-20)/12))+"%");
+   b.setAttribute("aria-pressed",String(i===cell));
+   b.setAttribute("aria-label",data.cells[i]+" 선택, "+sample*10+"초에 "+fmt(value,3)+"도");
+ }
+ byId("readout").innerHTML=[
+   [data.cells[cell]+" · Nuri",fmt(curr.c[sample][cell],5)+" °C","hi"],
+   ["독립 계산",fmt(data.refs[sample][cell],5)+" °C","alt"],
+   ["Nuri − 독립 계산",signed(delta(setup,sample,cell))+" °C","pos"],
+   ["전체 발열",fmt(curr.input_W[sample],3)+" W",""]
+ ].map(([label,value,cls])=>'<div><dt>'+label+'</dt><dd class="'+cls+'">'+value+'</dd></div>').join("");
+ byId("title").textContent=data.cells[cell]+"의 중심";
+ for(const id of ["temp","delta"])byId(id).setAttribute("aria-pressed",String(id===mode));
+ byId("legend").innerHTML=mode==="temp"?'<span><i></i>Nuri</span><span><i class="ref"></i>독립 계산</span>':'<span><i></i>Nuri − 독립 계산</span><span>1 m°C = 0.001°C</span>';
+ byId("table").innerHTML=data.candidate.map((cand,i)=>'<tr class="'+(i===setup?"current":"")+'"><th scope="row">'+cand.mm+" mm / "+cand.dt+'초</th><td>'+fmt(stats[i].abs,5)+' °C</td><td>'+fmt(stats[i].mae,5)+' °C</td><td>'+signed(stats[i].peak)+' °C</td></tr>').join("");
+ byId("table").querySelectorAll("tr").forEach(row=>{row.querySelectorAll("td").forEach((v,i)=>{v.dataset.label=["최대 차이","평균 절대 차이","최고 온도 차이"][i]})});
+ byId("prev").disabled=sample===0;
+ byId("next").disabled=sample===60;
+ graph();
+}
+byId("grid").onchange=e=>{setup=Number(e.target.value);update();};
+byId("scrub").oninput=e=>{sample=Number(e.target.value);update();};
+byId("maxdelta").onclick=()=>{cell=stats[setup].i;sample=stats[setup].t;mode="delta";update();};
+byId("off").onclick=()=>{sample=30;update();};
+byId("end").onclick=()=>{sample=60;update();};
+for(const key of ["temp","delta"])byId(key).onclick=()=>{mode=key;update();};
+byId("prev").onclick=()=>{sample=Math.max(0,sample-1);update();};
+byId("next").onclick=()=>{sample=Math.min(60,sample+1);update();};
+byId("chart").onclick=e=>{sample=toSample(e.clientX);update();};
+byId("download").onclick=()=>{
+ const current=data.candidate[setup];
+ const rows=[["nuri_grid_mm","nuri_step_s","time_s","cell","nuri_degC","reference_degC","nuri_minus_reference_K"]];
+ current.c.forEach((r,t)=>r.forEach((v,i)=>rows.push([current.mm,current.dt,t*10,data.cells[i],fmt(v,10),fmt(data.refs[t][i],10),fmt(delta(setup,t,i),10)])));
+ const href=URL.createObjectURL(new Blob(["\ufeff",rows.map(r=>r.join(",")).join("\r\n")+"\r\n"],{type:"text/csv;charset=utf-8"}));
+ const link=document.createElement("a");
+ link.href=href;
+ link.download="nuri-5cells-"+current.mm+"mm-"+current.dt+"s.csv";
+ document.body.append(link);link.click();link.remove();
+ setTimeout(()=>URL.revokeObjectURL(href),3000);
+};
+new ResizeObserver(graph).observe(byId("chart"));
+byId("grid").value="0";
+update();
+
+</script></body></html>
