@@ -250,6 +250,27 @@ function NuriSystem.starting_outputs!(y, block::NetworkBlock, x, u, t)
     return nothing
 end
 
+# PWM의 주기 시작과 펄스 끝은 새 구간에 속한다. 부동소수점 반올림 범위에서만
+# 기록을 사건 처리 뒤로 미룬다. 매우 짧은 펄스와 다른 부품의 사건은 그대로 둔다.
+function NuriSystem.record_rounded_event(block::NetworkBlock, work, x, u, t, gap_s, index)
+    owner = block.owners[index]
+    component = block.components[owner]
+    if !isa(component, ControlledPWMVoltage) || component.averaged
+        return false
+    end
+    if gap_s > 4 * eps(t)
+        return false
+    end
+    point = NetworkPoint(work.z, x, u, t)
+    fraction = ee_pwm_width_fraction(component, block.views[owner], point)
+    if fraction == 0
+        return false
+    elseif fraction == 1
+        return t <= component.delay_s && component.delay_s <= t + gap_s
+    end
+    return 4 * gap_s * component.frequency_Hz < min(fraction, 1 - fraction)
+end
+
 function NuriSystem.event_values!(g, block::NetworkBlock, x, u, t,
         work::Union{NetworkWorkspace, SparseNetworkWorkspace})
     solve_network!(work, block, x, u, t)

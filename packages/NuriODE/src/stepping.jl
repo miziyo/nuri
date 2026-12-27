@@ -111,6 +111,19 @@ function event_pending(integrator::EventIntegrator)
     return integrator.pending_terminal
 end
 
+"""
+    event_pending(integrator::EventIntegrator, index::Int) -> Bool
+
+이번 걸음에서 처리할 종료 사건인지 확인한다. 동시 사건의 범위 tᵢ ≤ t₁ + 4 eps(t₁)는
+적분기가 저장한 경계를 그대로 쓴다. 관찰만 하는 사건에는 거짓을 돌려준다.
+"""
+function event_pending(integrator::EventIntegrator, index::Int)
+    if !integrator.pending_terminal
+        return false
+    end
+    return integrator.problem.events.terminal[index] && integrator.root_times[index] <= integrator.pending_limit_s
+end
+
 # Dormand–Prince의 기록은 걸음 끝에서 현재 상태를 그대로 쓴다.
 settle_record_state!(y, integrator::DormandPrinceIntegrator, t) = y
 

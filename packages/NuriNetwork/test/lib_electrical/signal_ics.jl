@@ -62,3 +62,61 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "signal_ics_fixtures.jl")
         end
     end
 end
+
+# 정수 표본 번호로 [주기 시작, 펄스 끝) 안에 있는지를 센다. 감시 함수의 실수 계산을 재사용하지 않는다.
+using NuriODE: BDF, NDF
+
+function build_pwm_boundary_test(period_s, delay_s, fraction)
+    network = PhysicalNetwork()
+    source = ControlledPWMVoltage(; input=:signal, frequency_Hz=1 / period_s, delay_s)
+    add_component!(network, "pwm", source, "out", "ground")
+    add_component!(network, "load", Resistor(; resistance_Ohm=1e3), "out", "ground")
+    add_component!(network, "voltage", VoltageSensor(), "out", "ground")
+    system = BlockSystem()
+    add_block!(system, "input", Constant(fraction))
+    add_block!(system, "net", NetworkBlock(network))
+    connect!(system, ("input", 1), ("net", 1))
+    return system
+end
+
+function check_pwm_boundary_test(period_s, delay_s, fraction, divisor)
+    system = build_pwm_boundary_test(period_s, delay_s, fraction)
+    shift = round(Int, delay_s * 100 / period_s)
+    high = round(Int, 100 * fraction)
+    expected = zeros(401)
+    for i in 0:400
+        if i >= shift && mod(i - shift, 100) < high
+            expected[i + 1] = 5.0
+        end
+    end
+    for method_type in (DormandPrince, BDF, NDF)
+        method = method_type(; maximum_step_s=period_s / divisor)
+        result = simulate(system, method; t_end=4 * period_s, n_steps=400)
+        @test maximum(abs, result.outputs["net"][1, :] .- expected) <= 1e-8
+    end
+end
+
+@testset "PWM 전압을 주기 경계에서 기록" begin
+    first_cases = ((20.0, 10.0), (0.1, 0.05), (1.0, 0.0), (0.001, 0.0005))
+    for (period_s, delay_s) in first_cases
+        for fraction in (0.0, 0.25, 0.5, 1.0)
+            check_pwm_boundary_test(period_s, delay_s, fraction, 11.0)
+        end
+    end
+    more_cases = ((0.0001, 0.000001), (0.0005, 0.0002), (1 / 7, 0.0), (0.013, 0.00169),
+        (0.3, 0.375), (0.01, 0.002), (0.000004, 0.00001), (0.25, 0.3125))
+    for (period_s, delay_s) in more_cases
+        for fraction in (0.01, 0.3, 0.37, 0.57, 0.98)
+            check_pwm_boundary_test(period_s, delay_s, fraction, 7.3)
+        end
+    end
+    # 훨씬 늦은 전환이나 표본과 비슷한 폭의 펄스는 같은 시각으로 묶지 않는다.
+    system = build_pwm_boundary_test(1.0, 0.0, 0.5)
+    block = system.blocks[2]
+    work = NuriSystem.simulation_internal_state(block)
+    @test NuriSystem.record_rounded_event(block, work, Float64[], [0.5], 1.0, eps(1.0), 2)
+    @test !NuriSystem.record_rounded_event(block, work, Float64[], [0.5], 1.0, 1e-8, 2)
+    @test !NuriSystem.record_rounded_event(block, work, Float64[], [eps(1.0)], 1.0, eps(1.0), 2)
+    @test !NuriSystem.record_rounded_event(block, work, Float64[], [prevfloat(1.0)], 1.0, eps(1.0), 1)
+    @test !NuriSystem.record_rounded_event(block, work, Float64[], [0.0], 1.0, eps(1.0), 2)
+end

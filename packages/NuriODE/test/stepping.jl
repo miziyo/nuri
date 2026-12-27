@@ -137,3 +137,33 @@ end
     @test advance_events_to!(integrator, 1.0) == [2.0]
     @test !event_pending(integrator)
 end
+
+@testset "같은 시각의 종료·관찰 사건과 다음 걸음의 사건" begin
+    function separate_guards!(guards, x, t)
+        guards[1] = t - 0.25
+        guards[2] = t - 0.25
+        guards[3] = t - 0.75
+        return nothing
+    end
+
+    function mark_event!(x, t, indices)
+        x[1] += length(indices)
+        return nothing
+    end
+
+    problem = ODEProblem(event_zero_rhs!, [0.0], (0.0, 1.0))
+    events = StateEvents(separate_guards!, [1, 1, 1]; terminal=[true, false, true], affect! = mark_event!)
+    for method in (DormandPrince(), BDF(), NDF())
+        integrator = EventIntegrator(EventProblem(problem, events), method)
+        for expected in (1, 3)
+            while !event_pending(integrator)
+                advance_step!(integrator)
+            end
+            @test [event_pending(integrator, i) for i in 1:3] == [i == expected for i in 1:3]
+            advance_step!(integrator)
+            @test !event_pending(integrator)
+            @test !any(i -> event_pending(integrator, i), 1:3)
+        end
+        @test integrator.state == [2.0]
+    end
+end

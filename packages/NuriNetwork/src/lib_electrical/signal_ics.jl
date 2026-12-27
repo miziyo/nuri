@@ -306,8 +306,9 @@ Controlled PWM Voltage다. input = :electrical이면 포트 (ref+, ref−, PWM, 
 주기 T = 1/f마다 시작이 HIGH이고, 위상 s = frac((t − t_d)/T)가 w보다 작을 때 HIGH (A), 아니면 0이다.
 
 가정: 듀티 비는 주기 첫머리에 표본으로 잡지 않고 반송파 비교 (자연 표본화)로 매 순간 비교한다. 펄스 폭 w T가
-최소 펄스 폭보다 짧으면 그 펄스를 내지 않는다. 사건은 비동기 (감시 함수)만 있다. 감시 함수는
-g₁ = sin(π((t − t_d)/T − w)) (펄스 끝), g₂ = sin(π (t − t_d)/T) (주기 시작), g₃ = t − t_d다.
+최소 펄스 폭보다 짧으면 그 펄스를 내지 않는다. 펄스 끝과 주기 시작의 감시 함수는
+각각 b = w, 0에서 가장 가까운 경계 tₖ = t_d + (k + b) T까지의 차이 (−1)ᵏ(t − tₖ)다.
+경계에서는 새 구간의 부호를 쓴다. 지연 끝은 g₃ = t_d − t로 찾는다.
 """
 struct ControlledPWMVoltage <: Component
     signal_input::Bool
@@ -405,14 +406,34 @@ function next_mode(component::ControlledPWMVoltage, mode, guard, view, point)
     return ee_pwm_width_fraction(component, view, point) > 0 ? 1 : 0
 end
 
+# 가장 가까운 k번째 경계까지의 시간차다. 삼각파의 부호는 sin(π(위상 - 폭))과 같다.
+# 경계와 정확히 같은 시각은 새 구간에 속한다. 폭이 양수이면 시작에서 켜지고 끝에서 꺼진다.
+# 정수 주기에서 sin(πk)의 반올림 잔차로 전환이 늦어지는 것을 피한다.
+@inline function ee_pwm_phase_guard(t, component, cycles, width)
+    period_index = round(cycles - width)
+    frequency_Hz = component.frequency_Hz
+    edge_cycles = period_index + width
+    if iszero(edge_cycles)
+        edge_s = component.delay_s
+    else
+        edge_s = muladd(component.delay_s, frequency_Hz, edge_cycles) / frequency_Hz
+    end
+    difference_s = t - edge_s
+    if iszero(difference_s)
+        difference_s = eps(t)
+    end
+    return iseven(period_index) ? difference_s : -difference_s
+end
+
 @inline function guards!(values, component::ControlledPWMVoltage, view, point, mode)
     if component.averaged
         return nothing
     end
     cycles = (point.t - component.delay_s) * component.frequency_Hz
-    values[view.guards[1]] = sin(pi * (cycles - ee_pwm_width_fraction(component, view, point)))
-    values[view.guards[2]] = sin(pi * cycles)
-    values[view.guards[3]] = point.t - component.delay_s
+    width = ee_pwm_width_fraction(component, view, point)
+    values[view.guards[1]] = ee_pwm_phase_guard(point.t, component, cycles, width)
+    values[view.guards[2]] = ee_pwm_phase_guard(point.t, component, cycles, 0.0)
+    values[view.guards[3]] = component.delay_s - point.t
     return nothing
 end
 
