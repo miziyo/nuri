@@ -45,7 +45,13 @@ function store_history!(history::SignalHistory, t, values, derivatives, new_segm
 end
 
 function lagrange_history(nodes, indices, time_s)
-    values = zeros(length(nodes[first(indices)].values))
+    # 상수 입력은 가중치 합이 반올림 때문에 1에서 벗어나도 원래 값과 정확히 같아야 한다.
+    # 복사해서 반환해야 기록을 읽은 쪽이 보관 중인 표본을 바꾸지 못한다.
+    first_values = nodes[first(indices)].values
+    if all(i -> isequal(nodes[i].values, first_values), indices)
+        return copy(first_values)
+    end
+    values = zeros(length(first_values))
     for node_index in indices
         node = nodes[node_index]
         if time_s == node.time_s

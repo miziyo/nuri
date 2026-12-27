@@ -68,6 +68,13 @@ function simulation_internal_state(block::TimedSignalSource)
     return SignalMode(signal_start_time_s(block) <= 0 ? 1 : 0)
 end
 
+# 시간으로 지정한 계단은 t = t_step에서 오른쪽 값이다. 교차 시각을 몇 ulp 뒤로 반올림해도
+# 이 계단 자체의 사건이 대기 중이고 지정한 시각에 도달했을 때만 적용을 기다린다.
+function record_rounded_event(block::Step, mode::SignalMode, x, u, t, gap_s, index)
+    return block.zero_crossing && mode.region == 0 && index == 1 && t >= block.t_step &&
+        0 < gap_s <= 8 * eps(t + gap_s)
+end
+
 function simulation_output!(y, block::Step, x, u, t, mode::SignalMode, workspace)
     y[1] = mode.region == 0 ? block.before : block.after
     return nothing
