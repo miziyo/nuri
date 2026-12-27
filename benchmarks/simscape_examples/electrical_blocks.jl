@@ -206,7 +206,9 @@ function igbt_table_parameters(netlist, block)
         "table_gate_V" => gate, "table_collector_V" => collector, "table_temperatures_K" => temperatures,
         "table_current_A" => currents, "temperature_K" => value("Tdevice_3D"),
         "table_transit_time_s" => value("TT"), "gate_resistance_Ohm" => value("RG"),
-        "capacitance_spec" => "input_table", "cap_collector_V" => vec(value("C_Vce_vec")),
+        # 분기 전압과 전류를 함께 측정하면 V - v = 10⁻⁶ Ω × i이다.
+        "capacitance_spec" => "input_table", "capacitance_series_Ohm" => 1e-6,
+        "cap_collector_V" => vec(value("C_Vce_vec")),
         "Cies_table_F" => vec(value("C_ies_vec")), "Cres_table_F" => vec(value("C_res_vec")),
         "Coes_table_F" => vec(value("C_oes_vec")))
 end

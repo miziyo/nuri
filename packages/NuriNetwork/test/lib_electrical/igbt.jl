@@ -144,3 +144,55 @@ end
     imported = NuriNetwork.lane_component_from_params(params, "n_channel_igbt")
     @test imported.core == NChannelIGBT(; rating_fit=:simscape).core
 end
+
+@testset "역전달 용량표의 가로축은 컬렉터와 게이트 사이의 전압이다" begin
+    # C_GE = C_ies - C_res, C_CE = C_oes - C_res는 V_CE에서 읽는다.
+    device = NChannelIGBT(; capacitance_spec=:input_table, cap_collector_V=[0, 4, 12],
+        Cies_table_F=[32e-9, 25e-9, 19e-9], Cres_table_F=[5e-9, 3e-9, 1e-9],
+        Coes_table_F=[14e-9, 7e-9, 3e-9])
+    component = device.parts[end][2]
+    for (gate_V, collector_V, expected_nF) in (
+            (0.0, 4.0, [22, 3, 4]), (3.0, 4.0, [22, 4.5, 4]),
+            (5.0, 4.0, [22, 5, 4]), (-4.0, 4.0, [22, 2, 4]),
+            (4.0, 8.0, [20, 3, 3]), (1.0, 15.0, [18, 1, 2]))
+        values = NuriNetwork.ee_igbt_capacitances(component, gate_V, collector_V)
+        @test collect(values) .* 1e9 ≈ expected_nF
+    end
+end
+
+@testset "용량 분기마다 직렬 저항을 두면 용량 전압 세 개는 독립이다" begin
+    options = (; capacitance_spec=:input_table, cap_collector_V=[0, 4, 12],
+        Cies_table_F=[32e-9, 25e-9, 19e-9], Cres_table_F=[5e-9, 3e-9, 1e-9],
+        Coes_table_F=[14e-9, 7e-9, 3e-9])
+    device = NChannelIGBT(; options..., capacitance_series_Ohm=1e-6)
+    component = device.parts[end][2]
+    @test NuriNetwork.component_states(component) == 3
+    @test NuriNetwork.component_internals(component) == 3
+    @test NuriNetwork.initial_states(component) == zeros(3)
+    @test NuriNetwork.port_domains(component) == (NuriNetwork.Electrical, NuriNetwork.Electrical, NuriNetwork.Electrical)
+    position = NuriNetwork.LocalView([1, 2, 0], 3:5, 1:3, 1:0, 1:0, 1:0)
+    raw = [3e-6, 1e-6, 3.0, 1.0, -2.0]
+    point = NuriNetwork.NetworkPoint(raw, zeros(3), Float64[], 0.0)
+    residual = zeros(5)
+    jacobian = zeros(5, 5)
+    rates = zeros(3)
+    NuriNetwork.evaluate!(residual, jacobian, component, position, point, 0)
+    @test residual[1:2] == [5.0, -1.0]
+    @test maximum(abs, residual[3:5]) < 1e-18
+    @test jacobian * raw ≈ residual
+    NuriNetwork.state_derivatives!(rates, component, position, point, 0)
+    @test rates ≈ [3 / 27e-9, 1 / 9e-9, -2 / 5e-9]
+    other = NuriNetwork.NetworkPoint(raw, [3.0, 4.0, 2.0], Float64[], 0.0)
+    NuriNetwork.state_derivatives!(rates, component, position, other, 0)
+    @test rates ≈ [3 / 22e-9, 1 / 4e-9, -2 / 4e-9]
+    two = NChannelIGBT(; options..., Coes_table_F=zeros(3), capacitance_series_Ohm=2e-6).parts[end][2]
+    @test NuriNetwork.component_states(two) == 2
+    pair = NuriNetwork.LocalView([1, 2, 0], 3:4, 1:2, 1:0, 1:0, 1:0)
+    two_point = NuriNetwork.NetworkPoint([3.0, 4.0, 3.0, -2.0], [3.0, 2.0], Float64[], 0.0)
+    pair_rates = zeros(2)
+    NuriNetwork.state_derivatives!(pair_rates, two, pair, two_point, 0)
+    @test pair_rates ≈ [3 / 22e-9, -2 / 4e-9]
+    @test_throws ArgumentError NChannelIGBT(; options..., Coes_table_F=[5e-9, 7e-9, 3e-9], capacitance_series_Ohm=1e-6)
+    @test_throws ArgumentError NChannelIGBT(; options..., capacitance_series_Ohm=-1.0)
+    @test_throws ArgumentError NChannelIGBT(; capacitance_series_Ohm=1e-6)
+end

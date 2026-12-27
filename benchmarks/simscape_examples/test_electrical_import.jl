@@ -295,10 +295,23 @@ end
         @test mapped["table_temperatures_K"] ≈ [298.15, 398.15]
         @test mapped["table_transit_time_s"] ≈ 2e-6
         @test mapped["Cies_table_F"] ≈ [5e-9, 4e-9]
+        @test mapped["capacitance_series_Ohm"] == 1e-6
+        trial = Examples.CaseBuilder(model)
+        @test Examples.example_absolute_tolerance(trial, nothing) == 1e-8
+        trial.components["devices"] = [copy(mapped)]
+        @test Examples.example_absolute_tolerance(trial, nothing) == 1e-11
+        @test Examples.example_absolute_tolerance(trial, 1e-13) == 1e-13
+        @test Examples.example_absolute_tolerance(trial, 1e-7) == 1e-7
+        trial.components["devices"][1]["capacitance_series_Ohm"] = 0.0
+        @test Examples.example_absolute_tolerance(trial, nothing) == 1e-8
+        trial.components["devices"][1]["capacitance_series_Ohm"] = 1e-6
+        trial.components["devices"][1]["type"] = "diode"
+        @test Examples.example_absolute_tolerance(trial, nothing) == 1e-8
         @test mapped["table_current_A"][2][3] == [4, 8]
         @test mapped["table_current_A"][1][2] == [1, 5]
         restored = TOML.parse(sprint(TOML.print, mapped))
         @test first(Examples.fit_component(restored))["table_current_A"] == mapped["table_current_A"]
+        @test first(Examples.fit_component(restored))["capacitance_series_Ohm"] == 1e-6
         params["Ic_mat_3D"] = "크기 [2 2 3], 값은 data/current.csv [A]"
         @test_throws Examples.UnsupportedBlock Examples.igbt_parameters(model, block)
         params["Ic_mat_3D"] = "크기 [2 3 2], 값은 data/current.csv [A]"

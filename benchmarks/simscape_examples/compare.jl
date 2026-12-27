@@ -155,20 +155,41 @@ const FIXED_INPUT_EXAMPLES = ("Camshaft", "InterfacingRotationalAndTranslational
 # 시작 속도나 길이를 시작 순간의 식으로 정하는 예제. 물체의 시작값에 정답의 첫 값을 쓴다.
 const FIRST_MOTION_EXAMPLES = (FIXED_INPUT_EXAMPLES..., "ConfiguringHardStopsPreloadedSpring", "InterpretingAngleDiscsOnCompliantShaft")
 
+# 표 기반 IGBT에서는 1 μΩ 분기와 수 μA 단위의 변위 전류를 함께 푼다.
+# 10⁻⁸의 기본 절대 오차로 적분하면 표의 꺾임 근처에서 전류가 약 10 nA까지 어긋났다.
+# 사용자가 정한 값이 우선이다. 비교 열의 통과 기준은 건드리지 않는다.
+function example_absolute_tolerance(builder, requested)
+    if !isnothing(requested)
+        return requested
+    end
+    selected = get(SMALL_QUANTITY_TOLERANCES, builder.netlist.model, 1e-8)
+    for components in values(builder.components)
+        for component in components
+            if get(component, "type", "") == "n_channel_igbt" &&
+                    get(component, "capacitance_spec", "") == "input_table" &&
+                    get(component, "capacitance_series_Ohm", 0.0) > 0
+                return min(selected, 1e-11)
+            end
+        end
+    end
+    return selected
+end
+
 """
-    run_example(folder; relative_tolerance=1e-8, absolute_tolerance=1e-8) -> NamedTuple
+    run_example(folder; relative_tolerance=nothing, absolute_tolerance=nothing) -> NamedTuple
 
 예제 폴더 하나를 옮기고 풀어 견준다. `errors`는 상대 차이가 큰 차례의 열이다.
+적분의 허용 오차를 생략하면 기본 1e-8에서 예제와 부품의 물리량 크기에 맞게 정한다.
 """
 function run_example(folder; relative_tolerance=nothing, absolute_tolerance=nothing, case_path=nothing, inline_signals=false)
     netlist = read_netlist(folder)
     inline_signals = inline_signals || netlist.model in JOINT_SIGNAL_EXAMPLES
     relative_tolerance = something(relative_tolerance, get(RELATIVE_TOLERANCES, netlist.model, 1e-8))
-    absolute_tolerance = something(absolute_tolerance, get(SMALL_QUANTITY_TOLERANCES, netlist.model, 1e-8))
     reference = read_reference(joinpath(folder, "$(netlist.model).ref.csv"))
     builder = build_case(netlist, reference.names, reference.values[1, :]; inline_signals,
         fixed_inputs=netlist.model in FIXED_INPUT_EXAMPLES,
         first_motions=netlist.model in FIRST_MOTION_EXAMPLES)
+    absolute_tolerance = example_absolute_tolerance(builder, absolute_tolerance)
     maximum_step = example_maximum_step(netlist, builder.warnings)
     case = case_dictionary(builder; t_end=reference.times[end] - reference.times[1], n_steps=length(reference.times) - 1,
         relative_tolerance, absolute_tolerance, maximum_step)

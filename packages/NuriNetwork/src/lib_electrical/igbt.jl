@@ -427,6 +427,7 @@ end
                  gate_resistance_Ohm=1e-3, measurement_temperature_K=298.15, temperature_K=298.15,
                  temperature_dependence=:none, Ices2_A=0.1, Vce_sat2_V=3, second_temperature_K=398.15,
                  bandgap_eV=1.11, saturation_exponent=3, mobility_exponent=-1.5, capacitance_spec=:input,
+                 capacitance_series_Ohm=0,
                  Cies_F=26.4e-9, Cres_F=2.7e-9, Coes_F=0, Cge_F=23.7e-9, Cgc_F=2.7e-9, Cce_F=0, transit_time_s=0)
 
 Simscape Electrical N-Channel IGBT의 식 방식이다. 포트 (G, C, E). 회로는 G–R_G–g', C–R_C–c', e'–R_E–E와 `EEIGBTCore`
@@ -445,6 +446,8 @@ Simscape Electrical N-Channel IGBT의 식 방식이다. 포트 (G, C, E). 회로
   K(T) = K (T/T_m)^BEX는 두 방식 모두 같다.
 - 용량: `:input` (C_ies, C_res, C_oes) → C_GE = C_ies − C_res, C_GC = C_res, C_CE = C_oes − C_res (C_oes = 0이면 없음).
   `:terminal`은 C_GE, C_GC, C_CE를 그대로 쓴다.
+- `:input_table`에서 `capacitance_series_Ohm` [Ω]을 양수로 지정하면 각 용량에 직렬 저항을 둔다.
+  단자 전압 V = v + R i와 용량 전압 v를 구별한다. 기본값 0은 기존 두 상태 방식이다.
 - `transit_time_s` TF: PNP 베이스 전하 q = TF I_cc (꼬리 전류).
 """
 struct NChannelIGBT <: CompositeComponent
@@ -459,7 +462,7 @@ function NChannelIGBT(; rating_fit=:precise, Ices_A=2e-3, Vces_V=600, threshold_
         emission=1, early_voltage_V=200, forward_beta=50, collector_resistance_Ohm=1e-3, emitter_resistance_Ohm=1e-3,
         gate_resistance_Ohm=1e-3, measurement_temperature_K=298.15, temperature_K=298.15, temperature_dependence=:none,
         Ices2_A=0.1, Vce_sat2_V=3, second_temperature_K=398.15, bandgap_eV=1.11, saturation_exponent=3,
-        mobility_exponent=-1.5, capacitance_spec=:input, Cies_F=26.4e-9, Cres_F=2.7e-9, Coes_F=0, Cge_F=23.7e-9,
+        mobility_exponent=-1.5, capacitance_spec=:input, capacitance_series_Ohm=0, Cies_F=26.4e-9, Cres_F=2.7e-9, Coes_F=0, Cge_F=23.7e-9,
         Cgc_F=2.7e-9, Cce_F=0, cap_collector_V=[0, 600], cap_gate_V=[0], Cies_table_F=[26.4e-9, 26.4e-9],
         Cres_table_F=[2.7e-9, 2.7e-9], Coes_table_F=[0, 0], Cge_table_F=[23.7e-9 23.7e-9], Cgc_table_F=[2.7e-9 2.7e-9],
         Cce_table_F=[0, 0], gate_collector_charge=:linear, oxide_capacitance_F=20e-9, oxide_voltage_V=-5,
@@ -476,6 +479,13 @@ function NChannelIGBT(; rating_fit=:precise, Ices_A=2e-3, Vces_V=600, threshold_
     capacitance = ee_igbt_capacitance(; capacitance_spec, Cies_F, Cres_F, Coes_F, Cge_F, Cgc_F, Cce_F, cap_collector_V,
         cap_gate_V, Cies_table_F, Cres_table_F, Coes_table_F, Cge_table_F, Cgc_table_F, Cce_table_F,
         gate_collector_charge, oxide_capacitance_F, oxide_voltage_V)
+    resistance = ee_nonnegative_parameter(capacitance_series_Ohm, :capacitance_series_Ohm)
+    if resistance > 0
+        if capacitance_spec != :input_table
+            throw(ArgumentError("분기 직렬 저항은 역전달 용량표에서만 지정할 수 있습니다."))
+        end
+        capacitance = EEIGBTSeriesCapacitors(capacitance, resistance)
+    end
     if parameterization == :table
         return ee_igbt_table_device(; table_gate_V, table_collector_V, table_current_A, table_temperatures_K,
             temperature_K, table_transit_time_s, gate_resistance_Ohm, capacitance)
@@ -555,12 +565,13 @@ end
     EEIGBTCapacitors(collector_V, gate_V, gate_emitter_F, gate_collector_F, collector_emitter_F, oxide, oxide_F, oxide_V)
 
 N-Channel IGBT의 세 용량 (G-E, G-C, C-E)이다. 포트 (G, C, E). 용량은 전압에 따라 변하고 i = C(v) dv/dt다 (PC 측정 1절).
-- `gate_emitter_F`, `gate_collector_F`: 행 V_GE (`gate_V`), 열 V_CE (`collector_V`) 표. C_GC의 가로축도 V_CE다.
+- `gate_emitter_F`, `gate_collector_F`: 행 V_GE (`gate_V`), 열 V_CE (`collector_V`) 표. 단자 용량을 직접 주는 모드에서 이 두 전압을 쓴다.
+- 입력·역전달·출력 용량표 모드에서는 C_GE와 C_CE를 V_CE에서, C_GC를 V_CG = V_CE − V_GE에서 보간한다.
 - `collector_emitter_F`: V_CE 표. 표는 직선 보간이고 밖에서는 끝 값이다. 축 길이 1은 상수다.
 - `oxide`가 참이면 V_CG = e_C − e_G < `oxide_V`일 때 C_GC = `oxide_F` (계단, 비선형 산화막 전하).
 
-상태 x₁ = v_GE, x₂ = v_CE, 내부 변수는 전압 변화율 w = ẋ (V/s)를 10⁶으로 나눈 값 (V/μs)이다. G, C로 들어가는 전류는
-i_G = (C_GE + C_GC) w₁ − C_GC w₂, i_C = −C_GC w₁ + (C_GC + C_CE) w₂ (행렬식 C_GE C_GC + C_GE C_CE + C_GC C_CE > 0).
+상태 x₁ = v_GE, x₂ = v_CE, 내부 변수는 w = ẋ / 10⁶ (V/μs)이다. G, C로 들어가는 전류는
+i_G = 10⁶[(C_GE + C_GC) w₁ − C_GC w₂], i_C = 10⁶[−C_GC w₁ + (C_GC + C_CE) w₂] (행렬식 C_GE C_GC + C_GE C_CE + C_GC C_CE > 0).
 내부 변수를 전류로 두면 ∂ẋ/∂z가 용량 (상태)에 따라 바뀐다. 공통 숨은 제약 풀이는 이 값을 모드 준비 때 한 번만 구해서,
 용량이 몇 배 바뀌면 Newton이 발산한다 (V_CE 사인 사례). V/μs로 두면 ∂ẋ/∂z = 10⁶ I로 일정하다.
 """
@@ -573,6 +584,12 @@ struct EEIGBTCapacitors <: Component
     oxide::Bool
     oxide_F::Float64
     oxide_V::Float64
+    reverse_transfer_table::Bool
+end
+
+# 기존 단자별 용량 표를 직접 지정하는 생성자다.
+function EEIGBTCapacitors(collector_V, gate_V, gate_emitter_F, gate_collector_F, collector_emitter_F, oxide, oxide_F, oxide_V)
+    return EEIGBTCapacitors(collector_V, gate_V, gate_emitter_F, gate_collector_F, collector_emitter_F, oxide, oxide_F, oxide_V, false)
 end
 
 port_domains(::EEIGBTCapacitors) = (Electrical, Electrical, Electrical)
@@ -603,8 +620,13 @@ end
 function ee_igbt_capacitances(component::EEIGBTCapacitors, gate_emitter_V, collector_emitter_V)
     gate_emitter_F = ee_igbt_clamped_lookup(component.gate_emitter_F, component.gate_V, component.collector_V,
         gate_emitter_V, collector_emitter_V)
+    # 역전달 용량은 컬렉터와 게이트 사이의 전압을 따라간다.
+    reverse_V = collector_emitter_V
+    if component.reverse_transfer_table
+        reverse_V -= gate_emitter_V
+    end
     gate_collector_F = ee_igbt_clamped_lookup(component.gate_collector_F, component.gate_V, component.collector_V,
-        gate_emitter_V, collector_emitter_V)
+        gate_emitter_V, reverse_V)
     if component.oxide && collector_emitter_V - gate_emitter_V < component.oxide_V
         gate_collector_F = component.oxide_F
     end
@@ -707,7 +729,8 @@ function ee_igbt_capacitance(; capacitance_spec, Cies_F, Cres_F, Coes_F, Cge_F, 
         throw(ArgumentError("capacitances must give C_GE > 0, C_GC > 0 and C_CE ≥ 0"))
     end
     return EEIGBTCapacitors(collector_V, gate_V, gate_emitter, gate_collector, collector_emitter, oxide,
-        oxide ? ee_positive_parameter(oxide_capacitance_F, :oxide_capacitance_F) : 0.0, Float64(oxide_voltage_V))
+        oxide ? ee_positive_parameter(oxide_capacitance_F, :oxide_capacitance_F) : 0.0, Float64(oxide_voltage_V),
+        capacitance_spec == :input_table)
 end
 
 # 합성 부품의 부품 목록: 리드 저항, 안쪽 부품, 용량 (용량은 바깥 단자 쪽, `NChannelIGBT`).
@@ -720,7 +743,7 @@ function ee_igbt_parts(core, core_ports, gate_Ohm, collector_Ohm, emitter_Ohm, c
         push!(parts, ("emitter_resistor", Resistor(; resistance_Ohm=emitter_Ohm), ("emitter", 3)))
     end
     push!(parts, ("core", core, core_ports))
-    if capacitance isa EEIGBTCapacitors
+    if capacitance isa EEIGBTCapacitors || capacitance isa EEIGBTSeriesCapacitors
         push!(parts, ("capacitors", capacitance, ("gate", 2, 3)))
     else
         gate_emitter_F, gate_collector_F = capacitance
