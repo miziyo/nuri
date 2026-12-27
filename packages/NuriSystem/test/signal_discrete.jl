@@ -206,3 +206,29 @@ end
         end
     end
 end
+
+@testset "반복 펄스의 출력 시각과 부동소수점 경계" begin
+    pulse = RepeatingSequence(; durations_s=[0.05, 0.05], start_values=[5.0, 0.0], end_values=[5.0, 0.0])
+    gate = RepeatingSequence(; durations_s=[7.5, 5.0], start_values=[1.0, 0.0], end_values=[1.0, 0.0])
+    # 사건을 찾는 함수는 경계 직전과 직후를 구별한다.
+    boundary_s = NuriSystem.indexed_start_s(pulse, 3)
+    @test NuriSystem.signal_index(pulse, prevfloat(boundary_s)) == 2
+    @test NuriSystem.signal_index(pulse, boundary_s) == 3
+    @test NuriSystem.recording_index(pulse, 0.15) == 3
+    @test NuriSystem.recording_index(pulse, 0.15 - 1e-12) == 2
+    @test NuriSystem.recording_index(pulse, 0.15 + 1e-12) == 3
+    late = RepeatingSequence(; offset_s=0.1)
+    @test NuriSystem.recording_index(late, prevfloat(0.1)) == -1
+    thin = RepeatingSequence(; offset_s=1.0, durations_s=[eps(1.0), 1.0])
+    @test NuriSystem.recording_index(thin, 1.0) == 0
+    system = BlockSystem()
+    add_block!(system, "pulse", pulse)
+    add_block!(system, "gate", gate)
+    method = DormandPrince(; relative_tolerance=1e-10, absolute_tolerance=1e-13)
+    result = simulate(system, method; t_end=20.0, n_steps=400)
+    # 50 ms가 한 칸이다. 사건 위치를 부동소수점으로 다시 만들어 비교하지 않는다.
+    expected = [iseven(i) && mod(i, 250) < 150 ? 5.0 : 0.0 for i in 0:400]
+    @test vec(result.outputs["pulse"] .* result.outputs["gate"]) == expected
+    @test vec(result.outputs["pulse"]) == [iseven(i) ? 5.0 : 0.0 for i in 0:400]
+    @test vec(result.outputs["gate"]) == [mod(i, 250) < 150 ? 1.0 : 0.0 for i in 0:400]
+end

@@ -271,6 +271,30 @@ function initialize_from_inputs!(rhs, state, t, event_ranges=())
     return nothing
 end
 
+# 기록 격자의 0.15초와 반복식 0.1 + 0.05초처럼 같은 시각이 다르게 반올림될 수 있다.
+# 적분과 사건 전후의 모드는 그대로 두고, 기록 시각이 계산된 경계와 겹칠 때만 오른쪽 구간을 쓴다.
+recording_index(block::IndexedSignalSource, t) = signal_index(block, t)
+
+function recording_index(block::RepeatingSequence, t)
+    index = signal_index(block, t)
+    if index < 0
+        return index
+    end
+    next_s = indexed_start_s(block, index + 1)
+    difference_s = next_s - t
+    if difference_s <= 0 || difference_s > 4 * eps(max(abs(t), abs(next_s)))
+        return index
+    end
+    # 아주 좁은 펄스 전체를 다음 구간으로 넘기지 않는다.
+    count = length(block.durations_s)
+    left_s = block.durations_s[mod1(index + 1, count)]
+    right_s = block.durations_s[mod1(index + 2, count)]
+    if difference_s >= min(left_s, right_s) / 4
+        return index
+    end
+    return index + 1
+end
+
 function record_indexed_sample!(recorded, rhs, state, t, record_index, indexed_sources)
     # 근이 몇 ulp 뒤에 잡히거나 고정 격자에서 사건이 대기 중이어도 원천은
     # 기록 시각의 구간을 쓴다. 적분과 사건 전 출력에 쓰는 모드는 복원한다.
@@ -278,7 +302,7 @@ function record_indexed_sample!(recorded, rhs, state, t, record_index, indexed_s
     try
         for i in indexed_sources
             mode = rhs.internal_states[i]
-            index = signal_index(rhs.system.blocks[i], t)
+            index = recording_index(rhs.system.blocks[i], t)
             if index != mode.index
                 if isnothing(previous_indices)
                     previous_indices = Tuple{Int, Int}[]
