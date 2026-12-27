@@ -66,15 +66,15 @@ end
 # 정수 표본 번호로 [주기 시작, 펄스 끝) 안에 있는지를 센다. 감시 함수의 실수 계산을 재사용하지 않는다.
 using NuriODE: BDF, NDF
 
-function build_pwm_boundary_test(period_s, delay_s, fraction)
+function build_pwm_boundary_test(period_s, delay_s, fraction; linear_solver=:auto, simulation_mode=:pwm)
     network = PhysicalNetwork()
-    source = ControlledPWMVoltage(; input=:signal, frequency_Hz=1 / period_s, delay_s)
+    source = ControlledPWMVoltage(; input=:signal, frequency_Hz=1 / period_s, delay_s, simulation_mode)
     add_component!(network, "pwm", source, "out", "ground")
     add_component!(network, "load", Resistor(; resistance_Ohm=1e3), "out", "ground")
     add_component!(network, "voltage", VoltageSensor(), "out", "ground")
     system = BlockSystem()
     add_block!(system, "input", Constant(fraction))
-    add_block!(system, "net", NetworkBlock(network))
+    add_block!(system, "net", NetworkBlock(network; linear_solver))
     connect!(system, ("input", 1), ("net", 1))
     return system
 end
@@ -119,4 +119,51 @@ end
     @test !NuriSystem.record_rounded_event(block, work, Float64[], [eps(1.0)], 1.0, eps(1.0), 2)
     @test !NuriSystem.record_rounded_event(block, work, Float64[], [prevfloat(1.0)], 1.0, eps(1.0), 1)
     @test !NuriSystem.record_rounded_event(block, work, Float64[], [0.0], 1.0, eps(1.0), 2)
+end
+
+# 한 주기마다 시작과 끝이 한 번씩 있다. 고정 듀티를 적분하면 면적은 5 V × 켜진 시간이다.
+function check_pwm_area(period_s, periods, shift, high, maximum_ratio; linear_solver=:auto)
+    delay_s = shift / 20 * period_s
+    fraction = high / 20
+    n_steps = 20 * periods
+    on_samples = [i >= shift && mod(i - shift, 20) < high for i in 0:n_steps]
+    expected = 5.0 .* on_samples
+    integral_Vs = 5.0 * count(on_samples[1:end-1]) * (period_s / 20)
+    for method_type in (DormandPrince, BDF, NDF)
+        system = build_pwm_boundary_test(period_s, delay_s, fraction; linear_solver)
+        add_block!(system, "area", Integrator(0.0))
+        connect!(system, ("net", 1), ("area", 1))
+        method = method_type(; maximum_step_s=maximum_ratio * period_s)
+        result = simulate(system, method; t_end=period_s * periods, n_steps)
+        @test maximum(abs, result.outputs["net"][1, :] .- expected) <= 1e-8
+        @test last(result.outputs["area"][1, :]) ≈ integral_Vs rtol=1e-10
+        # 같은 입력을 다른 기록 간격으로 풀어도 누적한 면적은 같다.
+        sparse_output = simulate(system, method; t_end=period_s * periods, n_steps=periods)
+        @test last(sparse_output.outputs["area"][1, :]) ≈ integral_Vs rtol=1e-10
+    end
+end
+
+@testset "긴 PWM 전압열의 적분과 블록의 최대 걸음" begin
+    check_pwm_area(1e-7, 127, 0, 2, Inf)
+    check_pwm_area(0.0001, 65, 175, 11, 10.0)
+    check_pwm_area(0.1, 65, 0, 2, Inf)
+    check_pwm_area(1 / 737, 56, 7, 19, Inf; linear_solver=:sparse)
+    check_pwm_area(0.013, 131, 20, 1, 0.17)
+
+    system = build_pwm_boundary_test(1.0, 0.0, 0.5)
+    @test NuriSystem.block_maximum_step_s(system.blocks[2]) == 0.5
+    @test NuriSystem.event_simulation_method(system, BDF(), 100.0).maximum_step_s == 0.5
+    small = BDF(; maximum_step_s=0.002)
+    @test NuriSystem.event_simulation_method(system, small, 100.0).maximum_step_s == 0.002
+    fixed = NuriSystem.RK4()
+    @test NuriSystem.event_simulation_method(system, fixed, 100.0) === fixed
+    averaged = build_pwm_boundary_test(1.0, 0.0, 0.5; simulation_mode=:averaged)
+    @test isinf(NuriSystem.block_maximum_step_s(averaged.blocks[2]))
+
+    component = ControlledPWMVoltage(; input=:signal, frequency_Hz=1)
+    @test NuriNetwork.boundary_pwm_mode(component, 0.5, prevfloat(1.0), 0) == 1
+    @test NuriNetwork.boundary_pwm_mode(component, 0.5, prevfloat(0.5), 1) == 0
+    @test NuriNetwork.boundary_pwm_mode(component, 0.5, 0.49, 1) == 1
+    @test NuriNetwork.boundary_pwm_mode(component, eps(1.0), 1.0, 0) == 0
+    @test NuriNetwork.boundary_pwm_mode(component, prevfloat(1.0), 1.0, 1) == 1
 end

@@ -425,6 +425,31 @@ end
     return iseven(period_index) ? difference_s : -difference_s
 end
 
+# 시각의 두 반올림이 같은 경계의 양쪽에 걸쳤는지 판정한다. 이전 구간을 이미
+# 벗어났으면 다시 뒤집지 않는다. 100% 듀티에서는 지연이 끝날 때만 켠다.
+function boundary_pwm_mode(component, fraction, t, mode)
+    if fraction <= 0 || t < component.delay_s
+        return mode
+    end
+    frequency_Hz = component.frequency_Hz
+    if fraction >= 1
+        if t == component.delay_s
+            return 1
+        end
+        return mode
+    end
+    if 8 * eps(t) * frequency_Hz >= min(fraction, 1 - fraction)
+        return mode
+    end
+    cycles = (t - component.delay_s) * frequency_Hz
+    width = iszero(mode) ? 0.0 : fraction
+    difference_s = ee_pwm_phase_guard(t, component, cycles, width)
+    if abs(difference_s) <= 2 * eps(t)
+        return 1 - mode
+    end
+    return mode
+end
+
 @inline function guards!(values, component::ControlledPWMVoltage, view, point, mode)
     if component.averaged
         return nothing

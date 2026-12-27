@@ -250,6 +250,46 @@ function NuriSystem.starting_outputs!(y, block::NetworkBlock, x, u, t)
     return nothing
 end
 
+"""
+    block_maximum_step_s(block::NetworkBlock)
+
+PWM의 같은 감시 함수가 한 걸음에 두 번 교차하지 않게 h ≤ min(Tᵢ / 2)로 제한한다.
+평균 전압 모드에는 주기 사건이 없다. 사용자가 지정한 더 작은 최대 걸음은 유지한다.
+"""
+function NuriSystem.block_maximum_step_s(block::NetworkBlock)
+    limit_s = Inf
+    for component in block.components
+        if component isa ControlledPWMVoltage && !component.averaged
+            limit_s = min(limit_s, 0.5 / component.frequency_Hz)
+        end
+    end
+    return limit_s
+end
+
+# 사건이 다음 걸음에 잡혀도 이번 걸음 끝에 찍는 표본에는 새 구간의 전압을 쓴다.
+# 연속 상태와 사건 기록에는 영향을 주지 않는다. 넓이가 반올림과 비슷한 펄스는 제외한다.
+function NuriSystem.record_boundary_modes!(changes, block::NetworkBlock, work, rhs, state, i, t)
+    for owner in eachindex(block.components)
+        component = block.components[owner]
+        if !isa(component, ControlledPWMVoltage) || component.averaged
+            continue
+        end
+        NuriSystem.inputs!(rhs.input_sources, rhs.y, rhs.u, i)
+        point = NetworkPoint(work.z, view(state, rhs.ranges[i]), rhs.u[i], t)
+        fraction = ee_pwm_width_fraction(component, block.views[owner], point)
+        next = boundary_pwm_mode(component, fraction, t, work.modes[owner])
+        if next == work.modes[owner]
+            continue
+        end
+        if isnothing(changes)
+            changes = Tuple{Vector{Int}, Int, Int}[]
+        end
+        push!(changes, (work.modes, owner, work.modes[owner]))
+        work.modes[owner] = next
+    end
+    return changes
+end
+
 # PWM의 주기 시작과 펄스 끝은 새 구간에 속한다. 부동소수점 반올림 범위에서만
 # 기록을 사건 처리 뒤로 미룬다. 매우 짧은 펄스와 다른 부품의 사건은 그대로 둔다.
 function NuriSystem.record_rounded_event(block::NetworkBlock, work, x, u, t, gap_s, index)

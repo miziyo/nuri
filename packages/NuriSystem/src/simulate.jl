@@ -200,10 +200,14 @@ function prepare_simulation(system)
     return rhs, x
 end
 
+# 사건 처리 직전의 걸음 끝과 출력 시각이 겹칠 때만 검사한다.
+record_boundary_modes!(changes, block, mode, rhs, state, i, t) = changes
+
 # 표본 시각과 출력 기록이 겹치면 표본 유지 블록은 새 값을 기록할 수 있다.
 # 사건 함수는 변경 전 값을 써야 하므로 기록이 끝나면 임시 출력만 되돌린다.
-function record_dense_sample!(recorded, rhs, state, t, record_index)
+function record_dense_sample!(recorded, rhs, state, t, record_index, boundary=false)
     previous = nothing
+    changed_modes = nothing
     for internal_state in rhs.internal_states
         save_recording_state!(internal_state)
     end
@@ -212,6 +216,10 @@ function record_dense_sample!(recorded, rhs, state, t, record_index)
         for i in eachindex(rhs.internal_states)
             mode = rhs.internal_states[i]
             if !isa(mode, DiscreteStateSpaceMode)
+                if boundary
+                    block = rhs.system.blocks[i]
+                    changed_modes = record_boundary_modes!(changed_modes, block, mode, rhs, state, i, t)
+                end
                 continue
             end
             block = rhs.system.blocks[i]::DiscreteStateSpace
@@ -230,13 +238,18 @@ function record_dense_sample!(recorded, rhs, state, t, record_index)
             push!(previous, (mode, mode.held))
             mode.held = block.D * rhs.u[i]
         end
-        if !isnothing(previous)
+        if !isnothing(previous) || !isnothing(changed_modes)
             evaluate_all_outputs!(rhs, state, t)
         end
         for i in eachindex(rhs.system.blocks)
             recorded[rhs.system.names[i]][:, record_index] = rhs.y[i]
         end
     finally
+        if !isnothing(changed_modes)
+            for (modes, index, value) in changed_modes
+                modes[index] = value
+            end
+        end
         if !isnothing(previous)
             for (mode, values) in previous
                 mode.held = values
@@ -295,7 +308,7 @@ function recording_index(block::RepeatingSequence, t)
     return index + 1
 end
 
-function record_indexed_sample!(recorded, rhs, state, t, record_index, indexed_sources)
+function record_indexed_sample!(recorded, rhs, state, t, record_index, indexed_sources, boundary=false)
     # 근이 몇 ulp 뒤에 잡히거나 고정 격자에서 사건이 대기 중이어도 원천은
     # 기록 시각의 구간을 쓴다. 적분과 사건 전 출력에 쓰는 모드는 복원한다.
     previous_indices = nothing
@@ -311,7 +324,7 @@ function record_indexed_sample!(recorded, rhs, state, t, record_index, indexed_s
                 mode.index = index
             end
         end
-        record_dense_sample!(recorded, rhs, state, t, record_index)
+        record_dense_sample!(recorded, rhs, state, t, record_index, boundary)
     finally
         if !isnothing(previous_indices)
             for (i, index) in previous_indices
@@ -399,13 +412,14 @@ function record_dense_outputs!(recorded, rhs, integrator, initial_state, times, 
                 break
             end
             # 사건을 적용한 호출은 같은 시각에 머문다. 사건 전의 상태로 다시 보간하지 않는다.
+            boundary = integrator isa NuriODE.EventIntegrator && !deferred && right_s - recording_time_s <= 2 * eps(right_s)
             state_time_s = deferred ? right_s : recording_time_s
             deferred = false
             interpolate_record_state!(state, integrator, state_time_s, rhs)
             if isempty(indexed_sources)
-                record_dense_sample!(recorded, rhs, state, recording_time_s, record_index)
+                record_dense_sample!(recorded, rhs, state, recording_time_s, record_index, boundary)
             else
-                record_indexed_sample!(recorded, rhs, state, recording_time_s, record_index, indexed_sources)
+                record_indexed_sample!(recorded, rhs, state, recording_time_s, record_index, indexed_sources, boundary)
             end
             record_index += 1
         end
@@ -454,13 +468,14 @@ function record_dense_history!(recorded, rhs, integrator, initial_state, times, 
                 break
             end
             # 사건을 적용한 호출은 같은 시각에 머문다. 사건 전의 상태로 다시 보간하지 않는다.
+            boundary = integrator isa NuriODE.EventIntegrator && !deferred && right_s - recording_time_s <= 2 * eps(right_s)
             state_time_s = deferred ? right_s : recording_time_s
             deferred = false
             interpolate_record_state!(state, integrator, state_time_s, rhs)
             if isempty(indexed_sources)
-                record_dense_sample!(recorded, rhs, state, recording_time_s, record_index)
+                record_dense_sample!(recorded, rhs, state, recording_time_s, record_index, boundary)
             else
-                record_indexed_sample!(recorded, rhs, state, recording_time_s, record_index, indexed_sources)
+                record_indexed_sample!(recorded, rhs, state, recording_time_s, record_index, indexed_sources, boundary)
             end
             record_index += 1
         end
@@ -476,7 +491,7 @@ function history_simulation_method(system, method)
         end
     end
     maximum_step_s = minimum(block_maximum_step_s, system.blocks; init=Inf)
-    if isfinite(maximum_step_s)
+    if isfinite(maximum_step_s) && method isa Union{DormandPrince, BDF, NDF}
         return NuriODE.with_maximum_step(method, maximum_step_s)
     end
     return method
