@@ -82,7 +82,8 @@ function compare_columns(reference, result, probes)
 end
 
 # 표의 짧은 봉우리를 건너뛰는 모델의 가장 긴 걸음 [s]. Simscape는 표의 꺾임을 사건으로 찾는다.
-const MAXIMUM_STEPS_S = Dict("ConfiguringAngleDependentBrakeIrregularity" => 2e-3)
+# 펠티에 예제는 323.15 K에서 0.003 K 이내로 변하는 냉측 온도를 구분해야 한다.
+const MAXIMUM_STEPS_S = Dict("ConfiguringAngleDependentBrakeIrregularity" => 2e-3, "PeltierCooler" => 1e-4)
 
 # 수치뿐 아니라 작업 공간에서 정해지는 최대 걸음의 식도 읽는다. 예제별 상한은 그대로 적용한다.
 function example_maximum_step(netlist, warnings)

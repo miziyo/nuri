@@ -344,6 +344,13 @@ function build_networks!(builder, groups, placed, columns)
         network = network_of(filter(!=("ground"), [roots; group_root.(Ref(groups), signal_nodes)]))
         entry = merge(component.params, Dict("name" => safe_name(builder, component.path), "nodes" => roots))
         push!(get!(builder.components, network, []), entry)
+        if entry["type"] in ("diode", "light_emitting_diode")
+            add_junction_parasitics!(builder, network, component, entry)
+        elseif entry["type"] == "piecewise_linear_current_source"
+            add_source_leakage!(builder, network, component, entry)
+        elseif entry["type"] in ("n_channel_mosfet", "p_channel_mosfet")
+            add_mosfet_terminals!(builder, network, component, entry)
+        end
         first_output = get(output_counts, network, 0)
         for (port, range) in component.outputs
             builder.outputs[(component.path, port)] = ["$network:$(first_output + i)" for i in range]

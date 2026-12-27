@@ -64,6 +64,19 @@ end
 Simscape 포트 `count`개의 역할을 차례로 준다: `(:node, i)`는 Nuri의 i번째 마디, `(:input, i)`와 `(:output, 범위)`는 신호다.
 """
 function port_roles(type, shape, count, block, params)
+    if type == "push_pull_output" && block.library == PUSH_PULL_LIBRARY && count == 2
+        return [(:input, 1), (:node, 1)]
+    end
+    # 발광 다이오드의 L1은 광출력 [W]이고 L2와 R1은 각각 양극과 음극이다.
+    if type == "light_emitting_diode" && block.library == EMITTER_LIBRARY && count == 3 &&
+            length(shape.ports) == 2 && length(shape.outputs) == 1
+        return [(:output, 1:1), (:node, 1), (:node, 2)]
+    end
+    # P채널은 오른쪽 위가 소스, 아래가 드레인이다. 내부 순서는 G, D, S다.
+    if type == "p_channel_mosfet" && block.library == FIXED_MOSFET_LIBRARIES[2] &&
+            count == 3 && length(shape.ports) == 3
+        return [(:node, 1), (:node, 3), (:node, 2)]
+    end
     # PNP의 오른쪽 단자 순서는 E, C이고 Nuri 내부 순서는 C, E다.
     if type == "pnp_bipolar_transistor" && count == 3 && length(shape.ports) == 3
         return [(:node, 1), (:node, 3), (:node, 2)]
@@ -302,6 +315,21 @@ function component_parameters(netlist, block, type, warnings)
     if haskey(THERMAL_LIQUID_BLOCKS, block.library)
         return THERMAL_LIQUID_BLOCKS[block.library](netlist, block)
     end
+    if block.library == PUSH_PULL_LIBRARY
+        return push_pull_parameters(netlist, block)
+    end
+    if type == "three_winding_mutual_inductor" && block.library == THREE_WINDING_LIBRARY
+        return three_winding_parameters(netlist, block)
+    end
+    if fixed_junction(netlist, block)
+        return junction_data(netlist, block, warnings)
+    end
+    if block.library == EMITTER_LIBRARY
+        throw(UnsupportedBlock(block.path, "이 발광 다이오드의 접합·온도 설정은 아직 옮기지 못함"))
+    end
+    if block.library in (PWL_VOLTAGE_LIBRARY, PWL_CURRENT_LIBRARY)
+        return pwl_source(netlist, block)
+    end
     if type == "diode"
         recovery = recovery_diode_parameters(netlist, block, warnings)
         if !isnothing(recovery)
@@ -367,6 +395,10 @@ function component_parameters(netlist, block, type, warnings)
     if haskey(mapping, :num_ports) && haskey(block.parameters, "num_ports")
         found = physical_value(netlist, block, block.parameters["num_ports"])
         params["num_ports"] = something(findfirst(==(found.value), ["one", "two", "three", "four"]), found.value)
+    end
+    mosfet_model = fixed_mosfet_model(netlist, block)
+    if !isnothing(mosfet_model)
+        fixed_mosfet_parameters!(params, netlist, block, mosfet_model)
     end
     if block.library in BIPOLAR_LIBRARIES
         bipolar_equation!(params)

@@ -571,10 +571,31 @@ function math_block!(builder, block, name, inputs, value)
     return signal_block!(builder, name, "math_function", inputs; fcn_choice=names[operator])
 end
 
+# NOR(x₁, …, xₙ) = 1 − maxᵢ |sign(xᵢ)|. 음수도 0이 아니면 참이다.
+function nor_signal!(builder, name, inputs)
+    if isempty(inputs)
+        throw(UnsupportedBlock(name, "NOR 입력이 없음"))
+    end
+    active = nothing
+    for (index, input) in enumerate(inputs)
+        polarity = signal_block!(builder, "$name sign $index", "sign", [input])
+        bit = signal_block!(builder, "$name bit $index", "abs", [polarity])
+        if isnothing(active)
+            active = bit
+        else
+            active = signal_block!(builder, "$name any $index", "max", [active, bit])
+        end
+    end
+    high = constant_signal!(builder, 1.0)
+    return signal_block!(builder, name, "sum", [high, active]; signs=[1, -1])
+end
+
 function logic_block!(builder, block, name, inputs, value)
     operator = block.parameters["Operator"]
     if operator == "NOT"
         return signal_block!(builder, name, "sum", [constant_signal!(builder, 1.0); inputs]; signs=[1, -1])
+    elseif operator == "NOR"
+        return nor_signal!(builder, name, inputs)
     elseif operator ∉ ("AND", "OR")
         throw(UnsupportedBlock(block.path, "논리 연산 $operator"))
     end
