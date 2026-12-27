@@ -213,6 +213,53 @@ end
 
 is_on(block, key) = get(block.parameters, key, "off") == "on"
 
+# 표본마다 균등 분포의 값을 하나 만든다. 초기값은 블록마다 독립적이다.
+# Simulink에서 31비트 시드의 위아래 15비트 묶음이 서로 바뀌며 가운데 비트는 남는다.
+function uniform_samples(seed, low, high, count)
+    state = (seed % 32768) * 65536 + (seed ÷ 32768 % 2) * 32768 + seed ÷ 65536
+    if iszero(state)
+        state = 1144108930
+    elseif state == 2147483647
+        state = 2147483646
+    end
+    values = Vector{Float64}(undef, count)
+    for i in eachindex(values)
+        state = mod(16807 * state, 2147483647)
+        values[i] = low + (high - low) * (state / 2147483647)
+    end
+    return values
+end
+
+# 한 회로를 푸는 동안 주기가 되풀이되지 않게 마지막 시각의 표본까지 만든다.
+function uniform_source!(builder, block, port, value)
+    seed = value("Seed")
+    low = value("Minimum")
+    high = value("Maximum")
+    interval = sample_time(block, value)
+    if !isa(seed, Real) || !isinteger(seed) || seed < 0 || seed > 2147483647
+        throw(UnsupportedBlock(block.path, "균등분포 난수는 0부터 2147483647까지의 정수 시드 하나가 필요합니다"))
+    end
+    if !isa(low, Real) || !isa(high, Real) || !isfinite(high - low) || high <= low || !isfinite(interval)
+        throw(UnsupportedBlock(block.path, "균등분포 난수에는 유한한 표본 간격과 범위가 필요합니다"))
+    end
+    netlist = builder.netlist
+    setting(key, fallback) = try_value(get(netlist.settings, key, fallback), netlist.workspace, netlist.folder)
+    start = setting("StartTime", "0")
+    stop = setting("StopTime", "")
+    if !isa(start, Real) || !iszero(start) || !isa(stop, Real) || !isfinite(stop) || stop <= 0
+        throw(UnsupportedBlock(block.path, "시작 시각이 0이고 종료 시각이 유한한 양수인 예제만 지원합니다"))
+    end
+    samples = stop / interval
+    if samples >= 100
+        throw(UnsupportedBlock(block.path, "균등분포 난수 표본이 100개를 넘습니다"))
+    end
+    count = min(100, ceil(Int, samples) + 1)
+    values = uniform_samples(Int64(seed), low, high, count)
+    name = single_output!(builder, block, port)
+    return signal_block!(builder, name, "repeating_sequence", String[]; durations=fill(interval, count),
+        y_start=values, y_end=values)
+end
+
 function simulink_block!(builder, block, port)
     path = block.path
     if !isempty(block.library)
@@ -226,6 +273,9 @@ function simulink_block!(builder, block, port)
         return matlab_function!(builder, block, port)
     end
     value(key) = parameter(builder, block, key)
+    if block.type == "UniformRandomNumber"
+        return uniform_source!(builder, block, port, value)
+    end
     build = get(SIMULINK_BLOCKS, block.type, nothing)
     if isnothing(build)
         throw(UnsupportedBlock(path, "옮기지 않은 Simulink 블록 $(block.type)"))
@@ -345,8 +395,19 @@ function sine_block!(builder, block, name, inputs, value)
     if block.parameters["SineType"] != "Time based"
         throw(UnsupportedBlock(block.path, "표본 기준 사인파"))
     end
-    return signal_block!(builder, name, "sine_wave", String[]; amplitude=value("Amplitude"), bias=value("Bias"),
+    interval = haskey(block.parameters, "SampleTime") ? parameter(builder, block, "SampleTime") : 0.0
+    if !isa(interval, Real) || !isfinite(interval) || (interval < 0 && interval != -1)
+        throw(UnsupportedBlock(block.path, "사인파의 표본 간격을 읽을 수 없습니다"))
+    end
+    # 양의 표본 간격에서는 y(t) = A sin(ω k Δt + φ) + b 를 다음 표본까지 유지한다.
+    wave_name = interval > 0 ? "$name continuous" : name
+    wave = signal_block!(builder, wave_name, "sine_wave", String[]; amplitude=value("Amplitude"), bias=value("Bias"),
         frequency_angular=value("Frequency"), phase=value("Phase"))
+    if interval > 0
+        return signal_block!(builder, name, "discrete_state_space", [wave]; D=[[1.0]],
+            sample_time=interval, record_current_sample=true)
+    end
+    return wave
 end
 
 function pulse_block!(builder, block, name, inputs, value)

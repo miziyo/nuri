@@ -23,6 +23,7 @@ end
 # `>`는 신호 출력 하나, `>*`는 남은 출력 모두, `>F`는 습공기 측정 묶음 (출력 9개)이다.
 # 부품에 없는 포트 이름은 건너뛴다. 여기 없는 부품은 `default_layout`을 쓴다.
 const PORT_LAYOUTS = Dict(
+    "strain_gauge" => "< + −",
     "variable_resistor" => "< + −", "variable_area_hydraulic_orifice" => "< A B", "hydraulic_pressure_source" => "P < T",
     "rotational_electromechanical_converter" => "+ R − C", "translational_electromechanical_converter" => "+ R − C",
     "reluctance_force_actuator" => "N R S C", "translational_hydro_mechanical_converter" => "C A R",
@@ -60,6 +61,11 @@ end
 Simscape 포트 `count`개의 역할을 차례로 준다: `(:node, i)`는 Nuri의 i번째 마디, `(:input, i)`와 `(:output, 범위)`는 신호다.
 """
 function port_roles(type, shape, count, block, params)
+    # Simscape의 양극 스텝 모터는 오른쪽에 회전자 R 다음 고정자 C가 나온다.
+    # Nuri 부품 내부의 마지막 두 포트는 C, R 순이다.
+    if type == "stepper_motor" && count == 6 && length(shape.ports) == 6
+        return [(:node, index) for index in (1, 2, 3, 4, 6, 5)]
+    end
     if type == "flow_rate_sensor_ma"
         return flow_sensor_ma_roles(block)
     end
@@ -171,6 +177,8 @@ function humidity_parameter(parameters, prefix, suffix)
     return prefix * "RH" * suffix
 end
 
+const STEPPER_PARAMETERS = Dict("R" => "Ra", "L" => "La", "step_angle" => "Step", "w0" => "speed0")
+
 const PARAMETER_ALIASES = Dict("environment_spec" => "pressure_spec", "p0" => "p_I", "T0" => "T_I", "p_init" => "p_I",
     "T_init" => "T_I", "p_I" => "p_init", "T_I" => "T_init", "breakaway_coefficient" => "brkwy_coef",
     "coulomb_coefficient" => "Col_coef", "viscous_coefficient" => "visc_coef", "normal_force" => "N_constant",
@@ -273,6 +281,15 @@ function component_parameters(netlist, block, type, warnings)
             source = humidity_parameter(block.parameters, name == "humidity" ? "reservoir_" : "", name == "humidity" ? "" : "_init")
         else
             source = parameter_source(block.parameters, name)
+            if !haskey(block.parameters, name)
+                if type == "positive_supply_rail" && name == "V"
+                    source = "v0"
+                elseif type == "stepper_motor"
+                    source = get(STEPPER_PARAMETERS, name, name)
+                elseif type == "strain_gauge" && name == "gauge_factor"
+                    source = "K"
+                end
+            end
         end
         if !haskey(block.parameters, source)
             continue
