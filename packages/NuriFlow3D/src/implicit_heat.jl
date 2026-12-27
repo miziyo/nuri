@@ -26,7 +26,7 @@ function HeatSweep(mesh::HeatMesh)
 end
 
 # 한 단계 동안 온도의 변화 (K). 칸의 열용량이 0인 (다른 칸에 합친) 칸은 0이다.
-function heat_changes!(sweep::HeatSweep, heat::BuoyantHeat, problem::HeatProblem, dt::Real)
+function heat_changes!(sweep::HeatSweep, heat::BuoyantHeat, problem::HeatProblem, dt::Real; steady::Bool=false)
     mesh, couplings, diagonal = problem.mesh, sweep.couplings, sweep.diagonal
     residual = heat_residual!(heat.residual, problem, heat.temperature, heat.gradients)
     for cell in eachindex(diagonal)
@@ -35,6 +35,8 @@ function heat_changes!(sweep::HeatSweep, heat::BuoyantHeat, problem::HeatProblem
     fill!(couplings, 0.0)
     fill!(diagonal, 0.0)
     add_radiation_damping!(diagonal, heat, heat.radiation)
+    correct_mean = steady && isempty(mesh.port_faces) && all(isone, heat.time_shares)
+    radiation_slope = correct_mean ? sum(diagonal) : 0.0
     @. diagonal += heat.heat_capacity * heat.volumes / (dt * heat.time_shares)
     for (face, (lower_slot, upper_slot)) in zip(mesh.faces, sweep.slots)
         if lower_slot > 0
@@ -53,7 +55,40 @@ function heat_changes!(sweep::HeatSweep, heat::BuoyantHeat, problem::HeatProblem
     for patch in mesh.patches
         diagonal[mesh.owners[patch.cell]] += wall_conductance(problem, patch)
     end
-    return solve_heat_changes!(sweep, mesh.owners)
+    change = solve_heat_changes!(sweep, mesh.owners)
+    if correct_mean
+        correct_mean_mode!(sweep, heat, problem, dt, radiation_slope)
+    end
+    return change
+end
+
+# 닫힌 영역의 정상식 A에서 상수 방향의 잔차를 푼다. (1ᵀ A 1) δ = 1ᵀ (힘 − A Δ).
+# 내부 면은 상수장의 차이가 0이다. 벽에서 온도를 정하지 않으면 평균을 따로 풀지 않는다.
+function correct_mean_mode!(sweep, heat, problem, dt, radiation_slope)
+    mesh, change = problem.mesh, sweep.change
+    wall_slope = sum(patch -> wall_conductance(problem, patch), mesh.patches; init=0.0)
+    if wall_slope <= 0
+        return
+    end
+    net = 0.0
+    for cell in eachindex(change)
+        if mesh.owners[cell] == cell
+            # 정상식에는 가상 시간 전진을 위한 열용량 항이 없다.
+            slope = sweep.diagonal[cell] - heat.heat_capacity * heat.volumes[cell] / dt
+            row = sweep.force[cell] - slope * change[cell]
+            for entry in sweep.start[cell]:(sweep.start[cell + 1] - 1)
+                row += sweep.couplings[entry] * change[sweep.neighbors[entry]]
+            end
+            net += row
+        end
+    end
+    correction = net / (wall_slope + radiation_slope)
+    for cell in eachindex(change)
+        if mesh.owners[cell] == cell
+            change[cell] += correction
+        end
+    end
+    return nothing
 end
 
 # 번호의 차례와 거꾸로를 번갈아 훑는다 (가우스-자이델).

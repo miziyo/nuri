@@ -75,8 +75,17 @@ function add_buoyant_heat!(simulation::InternalFlowSimulation, boundaries::Vecto
     numbers = heat_cells(simulation)[1]
     level_cells = heated_cells(simulation, numbers)
     volumes = zeros(length(mesh.centers))
-    for (cell, volume) in enumerate(open_volumes(simulation, numbers))
+    storage = closed_heat_mesh(simulation) ? physical_volumes(simulation, numbers) : open_volumes(simulation, numbers)
+    for (cell, volume) in enumerate(storage)
         volumes[mesh.owners[cell]] += volume
+    end
+    # 연장 포트와 벽 옆 세분 격자에서는 열린 면에 빠진 벽의 모멘트를 한 번만 더한다.
+    if !closed_heat_mesh(simulation)
+        for patch in mesh.patches
+            reach = dot3(sub3(patch.center, mesh.centers[patch.cell]), patch.normal)
+            volumes[mesh.owners[patch.cell]] += patch.area_m2 * reach / 3
+        end
+        volumes .= max.(volumes, 0.0)
     end
     time_shares = [is_refined(level) ? level.refined.time_share : 1.0 for (level, cells) in zip(flow_levels(simulation), level_cells) for _ in cells]
     port_places = [(face, d, -side) for opening in simulation.openings for (_, face, d, side) in opening_faces(opening)]
@@ -364,7 +373,9 @@ function advance_heat!(simulation::InternalFlowSimulation, heat::BuoyantHeat, dt
         last_one = march_heat(heat, problem, middle, middle, dt)
         @. heat.temperature = (start + last_one) / 2
     else
-        heat.temperature .+= heat_changes!(march.heat, heat, problem, dt)
+        # 정상 전진 중에도 물리 시간용 반복이 켜져 있거나 포트가 있으면 평균을 바꾸지 않는다.
+        closed_steady = simulation.turbulence.sweeps === nothing && isempty(simulation.openings)
+        heat.temperature .+= heat_changes!(march.heat, heat, problem, dt; steady=closed_steady)
     end
     fill_gradients!(heat.gradients, mesh, heat.temperature)
     heat.largest_rate = maximum(cell -> abs(heat.temperature[cell] - start[cell]) / heat.time_shares[cell], eachindex(start)) / dt

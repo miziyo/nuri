@@ -63,12 +63,8 @@ function add_radiation!(simulation::InternalFlowSimulation; absorption::Real, em
     for ((cell, d, _), port) in zip(heat.port_places, mesh.port_faces)
         push!(faces, RadiatingFace(mesh.owners[port.cell], simulation.cuts.aperture[cell, d] * grid.h^2, resistance(grid.h / 2, 1.0), -port.port))
     end
-    # 열린 면의 넓이로 잰 부피에는 벽 조각이 빠져 있다. 발산 정리로 벽 조각의 몫 (넓이 × 칸 중심에서 벽까지의 거리 / 3)을 더한다.
-    volumes = copy(heat.volumes)
-    for patch in mesh.patches
-        volumes[mesh.owners[patch.cell]] += patch.area_m2 * dot3(sub3(patch.center, mesh.centers[patch.cell]), patch.normal) / 3
-    end
-    volumes .= max.(volumes, 0.0)
+    # 열용량과 체적 복사원이 같은 제어 부피를 쓴다.
+    volumes = heat.volumes
     diagonal = absorption .* volumes
     for face in mesh.faces
         lower, upper = mesh.owners[face.lower], mesh.owners[face.upper]

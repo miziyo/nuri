@@ -21,18 +21,112 @@ function add_storage!(result, storage::HeatStorage, temperature)
     return result
 end
 
+# 닫힌 삼각형 표면이 격자 칸 안에서 둘러싼 부피. 좌표는 칸 크기로 나눈다.
+function slab_pieces(visit, polygon, axis, count)
+    low, high = extrema(point -> point[axis], polygon)
+    first_index = clamp(floor(Int, low) + 1, 1, count)
+    last_index = clamp(ceil(Int, high), first_index, count)
+    for index in first_index:last_index
+        part = NuriGrid3D.clip_polygon(polygon, [index - 1 - p[axis] for p in polygon])
+        part = NuriGrid3D.clip_polygon(part, [p[axis] - index for p in part])
+        if length(part) >= 3
+            visit(index, part)
+        end
+    end
+end
+
+function triangle_cells(visit, grid, triangle)
+    dims = grid.dims
+    slab_pieces(triangle, 1, dims[1]) do i, strip
+        slab_pieces(strip, 2, dims[2]) do j, column
+            slab_pieces(column, 3, dims[3]) do k, part
+                visit(i, j, k, part)
+            end
+        end
+    end
+end
+
+# 발산 정리에서 벡터장의 z 성분을 clamp(z - 칸 바닥, 0, 1)로 둔다.
+# 같은 기둥에서 조각 아래 칸에는 투영 넓이를, 걸친 칸에는 높이의 1차 모멘트를 더한다.
+function thermal_cell_fractions(grid, catalog)
+    dims = grid.dims
+    volume = zeros(dims)
+    projected = zeros(dims)
+    points = [(p .- grid.origin) ./ grid.h for p in catalog.vertices]
+    for (a, b, c) in catalog.triangles
+        triangle = [points[a], points[b], points[c]]
+        if cross3(sub3(points[b], points[a]), sub3(points[c], points[a]))[3] == 0
+            continue
+        end
+        triangle_cells(grid, triangle) do i, j, k, part
+            first_point = part[1]
+            for n in 3:length(part)
+                left, right = part[n - 1], part[n]
+                area = cross3(sub3(left, first_point), sub3(right, first_point))[3] / 2
+                projected[i, j, k] += area
+                volume[i, j, k] += area * ((first_point[3] + left[3] + right[3]) / 3 - (k - 1))
+            end
+        end
+    end
+    for j in 1:dims[2], i in 1:dims[1]
+        above = 0.0
+        for k in dims[3]:-1:1
+            volume[i, j, k] += above
+            above += projected[i, j, k]
+        end
+    end
+    return volume
+end
+
+# 계산할 칸이 없는 벽의 작은 조각은 벽 열유속과 같이 가장 가까운 유체 칸에 합친다.
+function physical_volumes(simulation, numbers)
+    grid = simulation.grid
+    fractions = thermal_cell_fractions(grid, simulation.region.wall_region.catalog)
+    volumes = zeros(maximum(numbers))
+    shift = CartesianIndex(1, 1, 1)
+    # 격자 좌표로 바꿀 때 생기는 끝자리 오차만 허용한다.
+    tolerance = 128 * eps(Float64) * maximum(grid.dims)
+    for index in CartesianIndices(fractions)
+        fraction = fractions[index]
+        if !isfinite(fraction) || fraction < -tolerance || fraction > 1 + tolerance
+            throw(ArgumentError("invalid fluid volume fraction $fraction at $index; check the closed surface"))
+        end
+        if fraction <= tolerance
+            continue
+        end
+        cell = index + shift
+        number = numbers[cell]
+        if number == 0
+            number = nearest_solved_cell(grid, cell_center(grid, cell)) do neighbor
+                fractions[neighbor - shift] > tolerance ? numbers[neighbor] : 0
+            end
+        end
+        if number == 0
+            throw(ArgumentError("no thermal cell near $cell; use a finer grid"))
+        end
+        volumes[number] += min(fraction, 1.0) * grid.h^3
+    end
+    return volumes
+end
+
+# 포트를 연장한 부력 풀이의 바깥 칸은 시간 전진에 필요하므로 닫힌 유체에서만 물리 부피를 바로 쓴다.
+closed_heat_mesh(simulation) = !is_refined(simulation) && isempty(simulation.region.ports) &&
+                               isempty(simulation.region.other_shapes) && simulation.region.wall_region !== nothing
+
 """
     heat_cell_volumes(simulation) -> Vector{Float64}
 
-온도를 푸는 칸마다 유체의 부피 (m³). 순서는 `HeatMesh`의 칸과 같다. 벽에 잘린 칸은 여섯 면의 열린 넓이를 평균해 부피 비율로 쓴다.
-이 어림값의 오차는 지름에 칸 8개일 때 3 %쯤이므로, 합이 형상의 부피와 같도록 잘린 칸의 값을 같은 비율로 고친다.
-풀이는 포트 바깥으로 관을 몇 칸 잇는다. 그 부분은 형상에 없으므로 세지 않는다.
+온도 칸의 유체 부피 V = ∫ 1 dV (m³). 균일 격자는 닫힌 삼각형 표면으로 적분하며 포트 연장부는 제외한다.
+옥트리와 혼합 형상에서는 기존의 열린 면 기반 근사를 쓴다. 벽 옆 세분 격자는 정상 온도만 지원한다.
 """
 function heat_cell_volumes(simulation::AbstractInternalFlow)
     if is_refined(simulation)
         throw(ArgumentError("a grid refined at the walls gives only the steady temperature"))
     end
     region = simulation.region
+    if simulation isa InternalFlowSimulation && isempty(region.other_shapes) && region.wall_region !== nothing
+        return physical_volumes(simulation, heat_cells(simulation)[1])
+    end
     _, centers, sizes, _ = heat_cells(simulation)
     volumes = [volume * share_inside_ports(region, center, h) for (volume, center, h) in zip(open_volumes(simulation), centers, sizes)]
     # 면 번호가 없는 도형이 섞이면 형상의 부피를 삼각형에서 구할 수 없다.

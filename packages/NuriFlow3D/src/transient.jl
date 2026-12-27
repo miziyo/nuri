@@ -164,11 +164,20 @@ end
 """
     oscillation_statistics(times, values; start_time=-Inf) -> NamedTuple
 
-`start_time` 뒤 신호의 최댓값, 최솟값, 평균과 주 진동수 (Hz).
+`start_time` 뒤 신호의 최댓값, 최솟값, 평균과 평균선 상향 교차로 추정한 진동수 (Hz).
 진동수는 평균을 위로 지나는 시각 (선형 보간) 사이의 평균 간격의 역수다:
 f = (n − 1) / (t_n − t_1). 지나는 점이 두 개보다 적으면 NaN이다.
+이 수치만으로 주기 운동을 판정할 수 없다. 교차가 한때에 몰렸는지는 `oscillation_diagnostics`로 확인한다.
 """
 function oscillation_statistics(times::AbstractVector, values::AbstractVector; start_time::Real=-Inf)
+    return oscillation_window(times, values, start_time).statistics
+end
+
+# 원래 통계와 시간 분포에 같은 표본과 보간점을 사용한다.
+function oscillation_window(times, values, start_time)
+    if axes(times) != axes(values)
+        throw(DimensionMismatch("표본 시각과 신호 값의 길이가 다릅니다"))
+    end
     selected = [n for n in eachindex(times) if times[n] >= start_time]
     if isempty(selected)
         throw(ArgumentError("no samples after start_time $(start_time)"))
@@ -189,5 +198,54 @@ function oscillation_statistics(times::AbstractVector, values::AbstractVector; s
     if length(crossings) >= 2
         frequency = (length(crossings) - 1) / (crossings[end] - crossings[1])
     end
-    return (maximum=maximum(window_values), minimum=minimum(window_values), mean=mean_value, frequency_hz=frequency)
+    statistics = (maximum=maximum(window_values), minimum=minimum(window_values), mean=mean_value, frequency_hz=frequency)
+    return (; statistics, crossings, window_times)
+end
+
+"""
+    oscillation_diagnostics(times, values; start_time=-Inf) -> NamedTuple
+
+실제 시각 t [s]를 따라 평균선을 위로 지난 시각 c₁ … cₙ의 분포를 구한다.
+`crossings`는 상향 교차 횟수 n, `coverage`는 (cₙ − c₁)/(t끝 − t시작)이다.
+`longest_gap_periods`는 양 끝을 포함한 최장 공백을 평균 주기 P = (cₙ − c₁)/(n − 1)로 나눈 값이다.
+`period_cv`는 연속한 교차 간격의 모집단 표준편차를 P로 나눈 값이다.
+
+교차가 두 번 미만이면 시간 비율은 0, 최장 공백의 주기 수는 NaN이다. 시각이 하나뿐이면 시간 비율도
+NaN이다. 온전한 주기가 두 개 미만이면 변동계수는 NaN이다. 신호의 크기나 물리적 원인은 판정하지 않는다.
+"""
+function oscillation_diagnostics(times::AbstractVector, values::AbstractVector; start_time::Real=-Inf)
+    if any(time -> !isfinite(time), times) || any(value -> !isfinite(value), values)
+        throw(ArgumentError("시각과 신호 값은 유한해야 합니다"))
+    end
+    if !all(i -> times[i] > times[i - 1], (firstindex(times) + 1):lastindex(times))
+        throw(ArgumentError("시각은 순서대로 증가해야 합니다"))
+    end
+    return crossing_diagnostics(oscillation_window(times, values, start_time))
+end
+
+function crossing_diagnostics(window)
+    crossings = window.crossings
+    count = length(crossings)
+    start_s = first(window.window_times)
+    stop_s = last(window.window_times)
+    if count < 2
+        coverage = stop_s > start_s ? 0.0 : NaN
+        return (; crossings=count, coverage, longest_gap_periods=NaN, period_cv=NaN)
+    end
+    span = last(crossings) - first(crossings)
+    if span <= 0 || stop_s <= start_s
+        return (; crossings=count, coverage=NaN, longest_gap_periods=NaN, period_cv=NaN)
+    end
+    period_s = span / (count - 1)
+    longest_gap_s = max(first(crossings) - start_s, stop_s - last(crossings))
+    squared = 0.0
+    for i in 2:count
+        gap_s = crossings[i] - crossings[i - 1]
+        longest_gap_s = max(longest_gap_s, gap_s)
+        squared += (gap_s / period_s - 1)^2
+    end
+    coverage = span / (stop_s - start_s)
+    longest_gap_periods = longest_gap_s / period_s
+    period_cv = count >= 3 ? sqrt(squared / (count - 1)) : NaN
+    return (; crossings=count, coverage, longest_gap_periods, period_cv)
 end

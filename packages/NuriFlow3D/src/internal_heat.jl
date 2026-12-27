@@ -350,7 +350,8 @@ end
 # 조건 하나가 받는 벽 조각. 면 번호의 차례로 놓인다 (`wall_pieces`).
 function boundary_pieces(simulation::AbstractInternalFlow, boundaries::Vector{HeatBoundary}, boundary::HeatBoundary, faces=boundary.faces)
     cuts = [(axis, corner[axis]) for other in boundaries if other.within !== nothing for corner in other.within for axis in 1:3]
-    return wall_pieces(simulation, faces; cuts, keep=point -> takes_point(boundary, boundaries, point))
+    # 층류는 칸별로 열유속을 적분한다. 난류는 벽 법칙과 같은 표본을 유지한다.
+    return wall_pieces(simulation, faces; cuts, clip_cells=closed_heat_mesh(simulation) && !solves_turbulence(simulation), keep=point -> takes_point(boundary, boundaries, point))
 end
 
 """

@@ -177,7 +177,10 @@ end
 - `[output]` (선택): `vtk` (마지막 장), `history` (비정상 기록 CSV: 몸이 있으면 힘, 없으면 `[[report.probes]]`의 속도).
 
 비정상 결과 보고값: 힘 계수 성분마다 `_max`, `_min`, `_mean` (`statistics_start` 뒤),
-양력 방향 (y) 진동수 `frequency_y_hz`와 `strouhal_y`. 몸이 움직이면 힘은 검사 체적 (몸이 지나는 영역을 감싼 상자)로 잰다.
+양력 방향 (y)의 진동수 `frequency_y_hz`와 `strouhal_y`. 상향 교차 횟수, 교차 구간의 시간 비율, 최장 공백의 주기 수,
+교차 간격의 변동계수는 `frequency_y_crossings`, `frequency_y_coverage`, `frequency_y_longest_gap_periods`,
+`frequency_y_period_cv`에 각각 기록한다. 이 네 값은 반올림 한계로 진동수를 표시하지 않은 경우에도 원신호의
+교차 분포를 나타낸다. 몸이 움직이면 힘은 검사 체적 (몸이 지나는 영역을 감싼 상자)로 잰다.
 """
 function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
                     log::NuriCore.DecisionLog=NuriCore.DecisionLog(), monitor=nothing, initial_field=nothing)
@@ -680,7 +683,8 @@ function push_transient_report!(report, recorder, table::AbstractDict, dynamic, 
     scale = dynamic === nothing ? 1.0 : dynamic
     for d in 1:3
         values = [force[d] / scale for force in forces]
-        statistics = oscillation_statistics(times, values; start_time=window_start)
+        window = oscillation_window(times, values, window_start)
+        statistics = window.statistics
         name = dynamic === nothing ? "force_$(AXIS_NAMES[d])_N" : "force_coefficient_$(AXIS_NAMES[d])"
         push!(report, "$(name)_max" => statistics.maximum)
         push!(report, "$(name)_min" => statistics.minimum)
@@ -691,6 +695,11 @@ function push_transient_report!(report, recorder, table::AbstractDict, dynamic, 
             span = statistics.maximum - statistics.minimum
             frequency = peak == 0 || span / peak <= 16 * eps(Float64) ? NaN : statistics.frequency_hz
             push!(report, "frequency_y_hz" => frequency)
+            diagnostics = crossing_diagnostics(window)
+            push!(report, "frequency_y_crossings" => Float64(diagnostics.crossings))
+            push!(report, "frequency_y_coverage" => diagnostics.coverage)
+            push!(report, "frequency_y_longest_gap_periods" => diagnostics.longest_gap_periods)
+            push!(report, "frequency_y_period_cv" => diagnostics.period_cv)
             if haskey(table, "reference_length") && haskey(table, "reference_velocity")
                 strouhal = frequency * Float64(table["reference_length"]) / Float64(table["reference_velocity"])
                 push!(report, "strouhal_y" => strouhal)

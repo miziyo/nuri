@@ -5,6 +5,8 @@ using NuriGeometry
 using NuriFlow3D
 import NuriGrid3D
 
+include("oscillation_tests.jl")
+
 @testset "NuriFlow3D" begin
     @testset "BDIM 커널" begin
         @test smoothing_kernel_zero(-1.0) == 0.0
@@ -294,6 +296,10 @@ import NuriGrid3D
         report = Dict(result.report)
         @test haskey(report, "force_coefficient_x_max")
         @test haskey(report, "strouhal_y")
+        @test haskey(report, "frequency_y_crossings")
+        @test haskey(report, "frequency_y_coverage")
+        @test haskey(report, "frequency_y_longest_gap_periods")
+        @test haskey(report, "frequency_y_period_cv")
         @test report["force_coefficient_x_max"] > 0
         @test length(result.history.times) == result.run_status.steps
         lines = readlines(joinpath(directory, "history.csv"))
@@ -526,6 +532,8 @@ include("shear_stress_tests.jl")
 include("rotating_zone_tests.jl")
 include("internal_octree_tests.jl")
 include("internal_heat_tests.jl")
+include("heat_volume_tests.jl")
+include("mean_heat_tests.jl")
 include("internal_buoyancy_tests.jl")
 include("internal_radiation_tests.jl")
 include("internal_porosity_tests.jl")

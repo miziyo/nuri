@@ -47,7 +47,7 @@ end
 
 # 벽 면의 삼각형을 칸보다 작게 나누고, 같은 칸에 있고 방향이 비슷한 조각을 하나로 모은다: (넓이 × 중심, 넓이 벡터, 넓이)의 목록.
 # `cuts`의 (축, 좌표) 평면에서 삼각형을 먼저 자르고, 중심이 `keep`에 맞는 것만 모은다.
-function wall_pieces(simulation::AbstractInternalFlow, numbers; cuts=(), keep=Returns(true))
+function wall_pieces(simulation::AbstractInternalFlow, numbers; cuts=(), keep=Returns(true), clip_cells=false)
     catalog = simulation.region.wall_region.catalog
     chosen = Set(numbers)
     h = smallest_cell_size(simulation)
@@ -60,7 +60,18 @@ function wall_pieces(simulation::AbstractInternalFlow, numbers; cuts=(), keep=Re
             end
             for part in parts
                 if keep(triangle_center(part))
-                    gather_triangle!(point -> local_cell_size(simulation, point), groups, part, face, h)
+                    if clip_cells
+                        grid = simulation.grid
+                        triangle_cells(grid, [(p .- grid.origin) ./ h for p in part]) do i, j, k, polygon
+                            points = [grid.origin .+ h .* p for p in polygon]
+                            for n in 3:length(points)
+                                piece = (points[1], points[n - 1], points[n])
+                                collect_wall_area!(Returns(h), groups, piece, face, h, (i, j, k))
+                            end
+                        end
+                    else
+                        gather_triangle!(point -> local_cell_size(simulation, point), groups, part, face, h)
+                    end
                 end
             end
         end
@@ -111,6 +122,10 @@ function gather_triangle!(size_at, groups, triangle, face::Integer, h::Real)
         gather_triangle!(size_at, groups, (middle, b, c), face, h)
         return groups
     end
+    return collect_wall_area!(size_at, groups, triangle, face, h, nothing)
+end
+
+function collect_wall_area!(size_at, groups, triangle, face, h, cell)
     vector = scale3(cross3(sub3(triangle[2], triangle[1]), sub3(triangle[3], triangle[1])), 0.5)
     area = norm3(vector)
     if area == 0
@@ -118,7 +133,8 @@ function gather_triangle!(size_at, groups, triangle, face::Integer, h::Real)
     end
     center = triangle_center(triangle)
     local_h = size_at(center)
-    key = (Int(face), round(Int, log2(local_h / h)), ntuple(d -> floor(Int, center[d] / local_h), 3)..., ntuple(d -> round(Int, 2 * vector[d] / area), 3)...)
+    indices = isnothing(cell) ? ntuple(d -> floor(Int, center[d] / local_h), 3) : cell
+    key = (Int(face), round(Int, log2(local_h / h)), indices..., ntuple(d -> round(Int, 2 * vector[d] / area), 3)...)
     moment, total, total_area = get(groups, key, ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0), 0.0))
     groups[key] = (add3(moment, scale3(center, area)), add3(total, vector), total_area + area)
     return groups
