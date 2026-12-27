@@ -4,8 +4,8 @@
     Sign()
 
 SI 단위의 입력에서 무차원 y = sign(u₁)을 얻는다. 시작 모드는 −1, 0, 1 중
-입력의 부호이며 적분 걸음 안에서 y는 고정된다. g = u₁의 양방향 교차에서
-모드의 부호를 뒤집는다.
+입력의 부호다. 입력이 0에서 출발하면 부호를 직접 읽는다. 양수나 음수로 정한
+모드는 g = u₁의 양방향 교차에서 뒤집고 적분 걸음 안에서는 유지한다.
 """
 struct Sign <: Block end
 
@@ -23,7 +23,8 @@ function outputs!(y, ::Sign, x, u, t)
 end
 
 function simulation_output!(y, ::Sign, x, u, t, mode, workspace)
-    y[1] = mode.region
+    # 0에서 출발한 연속 입력은 첫 번째 교차가 오기 전에도 부호가 생긴다.
+    y[1] = mode.region == 0 ? sign(u[1]) : mode.region
     return nothing
 end
 
@@ -241,6 +242,18 @@ end
 
 function refresh_mode!(mode, block::BoundedSignal, x, u, t)
     if !within_bounded_region(block, mode.region, u[1])
+        mode.region = bounded_region(block, u[1])
+    end
+    return nothing
+end
+
+function start_mode!(mode, block::Saturation, x, u, t, x_probe, u_probe, t_probe)
+    # 처음 값이 경계에 놓였으면 바로 다음에 들어가는 구간으로 시작한다.
+    if u[1] == block.lower && u_probe[1] < block.lower
+        mode.region = -1
+    elseif u[1] == block.upper && u_probe[1] > block.upper
+        mode.region = 1
+    else
         mode.region = bounded_region(block, u[1])
     end
     return nothing

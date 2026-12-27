@@ -183,3 +183,7 @@
 ## 2026-12-28 08:07 KST
 
 [모터와 수액기 변환](../reports/motor-and-tank-ports.md). 직전 `63170fc3`에서 변환기만 수정했다. 변환 시험 1,460개, 제품 변환 대조 509개가 통과했다. PMSMParameterization과 UnipolarStepper가 새로 통과했다. UnipolarStepperAveraged는 ENA가 바뀌는 16시점에서 4열이 다르다. AirLiquefaction은 포트 수정 뒤 초기 뉴턴 반복에서 멈춘다. FourPhaseOEWPMSMControl은 새로 변환되나 특이 행렬이 남는다. 합성 모터 3회로의 9열 중 3열은 첫 시점 차이를 더 확인해야 한다. 전환 시점과 첫 표본을 빼지 않는다.
+
+## 2026-12-28 08:45 KST
+
+[삼각 함수의 부호와 단극 모터](../reports/phase-recording.md). 직전 `c9003d15` 뒤의 신호 변경으로 NuriSystem 95,345개가 통과했다. 변환한 87개 중 영향을 받을 수 있는 15개와 대조 1개를 다시 실행했다. UnipolarStepperAveraged의 14/14열이 전환 시점을 포함해 일치했다. 12개는 종전 통과 열 수를 유지했다. AirLiquefaction, WaterHammer, ThyristorDynamicBehavior의 초기 실패는 남아 있다. 앞 보고서의 PMSM 12열은 부분 수정 시점 값이었다. 비교표의 직전 상태를 실제 기록인 계산 중단으로 바로잡았다.

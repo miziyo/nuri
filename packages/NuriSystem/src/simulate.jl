@@ -203,11 +203,55 @@ end
 # 사건 처리 직전의 걸음 끝과 출력 시각이 겹칠 때만 검사한다.
 record_boundary_modes!(changes, block, mode, rhs, state, i, t) = changes
 
+# 삼각 함수가 0을 지나는 표본은 사건 전후가 한두 칸 차이다. 입력의 실제 부호와
+# 사건 모드가 다른 경우에만 출력용 상태를 저장한다. 각도 단위는 rad이다.
+function recorded_phase_sign(rhs, index)
+    source, port = only(rhs.input_sources[index])
+    source_block = rhs.system.blocks[source]
+    if !isa(source_block, MathFunction) || source_block.choice ∉ (:sin, :cos)
+        return nothing
+    end
+    value = rhs.y[source][port]
+    if !isfinite(value) || iszero(value)
+        return nothing
+    end
+    origin, channel = only(rhs.input_sources[source])
+    phase_rad = rhs.y[origin][channel]
+    if !isfinite(phase_rad) || abs(value) > min(8eps(phase_rad), sqrt(eps(Float64)))
+        return nothing
+    end
+    return Int(sign(value))
+end
+
+# 부호에 상하한을 씌운 펄스도 기록 시각에 같은 값을 써야 한다.
+function phase_sign_changes(previous, rhs, index, mode)
+    next = recorded_phase_sign(rhs, index)
+    if isnothing(next) || next == mode.region
+        return previous
+    end
+    if isnothing(previous)
+        previous = Tuple{SignalMode{Int}, Int, Int}[]
+    end
+    push!(previous, (mode, mode.region, next))
+    for i in eachindex(rhs.system.blocks)
+        block = rhs.system.blocks[i]
+        if !isa(block, Saturation) || !block.zero_crossing || first(only(rhs.input_sources[i])) != index
+            continue
+        end
+        limit = rhs.internal_states[i]
+        if !within_bounded_region(block, limit.region, next)
+            push!(previous, (limit, limit.region, bounded_region(block, next)))
+        end
+    end
+    return previous
+end
+
 # 표본 시각과 출력 기록이 겹치면 표본 유지 블록은 새 값을 기록할 수 있다.
 # 사건 함수는 변경 전 값을 써야 하므로 기록이 끝나면 임시 출력만 되돌린다.
 function record_dense_sample!(recorded, rhs, state, t, record_index, boundary=false)
     previous = nothing
     changed_modes = nothing
+    phase_modes = nothing
     for internal_state in rhs.internal_states
         save_recording_state!(internal_state)
     end
@@ -215,6 +259,9 @@ function record_dense_sample!(recorded, rhs, state, t, record_index, boundary=fa
         evaluate_all_outputs!(rhs, state, t)
         for i in eachindex(rhs.internal_states)
             mode = rhs.internal_states[i]
+            if isa(mode, SignalMode{Int}) && isa(rhs.system.blocks[i], Sign)
+                phase_modes = phase_sign_changes(phase_modes, rhs, i, mode)
+            end
             if !isa(mode, DiscreteStateSpaceMode)
                 if boundary
                     block = rhs.system.blocks[i]
@@ -238,13 +285,23 @@ function record_dense_sample!(recorded, rhs, state, t, record_index, boundary=fa
             push!(previous, (mode, mode.held))
             mode.held = block.D * rhs.u[i]
         end
-        if !isnothing(previous) || !isnothing(changed_modes)
+        if !isnothing(phase_modes)
+            for (mode, _, temporary) in phase_modes
+                mode.region = temporary
+            end
+        end
+        if !isnothing(previous) || !isnothing(changed_modes) || !isnothing(phase_modes)
             evaluate_all_outputs!(rhs, state, t)
         end
         for i in eachindex(rhs.system.blocks)
             recorded[rhs.system.names[i]][:, record_index] = rhs.y[i]
         end
     finally
+        if !isnothing(phase_modes)
+            for (mode, region, _) in phase_modes
+                mode.region = region
+            end
+        end
         if !isnothing(changed_modes)
             for (modes, index, value) in changed_modes
                 modes[index] = value
