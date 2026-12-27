@@ -1,5 +1,21 @@
 # 도는 영역 (MRF): 통째로 도는 통에서는 유체도 강체처럼 돈다. 벽이 유체를 밀고, 원심력을 압력이 버틴다.
 
+@testset "벽 마찰량의 면 평균과 아래쪽 경계" begin
+    for direction in 1:3
+        field = zeros(4, 4, 4)
+        inside = CartesianIndex(2, 2, 2)
+        edge = inside - NuriFlow3D.unit_offset(direction)
+        @test NuriFlow3D.wall_face_mean(field, edge, direction) == 0.0
+        field[edge] = 2.0
+        @test NuriFlow3D.wall_face_mean(field, edge, direction) == 2.0
+        @test NuriFlow3D.wall_face_mean(field, inside, direction) == 2.0
+        field[inside] = 6.0
+        @test NuriFlow3D.wall_face_mean(field, inside, direction) == 4.0
+        field[edge] = 0.0
+        @test NuriFlow3D.wall_face_mean(field, inside, direction) == 6.0
+    end
+end
+
 @testset "도는 영역" begin
     side = 0.1
     spin = 20.0

@@ -619,15 +619,27 @@ end
     return 1 / (REALIZABLE_A0 + sqrt(6.0) * cos(angle) * rate * time_scale)
 end
 
+# 벽 마찰량은 값이 있는 칸끼리 평균한다. 아래쪽 바깥 칸의 면에는 저장된 칸이 하나뿐이다.
+# 첫 번째 바깥 칸에서 한 번 더 내려가면 배열 밖이므로 두 번째 값을 읽기 전에 구분한다.
+@inline function wall_face_mean(field, cell::CartesianIndex{3}, direction::Integer)
+    first_value = field[cell]
+    if cell[direction] == firstindex(field, direction)
+        return first_value
+    end
+    second_value = field[cell - unit_offset(direction)]
+    if first_value == 0
+        return second_value
+    elseif second_value == 0
+        return first_value
+    end
+    return (first_value + second_value) / 2
+end
+
 function update_face_viscosity!(simulation, model::TurbulenceModel)
     grid, cuts, nu = simulation.grid, simulation.cuts, simulation.nu
     h = grid.h
     lowest_speed = 1e-6 * simulation.reference_velocity
     # 벽에 가까운 면의 거리와 마찰 속도 (두 칸의 평균)
-    face_mean(field, cell, d) = @inbounds begin
-        first_value, second_value = field[cell], field[cell - unit_offset(d)]
-        first_value == 0 ? second_value : (second_value == 0 ? first_value : (first_value + second_value) / 2)
-    end
     face_gap(cell, d) = @inbounds begin
         distance = cuts.distance[cell, d]
         distance > 0 ? distance : cuts.aperture[cell, d] * h / 4
@@ -638,7 +650,7 @@ function update_face_viscosity!(simulation, model::TurbulenceModel)
         first_gap, second_gap = face_gap(cell, d), face_gap(other, d)
         nearest = min(first_gap, second_gap)
         if 0 < nearest < WALL_LAYER_CELLS * h
-            speed = (face_mean(model.friction_velocity, cell, d) + face_mean(model.friction_velocity, other, d)) / 2
+            speed = (wall_face_mean(model.friction_velocity, cell, d) + wall_face_mean(model.friction_velocity, other, d)) / 2
             if speed > lowest_speed
                 return layer_viscosity(speed, first_gap, second_gap, cuts.distance[other, d] - cuts.distance[cell, d], nu, h)
             end
@@ -657,12 +669,17 @@ function update_face_viscosity!(simulation, model::TurbulenceModel)
                 continue
             end
             for e in 1:3
-                model.side_viscosity[cell, d, e] = model.side_area[cell, d, e] * between(cell, d, e)
+                area = model.side_area[cell, d, e]
+                if area == 0
+                    model.side_viscosity[cell, d, e] = 0.0
+                else
+                    model.side_viscosity[cell, d, e] = area * between(cell, d, e)
+                end
             end
             gap = face_gap(cell, d)
             if 0 < gap < FRICTION_VELOCITY_CELLS * h
-                speed = face_mean(model.friction_velocity, cell, d)
-                model.wall_viscosity[cell, d] = speed > lowest_speed ? stress_viscosity(speed, face_mean(model.wall_stress, cell, d), gap, face_speed(simulation, cell, d), nu) : nu
+                speed = wall_face_mean(model.friction_velocity, cell, d)
+                model.wall_viscosity[cell, d] = speed > lowest_speed ? stress_viscosity(speed, wall_face_mean(model.wall_stress, cell, d), gap, face_speed(simulation, cell, d), nu) : nu
             end
         end
     end
