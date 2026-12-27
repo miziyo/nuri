@@ -110,3 +110,28 @@ foreach ($browser in "firefox","chromium") {
 ```
 
 각 브라우저에서 가로 320, 390, 640, 767, 820, 821, 1010, 1366, 1440 픽셀을 검사한다. 각각 두 너비에서 입력과 이력을 바이트 단위로, 최고 시각의 표본 전체를 숫자로 대조한다. 대조용 원본 화면은 수정하지 않는다.
+
+## 배치표 편집과 계산
+
+저장소 루트에서 다음을 실행한다. 레이아웃 시험에는 새 폴더를 지정한다. 편집기 자체는 외부 패키지를 쓰지 않는다. 화면 시험은 앞 절과 같은 Playwright, Firefox, Chromium이 필요하다. 회로명만 읽은 5셀, 배치표가 있는 5셀, 배치가 포함된 4셀, 무부하 1셀을 확인한다.
+
+```powershell
+& $julia --startup-file=no "$p/test_layout.jl" layout-check
+foreach ($browser in "firefox","chromium") {
+    foreach ($sample in "raw","given","four","flat") {
+        node "$p/check_layout.cjs" "layout-check/$sample.html" "layout-check/$sample-$browser-" $sample $browser
+    }
+}
+& $julia --startup-file=no "$p/check_edited.jl" layout-check
+& $julia --startup-file=no "$p/check_budget.jl" layout-check/raw-firefox-roundtrip.toml energy-check
+```
+
+각 예제에서 화면 너비 320, 390, 750, 800, 930, 1024, 1320, 1550 픽셀을 확인한다. 5셀에서는 C01과 셀-05를 맞바꾸고 셀 폭을 26 mm, 냉각 유체를 20 °C로 바꾼다. 브라우저 두 종류에서 받은 표가 바이트 단위로 같아야 한다. `check_edited.jl`이 원본을 다시 풀고 표준 3D 입력에서 두 중심과 냉각 조건을 검사한다.
+
+`check_budget.jl`은 같은 회로의 모든 적분 단계를 기록하여 입력과 방열의 사다리꼴 적분, 후진 오일러와 BDF2가 사용한 이산 열량을 따로 대조한다. 배포 화면의 CSV는 선택한 시각만 저장하므로 두 열량 차이가 같을 필요는 없다.
+
+```powershell
+foreach ($mm in 4,3,2) {
+    & $julia --startup-file=no "$p/run_transient.jl" "$p/drive5.toml" "grid-$mm" ($mm / 1000) 8 layout-check/raw-firefox-roundtrip.toml
+}
+```

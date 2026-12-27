@@ -125,3 +125,32 @@ result.history.hottest.maximum_K - 273.15
 ```
 
 [검증 기록과 한계](../../docs/reports/320a-module-view.md)에 시험 조건과 수치를 적었다. 화면 전용 표본이 실제 열전도 풀이를 대신하지 않는다.
+
+## 6. 내 회로에서 셀 배치를 바꾸려면
+
+1절의 실행 환경에서 명령을 쓴다. 1D 파일의 전지 이름으로 시작한다. 별도 CAD 작업은 필요 없다. 현재 대상은 같은 크기의 직육면체 셀을 한 층으로 올린 평판 냉각 모듈이다.
+
+```powershell
+& $julia --startup-file=no "$p/launch_module.jl" edit battery-runs "$p/drive5.toml"
+```
+
+1. 새로 만든 `battery-runs/run-001/layout.html`을 연다. 예시값 표시가 있으면 셀 크기, 냉각판 두께, 열전도율, 밀도, 비열, 냉각 조건을 확인하고 바꾼다. 여러 회로망을 발견하면 대상 회로망을 선택한다.
+2. 입체도나 평면도에서 셀을 누른다. 열과 행은 1부터다. 빈자리로 보내거나 두 셀의 자리를 맞바꿀 수 있다. **이동 취소**로 직전 배치를 복원한다. 자동 열 수는 셀 수의 제곱근을 올린 값이다. 직접 정한 열 수는 **줄 맞추기**를 눌러 적용한다.
+3. **배치표 저장**으로 `drive5.layout.toml`을 내려받는다. 1D 회로와 배치표를 함께 넘긴다. 아래에서는 받은 배치표를 현재 폴더에 두었다.
+
+```powershell
+& $julia --startup-file=no "$p/launch_module.jl" run battery-runs "$p/drive5.toml" drive5.layout.toml
+```
+
+새 폴더의 `view.html`에서 시각과 공간에 따른 온도를 본다. 두 입력 파일의 순서는 상관없다. 원본과 이름이 같은 `.layout.toml`이 원본 옆에 있으면 원본만 지정해도 된다. 우선순위는 명령에 지정한 표, 원본 옆의 표, 1D 파일의 설정 순이다. 동봉한 drive5를 배치 없이 실행할 때는 layout5를 쓴다. 다른 회로의 치수와 물성이 없을 때는 편집 화면을 연다. 배치표의 열량과 전류는 편집하지 않는다. 매번 1D 회로를 풀어 구한다.
+
+화면에는 길이 mm와 온도 °C를 표시한다. 표에는 m와 K를 기록한다. 자동 목표 격자 간격은 4 mm와 가장 얇은 부품 두께 중 작은 값이다. 더 작은 간격으로 확인하려면 5절의 명령이나 아래 API를 쓴다.
+
+```julia
+include("prototypes/battery_thermal/launch_module.jl")
+using .ModuleLauncher
+circuit = "prototypes/battery_thermal/drive5.toml"
+path = launch_module([circuit, "drive5.layout.toml"], "battery-runs"; spacing_m=0.002, substeps=8)
+```
+
+[검증 기록](../../docs/reports/320a-module-layout.md)에 배치 변경 후 좌표, 최고 온도, 시간 간격과 열수지 검사를 적었다. 3D 온도를 1D 물성에 다시 반영하는 연성은 남아 있다.

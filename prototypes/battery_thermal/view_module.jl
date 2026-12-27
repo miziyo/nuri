@@ -7,7 +7,9 @@ using TOML
 include("run_transient.jl")
 using .ModuleHistory
 
-export render_module_view, run_module_view
+include("edit_layout.jl")
+
+export render_module_view, run_module_view, prepare_layout
 
 # 화면에 원본 1D 회로와 개인 경로를 넣지 않는다. 파일은 표준 3D 입력과 계산 결과만 쓴다.
 function read_boxes(case)
@@ -184,9 +186,12 @@ end
 
 if abspath(PROGRAM_FILE) == @__FILE__
     using .BatteryView
-    if length(ARGS) == 2 && ARGS[1] == "--render"
+    if length(ARGS) in 3:4 && ARGS[1] == "--layout"
+        layout = length(ARGS) == 4 ? ARGS[4] : nothing
+        println("배치 편집 ", prepare_layout(ARGS[2], ARGS[3]; layout_file=layout))
+    elseif length(ARGS) == 2 && ARGS[1] == "--render"
         println("결과 화면 ", render_module_view(ARGS[2]))
-    elseif length(ARGS) in 2:5 && ARGS[1] != "--render"
+    elseif length(ARGS) in 2:5 && ARGS[1] ∉ ("--render", "--layout")
         spacing_m = length(ARGS) >= 3 ? parse(Float64, ARGS[3]) : 0.004
         substeps = length(ARGS) >= 4 ? parse(Int, ARGS[4]) : 1
         layout = length(ARGS) == 5 ? ARGS[5] : nothing
@@ -195,6 +200,6 @@ if abspath(PROGRAM_FILE) == @__FILE__
         println("최고 온도 ", hottest.maximum_K - 273.15, " °C, 시각 ", hottest.time_s, " s")
         println("결과 화면 ", result.path)
     else
-        error("view_module.jl 회로.toml 새결과폴더 [격자간격_m] [시간분할수] [열배치.toml] 또는 view_module.jl --render 결과폴더")
+        error("view_module.jl 회로.toml 새결과폴더 [격자간격_m] [시간분할수] [열배치.toml] 또는 --render 결과폴더 또는 --layout 회로.toml 새화면.html [열배치.toml]")
     end
 end

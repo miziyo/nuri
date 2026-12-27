@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Nuri · 전지 배치 편집</title>
+<style>:root{color-scheme:light;--page:#f1f4f7;--panel:white;--elev:#f5f8fb;--ink:#1a2b41;--muted:#52647b;--edge:#d9e1e9;--accent:#006b61;--active:#e0f4ef;--warn:#804900;--warm:#fff4da;--bad:#a32036;--blue:#255ca9;--grid:#dce4ec;--outline:#0c4f82}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.52 "Segoe UI",Pretendard,"Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+body,button,input,select{font-variant-numeric:tabular-nums}button,input,select{font:inherit;color:inherit}
+button,select,input{background:var(--panel);border:1px solid var(--edge);border-radius:9px;min-height:41px;min-width:0;padding:8px 12px}
+input,select{width:100%}input[type=number]{padding-right:5px}input[type=checkbox]{width:17px;height:17px;min-height:0;accent-color:var(--accent);vertical-align:middle}
+input:disabled{background:var(--elev)}button{display:inline-flex;gap:7px;justify-content:center;align-items:center;font-weight:600;cursor:pointer;line-height:1.25}
+button:hover:enabled{border-color:var(--accent);color:var(--accent);background:var(--active)}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--outline);outline-offset:3px}input[aria-invalid=true]{border-color:var(--bad);box-shadow:inset 0 0 0 1px var(--bad)}
+button.primary{background:#007769;color:white;border-color:transparent;font-weight:700}button.primary:hover:enabled{color:#fff;background:#05574f}
+.icon{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;width:20px;height:20px;flex-shrink:0}
+header{background:var(--panel);border-bottom:1px solid var(--edge)}
+.bar,.line,.title,.row,.choices,.viewtabs,.move,.key{display:flex;align-items:center;gap:10px}.bar,.line,.row{justify-content:space-between;flex-wrap:wrap}
+.bar,main{margin:auto;width:min(1450px,100%);padding:16px clamp(16px,2.8vw,44px)}
+.title{font-weight:750;font-size:17px}.title strong{letter-spacing:-.6px;font-size:22px;color:var(--accent)}.title .icon{height:29px;width:29px;color:var(--accent)}
+.title span{border-left:1px solid var(--edge);margin-left:2px;padding-left:14px}
+main{padding-top:22px;padding-bottom:55px}h1,h2,h3,p{margin:0}h1{font-size:clamp(22px,2.1vw,30px);letter-spacing:-.6px}h2{font-size:17px;letter-spacing:-.25px}h3{font-size:14px}
+.small,small{font-size:13px;line-height:1.52;color:var(--muted)}
+.file{max-width:100%;color:var(--muted);font-size:14px;margin:3px 0 0}
+.tag{color:var(--accent);font-weight:650;border-radius:7px;padding:6px 11px;background:var(--active)}.tag.example,.notice{color:var(--warn);background:var(--warm)}
+.work{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(345px,1fr);gap:18px;align-items:start;margin-top:18px}
+.panel{background:var(--panel);border:1px solid var(--edge);border-radius:16px;min-width:0;overflow:hidden;box-shadow:0 3px 9px rgb(21 46 66/.025)}
+.preview{position:sticky;top:14px}
+.inset,.header,.segment,details{padding:16px 19px}.header,.segment:not(:last-child),details:not(:last-child){border-bottom:1px solid var(--edge)}
+.header{padding-block:13px}.viewtabs{gap:2px;background:var(--elev);border-radius:10px;padding:3px}
+.viewtabs button{background:none;border-color:transparent;min-height:35px;padding:6px 12px;color:var(--muted)}
+.viewtabs button[aria-pressed=true],.key[aria-pressed=true]{background:var(--active);color:var(--accent);border:1px solid var(--accent)}
+.area{position:relative;background-color:var(--elev);background-image:radial-gradient(var(--grid) .85px, transparent 1px);background-size:16px 16px}
+#shape{display:block;width:100%;height:clamp(253px,42vh,522px);overflow:visible}
+#shape g[data-cell]{cursor:pointer}#shape g[data-cell]:hover polygon,#shape g[data-cell]:focus-visible polygon{stroke:var(--outline);stroke-width:2px}
+#shape text{pointer-events:none;font-weight:700;paint-order:stroke;stroke-width:3;stroke-linejoin:round}
+#msg{position:absolute;top:8px;left:13px;right:13px;display:none;background:var(--panel);border:1px solid var(--bad);padding:10px;border-radius:10px;z-index:4}
+.invalid #msg{display:block}.invalid #shape{opacity:.3}.error,#msg{color:var(--bad);font-weight:650}
+.sizes{display:grid;grid-template-columns:1fr 1.7fr 1fr;padding:14px 10px;border-top:1px solid var(--edge);border-bottom:1px solid var(--edge)}
+.sizes div{padding-inline:12px}.sizes div+div{border-left:1px solid var(--edge)}.sizes b{display:block;margin-top:3px;font-size:16px}.sizes small{display:block}
+.choices{gap:8px;flex-wrap:wrap;padding:9px 4px 6px;margin-inline:-3px;overflow:auto;max-height:164px}
+.key{overflow-wrap:anywhere;justify-content:start;min-height:38px;padding:7px 10px;gap:6px;max-width:100%}
+.key i{font-size:12px;color:var(--muted);font-weight:500;font-style:normal}.key:before{content:"";height:11px;width:11px;border-radius:4px;background:#249b8b;flex-shrink:0}
+.key[aria-pressed=true]:before{background:#cd6700}.actions,.move{display:grid;gap:10px}.actions{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:11px}
+.move{margin-top:12px;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end}.move button{padding-inline:13px}
+#position{min-height:21px;margin-top:9px;font-size:13px;color:var(--accent)}
+label{display:block;font-weight:600;font-size:13px}label input,label select{font-size:15px;font-weight:500;margin-top:5px}
+label small{font-weight:500;font-size:12px;white-space:nowrap;margin-left:3px}
+.labeled{display:inline-flex;align-items:center;gap:6px}.labeled input{margin:0}.line .compact{width:88px}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px 14px;margin-top:12px}
+.fields label{align-content:end}.notice{padding:12px;border-radius:10px;margin-top:11px;font-size:13px}
+details summary{cursor:pointer;font-weight:700;font-size:15px}details[open] summary{margin-bottom:8px}
+.dl{width:100%;min-height:46px;font-size:15px}.about{margin-top:12px}
+#next{margin-top:14px;border-radius:12px;font-size:14px;color:var(--accent);padding:14px;background:var(--active)}
+.status{font-size:13px;min-height:19px;margin-top:8px}
+footer{margin:16px 2px 0;max-width:900px}
+[hidden]{display:none!important}
+@media(min-width:1350px){.work{grid-template-columns:minmax(0,1.7fr) minmax(405px,1fr)}}
+@media(max-width:900px){.work{grid-template-columns:1fr}.preview{position:static}#shape{height:clamp(255px,44vw,365px)}.fields{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:580px){.bar,main{padding:13px 11px}.bar{gap:11px}.title{gap:7px;font-size:15px}.title strong{font-size:19px}.title span{padding-left:9px}
+.bar .actions-top{width:100%;display:grid;grid-template-columns:1fr 1.35fr}.header,.inset,.segment,details{padding:14px 13px}.work{gap:13px;margin-top:12px}.fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.sizes div{padding-inline:6px}.sizes b{font-size:14px}.sizes{padding:12px 6px;grid-template-columns:1fr 1.3fr 1fr}.small,small,.sizes small{font-size:12px}#shape{height:248px}.viewtabs button{padding:6px 9px}.move{grid-template-columns:1fr 1fr}.move button{grid-column:1/-1}button{min-height:44px}.line{gap:8px}.title .icon{width:24px;height:24px}.row{gap:7px}}
+@media(max-height:810px){.preview{position:static}}
+@media(prefers-color-scheme:dark){:root{--page:#101923;--panel:#192636;--elev:#15212f;--ink:#eef5fb;--muted:#b2c5d8;--edge:#364b60;--accent:#71e2ca;--active:#143f40;--bad:#ffa8af;--blue:#a6caff;--warn:#ffe2ad;--warm:#483718;--grid:#294052;--outline:#98c8ff}button.primary{background:#00776b}}
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="pack" viewBox="0 0 24 24"><path d="M2 6.5h18v12H2zM22.5 10v5M5.5 10v5m4-5v5m4-5v5"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 2v12M7 9l5 5 5-5M3 15v5h18v-5"/></symbol>
+  <symbol id="undo" viewBox="0 0 24 24"><path d="M3 5v6h6M3 11a9 9 0 1 1 2 7"/></symbol>
+  <symbol id="swap" viewBox="0 0 24 24"><path d="M3 7h17l-4-4m5 14H4l4 4"/></symbol>
+  <symbol id="box" viewBox="0 0 24 24"><path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5m-9 5v10"/></symbol>
+  <symbol id="top" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></symbol>
+</svg>
+<header><div class="bar">
+  <div class="title"><svg class="icon" aria-hidden="true"><use href="#pack"/></svg><strong>Nuri</strong><span>전지 모듈</span></div>
+  <div class="line actions-top">
+    <button id="reset"><svg class="icon" aria-hidden="true"><use href="#undo"/></svg>처음으로</button>
+    <button class="primary" id="save"><svg class="icon" aria-hidden="true"><use href="#download"/></svg>배치표 저장</button>
+  </div>
+</div></header>
+<main>
+  <div class="line">
+    <div><h1>1D 전지를 3D로 배치하기</h1><p class="file"><span id="source"></span> · <span id="circuit"></span></p></div>
+    <span id="origin" class="tag">치수 확인 중</span>
+  </div>
+  <div class="work">
+  <section class="panel preview" aria-label="모듈 형상">
+    <div class="header line"><h2>배치 미리보기</h2><div class="viewtabs" role="group" aria-label="보는 방향">
+        <button id="iso" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#box"/></svg>입체</button>
+        <button id="topView" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#top"/></svg>평면</button>
+    </div></div>
+    <div class="area" id="area"><p id="msg" role="alert"></p>
+        <svg id="shape" viewBox="0 0 680 390" role="img" aria-labelledby="desc"><title id="desc">셀과 냉각판을 같은 축척으로 나타냅니다.</title></svg>
+    </div>
+    <div class="sizes">
+      <div><small>배치</small><b id="arrange"></b></div><div><small>냉각판 가로 × 세로</small><b id="plate"></b></div><div><small>전체 높이</small><b id="height"></b></div>
+    </div>
+    <div class="inset">
+      <div class="row"><h2 id="selected">셀 선택</h2><button id="back">이동 취소</button></div>
+      <p class="small">그림이나 목록에서 셀을 고르세요. 좌표는 첫 칸부터 열, 행 순서로 셉니다.</p>
+      <div id="choices" class="choices" role="group" aria-label="셀 목록"></div>
+      <div class="move">
+        <label>열 <small>가로</small><input id="col" type="number" min="1" step="1"></label>
+        <label>행 <small>세로</small><input id="row" type="number" min="1" step="1"></label>
+        <button id="relocate"><svg class="icon" aria-hidden="true"><use href="#swap"/></svg><span id="verb">이동</span></button>
+      </div>
+      <p id="position" role="status"></p>
+    </div>
+  </section>
+  <section class="panel" aria-label="입력값">
+    <div class="segment">
+       <label id="groupBox" hidden>회로망<select id="group"></select></label>
+       <div class="row"><h2>자동 배치</h2><label class="labeled"><input type="checkbox" id="auto">열 수 자동</label></div>
+       <div class="line about"><label for="cols">한 줄에 놓을 셀 수</label><input class="compact" id="cols" type="number" min="1" step="1"></div>
+       <p id="why" class="small about"></p>
+       <div class="actions"><button id="compact">줄 맞추기</button><button id="rotate">가로·세로 바꾸기</button></div>
+    </div>
+    <div class="segment"><h2>셀과 냉각판 치수</h2>
+       <div id="dims" class="fields"></div><p class="small about">같은 크기의 직육면체 셀을 냉각판 위에 놓습니다. 빈틈은 이웃한 셀 표면 사이의 거리입니다.</p>
+    </div>
+    <details open><summary>시작 온도와 냉각 조건</summary><div id="cool" class="fields"></div></details>
+    <details><summary>재료와 열전도율</summary><div id="materials" class="fields"></div></details>
+    <div class="segment">
+      <p id="grid" class="small"></p>
+      <p class="notice" id="exampleNote" hidden>1D 회로에 치수와 열 물성이 없어 예시값을 넣었습니다. 실제 전지를 분석할 때는 측정값이나 사양서로 바꾸세요.</p>
+      <p id="feedback" class="status" role="status"></p>
+      <button class="primary dl" id="downloadFile"><svg class="icon" aria-hidden="true"><use href="#download"/></svg>배치표 저장</button>
+      <div class="small about">브라우저가 .layout.toml 파일을 저장합니다. 이 파일과 원본 1D 회로를 함께 <b>Nuri-Battery.cmd</b>에 끌어 놓으면 온도를 계산합니다.</div>
+      <div id="next" role="status" hidden></div>
+    </div>
+  </section>
+  </div>
+  <footer class="small">이 화면은 배치 편집용입니다. 주황색은 선택한 셀입니다. 각 셀의 전류와 발열은 원본 회로에서 구합니다. 편집 내용은 저장한 배치표에만 남고 원본 회로는 바뀌지 않습니다.</footer>
+</main>
+<script>
+"use strict";
+const payload="__NURI_LAYOUT__";
+const get=id=>document.getElementById(id);
+function decode(data) {
+  return new TextDecoder("utf-8",{fatal:true}).decode(Uint8Array.from(atob(data),c=>c.charCodeAt(0)));
+}
+const sourceLines=decode(payload).trimEnd().split("\n");
+const stem=decode(sourceLines[0]);
+const sample=sourceLines[1]==="example";
+const original=sourceLines[2].split(",").map(Number);
+const groups=[];
+for (const line of sourceLines.slice(3)) {
+  const [id,x,y]=line.split(",");
+  if(id==="group") groups.push({name:decode(x),cells:[]});
+  else groups[groups.length-1].cells.push({id:decode(id),x:Number(x),y:Number(y)});
+}
+const units=[
+  ["width","가로","mm","dims"],["depth","세로","mm","dims"],["cellH","셀 높이","mm","dims"],
+  ["gapX","좌우 빈틈","mm","dims"],["gapY","앞뒤 빈틈","mm","dims"],["plateH","판 두께","mm","dims"],
+  ["cellK","셀 열전도율","W/(m·K)","materials"],["plateK","판 열전도율","W/(m·K)","materials"],
+  ["contact","접촉 열전달","W/(m²·K)","cool"],["film","판 하부 대류","W/(m²·K)","cool"],
+  ["rhoCell","셀 밀도","kg/m³","materials"],["cpCell","셀 비열","J/(kg·K)","materials"],
+  ["rhoPlate","판 밀도","kg/m³","materials"],["cpPlate","판 비열","J/(kg·K)","materials"],
+  ["initial","시작 온도","°C","cool"],["coolant","냉각 유체","°C","cool"]
+];
+function append(tag,where,props) {
+  const el=document.createElement(tag);
+  Object.assign(el,props);
+  get(where).append(el);
+  return el;
+}
+const clean=x=>Number(x.toPrecision(14));
+const print=x=>new Intl.NumberFormat("ko-KR",{maximumSignificantDigits:6}).format(x);
+const inputName=stem+".toml";
+const layoutName=stem+".layout.toml";
+get("source").textContent=inputName;
+get("origin").textContent=sample?"치수와 물성은 예시값":"입력에서 배치와 물성을 읽음";
+get("origin").classList.toggle("example",sample);
+get("exampleNote").hidden=!sample;
+groups.forEach((g,i)=>append("option","group",{value:String(i),textContent:g.name+" · "+g.cells.length+"셀"}));
+get("groupBox").hidden=groups.length<2;
+for(const i of [0,1,2,5,3,4,14,15,8,9,6,7,10,12,11,13]) {
+  const [key,label,unit,parent]=units[i];
+  const box=append("label",parent,{htmlFor:key,textContent:label});
+  const suffix=document.createElement("small");suffix.textContent=unit;box.append(suffix);
+  const el=document.createElement("input");
+  Object.assign(el,{type:"number",id:key,step:"any",inputMode:i<14?"decimal":"text",required:true});
+  if(i<14) el.min="0";
+  box.append(el);
+  el.addEventListener("input",refresh);
+}
+let current,cells,chosen=0,plan=false,historyMoves=[],pendingColumns=false;
+const cols=()=>Math.max(...cells.map(c=>c.x));
+const rows=()=>Math.max(...cells.map(c=>c.y));
+const coord=c=>c.x+"열 "+c.y+"행";
+const copy=items=>items.map(cell=>({...cell}));
+function saveMove(automatic=get("auto").checked){
+  historyMoves.push({cells:copy(cells),chosen,automatic,columns:Math.min(cols(),cells.length)});
+  if(historyMoves.length>80)historyMoves.shift();
+}
+function start(){
+  current=groups[+get("group").value];
+  cells=copy(current.cells);chosen=0;historyMoves=[];
+  get("circuit").textContent=current.name+" 회로망 · "+cells.length+"셀";
+  units.forEach(([id],i)=>{get(id).value=String(clean(original[i]))});
+  get("cols").max=cells.length;get("cols").value=Math.min(cols(),cells.length);
+  get("auto").checked=sample;
+  if(sample) get("cols").value=Math.ceil(Math.sqrt(cells.length));
+  setAutomatic();
+  updateCell();
+  refresh();
+}
+function setAutomatic(){
+  pendingColumns=false;
+  const auto=get("auto").checked;
+  get("cols").disabled=auto;
+  if(auto)get("cols").value=Math.ceil(Math.sqrt(cells.length));
+  get("why").textContent=auto?"셀 수의 제곱근을 올려 "+get("cols").value+"열로 정합니다. 줄 맞추기를 누르면 빈자리를 줄입니다.":"줄 맞추기를 누르면 현재 순서대로 왼쪽부터 새 줄을 채웁니다.";
+}
+function setStatus(note,bad=false){
+  get("feedback").textContent=note;
+  get("feedback").classList.toggle("error",bad);
+}
+function updateCell(){
+  const cell=cells[chosen];
+  get("selected").textContent=cell.id+" · "+coord(cell);
+  get("col").value=cell.x;get("row").value=cell.y;
+  get("choices").replaceChildren();
+  for(const [i,c] of cells.entries()){
+    const item=append("button","choices",{className:"key",title:c.id+" · "+coord(c),textContent:c.id});
+    const info=document.createElement("i");info.textContent=c.x+", "+c.y;item.append(info);
+    item.setAttribute("aria-pressed",String(chosen===i));
+    item.setAttribute("aria-label",item.title);
+    item.addEventListener("click",()=>select(i,true));
+  }
+  checkTarget();
+}
+function select(i,focus=false){
+  if(i===chosen)return;
+  const left=get("choices").scrollTop;
+  chosen=i;updateCell();refresh();
+  get("choices").scrollTop=left;
+  if(focus)get("choices").children[i].focus({preventScroll:true});
+}
+function checkTarget(){
+  const x=get("col").valueAsNumber,y=get("row").valueAsNumber;
+  const valid=Number.isSafeInteger(x)&&x>0&&Number.isSafeInteger(y)&&y>0;
+  const occupant=cells.findIndex(c=>c.x===x&&c.y===y);
+  const target=get("position");
+  get("verb").textContent=occupant>=0&&occupant!==chosen?"자리 바꾸기":"이동";
+  get("relocate").disabled=!valid||occupant===chosen;
+  target.textContent=!valid?"열과 행에 1 이상의 정수를 입력하세요.":occupant===chosen?"다른 좌표를 적으면 셀을 옮길 수 있습니다.":occupant<0?"빈자리로 옮깁니다.":"선택한 셀과 "+cells[occupant].id+"의 자리를 맞바꿉니다.";
+  target.style.color=valid?"":"var(--bad)";
+  return {x,y,occupant,valid};
+}
+function moved(text,forceCustom=true){
+  if(forceCustom){
+    get("auto").checked=false;get("cols").value=Math.min(cols(),cells.length);setAutomatic();
+  }
+  updateCell();refresh();get("position").textContent=text;
+}
+function arrange(automatic=get("auto").checked){
+  const count=get("cols").valueAsNumber;
+  if(!Number.isInteger(count)||count<1||count>cells.length){
+    get("why").textContent="1에서 "+cells.length+" 사이의 정수로 정하세요.";
+    get("cols").focus();return;
+  }
+  saveMove(automatic);
+  cells.forEach((c,i)=>{c.x=i%count+1;c.y=Math.floor(i/count)+1});
+  setAutomatic();moved(count+"열로 맞췄습니다.",false);
+}
+get("cols").addEventListener("input",()=>{
+  pendingColumns=true;
+  const valid=get("cols").value!==""&&get("cols").validity.valid;
+  get("why").textContent=valid?"줄 맞추기를 눌러 새 열 수를 적용하세요.":"1에서 "+cells.length+" 사이의 정수로 정하세요.";
+  refresh();
+});
+get("group").onchange=start;
+get("reset").onclick=()=>{start();setStatus("처음 불러온 값으로 되돌렸습니다.")};
+get("compact").onclick=()=>arrange();
+get("auto").onchange=()=>{setAutomatic();if(get("auto").checked)arrange(false);else refresh()};
+get("rotate").onclick=()=>{
+  saveMove();
+  cells.forEach(c=>{[c.x,c.y]=[c.y,c.x]});
+  moved("셀을 놓은 열과 행을 서로 바꿨습니다.");
+};
+get("col").oninput=get("row").oninput=checkTarget;
+get("relocate").onclick=()=>{
+   const {x,y,occupant,valid}=checkTarget();
+   if(!valid||occupant===chosen)return;
+   saveMove();
+   if(occupant>=0){cells[occupant].x=cells[chosen].x;cells[occupant].y=cells[chosen].y}
+   Object.assign(cells[chosen],{x,y});
+   moved(cells[chosen].id+"을 "+coord(cells[chosen])+"에 배치했습니다.");
+};
+get("back").onclick=()=>{
+  const step=historyMoves.pop();
+  if(!step)return;
+  cells=step.cells;chosen=step.chosen;
+  get("auto").checked=step.automatic;get("cols").value=step.columns;setAutomatic();
+  moved("직전의 배치를 복원했습니다.",false);
+};
+get("iso").onclick=()=>{plan=false;refresh()};
+get("topView").onclick=()=>{plan=true;refresh()};
+// 같은 길이를 같은 축척으로 그린다. 평면에서는 첫 행이 아래, 입체에서는 판의 뒤쪽 모서리에 있다.
+const namespace="http://www.w3.org/2000/svg";
+function element(tag,props,parent) {
+  const node=document.createElementNS(namespace,tag);
+  for(const [key,value] of Object.entries(props))node.setAttribute(key,String(value));
+  parent.append(node);
+  return node;
+}
+function geometry(values){
+  const [w,d,h,gx,gy,t]=values;
+  const px=w+gx,py=d+gy;
+  return {w,d,h,gx,gy,t,px,py,width:px*cols(),depth:py*rows(),total:h+t};
+}
+function draw(g){
+  const panel=get("shape");
+  panel.replaceChildren();
+  const title=element("title",{id:"desc"},panel);
+  title.textContent=(plan?"평면도":"입체도")+" · "+cells.length+"개 중 "+cells[chosen].id+" 선택";
+  const project=(x,y,z)=>plan?[x,-y]:[(x-y)*.866,(x+y)*.49-z*.872];
+  const corners=[];
+  for (const x of [0,g.width])for(const y of [0,g.depth])for(const z of [0,g.total])corners.push(project(x,y,z));
+  const limits=i=>[Math.min(...corners.map(p=>p[i])),Math.max(...corners.map(p=>p[i]))];
+  const [xmin,xmax]=limits(0),[ymin,ymax]=limits(1);
+  const scale=Math.min(590/(xmax-xmin),322/(ymax-ymin));
+  function point(x,y,z) {
+    const [u,v]=project(x,y,z);
+    return [340+scale*(u-(xmin+xmax)*.5),195+scale*(v-(ymin+ymax)*.5)];
+  }
+  const colors={plate:["#718ca7","#526b86","#a9bfd2","#536f88"],normal:["#298b81","#167165","#80d7bd","#115b58"],active:["#dd8224","#bb5f15","#ffca77","#813c04"]};
+  function box(parent,x,y,z,w,d,h,style){
+    const [right,front,top,stroke]=colors[style];
+    const layer=height=>[point(x,y,height),point(x+w,y,height),point(x+w,y+d,height),point(x,y+d,height)];
+    const a=layer(z),b=layer(z+h);
+    function facet(points,fill){
+      element("polygon",{points:points.map(p=>p.join(",")).join(" "),fill,stroke,"stroke-width":style==="active"?2.6:1.1,"stroke-linejoin":"round"},parent);
+    }
+    if(!plan){
+      facet([a[1],a[2],b[2],b[1]],right);
+      facet([a[2],a[3],b[3],b[2]],front);
+    }
+    facet(b,top);
+  }
+  box(panel,0,0,0,g.width,g.depth,g.t,"plate");
+  const order=cells.map((c,i)=>({c,i,z:c.x*g.px+c.y*g.py})).sort((a,b)=>a.z-b.z);
+  for(const {c,i} of order){
+    const node=element("g",{"data-cell":i},panel);
+    element("title",{},node).textContent=c.id+" · "+coord(c);
+    const x=(c.x-1)*g.px+g.gx*.5,y=(c.y-1)*g.py+g.gy*.5;
+    box(node,x,y,g.t,g.w,g.d,g.h,i===chosen?"active":"normal");
+    const [sx,sy]=point(x+g.w/2,y+g.d/2,g.total);
+    const size=Math.min(27,scale*Math.min(g.w,g.d)*(plan?.75:.57),scale*g.w*1.33/Math.max(2,c.id.length));
+    if(size>=13){
+      element("text",{x:sx,y:sy+size*.34,fill:i===chosen?"#603300":"#0b423e",stroke:i===chosen?"#ffca77":"#80d7bd","text-anchor":"middle","font-size":size},node).textContent=c.id;
+    }
+    node.onclick=()=>select(i);
+  }
+}
+function inspect(){
+  const values=units.map(([id])=>get(id).valueAsNumber);
+  let error="";
+  units.forEach(([id,label],i)=>{
+    const valid=Number.isFinite(values[i])&&values[i]>(i<14?0:-273.15);
+    get(id).setAttribute("aria-invalid",String(!valid));
+    if(!valid){
+      const parent=get(id).closest("details");
+      if(parent)parent.open=true;
+      if(!error)error=label+(i<14?"에 0보다 큰 수를 입력하세요.":"에 −273.15 °C보다 높은 온도를 입력하세요.");
+    }
+  });
+  const g=geometry(values);
+  if(!error){
+    const pos=[g.px,g.py,g.width,g.depth,g.total,g.w*g.d*g.h,g.width*g.depth*g.t,
+      values[10]*values[11],values[12]*values[13]];
+    if(!pos.every(x=>Number.isFinite(x)&&x>0)||!Number.isFinite(1/Math.min(g.w,g.h,g.d,g.t))||
+      clean(g.px)<=clean(g.w)||clean(g.py)<=clean(g.d)||
+      !cells.every(c=>Number.isSafeInteger(c.x)&&Number.isSafeInteger(c.y)&&c.x>0&&c.y>0)){
+      error="셀 사이에 빈틈이 있는지, 치수와 좌표가 현실적인지 확인하세요.";
+    }
+  }
+  return {values,g,error};
+}
+function refresh(){
+  const {g,error}=inspect();
+  get("iso").setAttribute("aria-pressed",String(!plan));
+  get("topView").setAttribute("aria-pressed",String(plan));
+  get("back").disabled=!historyMoves.length;
+  get("area").classList.toggle("invalid",Boolean(error));
+  get("msg").textContent=error;
+  get("next").hidden=true;
+  get("save").disabled=get("downloadFile").disabled=Boolean(error)||pendingColumns;
+  const message=pendingColumns?"한 줄에 놓을 셀 수를 확인한 뒤 줄 맞추기를 눌러 적용하세요.":"";
+  setStatus(error||message,Boolean(error));
+  get("arrange").textContent=cols()+"열 × "+rows()+"행";
+  if(error){
+    get("height").textContent=get("plate").textContent="–";
+    get("grid").textContent="입력값을 확인한 후 다시 그립니다.";
+    return;
+  }
+  get("plate").textContent=print(g.width)+" × "+print(g.depth)+" mm";
+  get("height").textContent=print(g.total)+" mm";
+  const spacing=Math.min(4,g.t,g.w,g.d,g.h);
+  get("grid").textContent="Windows 실행 묶음의 자동 격자 간격은 "+print(spacing)+" mm입니다. 기본 4 mm와 가장 얇은 부품 두께 중 작은 값입니다.";
+  const roots=Math.ceil(Math.max(g.w,g.d,g.h,g.width,g.depth,g.t)/spacing-1e-10);
+  if(roots>128)get("grid").textContent+=" 긴 변을 "+print(roots)+"칸으로 나눕니다. 계산량이 커질 수 있으니 판 크기와 부품 두께의 단위를 확인하세요.";
+  draw(g);
+}
+function layoutText(v){
+  const g=geometry(v);
+  const m=n=>clean(n/1000);
+  const lines=[
+    "# Nuri 전지 모듈 배치표. 전류와 발열은 원래 1D 회로에서 구한다.",
+    sample?"# 예시값을 바탕으로 작성했다. 실제 전지의 치수와 열 물성을 별도로 확인한다.":"# 치수와 열 물성의 출처는 불러온 설정이다. 편집한 값은 다시 확인한다.",
+    "[thermal_layout]","block = "+JSON.stringify(current.name),
+    "cell_size_m = ["+[g.w,g.d,g.h].map(m).join(", ")+"]",
+    "pitch_m = ["+[g.px,g.py].map(m).join(", ")+"]",
+    "plate_thickness_m = "+m(g.t),
+    "cell_conductivity_W_mK = "+v[6],
+    "plate_conductivity_W_mK = "+v[7],
+    "contact_W_m2K = "+v[8],
+    "film_W_m2K = "+v[9],
+    "coolant_K = "+clean(v[15]+273.15)
+  ];
+  for (const c of cells)lines.push("","[[thermal_layout.cell]]","id = "+JSON.stringify(c.id),"slot = ["+c.x+", "+c.y+"]");
+  lines.push("","[thermal_inertia]",
+    "cell_density_kg_m3 = "+v[10],"cell_specific_heat_J_kgK = "+v[11],
+    "plate_density_kg_m3 = "+v[12],"plate_specific_heat_J_kgK = "+v[13],
+    "initial_K = "+clean(v[14]+273.15),"");
+  return lines.join("\n");
+}
+function download(){
+  const {values,error}=inspect();
+  if(error||pendingColumns){refresh();return}
+  const url=URL.createObjectURL(new Blob([layoutText(values)],{type:"application/toml;charset=utf-8"}));
+  const link=document.createElement("a");
+  link.href=url;link.download=layoutName;document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  get("next").textContent="저장 요청한 파일은 "+layoutName+"입니다. "+inputName+" 옆에 이 이름으로 두면 다음부터는 회로 파일만 끌어 놓아도 됩니다.";
+  get("next").hidden=false;
+  setStatus("브라우저에서 다운로드를 확인하세요.");
+}
+get("save").onclick=get("downloadFile").onclick=download;
+start();
+
+</script>
+</body>
+</html>
