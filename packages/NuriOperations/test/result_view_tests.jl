@@ -539,10 +539,16 @@ end
     mktempdir() do folder
         text = replace(SHAKEN_PLATE, "solid3d_modal" => "solid3d_harmonic", "density = 7800.0" => "density = 7800.0\nyield_strength = 355e6",
                        r"mode_count.*\n.*" => "frequency_range = [100.0, 1500.0]\nresponse_tolerance = 0.2\ndamping_ratio = 0.02\nload_stress = \"off\"\n[base]\nacceleration = [0.0, 0.0, 1.0]")
-        shape = "plate.step" => joinpath(REPOSITORY, "examples", "step", "plate_hole.step")
+        # 역슬래시, 공백이 있는 절대 경로도 일반 TOML 문자열로 기록한다.
+        step_path = joinpath(REPOSITORY, "examples", "step", "plate_hole.step")
         steady = "\n[[load]]\nface = \"x_max\"\nforce = [1.0e6, 0.0, 0.0]\nsteady = true\n"
         steady_statuses = map((text, text * steady)) do case_text
-            write(joinpath(folder, "a.toml"), replace(case_text, shape))
+            data = TOML.parse(case_text)
+            data["geometry"]["step"] = step_path
+            open(joinpath(folder, "a.toml"), "w") do file
+                TOML.print(file, data)
+            end
+            @test TOML.parsefile(joinpath(folder, "a.toml"))["geometry"]["step"] == step_path
             case = NuriCore.load_case(joinpath(folder, "a.toml"))
             checks = NuriOperations.result_checks(NuriOperations.NuriSolid3D.run_solid3d_harmonic_case(case))
             return [check["status"] for check in checks if check["name"] == "steady_stress"]

@@ -188,6 +188,10 @@ end
 function built_step(path, part::AssemblyPart, engine, find_file)
     step_path = splitext(path)[1] * ".step"
     return with_part_place(part) do
+        # 오래된 파일이나 끊어진 링크도 다시 만들기 전에 프로젝트 경계를 확인한다.
+        if islink(step_path)
+            find_file(step_path, "")
+        end
         model = read_model(path)
         imported = [find_file(feature["step"], "feature.$(feature["id"]).step") for feature in active_features(model) if feature["type"] == "import"]
         if !isfile(step_path) || mtime(step_path) < maximum(mtime, [path; imported])

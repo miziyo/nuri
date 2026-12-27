@@ -95,8 +95,32 @@
             step = joinpath(inside, "block.step")
             outside = joinpath(mktempdir(), "block.step")
             mv(step, outside)
-            symlink(outside, step)
+            before_step = Base.read(outside)
+            target = outside
+            try
+                symlink(target, step)
+            catch exception
+                # Windows에서 파일 링크 권한이 없을 때만 같은 STEP 자리에 외부 폴더의 접합점을 만든다.
+                if !Sys.iswindows() || !(exception isa Base.IOError) || exception.code != Base.UV_EPERM
+                    rethrow()
+                end
+                target = dirname(outside)
+                symlink(target, step; dir_target=true)
+            end
+            @test islink(step)
+            @test realpath(step) == realpath(target)
+            @test isfile(outside)
             @test failure_code(project, "assembly_build", Dict("path" => "pair.toml")) == "outside_project"
+            @test islink(step)
+            @test Base.read(outside) == before_step
+            # 모델을 고쳐 STEP이 오래된 경우에도 먼저 링크를 검사한다.
+            sleep(0.05)
+            touch(joinpath(inside, "block.toml"))
+            @test mtime(outside) < mtime(joinpath(inside, "block.toml"))
+            @test failure_code(project, "assembly_build", Dict("path" => "pair.toml")) == "outside_project"
+            @test islink(step)
+            @test realpath(step) == realpath(target)
+            @test Base.read(outside) == before_step
         end
     end
 end
