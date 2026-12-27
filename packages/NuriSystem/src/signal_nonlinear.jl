@@ -44,6 +44,12 @@ function refresh_mode!(mode, ::Sign, x, u, t)
     return nothing
 end
 
+# 연속 교차에서는 0에서 모드를 보존한다. 앞 블록의 사건으로 입력이 0으로 뛰면 sign(0) = 0이다.
+function jump_mode!(mode, ::Sign, x, u, t)
+    mode.region = Int(sign(u[1]))
+    return nothing
+end
+
 function start_mode!(mode, ::Sign, x, u, t, x_probe, u_probe, t_probe)
     mode.region = Int(sign(u[1]))
     return nothing

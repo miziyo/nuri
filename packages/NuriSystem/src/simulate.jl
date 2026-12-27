@@ -339,6 +339,33 @@ function interpolate_record_state!(state, integrator, t, rhs)
     end
 end
 
+# 시간 적분기는 교차한 쪽을 택하므로, 정확한 표본 시각보다 몇 ulp 뒤에 사건을 돌려줄 수 있다.
+# 상태가 있고 D = 0인 이산 블록의 새 출력 C x[k]는 직전 표본으로 이미 정해져 있다.
+# 이때만 같은 시각의 사건을 먼저 적용한다. 연속 감시가 0을 지나는 시각에는 적용하지 않는다.
+function pending_sample_tick(rhs, integrator, t, right_s)
+    if !isa(integrator, NuriODE.EventIntegrator) || !NuriODE.event_pending(integrator)
+        return false
+    end
+    if t == right_s
+        return true
+    end
+    if right_s - t > 8 * eps(right_s)
+        return false
+    end
+    for i in eachindex(rhs.internal_states)
+        mode = rhs.internal_states[i]
+        if !isa(mode, DiscreteStateSpaceMode) || isempty(mode.state)
+            continue
+        end
+        block = rhs.system.blocks[i]::DiscreteStateSpace
+        tick_s = (mode.sample + 1) * block.sample_time_s
+        if abs(t - tick_s) <= eps(tick_s) && all(iszero, block.D)
+            return true
+        end
+    end
+    return false
+end
+
 function record_dense_outputs!(recorded, rhs, integrator, initial_state, times, indexed_sources=())
     record_dense_sample!(recorded, rhs, initial_state, first(times), 1)
     if any(records_history, rhs.system.blocks)
@@ -346,6 +373,7 @@ function record_dense_outputs!(recorded, rhs, integrator, initial_state, times, 
     end
     state = similar(initial_state)
     record_index = 2
+    deferred = false
     # 기록 시각마다 걸음을 자르면 기록 수가 늘수록 적분 걸음도 늘어난다 (문제 기록 1.22).
     # 풀이기의 간격을 유지하고 받아들인 걸음에 들어 있는 기록 시각을 모두 보간한다.
     while record_index <= length(times)
@@ -353,13 +381,14 @@ function record_dense_outputs!(recorded, rhs, integrator, initial_state, times, 
         right_s = NuriODE.integrator_time(integrator)
         while record_index <= length(times) && times[record_index] <= right_s
             recording_time_s = times[record_index]
-            if integrator isa NuriODE.EventIntegrator && recording_time_s == right_s
-                # 같은 시각의 출력은 다음 호출에서 사건을 적용한 뒤에 기록한다.
-                if NuriODE.event_pending(integrator)
-                    break
-                end
+            if pending_sample_tick(rhs, integrator, recording_time_s, right_s)
+                deferred = true
+                break
             end
-            interpolate_record_state!(state, integrator, recording_time_s, rhs)
+            # 사건을 적용한 호출은 같은 시각에 머문다. 사건 전의 상태로 다시 보간하지 않는다.
+            state_time_s = deferred ? right_s : recording_time_s
+            deferred = false
+            interpolate_record_state!(state, integrator, state_time_s, rhs)
             if isempty(indexed_sources)
                 record_dense_sample!(recorded, rhs, state, recording_time_s, record_index)
             else
@@ -387,6 +416,7 @@ function record_dense_history!(recorded, rhs, integrator, initial_state, times, 
     record_history_sample!(rhs, indices, initial_state, left_s, true)
     state = similar(initial_state)
     record_index = 2
+    deferred = false
     while record_index <= length(times)
         NuriODE.advance_step!(integrator)
         right_s = NuriODE.integrator_time(integrator)
@@ -406,11 +436,14 @@ function record_dense_history!(recorded, rhs, integrator, initial_state, times, 
         # 방금 채운 과거 값까지 이용하여 출력 시각의 지연과 이동 적분을 구한다.
         while record_index <= length(times) && times[record_index] <= right_s
             recording_time_s = times[record_index]
-            if integrator isa NuriODE.EventIntegrator && recording_time_s == right_s &&
-                    NuriODE.event_pending(integrator)
+            if pending_sample_tick(rhs, integrator, recording_time_s, right_s)
+                deferred = true
                 break
             end
-            interpolate_record_state!(state, integrator, recording_time_s, rhs)
+            # 사건을 적용한 호출은 같은 시각에 머문다. 사건 전의 상태로 다시 보간하지 않는다.
+            state_time_s = deferred ? right_s : recording_time_s
+            deferred = false
+            interpolate_record_state!(state, integrator, state_time_s, rhs)
             if isempty(indexed_sources)
                 record_dense_sample!(recorded, rhs, state, recording_time_s, record_index)
             else

@@ -131,3 +131,50 @@ using NuriODE: BDF, DormandPrince
         end
     end
 end
+
+using NuriODE: NDF
+
+@testset "10. 한 표본 지연의 경계와 0으로 뛰는 부호" begin
+    sign_block = Sign()
+    sign_mode = NuriSystem.simulation_internal_state(sign_block)
+    for previous in (-1.0, 1.0)
+        sign_mode.region = Int(previous)
+        NuriSystem.refresh_mode!(sign_mode, sign_block, Float64[], [0.0], 0.5)
+        @test sign_mode.region == previous
+        NuriSystem.jump_mode!(sign_mode, sign_block, Float64[], [0.0], 0.5)
+        @test sign_mode.region == 0
+        NuriSystem.jump_mode!(sign_mode, sign_block, Float64[], [-previous], 0.6)
+        @test sign_mode.region == -previous
+    end
+
+    for method in (DormandPrince(), BDF(), NDF())
+        for history in (false, true)
+            # 두 표본마다 같은 부호가 되는 이산 피드백과, 입력이 0이 되는 계단을 함께 넣는다.
+            system = BlockSystem()
+            delay = DiscreteStateSpace([0.0;;], [1.0;;], [1.0;;], [0.0;;]; sample_time_s=0.025, x0=[-1.0])
+            add_block!(system, "delay", delay)
+            add_block!(system, "invert", Gain(-1.0))
+            connect!(system, ("delay", 1), ("invert", 1))
+            connect!(system, ("invert", 1), ("delay", 1))
+            add_block!(system, "input", Step(1.0, -5.0, 0.0; zero_crossing=true))
+            add_block!(system, "direction", Sign())
+            connect!(system, ("input", 1), ("direction", 1))
+            if history
+                add_block!(system, "history", ConstantDelay(; delay_s=0.03))
+                connect!(system, ("invert", 1), ("history", 1))
+            end
+            result = simulate(system, method; t_end=2.0, n_steps=400)
+            expected = [iseven(div(i, 5)) ? -1.0 : 1.0 for i in 0:400]
+            @test signal(result, "delay") == expected
+            @test signal(result, "invert") == -expected
+            @test signal(result, "direction") == [i < 200 ? -1.0 : 0.0 for i in 0:400]
+            @test signal(result, "input") == [i < 200 ? -5.0 : 0.0 for i in 0:400]
+            # 5 ms 간격의 출력 표가 사건 전 기록까지 덮지 않는다.
+            first_tick = first(event for event in result.events if event.block == "delay")
+            @test first_tick.time_s ≈ 0.025 atol=1e-14
+            @test first_tick.outputs["delay"] == [-1.0]
+            @test first_tick.outputs["invert"] == [1.0]
+            @test first(event for event in result.events if event.block == "input").outputs["direction"] == [-1.0]
+        end
+    end
+end
