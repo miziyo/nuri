@@ -357,6 +357,8 @@ function build_networks!(builder, groups, placed, columns)
         end
         if get(component.params, "ExposeMeasurements", false) && entry["type"] == "battery_equivalent_circuit"
             register_equivalent_outputs!(builder, component, network, first_output, columns)
+        elseif entry["type"] == "fem_parameterized_pmsm" && get(entry, "instrumented", false)
+            register_fem_outputs!(builder, component, network, first_output, columns)
         end
         output_counts[network] = first_output + length(component.shape.outputs)
         first_input = get(input_counts, network, 0)
@@ -443,7 +445,33 @@ function fixed_speed(builder, converter)
         return nothing
     end
     block = get(builder.netlist.blocks, first(source), nothing)
-    if isnothing(block) || block.type != "Constant"
+    # 하위 시스템의 입력은 추가 동작이 없고 단위·표본 시각을 그대로 물려받을 때만 거슬러 간다.
+    while !isnothing(block) && block.type == "Inport"
+        if block.path in builder.netlist.duplicates || get(block.parameters, "Unit", "inherit") != "inherit" ||
+                get(block.parameters, "SampleTime", "-1") != "-1" || is_on(block, "IsBusElementPort") ||
+                is_on(block, "LatchByDelayingOutsideSignal") || is_on(block, "LatchInputForFeedbackSignals") ||
+                is_on(block, "OutputFunctionCall")
+            return nothing
+        end
+        parent = parent_path(block.path)
+        if parent == block.path || haskey(builder.netlist.settings, "변형 하위 시스템 $(parent_path(parent))")
+            return nothing
+        end
+        input = tryparse(Int, get(block.parameters, "Port", "1"))
+        if isnothing(input) || input < 1
+            return nothing
+        end
+        source = get(builder.netlist.sources, (parent, input), nothing)
+        if isnothing(source) || last(source) != 1
+            return nothing
+        end
+        # 같은 층의 순환 또는 안쪽으로 되돌아가는 잘못된 연결은 상수로 해석하지 않는다.
+        if parent_path(first(source)) != parent_path(parent)
+            return nothing
+        end
+        block = get(builder.netlist.blocks, first(source), nothing)
+    end
+    if isnothing(block) || block.type != "Constant" || block.path in builder.netlist.duplicates
         return nothing
     end
     speed = parameter(builder, block, "Value")
@@ -784,9 +812,10 @@ function build_case(netlist, columns, first_values=Float64[]; inline_signals=fal
     adopt_first_values!(builder, placed, Dict(zip(columns, first_values)))
     if fixed_inputs
         fix_constant_inputs!(builder, placed)
-    elseif any(component -> component.params["type"] == "motor_drive_system_level", placed)
+    elseif any(component -> component.params["type"] in ("motor_drive_system_level", "fem_parameterized_pmsm"), placed)
         fix_constant_inputs!(builder, placed; speed_only=true)
     end
+    fem_verify_shafts!(builder, groups, placed)
     if first_motions
         adopt_first_motions!(builder, placed, Dict(zip(columns, first_values)))
     end
@@ -847,6 +876,23 @@ function adopt_first_motions!(builder, placed, first_values)
     return nothing
 end
 
+# 넷리스트에 없는 그래프 경로의 끝 공백만 복원한다. 이름 안의 공백과 정확히 일치하는 경로가 우선이다.
+function scope_input_path(netlist, path, port)
+    full = "$(netlist.model)/$path"
+    if haskey(netlist.blocks, full) || haskey(netlist.sources, (full, port))
+        return full
+    end
+    candidate = String(rstrip(full))
+    block = get(netlist.blocks, candidate, nothing)
+    if !isnothing(block) && block.type == "Scope" && haskey(netlist.sources, (candidate, port))
+        if candidate in netlist.duplicates
+            throw(UnsupportedBlock(candidate, "이름이 같은 그래프가 둘 이상입니다"))
+        end
+        return candidate
+    end
+    return full
+end
+
 # `Scope:1|...|signal` 열은 Scope의 1번 입력이다. 같은 자리의 열이 여러 개면 벡터의 원소다.
 function probe_scopes!(builder, columns)
     scopes = Dict{String, Vector{String}}()
@@ -858,7 +904,8 @@ function probe_scopes!(builder, columns)
     for (scope, names) in scopes
         path, port = signal_end(scope)
         try
-            signals = source_signal(builder, "$(builder.netlist.model)/$path", port)
+            source = scope_input_path(builder.netlist, path, port)
+            signals = source_signal(builder, source, port)
             for (name, signal) in zip(names, signals)
                 builder.probes[name] = [signal]
             end

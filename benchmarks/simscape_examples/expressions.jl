@@ -1,7 +1,7 @@
 # 넷리스트에 적힌 MATLAB 값 식과 Simscape 단위 식을 계산한다.
-# 값은 Float64이거나 Matrix{Float64}다. 단위도 같은 문법이라 단위 이름을 SI 배율로 바꿔 같은 계산기로 읽는다.
+# 값은 Float64이거나 Array{Float64}다. 단위도 같은 문법이라 단위 이름을 SI 배율로 바꿔 같은 계산기로 읽는다.
 
-const ExpressionValue = Union{Float64, Matrix{Float64}}
+const ExpressionValue = Union{Float64, Array{Float64}}
 
 struct ExpressionTokens
     tokens::Vector{String}
@@ -47,7 +47,7 @@ function expect_token!(stream, wanted)
 end
 
 """
-    evaluate_expression(text, names) -> Float64 또는 Matrix{Float64}
+    evaluate_expression(text, names) -> Float64 또는 Array{Float64}
 
 MATLAB 값 식을 계산한다. `names`는 이름에 묶인 값이다. 모르는 이름이나 문법이면 `ArgumentError`를 던진다.
 """
@@ -98,6 +98,9 @@ function read_product!(stream, in_matrix)
     while peek_token(stream) in ("*", "/", ".*", "./")
         operator = take_token!(stream)
         other = read_signed!(stream, in_matrix)
+        if operator == "*" && value isa AbstractArray && other isa AbstractArray && (ndims(value) > 2 || ndims(other) > 2)
+            throw(ArgumentError("다차원 표의 행렬 곱은 지원하지 않습니다"))
+        end
         if operator == "*" && value isa Matrix && other isa Matrix
             value = normalized(value * other)
         else
@@ -122,6 +125,9 @@ function read_power!(stream, in_matrix)
     value = read_atom!(stream)
     while peek_token(stream) in ("^", ".^", "'")
         if take_token!(stream) == "'"
+            if value isa AbstractArray && ndims(value) > 2
+                throw(ArgumentError("다차원 표의 전치는 지원하지 않습니다"))
+            end
             value = normalized(permutedims(value isa Matrix ? value : fill(value, 1, 1)))
         else
             sign = 1.0
@@ -135,6 +141,7 @@ function read_power!(stream, in_matrix)
 end
 
 normalized(value::Real) = Float64(value)
+normalized(value::AbstractArray) = Array{Float64}(value)
 normalized(value::AbstractMatrix) = length(value) == 1 ? Float64(only(value)) : Matrix{Float64}(value)
 
 const EXPRESSION_FUNCTIONS = Dict{String, Any}("sqrt" => sqrt, "exp" => exp, "log" => log, "log10" => log10,
@@ -194,6 +201,9 @@ function read_matrix!(stream)
             take_token!(stream)
         else
             value = read_range!(stream, true)
+            if value isa AbstractArray && ndims(value) > 2
+                throw(ArgumentError("다차원 표를 행렬의 원소로 쓸 수 없습니다"))
+            end
             push!(elements, value isa Matrix ? value : fill(value, 1, 1))
         end
     end

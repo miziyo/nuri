@@ -144,21 +144,93 @@ function fem_hermite_weights(coordinates, position, cell)
     return 2s^3 - 3s^2 + 1, 3s^2 - 2s^3, (s^3 - 2s^2 + s) * width, (s^3 - s^2) * width
 end
 
-# 배열 values의 d번 축을 따라 수정 Akima 마디 기울기를 구한다.
-function fem_makima_along(values, coordinates, d)
-    result = similar(values)
-    count = size(values, d)
-    other = [axes(values, k) for k in 1:ndims(values) if k != d]
-    for index in Iterators.product(other...)
-        before = index[1:(d - 1)]
-        after = index[d:end]
-        line = [values[before..., j, after...] for j in 1:count]
-        slopes = ee_makima_slopes(coordinates, line)
-        for j in 1:count
-            result[before..., j, after...] = slopes[j]
+# 한 마디의 좌우 두 구간씩으로 수정 Akima 기울기를 구한다. ee_makima_slopes와 같은 식이다.
+@inline function fem_knot_slope(far_left, left, right, far_right)
+    right_weight = abs(far_right - right) + abs(far_right + right) / 2
+    left_weight = abs(left - far_left) + abs(left + far_left) / 2
+    total = right_weight + left_weight
+    if total > 0
+        return (right_weight * left + left_weight * right) / total
+    end
+    return 0.0
+end
+
+# 보간 구간 양 끝에서 필요한 다섯 할선의 기울기만 구한다.
+@inline function fem_cell_endpoints(line, axis, cell)
+    count = length(axis)
+    left = line[cell]
+    right = line[cell + 1]
+    middle = (right - left) / (axis[cell + 1] - axis[cell])
+    if count == 2
+        return (left, right, middle, middle)
+    end
+    if cell > 1
+        before = (left - line[cell - 1]) / (axis[cell] - axis[cell - 1])
+    else
+        after = (line[cell + 2] - right) / (axis[cell + 2] - axis[cell + 1])
+        before = 2 * middle - after
+    end
+    if cell + 1 < count
+        after = (line[cell + 2] - right) / (axis[cell + 2] - axis[cell + 1])
+    else
+        after = 2 * middle - before
+    end
+    if cell > 2
+        earlier = (line[cell - 1] - line[cell - 2]) / (axis[cell - 1] - axis[cell - 2])
+    else
+        earlier = 2 * before - middle
+    end
+    if cell + 2 < count
+        later = (line[cell + 3] - line[cell + 2]) / (axis[cell + 3] - axis[cell + 2])
+    else
+        later = 2 * after - middle
+    end
+    slope_left = fem_knot_slope(earlier, before, middle, after)
+    slope_right = fem_knot_slope(before, middle, after, later)
+    return (left, right, slope_left, slope_right)
+end
+
+# 한 축의 값을 양 끝의 값 둘과 미분 둘로 바꾼다. 다음 축은 네 값에 각각 작용한다.
+# 값을 먼저 보간하지 않으므로 축을 따라 차례로 미분한 원래 교차 미분이 남는다.
+function fem_endpoint_axis(values::Array{Float64, N}, axis, cell, ::Val{dim}) where {N, dim}
+    shape = size(values)
+    result = Array{Float64}(undef, Base.setindex(shape, 4, dim))
+    for index in CartesianIndices(Base.setindex(shape, 1, dim))
+        selectors = ntuple(i -> i == dim ? Colon() : index[i], Val(N))
+        line = view(values, selectors...)
+        endpoints = fem_cell_endpoints(line, axis, cell)
+        for i in 1:4
+            slot = Base.setindex(Tuple(index), i, dim)
+            result[slot...] = endpoints[i]
         end
     end
     return result
+end
+
+# 같은 점에서 같은 축의 기울기를 한 번만 구한다. 격자의 모든 도함수를 별도로 저장하지 않는다.
+function fem_smooth_cell(block::Array{Float64, N}, stencils, weights) where N
+    values = block
+    for dim in 1:N
+        values = fem_endpoint_axis(values, stencils[dim][2], stencils[dim][4], Val(dim))
+    end
+    total = 0.0
+    for subset in 0:(2^N - 1)
+        for corner in 0:(2^N - 1)
+            index = ntuple(Val(N)) do dim
+                upper = (corner >> (dim - 1)) & 1
+                slope = (subset >> (dim - 1)) & 1
+                1 + upper + 2 * slope
+            end
+            weight = 1.0
+            for dim in 1:N
+                weight *= weights[dim][index[dim]]
+            end
+            if weight != 0
+                total += weight * values[index...]
+            end
+        end
+    end
+    return total
 end
 
 """
@@ -190,30 +262,7 @@ function fem_interpolate(table::FEMTable, point)
         return block[1]
     end
     weights = [fem_hermite_weights(stencils[d][2], stencils[d][3], stencils[d][4]) for d in 1:dimensions]
-    total = 0.0
-    for subset in 0:(2^dimensions - 1)
-        # subset의 비트 d가 켜지면 d축 미분을 쓴다.
-        derivative = block
-        for d in 1:dimensions
-            if (subset >> (d - 1)) & 1 == 1
-                derivative = fem_makima_along(derivative, stencils[d][2], d)
-            end
-        end
-        for corner in 0:(2^dimensions - 1)
-            weight = 1.0
-            index = Int[]
-            for d in 1:dimensions
-                upper = (corner >> (d - 1)) & 1
-                slope = (subset >> (d - 1)) & 1
-                push!(index, stencils[d][4] + upper)
-                weight *= weights[d][1 + upper + 2slope]
-            end
-            if weight != 0
-                total += weight * derivative[index...]
-            end
-        end
-    end
-    return total
+    return fem_smooth_cell(block, stencils, weights)
 end
 
 """

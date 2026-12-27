@@ -64,6 +64,10 @@ end
 Simscape 포트 `count`개의 역할을 차례로 준다: `(:node, i)`는 Nuri의 i번째 마디, `(:input, i)`와 `(:output, 범위)`는 신호다.
 """
 function port_roles(type, shape, count, block, params)
+    if type == "fem_parameterized_pmsm" && block.library == FEM_MACHINE_LIBRARY
+        # 모터의 여덟 계측값은 내부 관측용이다. L1~L4와 R1~R2는 보존 포트다.
+        return [(:node, index) for index in eachindex(shape.ports)]
+    end
     if type == "push_pull_output" && block.library == PUSH_PULL_LIBRARY && count == 2
         return [(:input, 1), (:node, 1)]
     end
@@ -314,6 +318,9 @@ end
 function component_parameters(netlist, block, type, warnings)
     if haskey(THERMAL_LIQUID_BLOCKS, block.library)
         return THERMAL_LIQUID_BLOCKS[block.library](netlist, block)
+    end
+    if type == "fem_parameterized_pmsm" && block.library == FEM_MACHINE_LIBRARY
+        return fem_example_parameters(netlist, block)
     end
     if block.library == PUSH_PULL_LIBRARY
         return push_pull_parameters(netlist, block)

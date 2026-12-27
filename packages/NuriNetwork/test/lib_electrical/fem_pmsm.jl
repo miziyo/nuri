@@ -178,3 +178,8 @@ end
     @test machine.park_offset_rad ≈ pi / 8
     @test NuriNetwork.fem_interpolate(machine.tables[:current_slope], (1.0, deg2rad(50))) ≈ 0.03
 end
+
+include("fem_massless.jl")
+include("fem_park.jl")
+include("fem_iron_limits.jl")
+include("fem_interpolation.jl")

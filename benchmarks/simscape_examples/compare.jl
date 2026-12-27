@@ -156,6 +156,32 @@ const FIXED_INPUT_EXAMPLES = ("Camshaft", "InterfacingRotationalAndTranslational
 # 시작 속도나 길이를 시작 순간의 식으로 정하는 예제. 물체의 시작값에 정답의 첫 값을 쓴다.
 const FIRST_MOTION_EXAMPLES = (FIXED_INPUT_EXAMPLES..., "ConfiguringHardStopsPreloadedSpring", "InterpretingAngleDiscsOnCompliantShaft")
 
+# FEM 모터와 같은 전기망의 권선에 고저항 측정기를 붙이면 전압 오차는 R Δi가 된다.
+# Y 결선의 상 단자와 중성점에 바로 물린 저항만 찾는다. 다른 회로나 회전축의 저항은 무관하다.
+function fem_high_resistance_measurement(motor, components)
+    if get(motor, "winding", "") != "wye"
+        return false
+    end
+    terminals = motor["nodes"]
+    neutral = terminals[4]
+    for part in components
+        if get(part, "type", "") != "resistor" || get(part, "R", 0.0) < 1.0e6
+            continue
+        end
+        positive, negative = part["nodes"]
+        if positive == negative
+            continue
+        end
+        if positive == neutral && negative in terminals[1:3]
+            return true
+        end
+        if negative == neutral && positive in terminals[1:3]
+            return true
+        end
+    end
+    return false
+end
+
 # 표 기반 IGBT에서는 1 μΩ 분기와 수 μA 단위의 변위 전류를 함께 푼다.
 # 10⁻⁸의 기본 절대 오차로 적분하면 표의 꺾임 근처에서 전류가 약 10 nA까지 어긋났다.
 # 전지의 RC 전압은 mV보다 작을 수 있다. v²/R의 변화 폭을 비교할 때는 더 작은 적분 오차가 필요하다.
@@ -171,6 +197,10 @@ function example_absolute_tolerance(builder, requested)
                     get(component, "capacitance_spec", "") == "input_table" &&
                     get(component, "capacitance_series_Ohm", 0.0) > 0
                 selected = min(selected, 1e-11)
+            elseif get(component, "type", "") == "fem_parameterized_pmsm" &&
+                    fem_high_resistance_measurement(component, components)
+                # 1 MΩ에서 전류 10 nA는 전압 10 mV에 해당한다. 적분의 절대 오차를 0.1 nA로 줄인다.
+                selected = min(selected, 1e-10)
             elseif get(component, "type", "") == "battery_equivalent_circuit" && get(component, "RCPairs", 0) > 0
                 selected = min(selected, 1e-10)
             end

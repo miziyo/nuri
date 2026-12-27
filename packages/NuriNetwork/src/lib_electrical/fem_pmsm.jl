@@ -3,7 +3,7 @@
 # 식 출처: PC Simscape (R2026a) 측정 docs/problems/313c-pc-probe.md 1절, 3절 (블록 원본은 열지 않음). 표 도구는
 # fem_tables.jl, 회전자 포트 처리는 synchronous_machines_pm.jl의 PMSM과 같다 (R 포트 토크 τ를 내부 미지수로 둔다).
 #
-# 상태는 상 권선 전류 (i_a, i_b, i_c)와 회전자 ω, θ다. 모든 표 방식은 상 전압을 v = R i + M(x) di/dt + e(x) 꼴로 내고,
+# 상태는 상 권선 전류 (i_a, i_b, i_c)와 회전자 ω, θ다 (관성이 0이면 θ만). 모든 표 방식은 상 전압을 v = R i + M(x) di/dt + e(x) 꼴로 내고,
 # 상태 미분은 3×3 연립식 M di/dt = v − R i − e를 풀어 구한다.
 
 const FEM_PMSM_PARAMETERIZATIONS = (:mutual_2d, :sine_2d, :derivative_3d, :derivative_4d, :flux_dq, :flux_dq_polar,
@@ -47,15 +47,20 @@ a−b, b는 b−c, c는 c−a 사이에 있다. 상 전류는 기계로 들어�
 값이 같아야 한다. `interpolation=:smooth`는 수정 Akima다.
 
 Park 규칙 (`park_rule`, 자속 표 방식만): 표를 (i_d, s i_q, θ + Δθ)로 읽고 q축 자속에 s를 곱한다 (`fem_park_rule`).
+A상 표에서 인덕턴스를 만들 때에는 θ = θ표 − Δθ에서 상 자속을 d축과 q축에 투영하고 표의 q축 부호 s를 적용한다.
 
 철손 (`iron_loss`, f = N|ω|/(2π)): 토크가 T_e = T − P/(ω + sgn ω · 1 rad/s)로 줄고 회로 전류는 그대로다.
-- `:empirical`: I_p = √2 I_sc. 주 자속 u = (f/f₀) √((1 − |i_d|/I_p)² + (i_q/I_p)²), P₁ = a₁u + a₂u² + a₃u^1.5;
-  치 사이 u = (f/f₀)|i_d|/I_p, P₂ = b₁u + b₂u² + b₃u^1.5 (a: 개방, b: 단락 손실 [히스테리시스, 와전류, 과잉]).
+- `:empirical`: I_p = √2 I_sc, r = min(|i_d|/I_p, 0.999). 주 자속 u = (f/f₀) √((1 − r)² + (i_q/I_p)²), P₁ = a₁u + a₂u² + a₃u^1.5.
+  치 사이 u = (f/f₀)r, P₂ = b₁u + b₂u² + b₃u^1.5 (a: 개방, b: 단락 손실 [히스테리시스, 와전류, 과잉]).
 - `:coefficients` (자속 표 방식): 회전자·고정자마다 P = k_h f + k_J f² + k_e f^1.5. 계수 표는 자속 표의 전류 축
   ((i_d, i_q) 또는 (I, β))이고 `loss_coefficient_tables`의 키 `:rotor_hysteresis`, `:rotor_eddy`, `:rotor_excess`,
   `:stator_hysteresis`, `:stator_eddy`, `:stator_excess`다.
 - `:speed_table` (자속 표 방식): P(전류 축, |ω|) 표 `rotor_loss_table_W`, `stator_loss_table_W`.
 철손 표는 끝 값으로 고정한다 (β 축도 주기로 접지 않는다).
+
+회전자 식은 J dω/dt = T_e − Bω + τ_R, dθ/dt = ω다. J = 0이면 τ_R = Bω − T_e로 두고 ω는 R과 C의
+속도 차로 구한다. 이때 초기 각속도는 외부 회로가 정하므로 `initial_speed_rad_s`는 기본값으로 둔다. 속력별 철손
+표의 경우에는 정지점의 손실이 0이어야 양방향의 손실 토크가 같은 값으로 이어진다.
 
 기본 표: 표 방식의 표·축 키워드를 하나도 주지 않으면 (`nothing`) 기본 표를 쓴다. 기본 표는 상수 인덕턴스 예시다
 (비돌극 선형 기계 L = 2e-4 H, ψ = 0.02 Wb, `fem_pmsm_example_tables`). 표를 일부만 주면 빠진 표를 `ArgumentError`로
@@ -287,19 +292,20 @@ function fem_coenergy_torque_table(currents_A, angle_slope)
 end
 
 # A상 자속 표를 격자 번호로 1/3 주기씩 옮겨 (d, q) 자속 표를 만든다. angle_dim은 각 축 번호, 각은 기계각 [rad].
-function fem_phase_a_to_dq(flux_a, angles_rad, angle_dim, pole_pairs)
+function fem_phase_a_to_dq(flux_a, angles_rad, angle_dim, pole_pairs; offset_rad=0.0, q_sign=1.0)
     shift = fem_third_shift(angles_rad)
     span = length(angles_rad) - 1
     d_flux = zeros(size(flux_a))
     q_flux = zeros(size(flux_a))
     for j in eachindex(angles_rad)
-        electrical_rad = pole_pairs * angles_rad[j]
+        # 격자각 θ표 = θ + Δθ에서 물리각 θ를 되찾고 q축 자속은 표 좌표의 부호로 저장한다.
+        electrical_rad = pole_pairs * (angles_rad[j] - offset_rad)
         for k in 0:2
             # k상 자속 = A상 표를 θ − k P/3에서 읽은 값 (격자 번호 j − k·shift, 주기로 접음).
             source = mod(j - 1 - k * shift, span) + 1
             phase_flux = selectdim(flux_a, angle_dim, source)
             selectdim(d_flux, angle_dim, j) .+= (2 / 3) * cos(electrical_rad - 2pi * k / 3) .* phase_flux
-            selectdim(q_flux, angle_dim, j) .-= (2 / 3) * sin(electrical_rad - 2pi * k / 3) .* phase_flux
+            selectdim(q_flux, angle_dim, j) .-= (2 / 3) * q_sign * sin(electrical_rad - 2pi * k / 3) .* phase_flux
         end
     end
     return d_flux, q_flux, shift
@@ -424,7 +430,7 @@ function FEMParameterizedPMSM(; parameterization=:mutual_2d, winding=:wye, pole_
             flux_a = fem_required_table(a_flux_table_Wb, :a_flux_table_Wb, example)
             tables[:a_angle] = FEMTable(grid, fem_grid_derivative(flux_a, angles, 3; periodic=true); periodic=wraps,
                 extrapolation=:clamp, method=interpolation)
-            d_full, q_full, shift = fem_phase_a_to_dq(flux_a, angles, 3, pole_count)
+            d_full, q_full, shift = fem_phase_a_to_dq(flux_a, angles, 3, pole_count; offset_rad, q_sign)
             d_flux = fem_first_third(d_full, 3, shift)
             q_flux = fem_first_third(q_full, 3, shift)
             inductance_grid = [flux_axes[1], flux_axes[2], angles[1:(shift + 1)]]
@@ -480,15 +486,31 @@ function FEMParameterizedPMSM(; parameterization=:mutual_2d, winding=:wye, pole_
     if length(start_currents) != 3
         throw(ArgumentError("initial_currents_A needs three values"))
     end
-    states = vcat(start_currents, finite_electrical_parameter(initial_speed_rad_s, :initial_speed_rad_s),
-        finite_electrical_parameter(initial_angle_rad, :initial_angle_rad))
+    inertia = ee_nonnegative_parameter(inertia_kg_m2, :inertia_kg_m2)
+    start_speed = finite_electrical_parameter(initial_speed_rad_s, :initial_speed_rad_s)
+    start_angle = finite_electrical_parameter(initial_angle_rad, :initial_angle_rad)
+    if inertia == 0
+        if start_speed != 0
+            throw(ArgumentError("관성이 0일 때 초기 각속도는 축에 연결된 외부 회로가 정합니다"))
+        end
+        if loss == :speed_table
+            for key in (:loss_rotor, :loss_stator)
+                table = tables[key]
+                if table.axes[3][1] < 0 || any(!iszero, selectdim(table.values, 3, 1))
+                    throw(ArgumentError("관성이 0일 때 속력 축은 음수가 아니고 정지 철손은 0이어야 합니다"))
+                end
+            end
+        end
+        states = vcat(start_currents, start_angle)
+    else
+        states = vcat(start_currents, start_speed, start_angle)
+    end
     return FEMParameterizedPMSM(form, winding, pole_count, ee_positive_parameter(resistance_Ohm, :resistance_Ohm),
         ee_nonnegative_parameter(mutual_inductance_H, :mutual_inductance_H),
         ee_positive_parameter(zero_inductance_H, :zero_inductance_H), offset_rad, q_sign, tables, loss,
         ee_positive_parameter(reference_frequency_Hz, :reference_frequency_Hz),
         sqrt(2) * ee_positive_parameter(short_circuit_current_A, :short_circuit_current_A), open_losses, short_losses,
-        ee_positive_parameter(inertia_kg_m2, :inertia_kg_m2), ee_nonnegative_parameter(damping_N_m_s_rad,
-            :damping_N_m_s_rad), states, Bool(instrumented))
+        inertia, ee_nonnegative_parameter(damping_N_m_s_rad, :damping_N_m_s_rad), states, Bool(instrumented))
 end
 
 function port_domains(component::FEMParameterizedPMSM)
@@ -497,9 +519,10 @@ function port_domains(component::FEMParameterizedPMSM)
     end
     return (Electrical, Electrical, Electrical, MechanicalRotational, MechanicalRotational)
 end
-component_states(::FEMParameterizedPMSM) = 5
-component_internals(::FEMParameterizedPMSM) = 1
-momentum_states(::FEMParameterizedPMSM) = (4,)
+component_states(component::FEMParameterizedPMSM) = length(component.initial_states)
+component_internals(component::FEMParameterizedPMSM) = component.inertia_kg_m2 == 0 ? 0 : 1
+momentum_states(component::FEMParameterizedPMSM) = component.inertia_kg_m2 == 0 ? () : (4,)
+is_linear(component::FEMParameterizedPMSM) = component.inertia_kg_m2 > 0 || component.iron_loss == :none
 initial_states(component::FEMParameterizedPMSM) = copy(component.initial_states)
 component_outputs(component::FEMParameterizedPMSM) = component.instrumented ? 8 : 0
 has_state_dependent_coefficients(::FEMParameterizedPMSM) = true
@@ -532,6 +555,15 @@ function fem_flux_coordinates(component::FEMParameterizedPMSM, d_A, q_A)
     return d_A, table_q
 end
 
+# 주 자속과 치 사이 철손에 공통인 무차원 전류항. d축에만 상한이 있다.
+# 합성 삼상 전류로 상한을 양방향에서 확인했다 (benchmarks/matlab/fem_iron_limits.m).
+function fem_iron_current_factors(component, d_A, q_A)
+    peak_A = component.peak_current_A
+    reduction = min(abs(d_A) / peak_A, 0.999)
+    main = sqrt((1 - reduction)^2 + (q_A / peak_A)^2)
+    return main, reduction
+end
+
 """
     fem_pmsm_iron_losses(component, d_A, q_A, speed_rad_s)
 
@@ -543,10 +575,9 @@ function fem_pmsm_iron_losses(component::FEMParameterizedPMSM, d_A, q_A, speed_r
         return 0.0, 0.0
     elseif component.iron_loss == :empirical
         ratio = frequency_Hz / component.reference_frequency_Hz
-        peak = component.peak_current_A
-        # i_d의 부호와 관계없이 주 자속이 줄어든다 (측정 문서 3절).
-        main = ratio * sqrt((1 - abs(d_A) / peak)^2 + (q_A / peak)^2)
-        cross = ratio * abs(d_A) / peak
+        main_factor, cross_factor = fem_iron_current_factors(component, d_A, q_A)
+        main = ratio * main_factor
+        cross = ratio * cross_factor
         open_W = component.open_circuit_losses_W
         short_W = component.short_circuit_losses_W
         main_W = open_W[1] * main + open_W[2] * main^2 + open_W[3] * main^1.5
@@ -697,6 +728,69 @@ function fem_winding_voltages(component::FEMParameterizedPMSM, view, point)
     return port_a - neutral_V, port_b - neutral_V, port_c - neutral_V
 end
 
+# J = 0이면 ω를 회전자 포트에서 읽는다. 그때 상태 4는 θ이고 별도 속도 상태는 없다.
+@inline function fem_rotor_motion(component, view, point)
+    if component.inertia_kg_m2 == 0
+        port_R, port_C = fem_rotor_ports(component)
+        speed_rad_s = across(point, view, port_R) - across(point, view, port_C)
+        return speed_rad_s, state(point, view, 4)
+    end
+    return state(point, view, 4), state(point, view, 5)
+end
+
+# 속력 s = |ω|에서의 dP/ds [W/(rad/s)]. 전류와 회전각은 고정한다.
+function fem_loss_speed_slope(component, d_A, q_A, speed_abs)
+    rate = component.pole_pairs / (2pi)
+    if component.iron_loss == :none
+        return 0.0
+    elseif component.iron_loss == :empirical
+        scale = rate / component.reference_frequency_Hz
+        main_factor, cross_factor = fem_iron_current_factors(component, d_A, q_A)
+        main_rate = scale * main_factor
+        cross_rate = scale * cross_factor
+        main = main_rate * speed_abs
+        cross = cross_rate * speed_abs
+        open_W = component.open_circuit_losses_W
+        short_W = component.short_circuit_losses_W
+        main_slope = main_rate * (open_W[1] + 2 * open_W[2] * main + 1.5 * open_W[3] * sqrt(main))
+        cross_slope = cross_rate * (short_W[1] + 2 * short_W[2] * cross + 1.5 * short_W[3] * sqrt(cross))
+        return main_slope + cross_slope
+    end
+    first_axis, second_axis = fem_flux_coordinates(component, d_A, q_A)
+    tables = component.tables
+    if component.iron_loss == :coefficients
+        coordinates = (first_axis, second_axis)
+        frequency_Hz = rate * speed_abs
+        hysteresis = fem_interpolate(tables[:loss_rotor_hysteresis], coordinates) +
+            fem_interpolate(tables[:loss_stator_hysteresis], coordinates)
+        eddy = fem_interpolate(tables[:loss_rotor_eddy], coordinates) +
+            fem_interpolate(tables[:loss_stator_eddy], coordinates)
+        excess = fem_interpolate(tables[:loss_rotor_excess], coordinates) +
+            fem_interpolate(tables[:loss_stator_excess], coordinates)
+        return rate * (hysteresis + 2 * eddy * frequency_Hz + 1.5 * excess * sqrt(frequency_Hz))
+    end
+    coordinates = (first_axis, second_axis, speed_abs)
+    return fem_gradient(tables[:loss_rotor], coordinates, 3) + fem_gradient(tables[:loss_stator], coordinates, 3)
+end
+
+# J = 0의 토크 평형은 τ_R = Bω − T + sign(ω) P(s)/(s + 1)이다. R과 C에 반대 방향으로 더한다.
+function fem_massless_rotor!(residual, jacobian, component, view, point, currents)
+    speed_rad_s, angle_rad = fem_rotor_motion(component, view, point)
+    torque_N_m, first_W, second_W = fem_pmsm_torque_N_m(component, currents, angle_rad, speed_rad_s)
+    port_R, port_C = fem_rotor_ports(component)
+    input_torque_N_m = component.damping_N_m_s_rad * speed_rad_s - torque_N_m
+    add_flow!(residual, view, port_R, input_torque_N_m)
+    add_flow!(residual, view, port_C, -input_torque_N_m)
+    # P(0) = 0이므로 정지점에서 왼쪽·오른쪽 기울기도 같다.
+    d_A, q_A, _ = fem_park(component.pole_pairs * angle_rad, currents...)
+    speed_abs = abs(speed_rad_s)
+    loss_slope = fem_loss_speed_slope(component, d_A, q_A, speed_abs)
+    denominator = speed_abs + 1.0
+    torque_slope = loss_slope / denominator - (first_W + second_W) / denominator^2
+    stamp_conductance!(jacobian, view, port_R, port_C, component.damping_N_m_s_rad + torque_slope)
+    return nothing
+end
+
 @inline function evaluate!(residual, jacobian, component::FEMParameterizedPMSM, view, point, mode)
     current_a = state(point, view, 1)
     current_b = state(point, view, 2)
@@ -711,20 +805,26 @@ end
         add_flow!(residual, view, 3, current_c)
         add_flow!(residual, view, 4, -(current_a + current_b + current_c))
     end
+    if component.inertia_kg_m2 == 0
+        return fem_massless_rotor!(residual, jacobian, component, view, point, (current_a, current_b, current_c))
+    end
     port_R, port_C = fem_rotor_ports(component)
     return ee_stamp_rotor!(residual, jacobian, view, point, port_C, port_R, 1, 4)
 end
 
 @inline function state_derivatives!(dx, component::FEMParameterizedPMSM, view, point, mode)
     currents = (state(point, view, 1), state(point, view, 2), state(point, view, 3))
-    speed_rad_s = state(point, view, 4)
-    angle_rad = state(point, view, 5)
+    speed_rad_s, angle_rad = fem_rotor_motion(component, view, point)
     matrix, emf, torque = fem_pmsm_electrics(component, currents, angle_rad, speed_rad_s)
     voltages = fem_winding_voltages(component, view, point)
     drive = [voltages[k] - component.resistance_Ohm * currents[k] - emf[k] for k in 1:3]
     rates = fem_solve(matrix, drive)
     for k in 1:3
         dx[view.states[k]] = rates[k]
+    end
+    if component.inertia_kg_m2 == 0
+        dx[view.states[4]] = speed_rad_s
+        return nothing
     end
     d_A, q_A, _ = fem_park(component.pole_pairs * angle_rad, currents...)
     first_W, second_W = fem_pmsm_iron_losses(component, d_A, q_A, speed_rad_s)
@@ -738,8 +838,7 @@ end
 @inline function component_outputs!(y, component::FEMParameterizedPMSM, view, point, mode)
     if component.instrumented
         currents = (state(point, view, 1), state(point, view, 2), state(point, view, 3))
-        speed_rad_s = state(point, view, 4)
-        angle_rad = state(point, view, 5)
+        speed_rad_s, angle_rad = fem_rotor_motion(component, view, point)
         torque_N_m, first_W, second_W = fem_pmsm_torque_N_m(component, currents, angle_rad, speed_rad_s)
         for k in 1:3
             y[view.outputs[k]] = currents[k]

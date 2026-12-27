@@ -30,14 +30,61 @@ end
 
 function signal_end(text)
     colon = findlast(':', text)
+    if isnothing(colon) || colon == firstindex(text) || colon == lastindex(text)
+        throw(ArgumentError("블록 경로와 포트 번호가 필요합니다"))
+    end
     # 번호 뒤에 `(trigger)` 같은 설명이 붙으면 신호 포트가 아니라 제어 포트다. 0번으로 둔다.
     number = tryparse(Int, text[nextind(text, colon):end])
     return (String(text[1:prevind(text, colon)]), something(number, 0))
 end
 
+# 블록 이름 안에도 ' -> '가 올 수 있다. 포트 표기 뒤에서 다음 경로가 시작되는 자리만 고른다.
+function signal_connection(line, model)
+    parts = split(line, " -> "; limit=3)
+    if length(parts) == 2
+        return signal_end(parts[1]), signal_end(parts[2])
+    end
+    connection = nothing
+    for arrow in findall(" -> ", line)
+        from = SubString(line, firstindex(line), prevind(line, first(arrow)))
+        to = SubString(line, nextind(line, last(arrow)))
+        if !occursin(r":\d+(?: *\([^()]+\))?$", from) || !startswith(to, model * "/")
+            continue
+        end
+        if !isnothing(connection)
+            throw(ArgumentError("신호 연결을 나타내는 화살표가 여러 개입니다"))
+        end
+        connection = (signal_end(from), signal_end(to))
+    end
+    if isnothing(connection)
+        throw(ArgumentError("신호 연결의 출발 포트와 도착 경로를 찾지 못했습니다"))
+    end
+    return connection
+end
+
 const DATA_FILE_PATTERN = r"(?:^| = )크기 \[([\d ]+)\], 값은 (data/.*?\.csv)|^(data/.*?\.csv)"
 
 read_table(path) = readdlm(path, ',', Float64; comments=false)
+
+# 내보내기 코드는 3차원 이상을 첫 축 × 나머지 축의 곱으로 적는다.
+# MATLAB과 Julia가 같은 열 우선 순서를 쓰므로 reshape만으로 원래 축을 복원한다.
+function read_multidimensional_table(path, sizes)
+    if length(sizes) < 3 || any(size_value -> size_value <= 0, sizes)
+        throw(ArgumentError("다차원 자료의 각 축 길이는 양수여야 합니다"))
+    end
+    return open(path, "r") do io
+        header = match(r"^# 크기 \[([\d ]+)\],", readline(io))
+        if isnothing(header) || parse.(Int, split(header[1])) != sizes
+            throw(ArgumentError("다차원 자료의 머리글과 넷리스트의 크기가 다릅니다"))
+        end
+        flat = readdlm(io, ',', Float64; comments=false)
+        columns = foldl(Base.checked_mul, sizes[2:end])
+        if size(flat) != (sizes[1], columns)
+            throw(DimensionMismatch("다차원 자료의 행 또는 열 수가 선언과 다릅니다"))
+        end
+        return reshape(flat, sizes...)
+    end
+end
 
 function read_netlist(folder)
     model = basename(folder)
@@ -68,8 +115,8 @@ function read_netlist(folder)
             key, value = split(line, ": "; limit=2)
             settings[key] = value
         elseif section == "signals" && contains(line, " -> ")
-            from, to = split(line, " -> "; limit=2)
-            sources[signal_end(to)] = signal_end(from)
+            from, to = signal_connection(line, model)
+            sources[to] = from
         elseif section == "workspace" && contains(line, " = ")
             name, text = split(line, " = "; limit=2)
             value = try_value(text, workspace, folder)
@@ -117,12 +164,14 @@ end
 function try_value(text, names, folder; workspace=names)
     found = match(DATA_FILE_PATTERN, text)
     if found !== nothing
-        values = read_table(joinpath(folder, something(found[2], found[3])))
-        if found[1] !== nothing
-            sizes = parse.(Int, split(found[1]))
-            if length(sizes) == 2 && size(values) != Tuple(sizes) && length(values) == prod(sizes)
-                values = reshape(values, sizes...)
-            end
+        path = joinpath(folder, something(found[2], found[3]))
+        sizes = isnothing(found[1]) ? Int[] : parse.(Int, split(found[1]))
+        if length(sizes) > 2
+            return read_multidimensional_table(path, sizes)
+        end
+        values = read_table(path)
+        if length(sizes) == 2 && size(values) != Tuple(sizes) && length(values) == prod(sizes)
+            values = reshape(values, sizes...)
         end
         return normalized(values)
     end

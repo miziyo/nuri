@@ -141,6 +141,8 @@ function traced_width(builder, path, port, visited)
     elseif is_output_converter(block)
         driver = get(builder.drivers, last(only(block.ports)), nothing)
         return isnothing(driver) ? 1 : physical_width(builder, driver)
+    elseif single_input_sum(block)
+        return 1
     elseif block.type in ELEMENTWISE_TYPES || title(block) in ("Compare To Constant", "Compare To Zero")
         width = maximum(input -> signal_width(builder, path, input, visited), input_ports(builder, path))
         # 처음값이나 이득이 벡터면 스칼라 입력도 벡터가 된다.
@@ -274,6 +276,28 @@ function uniform_source!(builder, block, port, value)
         y_start=values, y_end=values)
 end
 
+# 입력 포트 하나의 Sum은 벡터를 한 값으로 모은다. 두 포트 이상은 같은 원소끼리 계산한다.
+function single_input_sum(block)
+    if block.type != "Sum" || get(block.parameters, "CollapseMode", "") != "All dimensions"
+        return false
+    end
+    operation = replace(strip(get(block.parameters, "Inputs", "")), "|" => "")
+    return operation in ("1", "+", "-")
+end
+
+function sum_elements!(builder, block, port)
+    if input_ports(builder, block.path) != [1]
+        throw(UnsupportedBlock(block.path, "한 입력의 합 블록에 포트 1만 필요합니다"))
+    end
+    # 되먹임이 들어와도 한 개의 출력을 참조할 수 있도록 먼저 정한다.
+    name = safe_name(builder, block.path) * " 1"
+    builder.outputs[(block.path, port)] = ["$name:1"]
+    inputs = source_signal(builder, block.path, 1)
+    sign = only(sum_signs(block.parameters["Inputs"]))
+    signal_block!(builder, name, "sum", inputs; signs=fill(sign, length(inputs)))
+    return nothing
+end
+
 function simulink_block!(builder, block, port)
     path = block.path
     if !isempty(block.library)
@@ -296,6 +320,9 @@ function simulink_block!(builder, block, port)
     build = get(SIMULINK_BLOCKS, block.type, nothing)
     if isnothing(build)
         throw(UnsupportedBlock(path, "옮기지 않은 Simulink 블록 $(block.type)"))
+    end
+    if single_input_sum(block)
+        return sum_elements!(builder, block, port)
     end
     if block.type == "ZeroOrderHold" && sampled_quantizer!(builder, block, port, value)
         return nothing
