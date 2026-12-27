@@ -23,6 +23,8 @@ end
 # `>`는 신호 출력 하나, `>*`는 남은 출력 모두, `>F`는 습공기 측정 묶음 (출력 9개)이다.
 # 부품에 없는 포트 이름은 건너뛴다. 여기 없는 부품은 `default_layout`을 쓴다.
 const PORT_LAYOUTS = Dict(
+    # L3은 전달 열량 신호 Q, R1은 열 보존 포트 H2, R2와 R3은 열용량률과 열전달계수 입력이다.
+    "heat_exchanger_tl" => "A1 B1 > H2 < <",
     "motor_drive_system_level" => "+ < R − > C",
     "strain_gauge" => "< + −",
     "variable_resistor" => "< + −", "variable_area_hydraulic_orifice" => "< A B", "hydraulic_pressure_source" => "P < T",
@@ -290,6 +292,9 @@ end
 블록의 매개변수를 Nuri 케이스 키로 옮긴다. 대응이 없는 켜진 초기 목표와 읽지 못한 값은 `warnings`에 적는다.
 """
 function component_parameters(netlist, block, type, warnings)
+    if haskey(THERMAL_LIQUID_BLOCKS, block.library)
+        return THERMAL_LIQUID_BLOCKS[block.library](netlist, block)
+    end
     if type == "diode"
         recovery = recovery_diode_parameters(netlist, block, warnings)
         if !isnothing(recovery)
@@ -467,3 +472,5 @@ function matching_choice(value, choices)
     end
     return isnothing(index) ? nothing : choices[index]
 end
+
+include("tl_example_blocks.jl")
