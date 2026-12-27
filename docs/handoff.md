@@ -69,7 +69,7 @@ Julia를 설치하는 법, 함께 쓰는 프로그램, 시험을 나눠 돌리�
 
 사용자가 정한 순서는 "솔버를 다 완성한 뒤, 다른 툴과 비교해 문제가 있던 것의 원인을 찾아 고친다"다 (2026-12-24). 솔버는 거의 다 만들었다. 그래서 지금은 고치는 단계다.
 아래 순서는 AI의 제안이다. 사용자가 확인한 순서가 아니다.
-3D까지 넣은 전체 시험은 2026-12-27에 모두 통과했다 (커밋 `76b1cda`, [환경 문서](handoff/environment-and-testing.md) 2절).
+3D까지 넣은 전체 시험은 2026-12-28에 모두 통과했다 (커밋 `047c840`, [환경 문서](handoff/environment-and-testing.md) 2절).
 
 1. **Simscape의 추가 제품 예제를 이어서 푼다.** Battery는 [단일 입자 전지 2개](reports/311o-single-particle-examples.md)를 마쳤다. 남은 33개에서 등가 회로와 표 기반 전지를 먼저 살핀다. 그다음은 Fluids 139개, Electrical 261개다. 하는 법은 [simscape-examples.md](simscape-examples.md)의 "인수인계" 절에 있다. 자료는 저장소 밖에 있다 (6절).
 2. **[accuracy.md](accuracy.md)의 "고칠 것"을 하나씩 고친다.** 1D의 후보와 요령은 [handoff/accuracy-fixes.md](handoff/accuracy-fixes.md)에 있다. 밸브 블록 132개는 케이스 파일에 등록되지 않아서 Julia 코드로만 쓸 수 있다. 이것도 남은 일이다. 3D의 후보: 접촉 자리의 요소 나누기, 자연 대류의 속도.
