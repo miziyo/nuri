@@ -261,6 +261,10 @@ count = numel(kinds);
         if strcmp(get_param(block, 'Commented'), 'through'), fprintf(fid, '  (통과로 주석 처리됨)\n'); end
         dialog = get_param(block, 'DialogParameters');
         if strcmp(type, 'Scope'), dialog = []; end
+        % 수동 스위치의 위치는 대화 상자 매개변수 목록에서 빠질 수 있다.
+        if strcmp(type, 'ManualSwitch') && ~isfield(dialog, 'CurrentSetting')
+            write_parameters(block, {'CurrentSetting'});
+        end
         if isstruct(dialog), write_parameters(block, reshape(fieldnames(dialog), 1, [])); end
         try, fprintf(fid, '  (ssc 부품: %s)\n', get_param(block, 'SourceFile')); catch, end
         if any(strcmp(type, {'FromWorkspace', 'FromFile'})) || contains(reference, 'Signal Editor')

@@ -1,6 +1,8 @@
 # 버스 신호: BusCreator가 묶고 BusSelector가 이름으로 고른다. 넷리스트에는 BusCreator가 받는 신호의 이름이 없다.
 # 그래서 이름을 여기에 적는다. 모델 파일 (.slx)에서 읽은 이름과 같음을 확인했다 (2026-12-26).
 const BUS_ELEMENT_NAMES = Dict(
+    # 2026-12-27 원본의 각 입력 포트 신호명과 대조했다.
+    "FourQuadrantMotorDrive/Sensors/Bus Creator" => ["trq", "rpm", "pos"],
     "TwoModeHybridTransmission/Strategy/Bus Creator" => ["Clutch 1", "Clutch 2", "Clutch 3", "Clutch 4"],
     "TwoModeHybridTransmission/Strategy/Bus Creator1" => ["MGA mode", "ref MGA rpm", "ref MGA torque"],
     "TwoModeHybridTransmission/Strategy/Bus Creator2" => ["MGB mode", "ref MGB rpm", "ref MGB torque"],
@@ -18,9 +20,33 @@ const BUS_ELEMENT_NAMES = Dict(
 )
 
 "BusSelector의 출력 port가 나오는 자리 (경로, 포트)를 찾는다. 점으로 이은 이름은 버스 안의 버스다."
+# 같은 번호의 Outport가 버스 요소별로 나뉘면 이름까지 일치해야 한다.
+function named_bus_input(builder, target, input, element)
+    source = get(builder.netlist.sources, (target, input), nothing)
+    if isnothing(source)
+        return nothing
+    end
+    subsystem, port = source
+    matches = [block for block in values(builder.netlist.blocks) if block.type == "Outport" &&
+        parent_path(block.path) == subsystem && get(block.parameters, "Port", "1") == string(port) &&
+        is_on(block, "IsBusElementPort")]
+    if isempty(matches)
+        return nothing
+    end
+    selected = filter(block -> get(block.parameters, "Element", "") == element, matches)
+    if length(selected) != 1
+        throw(UnsupportedBlock(target, "버스 요소 $element 의 출발 자리가 하나가 아닙니다"))
+    end
+    return only(selected)
+end
+
 function bus_element_source(builder, path, port)
     block = builder.netlist.blocks[path]
     names = split(block.parameters["OutputSignals"], ",")
+    selected = named_bus_input(builder, path, 1, strip(names[port]))
+    if !isnothing(selected)
+        return bus_source(builder, selected.path, 1)
+    end
     source = bus_source(builder, path, 1)
     for name in split(strip(names[port]), ".")
         creator = builder.netlist.blocks[first(source)]

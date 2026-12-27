@@ -22,7 +22,8 @@ const EE_MOTOR_DRIVE_MINIMUM_VOLTAGE_V = 1e-3
 
 Simscape Electrical Motor & Drive (System Level)다. 포트 (+, −, R, C): 직류 +, 직류 −, 회전자, 케이스. 입력: 토크 지령
 T_ref [N·m], (`enable_switch=true`이면) 공급 스위치 신호. 출력: 회전자 속도 ω = ω_R − ω_C [rad/s].
-상태는 지연한 지령 T_f와 ω이고, 내부 미지수는 R 절점이 회전자에 주는 토크 τ와 + 단자로 들어가는 전류 i다.
+관성 J가 양수일 때 상태는 지연한 지령 T_f와 ω이고, 내부 미지수는 R 절점이 회전자에 주는 토크 τ와 + 단자로 들어가는 전류 i다.
+J = 0이면 T_f만 상태로 두고 ω = ω_R − ω_C, τ + T − λω = 0으로 축과 연성한다. 이때 초기 속도는 외부 축에서 정한다.
 
     T_c dT_f/dt = T_ref − T_f,   T = clip(T_f, ±T_lim),   J dω/dt = T − λ ω + τ
     i = (T ω + P_loss)/v,   v = v₊ − v₋ − R_s i (직렬 저항 뒤의 전압)
@@ -166,7 +167,7 @@ function MotorDriveSystemLevel(; time_constant_s=0.02, limit_model=:table, limit
         ee_nonnegative_parameter(max_power_W, :max_power_W), voltages, table_2d, loss_model, coefficient, base_W,
         iron_W, rated_speed, loss_speeds, loss_torques, losses,
         ee_nonnegative_parameter(series_resistance_Ohm, :series_resistance_Ohm),
-        ee_positive_parameter(inertia_kg_m2, :inertia_kg_m2), ee_nonnegative_parameter(damping_N_m_s_rad, :damping_N_m_s_rad),
+        ee_nonnegative_parameter(inertia_kg_m2, :inertia_kg_m2), ee_nonnegative_parameter(damping_N_m_s_rad, :damping_N_m_s_rad),
         Bool(overtorque), intermittent, ee_positive_parameter(overtorque_time_s, :overtorque_time_s),
         ee_positive_parameter(recovery_time_s, :recovery_time_s), Bool(enable_switch),
         finite_electrical_parameter(switch_threshold, :switch_threshold),
@@ -176,12 +177,17 @@ function MotorDriveSystemLevel(; time_constant_s=0.02, limit_model=:table, limit
 end
 
 port_domains(::MotorDriveSystemLevel) = (Electrical, Electrical, MechanicalRotational, MechanicalRotational)
-component_states(::MotorDriveSystemLevel) = 2
+component_states(component::MotorDriveSystemLevel) = component.inertia_kg_m2 == 0 ? 1 : 2
 component_internals(::MotorDriveSystemLevel) = 2
 component_inputs(component::MotorDriveSystemLevel) = component.enable_switch ? 2 : 1
 component_outputs(component::MotorDriveSystemLevel) = component.instrumented ? 5 : 1
-momentum_states(::MotorDriveSystemLevel) = (2,)
-initial_states(component::MotorDriveSystemLevel) = [component.initial_torque_N_m, component.initial_speed_rad_s]
+momentum_states(component::MotorDriveSystemLevel) = component.inertia_kg_m2 == 0 ? () : (2,)
+function initial_states(component::MotorDriveSystemLevel)
+    if component.inertia_kg_m2 == 0
+        return [component.initial_torque_N_m]
+    end
+    return [component.initial_torque_N_m, component.initial_speed_rad_s]
+end
 is_linear(::MotorDriveSystemLevel) = false
 initial_mode(::MotorDriveSystemLevel) = 1
 settled_mode(::MotorDriveSystemLevel, view, point, mode) = mode
@@ -289,28 +295,69 @@ end
 ee_motor_drive_voltage(component::MotorDriveSystemLevel, point, view) =
     across(point, view, 1) - across(point, view, 2) - component.series_resistance_Ohm * internal(point, view, 2)
 
+@inline function ee_motor_drive_speed(component, view, point)
+    if component.inertia_kg_m2 == 0
+        return across(point, view, 3) - across(point, view, 4)
+    end
+    return state(point, view, 2)
+end
+
+# 관성이 없을 때는 회전 속도도 대수 미지수다. 두 식 모두 전압·전류·속도에 대한 미분을 넣는다.
+@inline function ee_stamp_drive_equation!(residual, jacobian, view, index, equation)
+    add_equation!(residual, view, index, equation.value)
+    row = view.internals[index]
+    add_jacobian!(jacobian, row, port_node(view, 1), equation.partials[1])
+    add_jacobian!(jacobian, row, port_node(view, 2), -equation.partials[1])
+    add_jacobian!(jacobian, row, view.internals[2], equation.partials[2])
+    add_jacobian!(jacobian, row, port_node(view, 3), equation.partials[3])
+    add_jacobian!(jacobian, row, port_node(view, 4), -equation.partials[3])
+    return nothing
+end
+
+@inline function ee_massless_drive!(residual, jacobian, component, view, point, mode, off, lagged_N_m)
+    terminal_V, current_A, speed_rad_s = seed_duals((across(point, view, 1) - across(point, view, 2),
+        internal(point, view, 2), ee_motor_drive_speed(component, view, point)))
+    equation = ee_motor_drive_current_residual(component, terminal_V, current_A, lagged_N_m, speed_rad_s, off, mode)
+    ee_stamp_drive_equation!(residual, jacobian, view, 2, equation)
+
+    # 축 반력 τ는 회전자에 들어오는 쪽을 양으로 둔다.
+    drive_V = terminal_V - component.series_resistance_Ohm * current_A
+    torque = off ? 0.0 : motor_drive_torque(component, lagged_N_m, speed_rad_s, drive_V, mode)[2]
+    reaction_N_m = internal(point, view, 1)
+    balance = reaction_N_m + torque - component.damping_N_m_s_rad * speed_rad_s
+    ee_stamp_drive_equation!(residual, jacobian, view, 1, balance)
+    add_jacobian!(jacobian, view.internals[1], view.internals[1], 1.0)
+    add_flow!(residual, view, 3, reaction_N_m)
+    add_flow!(residual, view, 4, -reaction_N_m)
+    stamp_internal_flow!(jacobian, view, 3, 4, 1, 1.0)
+    return nothing
+end
+
 @inline function evaluate!(residual, jacobian, component::MotorDriveSystemLevel, view, point, mode)
     off = ee_motor_drive_switch_off(component, point, view)
     lagged_N_m = state(point, view, 1)
+    # 전류 i는 + 단자로 들어가 − 단자로 나온다.
+    current_A = internal(point, view, 2)
+    add_flow!(residual, view, 1, current_A)
+    add_flow!(residual, view, 2, -current_A)
+    stamp_internal_flow!(jacobian, view, 1, 2, 2, 1.0)
+    if component.inertia_kg_m2 == 0
+        return ee_massless_drive!(residual, jacobian, component, view, point, mode, off, lagged_N_m)
+    end
     speed_rad_s = state(point, view, 2)
-    plus_V, minus_V, current_A = seed_duals((across(point, view, 1), across(point, view, 2), internal(point, view, 2)))
-    equation = ee_motor_drive_current_residual(component, plus_V - minus_V, current_A, lagged_N_m, speed_rad_s, off,
-        mode)
+    plus_V, minus_V, current = seed_duals((across(point, view, 1), across(point, view, 2), current_A))
+    equation = ee_motor_drive_current_residual(component, plus_V - minus_V, current, lagged_N_m, speed_rad_s, off, mode)
     add_equation!(residual, view, 2, equation.value)
     row = view.internals[2]
     add_jacobian!(jacobian, row, port_node(view, 1), equation.partials[1])
     add_jacobian!(jacobian, row, port_node(view, 2), equation.partials[2])
     add_jacobian!(jacobian, row, view.internals[2], equation.partials[3])
-    # 전류 i는 + 단자로 들어가 − 단자로 나온다.
-    add_flow!(residual, view, 1, current_A.value)
-    add_flow!(residual, view, 2, -current_A.value)
-    stamp_internal_flow!(jacobian, view, 1, 2, 2, 1.0)
     return ee_stamp_rotor!(residual, jacobian, view, point, 4, 3, 1, 2)
 end
 
 # 전기 토크 T와 한계 (꺼지면 T = 0).
 function ee_motor_drive_operating_point(component::MotorDriveSystemLevel, view, point, mode)
-    limit, torque = motor_drive_torque(component, state(point, view, 1), state(point, view, 2),
+    limit, torque = motor_drive_torque(component, state(point, view, 1), ee_motor_drive_speed(component, view, point),
         ee_motor_drive_voltage(component, point, view), mode)
     if ee_motor_drive_switch_off(component, point, view)
         return limit, 0.0
@@ -320,9 +367,12 @@ end
 
 @inline function state_derivatives!(dx, component::MotorDriveSystemLevel, view, point, mode)
     lagged_N_m = state(point, view, 1)
-    speed_rad_s = state(point, view, 2)
-    torque = ee_motor_drive_operating_point(component, view, point, mode)[2]
     dx[view.states[1]] = (input(point, view, 1) - lagged_N_m) / component.time_constant_s
+    if component.inertia_kg_m2 == 0
+        return nothing
+    end
+    speed_rad_s = ee_motor_drive_speed(component, view, point)
+    torque = ee_motor_drive_operating_point(component, view, point, mode)[2]
     dx[view.states[2]] = (torque - component.damping_N_m_s_rad * speed_rad_s + internal(point, view, 1)) /
         component.inertia_kg_m2
     return nothing
@@ -332,7 +382,7 @@ end
     if component.overtorque
         record = component.memory[mode]
         elapsed_s = point.t - record.since_s
-        continuous = motor_drive_torque_limit(component, state(point, view, 2),
+        continuous = motor_drive_torque_limit(component, ee_motor_drive_speed(component, view, point),
             ee_motor_drive_voltage(component, point, view), false)
         demand = abs(input(point, view, 1))
         if record.intermittent
@@ -354,7 +404,7 @@ next_mode(component::MotorDriveSystemLevel, mode, guard) =
     throw(ArgumentError("MotorDriveSystemLevel needs the network point for its records"))
 
 @inline function component_outputs!(y, component::MotorDriveSystemLevel, view, point, mode)
-    speed_rad_s = state(point, view, 2)
+    speed_rad_s = ee_motor_drive_speed(component, view, point)
     y[view.outputs[1]] = speed_rad_s
     if component.instrumented
         limit, torque = ee_motor_drive_operating_point(component, view, point, mode)

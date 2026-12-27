@@ -33,6 +33,10 @@ function resolve_virtual(builder, path, port)
     if active !== nothing
         return resolve_virtual(builder, chopprefix(active, "활성 = "), port)
     end
+    if !isnothing(block) && block.type == "Integrator" && port == 2 && is_on(block, "ShowStatePort")
+        # 적분기의 상태 출력은 같은 상태를 내보낸다. 되먹임에서 적분기를 두 번 만들지 않는다.
+        return (:block, path, 1)
+    end
     outport = port_block(netlist, path, "Outport", port)
     if outport !== nothing && (isnothing(block) || isempty(block.library) || !haskey(SIMULINK_LIBRARY, title(block)))
         return (:follow, outport.path, 1)
@@ -41,7 +45,15 @@ function resolve_virtual(builder, path, port)
     elseif block.type in ("Inport", "InportShadow")
         parent = parent_path(path)
         variant = haskey(netlist.settings, "변형 하위 시스템 $(parent_path(parent))")
-        return (:follow, variant ? parent_path(parent) : parent, parse(Int, get(block.parameters, "Port", "1")))
+        target = variant ? parent_path(parent) : parent
+        input = parse(Int, get(block.parameters, "Port", "1"))
+        if is_on(block, "IsBusElementPort")
+            source = named_bus_input(builder, target, input, block.parameters["Element"])
+            if !isnothing(source)
+                return (:follow, source.path, 1)
+            end
+        end
+        return (:follow, target, input)
     elseif block.type in ("RateTransition", "DataTypeConversion", "SignalConversion", "SignalSpecification", "Probe") ||
             title(block) == "Data Type Conversion Inherited"
         return (:follow, path, 1)
@@ -292,6 +304,9 @@ end
 # MATLAB Function 블록은 아는 것만 손으로 옮긴다.
 # 되돌림이 있는 온도 조절기: 표본 시각마다 방 온도가 min_temp보다 낮으면 켜고 max_temp보다 높으면 끈다. 전원이 0이면 끈다.
 function matlab_function!(builder, block, port)
+    if drive_limit_function!(builder, block)
+        return nothing
+    end
     if block.parameters["#function"] != "function heat = thermostat(power, Troom, max_temp, min_temp)"
         throw(UnsupportedBlock(block.path, "옮기지 않은 MATLAB 함수"))
     end
@@ -306,10 +321,21 @@ function matlab_function!(builder, block, port)
     return nothing
 end
 
-# 손으로 바꾸는 스위치. 넷리스트에 위치가 없으므로 처음 위치 (첫째 입력)로 둔다.
+# 손으로 바꾸는 스위치. 위치가 기록되지 않은 옛 자료만 첫째 입력으로 둔다.
 function manual_switch_block!(builder, block, name, inputs, value)
-    push!(builder.warnings, "$(block.path): 스위치의 위치를 첫째 입력으로 봄")
-    return signal_block!(builder, name, "gain", inputs[1:1]; k=1.0)
+    # Simulink에서 CurrentSetting 1은 첫째, 0은 둘째 입력이다.
+    setting = get(block.parameters, "CurrentSetting", nothing)
+    if isnothing(setting)
+        push!(builder.warnings, "$(block.path): 스위치의 위치를 첫째 입력으로 봄")
+        index = 1
+    elseif setting == "1"
+        index = 1
+    elseif setting == "0"
+        index = 2
+    else
+        throw(UnsupportedBlock(block.path, "수동 스위치의 위치가 0이나 1이 아닙니다"))
+    end
+    return signal_block!(builder, name, "gain", [inputs[index]]; k=1.0)
 end
 
 function sum_signs(text)
@@ -561,11 +587,16 @@ function relational_block!(builder, block, name, inputs, value)
 end
 
 function integrator_block!(builder, block, name, inputs, value)
-    if block.parameters["ExternalReset"] != "none" || block.parameters["InitialConditionSource"] != "internal"
-        throw(UnsupportedBlock(block.path, "되돌림이나 바깥 처음값이 있는 적분기"))
+    reset = block.parameters["ExternalReset"]
+    if reset ∉ ("none", "rising") || block.parameters["InitialConditionSource"] != "internal"
+        throw(UnsupportedBlock(block.path, "지원하지 않는 되돌림 방식이나 바깥 처음값이 있는 적분기"))
     end
     limits = is_on(block, "LimitOutput") ?
         (saturation_spec="Both", xu=value("UpperSaturationLimit"), xl=value("LowerSaturationLimit")) : (;)
+    if reset == "rising"
+        return signal_block!(builder, name, "integrator", inputs; x0=value("InitialCondition"),
+            reset_method="Rising", limits...)
+    end
     return signal_block!(builder, name, "integrator", inputs; x0=value("InitialCondition"), limits...)
 end
 

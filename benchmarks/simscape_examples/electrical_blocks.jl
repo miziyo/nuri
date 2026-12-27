@@ -44,8 +44,23 @@ function gate_driver_parameters(netlist, block)
         "logic0_V" => "uLow", "Von" => "vHigh", "Voff" => "vLow", "delay_on" => "tHigh", "delay_off" => "tLow",
         "R_on" => "rHigh", "R_off" => "rLow", "rise_time" => "tRise", "fall_time" => "tFall", "C_load" => "cLoad"])
     params["type"] = "gate_driver"
-    params["input"] = choice("port_option") == "ps" ? "ps" : "electrical"
-    params["parameterization"] = choice("parameterization") == "outputImpedance" ? "impedance" : "rise_fall"
+    # 같은 열거값이 모델에 따라 번호 또는 이름으로 저장된다.
+    port = choice("port_option")
+    if port in (0, "ps")
+        params["input"] = "ps"
+    elseif port in (1, "elec")
+        params["input"] = "electrical"
+    else
+        throw(UnsupportedBlock(block.path, "지원하지 않는 게이트 드라이버 입력입니다 ($port)"))
+    end
+    method = choice("parameterization")
+    if method in (1, "outputImpedance")
+        params["parameterization"] = "impedance"
+    elseif method in (2, "riseAndFallTimes")
+        params["parameterization"] = "rise_fall"
+    else
+        throw(UnsupportedBlock(block.path, "지원하지 않는 게이트 드라이버 출력입니다 ($method)"))
+    end
     return params
 end
 
@@ -97,7 +112,8 @@ function motor_loss_grid(path, speeds, torques, efficiencies)
             losses[i, n] = power >= 0 ? power * (1 / efficiency - 1) : -power * (1 - efficiency)
         end
     end
-    signed_speeds = sort!(unique([-speeds; speeds]))
+    # -0.0과 0.0은 같은 격자점이다. 양수만 반사해 원점의 중복을 막는다.
+    signed_speeds = [-reverse(filter(>(0), speeds)); speeds]
     magnitudes = sort!(unique([0.0; abs.(torques)]))
     table = Vector{Vector{Float64}}()
     for speed in signed_speeds
@@ -110,27 +126,101 @@ function motor_loss_grid(path, speeds, torques, efficiencies)
 end
 
 function motor_drive_parameters(netlist, block)
-    require_choices(netlist, block, ["torque_speed_param" => "torque_power", "overtorque_param" => "no",
-        "EnableSwitch" => false, "losses_param" => 3, "TabulateLossesForMultipleTemperatures" => false])
-    params = electrical_values(netlist, block, ["max_torque_N_m" => "torque_max", "max_power_W" => "power_max",
-        "inertia_kg_m2" => "J", "damping_N_m_s_rad" => "lam", "initial_speed_rad_s" => "speed0",
-        "time_constant_s" => "Tc", "series_resistance_Ohm" => "Res"])
+    require_choices(netlist, block, ["overtorque_param" => "no", "EnableSwitch" => false,
+        "TabulateLossesForMultipleTemperatures" => false])
     value(key) = physical_value(netlist, block, block.parameters[key]).value
-    speeds, torques, losses = motor_loss_grid(block.path, vec(value("w_eff_vec")), vec(value("T_eff_vec")), value("efficiency_mat"))
+    params = electrical_values(netlist, block, ["inertia_kg_m2" => "J", "damping_N_m_s_rad" => "lam",
+        "initial_speed_rad_s" => "speed0", "time_constant_s" => "Tc", "series_resistance_Ohm" => "Res"])
     params["type"] = "motor_drive_system_level"
-    params["limit_model"] = "torque_power"
-    params["loss_model"] = "loss_table"
-    params["loss_speeds_rad_s"] = speeds
-    params["loss_torques_N_m"] = torques
-    params["losses_W"] = losses
+    limits = value("torque_speed_param")
+    if limits in (1, "tabulated")
+        params["limit_model"] = "table"
+        params["limit_speeds_rad_s"] = vec(value("w_t"))
+        params["limit_torques_N_m"] = vec(value("T_t"))
+    elseif limits in (2, "torque_power")
+        params["limit_model"] = "torque_power"
+        params["max_torque_N_m"] = value("torque_max")
+        params["max_power_W"] = value("power_max")
+    else
+        throw(UnsupportedBlock(block.path, "지원하지 않는 토크 한계 방식입니다 ($limits)"))
+    end
+
+    # 정격점에서 주어진 효율과 손실 지도를 구별한다. 비활성 표는 읽지 않는다.
+    losses = value("losses_param")
+    if losses == 1
+        params["loss_model"] = "efficiency"
+        merge!(params, electrical_values(netlist, block, ["efficiency_percent" => "eff",
+            "efficiency_speed_rad_s" => "w_eff", "efficiency_torque_N_m" => "T_eff",
+            "iron_loss_W" => "Piron", "base_loss_W" => "Pbase"]))
+    elseif losses == 3
+        speeds, torques, table = motor_loss_grid(block.path, vec(value("w_eff_vec")),
+            vec(value("T_eff_vec")), value("efficiency_mat"))
+        params["loss_model"] = "loss_table"
+        params["loss_speeds_rad_s"] = speeds
+        params["loss_torques_N_m"] = torques
+        params["losses_W"] = table
+    else
+        throw(UnsupportedBlock(block.path, "지원하지 않는 전동기 손실 방식입니다 ($losses)"))
+    end
     return params
 end
 
-# 식 기반 IGBT에서 고정 입력 정전용량과 두 온도 측정값을 읽는다.
+# 추출기는 온도별 전류 행렬을 온도 순으로 가로로 붙인다. 케이스는 [게이트][컬렉터][온도] 순서다.
+function igbt_current_table(netlist, block, gate_count, collector_count, temperature_count)
+    record = block.parameters["Ic_mat_3D"]
+    found = match(DATA_FILE_PATTERN, record)
+    if isnothing(found) || isnothing(found[1]) || !endswith(record, " [A]")
+        throw(UnsupportedBlock(block.path, "전류표에는 세 축의 크기와 전류 단위 A가 필요합니다"))
+    end
+    sizes = parse.(Int, split(found[1]))
+    if sizes != [gate_count, collector_count, temperature_count]
+        throw(UnsupportedBlock(block.path, "전류표의 크기가 전압·온도 축과 맞지 않습니다"))
+    end
+    # 추출 자료 폴더 안의 CSV만 읽는다.
+    folder = realpath(joinpath(netlist.folder, "data"))
+    file = realpath(joinpath(netlist.folder, found[2]))
+    if dirname(file) != folder
+        throw(UnsupportedBlock(block.path, "전류표 파일이 자료 폴더 밖에 있습니다"))
+    end
+    flat = open(file) do io
+        header = readline(io)
+        if !startswith(header, "# 크기 [$(join(sizes, ' '))],")
+            throw(UnsupportedBlock(block.path, "전류표 머리글과 넷리스트의 크기가 다릅니다"))
+        end
+        readdlm(io, ',', Float64; comments=false)
+    end
+    if size(flat) != (gate_count, collector_count * temperature_count) || !all(isfinite, flat)
+        throw(UnsupportedBlock(block.path, "전류표의 행·열 수 또는 값이 잘못되었습니다"))
+    end
+    table = reshape(flat, gate_count, collector_count, temperature_count)
+    return [[table[i, n, :] for n in axes(table, 2)] for i in axes(table, 1)]
+end
+
+function igbt_table_parameters(netlist, block)
+    value(key) = physical_value(netlist, block, block.parameters[key]).value
+    gate = vec(value("Vge_vec"))
+    collector = vec(value("Vce_vec"))
+    temperatures = vec(value("T_vec"))
+    currents = igbt_current_table(netlist, block, length(gate), length(collector), length(temperatures))
+    return Dict{String, Any}("type" => "n_channel_igbt", "parameterization" => "table",
+        "table_gate_V" => gate, "table_collector_V" => collector, "table_temperatures_K" => temperatures,
+        "table_current_A" => currents, "temperature_K" => value("Tdevice_3D"),
+        "table_transit_time_s" => value("TF"), "gate_resistance_Ohm" => value("RG"),
+        "capacitance_spec" => "input_table", "cap_collector_V" => vec(value("C_Vce_vec")),
+        "Cies_table_F" => vec(value("C_ies_vec")), "Cres_table_F" => vec(value("C_res_vec")),
+        "Coes_table_F" => vec(value("C_oes_vec")))
+end
+
+# 식 기반 소자와 전압·온도 전류표를 쓰는 소자를 구분한다.
 function igbt_parameters(netlist, block)
     choice(key) = physical_value(netlist, block, block.parameters[key]).value
-    if choice("model_type") ∉ (1, "equation") || choice("C_param") ∉ (1, "fixedciss")
-        throw(UnsupportedBlock(block.path, "식 방식과 고정 입력 정전용량인 IGBT만 지원합니다"))
+    model = choice("model_type")
+    capacitance = choice("C_param")
+    if model == 3 && capacitance == 3
+        return igbt_table_parameters(netlist, block)
+    end
+    if model ∉ (1, "equation") || capacitance ∉ (1, "fixedciss")
+        throw(UnsupportedBlock(block.path, "지원하지 않는 IGBT 모델과 정전용량 조합입니다 ($model, $capacitance)"))
     end
     params = electrical_values(netlist, block, ["Ices_A" => "Ices", "Vces_V" => "Vces", "threshold_V" => "Vth",
         "Vce_sat_V" => "Vce_sat", "Ice_sat_A" => "Ice_sat", "Vge_sat_V" => "Vge_sat",

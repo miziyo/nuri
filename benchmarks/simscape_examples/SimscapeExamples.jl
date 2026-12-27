@@ -24,6 +24,7 @@ include("custom_blocks.jl")
 include("convert.jl")
 include("initial_positions.jl")
 include("bus_signals.jl")
+include("drive_limits.jl")
 include("simulink_blocks.jl")
 include("compare.jl")
 

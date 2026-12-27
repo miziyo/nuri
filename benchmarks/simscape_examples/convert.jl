@@ -586,6 +586,9 @@ function parameter(builder, block, key)
     value = try_value(text, block_names(builder.netlist, block.path), builder.netlist.folder;
         builder.netlist.workspace)
     if isnothing(value)
+        value = drive_limit_parameter(builder, block, text)
+    end
+    if isnothing(value)
         throw(UnsupportedBlock(block.path, "$key 값을 읽지 못함: $(first(text, 80))"))
     end
     return value

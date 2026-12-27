@@ -106,3 +106,37 @@ end
     @test drive.enable_switch
     @test drive.time_constant_s == 0.01
 end
+
+@testset "내부 관성이 없는 전동기의 축 반력과 전력 보존" begin
+    @test_throws ArgumentError MotorDriveSystemLevel(; inertia_kg_m2=-1.0)
+    for direction in (-1, 1)
+        # ω = ±(20 + 100t), 한계 T = 5 − 0.1|ω|, 감쇠 λ = 0.01 N·m·s/rad.
+        # 입력 6 N·m가 항상 한계보다 크다. 전동과 회생을 같은 회로로 검산한다.
+        motor = MotorDriveSystemLevel(; inertia_kg_m2=0.0, damping_N_m_s_rad=0.01, instrumented=true,
+            initial_torque_N_m=6.0, limit_speeds_rad_s=[0, 10, 30, 50], limit_torques_N_m=[5, 4, 2, 0])
+        @test NuriNetwork.component_states(motor) == 1
+        @test isempty(NuriNetwork.momentum_states(motor))
+        network = PhysicalNetwork()
+        add_component!(network, "supply", DCVoltageSource(; voltage_V=24), "supply", "ground")
+        add_component!(network, "current", CurrentSensor(), "supply", "p")
+        add_component!(network, "motor", motor, "p", "ground", "shaft", "ground")
+        drive = ElectricalMotorDriveFixtures.DriveRampAcrossSource(20.0 * direction, 100.0 * direction)
+        add_component!(network, "drive", drive, "drive", "ground")
+        add_component!(network, "load", TorqueSensor(), "drive", "shaft")
+        system = BlockSystem()
+        add_block!(system, "net", NetworkBlock(network))
+        add_block!(system, "order", Constant(6.0))
+        connect!(system, ("order", 1), ("net", 1))
+        result = simulate(system, BDF(; relative_tolerance=1e-10, absolute_tolerance=1e-12);
+            t_end=0.2, n_steps=20)
+        values = result.outputs["net"]
+        speeds = direction .* (20 .+ 100 .* result.t)
+        torque = 5 .- 0.1 .* abs.(speeds)
+        @test values[2, :] ≈ speeds
+        @test values[5, :] ≈ torque
+        @test values[7, :] ≈ 0.01 .* speeds .- torque
+        @test values[6, :] ≈ 0.01 .* speeds.^2
+        @test 24 .* values[1, :] ≈ torque .* speeds
+        @test 24 .* values[1, :] .+ values[7, :] .* speeds ≈ values[6, :]
+    end
+end

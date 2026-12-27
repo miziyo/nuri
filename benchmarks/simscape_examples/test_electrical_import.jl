@@ -128,4 +128,174 @@ end
     end
 end
 
+# 실제 예제와 독립된 작은 수치로 축 순서와 단위, 선택 분기를 확인한다.
+function synthetic_device(parameters)
+    return Examples.NetlistBlock("Synthetic/device", "", "", parameters,
+        Pair{String, String}[], Pair{String, String}[])
+end
+
+@testset "전동기 정격점과 토크 한계" begin
+    mktempdir() do root
+        model = example(mkdir(joinpath(root, "Synthetic")))
+        params = Dict("J" => "0 [kg*m^2]", "lam" => "0 [N*m/(rad/s)]", "speed0" => "0 [rpm]",
+            "Tc" => "0.1 [s]", "Res" => "0 [Ohm]", "EnableSwitch" => "0 [1]",
+            "overtorque_param" => "option = no (enum.name) [1]", "TabulateLossesForMultipleTemperatures" => "0 [1]",
+            "torque_speed_param" => "1 [1]", "w_t" => "[0 30 60 90] [rpm]", "T_t" => "[3 2 1 0] [N*m]",
+            "losses_param" => "1 [1]", "eff" => "80 [1]", "w_eff" => "60 [rpm]", "T_eff" => "1 [N*m]",
+            "Pbase" => "0.5 [W]", "Piron" => "0.25 [W]")
+        block = synthetic_device(params)
+        mapped = Examples.motor_drive_parameters(model, block)
+        @test mapped["limit_model"] == "table"
+        @test mapped["limit_speeds_rad_s"] ≈ [0, π, 2π, 3π]
+        @test mapped["limit_torques_N_m"] == [3, 2, 1, 0]
+        @test mapped["efficiency_speed_rad_s"] ≈ 2π
+        @test mapped["efficiency_percent"] == 80
+        @test mapped["base_loss_W"] == 0.5
+        @test mapped["iron_loss_W"] == 0.25
+        @test first(Examples.fit_component(mapped))["inertia_kg_m2"] == 0
+        params["torque_speed_param"] = "choice = torque_power (enum.name) [1]"
+        params["torque_max"] = "2 [N*m]"
+        params["power_max"] = "20 [W]"
+        mapped = Examples.motor_drive_parameters(model, block)
+        @test mapped["max_torque_N_m"] == 2
+        @test mapped["max_power_W"] == 20
+        @test !haskey(mapped, "limit_speeds_rad_s")
+        params["losses_param"] = "99 [1]"
+        @test_throws Examples.UnsupportedBlock Examples.motor_drive_parameters(model, block)
+        params["losses_param"] = "1 [1]"
+        params["torque_speed_param"] = "99 [1]"
+        @test_throws Examples.UnsupportedBlock Examples.motor_drive_parameters(model, block)
+    end
+end
+
+@testset "효율표의 전동·회생과 정지점" begin
+    speeds, torques, losses = Examples.motor_loss_grid("motor", [0.0, 10.0], [-2.0, 0.0, 2.0],
+        [80.0 80.0 80.0; 75.0 80.0 80.0])
+    @test speeds == [-10, 0, 10]
+    @test torques == [0, 2]
+    @test losses[1] ≈ [0, 20 * (1 - 0.75)]
+    @test losses[2] == [0, 0]
+    @test losses[3] ≈ [0, 20 * (1 / 0.8 - 1)]
+    @test_throws Examples.UnsupportedBlock Examples.motor_loss_grid("motor", [0, 1], [-1, 1], [80 80; 80 0])
+    @test_throws Examples.UnsupportedBlock Examples.motor_loss_grid("motor", [0, 0], [-1, 1], fill(80, 2, 2))
+end
+
+@testset "IGBT 온도별 전류표의 축과 케이스 왕복" begin
+    mktempdir() do root
+        model = example(mkdir(joinpath(root, "Synthetic")))
+        folder = mkdir(joinpath(model.folder, "data"))
+        file = joinpath(folder, "current.csv")
+        header = "# 크기 [2 3 2], 아래는 (첫 차원) x (나머지)\n"
+        write(file, header, "0,1,2,0,5,6\n0,3,4,0,7,8\n")
+        params = Dict("model_type" => "3 [1]", "C_param" => "3 [1]", "Vge_vec" => "[0 8] [V]",
+            "Vce_vec" => "[0 5 10] [V]", "T_vec" => "[25 125] [degC]", "Tdevice_3D" => "75 [degC]",
+            "Ic_mat_3D" => "크기 [2 3 2], 값은 data/current.csv [A]", "TF" => "2 [us]", "RG" => "1 [Ohm]",
+            "C_Vce_vec" => "[0 10] [V]", "C_ies_vec" => "[5 4] [nF]", "C_res_vec" => "[1 1] [nF]",
+            "C_oes_vec" => "[2 2] [nF]")
+        block = synthetic_device(params)
+        mapped = Examples.igbt_parameters(model, block)
+        @test mapped["temperature_K"] ≈ 348.15
+        @test mapped["table_temperatures_K"] ≈ [298.15, 398.15]
+        @test mapped["table_transit_time_s"] ≈ 2e-6
+        @test mapped["Cies_table_F"] ≈ [5e-9, 4e-9]
+        @test mapped["table_current_A"][2][3] == [4, 8]
+        @test mapped["table_current_A"][1][2] == [1, 5]
+        restored = TOML.parse(sprint(TOML.print, mapped))
+        @test first(Examples.fit_component(restored))["table_current_A"] == mapped["table_current_A"]
+        params["Ic_mat_3D"] = "크기 [2 2 3], 값은 data/current.csv [A]"
+        @test_throws Examples.UnsupportedBlock Examples.igbt_parameters(model, block)
+        params["Ic_mat_3D"] = "크기 [2 3 2], 값은 data/current.csv [A]"
+        write(file, header, "0,1,2\n0,3,4\n")
+        @test_throws Examples.UnsupportedBlock Examples.igbt_parameters(model, block)
+        write(file, "# 크기 [2 2 3], 잘못된 머리글\n0,1,2,0,5,6\n0,3,4,0,7,8\n")
+        @test_throws Examples.UnsupportedBlock Examples.igbt_parameters(model, block)
+    end
+end
+
+function signal_device!(model, label, kind, params)
+    path = "Synthetic/" * label
+    block = Examples.NetlistBlock(path, "", kind, params, Pair{String, String}[], Pair{String, String}[])
+    model.blocks[path] = block
+    push!(model.order, path)
+    return block
+end
+
+@testset "수동 스위치 위치와 같은 포트의 버스 요소" begin
+    mktempdir() do root
+        model = example(mkdir(joinpath(root, "Synthetic")))
+        switch = signal_device!(model, "switch", "ManualSwitch", Dict("CurrentSetting" => "0"))
+        selector = signal_device!(model, "read", "BusSelector", Dict("OutputSignals" => "second"))
+        model.sources[(selector.path, 1)] = ("Synthetic/outputs", 1)
+        for (index, label) in enumerate(("first", "second"))
+            source = signal_device!(model, label, "Constant", Dict("Value" => string(index)))
+            model.sources[(switch.path, index)] = (source.path, 1)
+            output = signal_device!(model, "outputs/$label", "Outport",
+                Dict("IsBusElementPort" => "on", "Port" => "1", "Element" => label))
+            model.sources[(output.path, 1)] = (source.path, 1)
+        end
+        @test solve(model, "read") == fill(2.0, 9)
+        selector.parameters["OutputSignals"] = "unknown"
+        @test_throws Examples.UnsupportedBlock solve(model, "read")
+        @test solve(model, "switch") == fill(2.0, 9)
+        switch.parameters["CurrentSetting"] = "1"
+        @test solve(model, "switch") == ones(9)
+        switch.parameters["CurrentSetting"] = "2"
+        @test_throws Examples.UnsupportedBlock solve(model, "switch")
+    end
+end
+
+@testset "게이트 드라이버의 열거 번호와 이름" begin
+    params = Dict("uHighValue" => "0.7", "uLowValue" => "0.3", "uHigh" => "2 [V]", "uLow" => "0.8 [V]",
+        "vHigh" => "15 [V]", "vLow" => "0 [V]", "tHigh" => "0 [ns]", "tLow" => "0 [ns]",
+        "rHigh" => "4.7 [Ohm]", "rLow" => "4.7 [Ohm]", "tRise" => "20 [ns]", "tFall" => "20 [ns]",
+        "cLoad" => "10 [nF]", "port_option" => "0", "parameterization" => "1")
+    mktempdir() do root
+        model = example(mkdir(joinpath(root, "Synthetic")))
+        block = synthetic_device(params)
+        mapped = Examples.gate_driver_parameters(model, block)
+        @test mapped["input"] == "ps"
+        @test mapped["parameterization"] == "impedance"
+        params["parameterization"] = "choice = outputImpedance (enum.name) [1]"
+        @test Examples.gate_driver_parameters(model, block) == mapped
+        params["port_option"] = "1"
+        params["parameterization"] = "2"
+        alternate = Examples.gate_driver_parameters(model, block)
+        @test alternate["input"] == "electrical"
+        @test alternate["parameterization"] == "rise_fall"
+        params["parameterization"] = "3"
+        @test_throws Examples.UnsupportedBlock Examples.gate_driver_parameters(model, block)
+    end
+end
+
+@testset "과부하 표와 네 구간의 토크 경계" begin
+    mktempdir() do root
+        model = example(mkdir(joinpath(root, "Synthetic")))
+        mask = signal_device!(model, "control", "SubSystem", Dict("MaxContinuousTorque" => "[20 10]",
+            "RPM" => "[0 120]", "RecoveryTime" => "4", "FirstLimitDuration" => "1",
+            "SecondLimitDuration" => "2", "ThirdLimitDuration" => "3", "FirstLimitPercentOvertorque" => "50",
+            "SecondLimitPercentOvertorque" => "25", "ThirdLimitPercentOvertorque" => "10"))
+        choose = signal_device!(model, "control/select", "SubSystem",
+            Dict("#function" => "function y = chooser(a,b,c,d)"))
+        for (index, value) in enumerate([19, 20, 22, 25])
+            source = signal_device!(model, "control/source$index", "Constant", Dict("Value" => string(value)))
+            model.sources[(choose.path, index)] = (source.path, 1)
+        end
+        builder = Examples.CaseBuilder(model)
+        @test Examples.drive_limit_parameter(builder, choose, "baselineLimit(1,:).*envelopes(2,1)") == [30.0 15.0]
+        @test Examples.drive_limit_parameter(builder, choose, "baselineLimit(1,:).*envelopes(2,4)") == [20.0 10.0]
+        @test Examples.drive_limit_parameter(builder, choose, "baselineLimit(2,:)") == [0.0 120.0]
+        # 마스크의 회복 시간은 4초다. 계시기는 1 + 2 + 3초의 과부하 구간을 포함한다.
+        @test Examples.parameter(builder, mask, "RecoveryTime") == 4
+        @test Examples.drive_duration_bounds(builder, mask) == [1, 3, 6]
+        @test Examples.drive_limit_parameter(builder, choose, "resetTime") == 1 + 2 + 3 + 4
+        mask.parameters["FirstLimitDuration"] = "0"
+        @test_throws Examples.UnsupportedBlock Examples.drive_duration_bounds(builder, mask)
+        mask.parameters["FirstLimitDuration"] = "1"
+        for (demand, band) in ((19, 4), (20, 3), (22, 2), (25, 1))
+            model.blocks["Synthetic/control/source1"].parameters["Value"] = string(demand)
+            @test solve(model, "control/select") == fill(Float64(band), 9)
+        end
+    end
+end
+
 end
