@@ -64,6 +64,12 @@ end
 Simscape 포트 `count`개의 역할을 차례로 준다: `(:node, i)`는 Nuri의 i번째 마디, `(:input, i)`와 `(:output, 범위)`는 신호다.
 """
 function port_roles(type, shape, count, block, params)
+    if type == "pmsm" && block.library == CONSTANT_MOTOR_LIBRARY
+        return constant_motor_ports(block, shape)
+    end
+    if type == "receiver_accumulator_2p" && block.library == RECEIVER_LIBRARY
+        return receiver_ports(block, shape)
+    end
     if type == "fem_parameterized_pmsm" && block.library == FEM_MACHINE_LIBRARY
         # 모터의 여덟 계측값은 내부 관측용이다. L1~L4와 R1~R2는 보존 포트다.
         return [(:node, index) for index in eachindex(shape.ports)]
@@ -94,6 +100,9 @@ function port_roles(type, shape, count, block, params)
     end
     # Simscape의 양극 스텝 모터는 오른쪽에 회전자 R 다음 고정자 C가 나온다.
     # Nuri 부품 내부의 마지막 두 포트는 C, R 순이다.
+    if type == "unipolar_stepper_motor" && block.library == UNIPOLAR_MOTOR_LIBRARY
+        return unipolar_motor_ports(block, shape)
+    end
     if type == "stepper_motor" && count == 6 && length(shape.ports) == 6
         return [(:node, index) for index in (1, 2, 3, 4, 6, 5)]
     end
@@ -316,6 +325,12 @@ end
 블록의 매개변수를 Nuri 케이스 키로 옮긴다. 대응이 없는 켜진 초기 목표와 읽지 못한 값은 `warnings`에 적는다.
 """
 function component_parameters(netlist, block, type, warnings)
+    if type == "pmsm" && block.library == CONSTANT_MOTOR_LIBRARY
+        return constant_motor_parameters(netlist, block, warnings)
+    end
+    if type == "receiver_accumulator_2p" && block.library == RECEIVER_LIBRARY
+        return receiver_parameters(netlist, block, warnings)
+    end
     if haskey(THERMAL_LIQUID_BLOCKS, block.library)
         return THERMAL_LIQUID_BLOCKS[block.library](netlist, block)
     end
@@ -363,11 +378,11 @@ function component_parameters(netlist, block, type, warnings)
                     source = get(BIPOLAR_PARAMETERS, name, name)
                 elseif type in ("n_channel_jfet", "p_channel_jfet")
                     source = get(JFET_PARAMETERS, name, name)
-                elseif type == "stepper_motor_driver"
+                elseif type in ("stepper_motor_driver", "unipolar_stepper_motor_driver")
                     source = get(DRIVER_PARAMETERS, name, name)
                 elseif type == "controlled_pwm_voltage"
                     source = get(PWM_PARAMETERS, name, name)
-                elseif type == "stepper_motor"
+                elseif type in ("stepper_motor", "unipolar_stepper_motor")
                     source = get(STEPPER_PARAMETERS, name, name)
                 elseif type == "strain_gauge" && name == "gauge_factor"
                     source = "K"
@@ -386,6 +401,9 @@ function component_parameters(netlist, block, type, warnings)
             continue
         end
         params[name] = case_value(found.value, keyword)
+    end
+    if block.library in (UNIPOLAR_MOTOR_LIBRARY, UNIPOLAR_DRIVER_LIBRARY)
+        unipolar_options!(params, netlist, block)
     end
     if type == "dog_clutch"
         params["model"] = get(DOG_CLUTCH_MODELS, params["model"], params["model"])

@@ -434,7 +434,17 @@ end
 # 필요하다. Nuri의 신호는 미분을 주지 않지만, 값이 일정하면 미분이 0이라 풀린다.
 # 회전 속도를 직접 지정한 상수는 회로 조립 시점부터 구속식에 포함한다.
 function fixed_speed(builder, converter)
-    if isnothing(converter) || !is_input_converter(converter)
+    if isnothing(converter) || converter.path in builder.netlist.duplicates
+        return nothing
+    end
+    if converter.library == "fl_lib/Physical Signals/Sources/PS Constant"
+        value = circuit_value(builder.netlist, converter, "constant").value
+        if isa(value, Real) && !isa(value, Bool) && isfinite(value)
+            return Float64(value)
+        end
+        return nothing
+    end
+    if !is_input_converter(converter)
         return nothing
     end
     if get(converter.parameters, "FilteringAndDerivatives", "") != "zero"
@@ -812,9 +822,10 @@ function build_case(netlist, columns, first_values=Float64[]; inline_signals=fal
     adopt_first_values!(builder, placed, Dict(zip(columns, first_values)))
     if fixed_inputs
         fix_constant_inputs!(builder, placed)
-    elseif any(component -> component.params["type"] in ("motor_drive_system_level", "fem_parameterized_pmsm"), placed)
+    elseif any(component -> component.params["type"] in ("motor_drive_system_level", "fem_parameterized_pmsm", "pmsm"), placed)
         fix_constant_inputs!(builder, placed; speed_only=true)
     end
+    set_constant_motor_speeds!(builder, groups, placed)
     fem_verify_shafts!(builder, groups, placed)
     if first_motions
         adopt_first_motions!(builder, placed, Dict(zip(columns, first_values)))

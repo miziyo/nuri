@@ -141,11 +141,47 @@ function combine_values(operator, a, b)
     return SscText("$(value_text(a)) $(get(SSC_OPERATOR_TEXT, operator, operator)) $(value_text(b))")
 end
 
+# 숫자와 식이 섞인 행렬의 곱. C[i,j] = Σ A[i,k] B[k,j]에서 각 항에 기존 식의 단순화를 적용한다.
+# 큰 내적도 괄호가 한쪽으로 깊어지지 않도록 두 부분씩 더한다.
+function symbolic_product_entry(left, right, row, column, lower, upper)
+    if lower == upper
+        return combine_values("*", left[row, lower], right[lower, column])
+    end
+    middle = lower + (upper - lower) ÷ 2
+    first_sum = symbolic_product_entry(left, right, row, column, lower, middle)
+    last_sum = symbolic_product_entry(left, right, row, column, middle + 1, upper)
+    return combine_values("+", first_sum, last_sum)
+end
+
+function symbolic_matrix_product(left, right)
+    if ndims(left) > 2 || ndims(right) > 2
+        throw(ArgumentError(".ssc: 기호 행렬 곱은 행과 열이 있는 배열에만 쓸 수 있습니다"))
+    end
+    # .ssc의 벡터는 열이다. 전치한 행벡터는 두 번째 차원을 이미 가지고 있다.
+    rows = size(left, 1)
+    inner = size(left, 2)
+    columns = size(right, 2)
+    if inner != size(right, 1)
+        throw(DimensionMismatch(".ssc: 기호 행렬 곱의 안쪽 크기가 다릅니다 ($(inner), $(size(right, 1)))"))
+    end
+    if inner == 0
+        return simplify(zeros(rows, columns))
+    end
+    result = Matrix{Any}(undef, rows, columns)
+    for column in 1:columns, row in 1:rows
+        result[row, column] = symbolic_product_entry(left, right, row, column, 1, inner)
+    end
+    return simplify(result)
+end
+
 function combine_arrays(operator, a, b)
     elementwise = startswith(operator, '.')
     operator = chopprefix(operator, ".")
     if a isa AbstractArray && b isa AbstractArray
         if operator == "*" && !elementwise && length(a) > 1 && length(b) > 1
+            if is_symbolic(a) || is_symbolic(b)
+                return symbolic_matrix_product(a, b)
+            end
             return a * b
         end
         return simplify(combine_values.(operator, a, b))
