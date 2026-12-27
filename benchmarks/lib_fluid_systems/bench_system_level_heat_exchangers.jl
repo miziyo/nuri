@@ -1,4 +1,5 @@
 # 작업 508b System-Level Heat Exchanger (G-G, TL-TL)를 PC Simscape 탐침 (R2026a, 2026-12-23)과 비교한다.
+# 2026-12-28 TL-G는 별도 12조건에서 같은 한계로 비교한다. 원본 기록은 508b_off_tlg.csv에 있다.
 # 원본은 보호된 .sscp라 블랙박스 탐침으로 식을 맞췄다 (docs/tasks/508b-system-level-heat-exchangers.md).
 # 기록: benchmarks/data/simscape_lib_fluid_systems_508b_{off,off2,off3,off3b}_{gg,tltl}.csv (정상 상태, 정지 시간 ≥ 300 s).
 # Simscape 회로 (쪽마다): 저장조 (p_in, T_in) → 유량원 (ṁ) → 블록 → 저장조 (p_in − Δp, T_in). ṁ < 0이면 B가 입구다.
@@ -103,19 +104,34 @@ function add_probe_side!(network, side, gas, record)
 end
 
 # 블록 출력 (Q₁, Q₂) [W]를 정상 상태에서 읽는다.
-function steady_heat(record, gas)
+function steady_heat(record, gas; second_gas=gas)
     keywords = block_keywords(record)
-    component = gas ? SystemLevelHeatExchangerGG(; keywords...) :
-                SystemLevelHeatExchangerTLTL(; fluid=WATER, keywords...)
+    if gas && !second_gas
+        throw(ArgumentError("열액체와 기체 조합에서는 1번이 열액체다"))
+    elseif gas
+        component = SystemLevelHeatExchangerGG(; keywords...)
+    elseif second_gas
+        component = SystemLevelHeatExchangerTLG(; fluid=WATER, keywords...)
+    else
+        component = SystemLevelHeatExchangerTLTL(; fluid=WATER, keywords...)
+    end
     network = PhysicalNetwork()
     add_probe_side!(network, 1, gas, record)
-    add_probe_side!(network, 2, gas, record)
+    add_probe_side!(network, 2, second_gas, record)
     add_component!(network, "hx", component, "a1", "b1", "a2", "b2")
     system = BlockSystem()
     add_block!(system, "net", NetworkBlock(network))
     result = simulate(system, BDF(; relative_tolerance=1e-9, absolute_tolerance=1e-10);
         t_end=2 * record["stop_time"], n_steps=4)
-    return result.outputs["net"][:, end]
+    values = result.outputs["net"]
+    if !gas && second_gas
+        @test size(values) == (2, 5)
+        @test all(isfinite, values)
+        # 마지막 두 시각에 각 쪽의 변화와 양쪽 합이 1 μW 안에 있다.
+        @test maximum(abs, values[:, end] - values[:, end-1]) < 1e-6
+        @test abs(sum(values[:, end])) < 1e-6
+    end
+    return values[:, end]
 end
 
 # 행의 오차 한계: 두 쪽 유량과 입구 온도가 명목이면 NOMINAL_LIMIT, 명목의 5% 아래 유량이 있으면 LAMINAR_LIMIT,
@@ -136,17 +152,34 @@ function heat_limit(record)
     return OFF_NOMINAL_LIMIT
 end
 
-function compare(names, gas, label)
+function compare(names, gas, label; second_gas=gas)
     worst = Dict(limit => (0.0, "") for limit in (NOMINAL_LIMIT, OFF_NOMINAL_LIMIT, LOW_FLOW_LIMIT, LAMINAR_LIMIT))
     for name in names
-        for record in csv_records(name)
+        rows = csv_records(name)
+        if !gas && second_gas
+            @test length(rows) == 12
+            @test allunique([row["tag"] for row in rows])
+            @test all(row -> isempty(row["params"]), rows)
+        end
+        for record in rows
             # 교차 흐름 배치는 아직 없다 (docs/tasks/508b 미룬 것).
             if occursin("Cross", record["params"])
                 continue
             end
-            heat = steady_heat(record, gas)
+            if !gas && second_gas
+                @test record["stop_event"] == "ReachedStopTime"
+                @test record["Q1_W"] < 0 < record["Q2_W"]
+                @test abs(record["Q1_W"] + record["Q2_W"]) < 1e-6
+                @test max(abs(record["drift1_W"]), abs(record["drift2_W"])) < 1e-6
+            end
+            heat = steady_heat(record, gas; second_gas)
             error = max(abs(heat[1] / record["Q1_W"] - 1), abs(heat[2] / record["Q2_W"] - 1))
             limit = heat_limit(record)
+            # 0.005 / 0.1은 이진 부동소수점에서 0.05보다 한 단계 작다.
+            # TL-G의 정확히 5% 유량은 5~15%에 적용하는 더 엄격한 2%로 검사한다.
+            if !gas && second_gas && minimum(abs, (record["in_m1"], record["in_m2"])) == 0.005
+                limit = min(limit, LOW_FLOW_LIMIT)
+            end
             if error > worst[limit][1]
                 worst[limit] = (error, record["tag"])
             end
@@ -165,6 +198,9 @@ end
     end
     @testset "System-Level Heat Exchanger (TL-TL)" begin
         compare(("off_tltl", "off2_tltl", "off3_tltl", "off3b_tltl"), false, "TL-TL")
+    end
+    @testset "System-Level Heat Exchanger (TL-G)" begin
+        compare(("off_tlg",), false, "TL-G"; second_gas=true)
     end
 end
 

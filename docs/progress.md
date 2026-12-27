@@ -2,9 +2,9 @@
 
 사용자 요청 (2026-12-14): "하면서 계속 어디까지 했는지 작성해 놓으라고". 검수 에이전트가 작업 단계가 바뀔 때마다 이 파일을 고친다. 최신 내용이 위에 온다.
 
-## 지금 (2026-12-26)
+## 지금 (2026-12-28, 1D 비교 갱신)
 
-- 1D 블록: 1,095 / 1,096. 남은 1개는 `System-Level Refrigeration Cycle (2P)`다. 1,067개를 Simscape와 비교했고 42개가 아직 다르다 ([`accuracy.md`](accuracy.md)).
+- 1D 블록: 1,095 / 1,096. 남은 1개는 `System-Level Refrigeration Cycle (2P)`다. 1,068개를 Simscape와 비교했고 43개가 아직 다르다 ([`accuracy.md`](accuracy.md)).
 - 예제: Simscape 공식 예제 128개 가운데 117개와 Driveline 예제 76개 가운데 47개, OpenFOAM 튜토리얼 41개 가운데 37개, 구조 예제 64개, CAD 튜토리얼 115개가 맞는다.
 - 지금 단계: 솔버를 거의 다 만들었다. 다른 툴보다 느리거나 덜 정확한 것을 고친다.
 - 이어서 할 일: [`handoff.md`](handoff.md). 2026-12-19부터의 작업 기록은 `docs/reports/`와 [`handoff/finished-3d.md`](handoff/finished-3d.md)에 있다.

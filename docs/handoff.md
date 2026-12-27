@@ -38,6 +38,8 @@ Julia를 설치하는 법, 함께 쓰는 프로그램, 시험을 나눠 돌리�
 
 ## 3. 지금 상태와 분야별 문서
 
+[열액체–기체 열교환기 12조건](reports/508b-tlg-comparison.md)을 두 번 측정했다. 기존 508b 한계를 통과했지만 1% 유량에서 6.86% 달라 직접 비교의 미일치에 넣었다.
+
 **난방 회로.** [네 부품의 변환 수정](reports/thermal-liquid-house.md)으로 0초에서 멈추던 예제가 50시간까지 풀렸다. 저장한 Simscape 기준과는 38열 중 6열만 10⁻⁵ 안에 든다.
 
 [추가 제품 예제 435개](reports/simscape-products-83.md) 중 변환 83개, 실행 완료 67개, 비교 가능 65개다. 관찰한 모든 열이 맞는 19개 중 11개에만 경고가 없다.
@@ -70,7 +72,7 @@ Julia를 설치하는 법, 함께 쓰는 프로그램, 시험을 나눠 돌리�
 
 | 분야 | 상태 (2026-12-26) | 이어서 할 일 | 쓰는 법 |
 |---|---|---|---|
-| 1D 블록 | Simscape 블록 1,096개 가운데 1,095개. 1,067개를 Simscape와 비교했고 42개가 아직 다르다 | [lanes/](lanes/README.md)의 `lib_*.md` | [screen.md](screen.md) |
+| 1D 블록 | Simscape 블록 1,096개 가운데 1,095개. 1,068개를 Simscape와 비교했고 43개가 아직 다르다 | [lanes/](lanes/README.md)의 `lib_*.md` | [screen.md](screen.md) |
 | Simscape 공식 예제 | 추가 제품이 없는 128개: 맞음 117, 다름 10, 못 풂 1. Driveline 76개: 맞음 47, 다름 2, 못 풂 27. Battery 35개 가운데 단일 입자 전지 2개가 맞음. Fluids와 Electrical은 변환 점검 중 | [simscape-examples.md](simscape-examples.md) | |
 | 유동, 자유 수면 | OpenFOAM 튜토리얼 41개: 맞음 37, 맞지 않음 1, OpenFOAM을 기준으로 못 씀 3 | [handoff/flow.md](handoff/flow.md) | [openfoam-tutorials.md](openfoam-tutorials.md) |
 | 난류 | Realizable k-ε과 벽 법칙. 불합격 1개 (방의 옆벽 복사열 −19 %) | [turbulence.md](turbulence.md) | |
@@ -97,7 +99,7 @@ Julia를 설치하는 법, 함께 쓰는 프로그램, 시험을 나눠 돌리�
 
 ## 4. 다음 할 일
 
-> 2026-12-28 03:47 KST. 난방 회로는 실행됐고 압력 차이가 남았다. 다음은 표 기반 배터리의 보호 신호, 열액체–기체 열교환기의 기록, 초퍼 제어다. [검증 인계](handoff/open-tools-20261227.md)에 소스별 시험과 미해결 사항을 적었다. 아래 main 전체 시험은 이 변경보다 앞선 결과다.
+> 2026-12-28 04:05 KST. 열액체–기체 열교환기를 비교했다. 다음은 전지 보호 신호와 초퍼, 저유량 열전달 오차다. [검증 인계](handoff/open-tools-20261227.md)에 소스별 시험과 미해결 사항을 적었다. 아래 main 전체 시험은 이 변경보다 앞선 결과다.
 
 사용자가 정한 순서는 "솔버를 다 완성한 뒤, 다른 툴과 비교해 문제가 있던 것의 원인을 찾아 고친다"다 (2026-12-24). 솔버는 거의 다 만들었다. 그래서 지금은 고치는 단계다.
 아래 순서는 AI의 제안이다. 사용자가 확인한 순서가 아니다.

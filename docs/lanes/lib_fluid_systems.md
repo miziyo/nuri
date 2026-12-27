@@ -202,7 +202,7 @@ test/lib_fluid_systems/case_registry.jl 표에도 더한다.
    MA 쪽은 side_density/side_enthalpy/… 와 포트 행 (`system_level_port_rows`), 저장 (`system_level_rates`)을 더하면 된다.
    G 맞춤은 정상 3구간 모델 (`system_level_steady_heat`)로 한다. 그 모델은 회로망 정상 상태와 TL 1e-5 안에서 같아서 Nu 꼴을 빨리 고르는 데 쓴다
    (탈명목 행 Q를 몇 초 만에 다시 셈). 기체 큰 유량 (ṁ = 10)은 운동 에너지 때문에 정상 모델이 틀리니 회로망으로 본다.
-   남은 것 (docs/tasks/508b "알려진 차이"): 낮은 유량 Nu 꼴 (TL 탈명목 2.3%), 교차 흐름 배치, 벽 열용량, TL-G Simscape 기록.
+   남은 것 (docs/tasks/508b "알려진 차이"): 낮은 유량 Nu 꼴 (TL 탈명목 2.3%), 교차 흐름 배치, 벽 열용량. [TL-G Simscape 기록 12행](../reports/508b-tlg-comparison.md)은 2026-12-28에 추가했다. 1% 유량에서 6.86% 차이가 남았다.
    비교 자료 원본 (PC 기록)과 분석 메모: 프로젝트 파일 fluid-hx508/ (저장소 밖).
    508c Plate HX (TL-TL) 끝 (docs/tasks/508c-plate-heat-exchanger.md, plate_heat_exchangers.jl). 508a 조립에 쪽 유동 모델
    `PlateFlowModel`만 바꿔 끼웠다 (인터페이스 TL의 유동 모델 훅: heat_exchanger_pressure_loss, heat_exchanger_heat_coefficient,

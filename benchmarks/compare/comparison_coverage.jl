@@ -37,7 +37,8 @@ const STILL_DIFFERENT = Dict(
         "Motor & Drive (System Level)"],
     "Simscape Fluids" => ["3-Zone Pipe (2P)", "Thermostatic Expansion Valve (2P)", "Ejector (G)", "Ejector (MA)",
         "T-Junction (MA)", "Y-Junction (IL)", "Plate Heat Exchanger (TL-TL)", "Heat Exchanger (TL-MA)", "Cooling Tower (TL-MA)",
-        "System-Level Heat Exchanger (G-G)", "System-Level Heat Exchanger (TL-TL)", "System-Level Heat Exchanger (MA-MA)",
+        "System-Level Heat Exchanger (G-G)", "System-Level Heat Exchanger (TL-TL)", "System-Level Heat Exchanger (TL-G)",
+        "System-Level Heat Exchanger (MA-MA)",
         "System-Level Heat Exchanger (TL-MA)", "System-Level Heat Exchanger (2P-2P)", "System-Level Condenser Evaporator (2P-TL)",
         "System-Level Condenser Evaporator (2P-G)", "System-Level Condenser Evaporator (2P-MA)",
         "Condenser Evaporator (2P-G)", "Condenser Evaporator (TL-2P)", "Condenser Evaporator (2P-MA)",
@@ -110,6 +111,10 @@ function comparison_kind(library, block, path, benchmark)
     isempty(benchmark) && return "만들지 않음"
     haskey(VALVES, path) && return VALVES[path] ? "Simscape와 맞음" : "비교했고 다름"
     block in NOT_COMPARABLE && return "기준식만"
+    # 같은 벤치마크의 G-G 또는 TL-TL 파일이 있어도 혼합 유체의 직접 비교로 세지 않는다.
+    if block == "System-Level Heat Exchanger (TL-G)" && !("simscape_lib_fluid_systems_508b_off_tlg.csv" in RECORDS)
+        return "기준식만"
+    end
     block in get(STILL_DIFFERENT, library, String[]) && return "비교했고 다름"
     if haskey(RECORDED_ELSEWHERE, block)
         return any(startswith(RECORDED_ELSEWHERE[block]), RECORDS) ? "Simscape와 맞음" : "기준식만"
