@@ -13,6 +13,7 @@ using TOML
 
 include("expressions.jl")
 include("netlist.jl")
+include("bipolar_equation.jl")
 include("component_blocks.jl")
 include("electrical_blocks.jl")
 include("battery_blocks.jl")

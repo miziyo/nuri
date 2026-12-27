@@ -64,6 +64,10 @@ end
 Simscape 포트 `count`개의 역할을 차례로 준다: `(:node, i)`는 Nuri의 i번째 마디, `(:input, i)`와 `(:output, 범위)`는 신호다.
 """
 function port_roles(type, shape, count, block, params)
+    # PNP의 오른쪽 단자 순서는 E, C이고 Nuri 내부 순서는 C, E다.
+    if type == "pnp_bipolar_transistor" && count == 3 && length(shape.ports) == 3
+        return [(:node, 1), (:node, 3), (:node, 2)]
+    end
     if type == "battery_equivalent_circuit"
         if block.library == TABLE_BATTERY_LIBRARY && count == 4
             return [(:node, 1), (:output, 1:1), (:node, 2), (:node, 3)]
@@ -363,6 +367,9 @@ function component_parameters(netlist, block, type, warnings)
     if haskey(mapping, :num_ports) && haskey(block.parameters, "num_ports")
         found = physical_value(netlist, block, block.parameters["num_ports"])
         params["num_ports"] = something(findfirst(==(found.value), ["one", "two", "three", "four"]), found.value)
+    end
+    if block.library in BIPOLAR_LIBRARIES
+        bipolar_equation!(params)
     end
     if type == "translational_spring" && !haskey(params, "x")
         # 켜진 힘 목표는 시작 변형 f/k와 같다.

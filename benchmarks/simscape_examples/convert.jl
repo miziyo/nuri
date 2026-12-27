@@ -234,7 +234,12 @@ function probe_nodes(groups, placed, columns)
             continue    # 기준점에서 옮겨 단 블록이다.
         end
         path = component.path[nextind(component.path, findfirst('/', component.path)):end]
-        for (port, node) in zip(component.shape.ports, component.nodes)
+        # PNP의 C.v, E.v 기록은 외부 단자 R1, R2 순서다.
+        probe_order = component.nodes
+        if component.params["type"] == "pnp_bipolar_transistor" && length(component.nodes) == 3
+            probe_order = component.nodes[[1, 3, 2]]
+        end
+        for (port, node) in zip(component.shape.ports, probe_order)
             root = group_root(groups, node)
             if root == "ground"
                 continue
@@ -863,6 +868,11 @@ end
 function case_dictionary(builder; t_end, n_steps, relative_tolerance, absolute_tolerance, maximum_step)
     networks = [Dict{String, Any}("name" => name, "type" => "physical_network", "component" => components)
         for (name, components) in sort!(collect(builder.components); by=first)]
+    for network in networks
+        if any(static_bipolar, network["component"])
+            network["linear_solver"] = "sparse"
+        end
+    end
     simulation = Dict{String, Any}("t_end" => t_end, "n_steps" => n_steps, "method" => "bdf",
         "relative_tolerance" => relative_tolerance, "absolute_tolerance" => absolute_tolerance)
     if isfinite(maximum_step)
