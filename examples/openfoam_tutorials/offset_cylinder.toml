@@ -29,7 +29,8 @@ cell_size = 0.125
 
 [time]
 mode = "steady"
-end_time = 2.0
+# 정상 기준에는 약 2.89초에 도달한다. OpenFOAM 비교는 별도로 1초 시각을 쓴다.
+end_time = 4.0
 
 [[geometry.shapes]]
 type = "cylinder"
