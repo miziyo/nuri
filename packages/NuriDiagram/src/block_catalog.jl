@@ -20,10 +20,8 @@ function compute_block_catalog()
     end
     for type in keys(NuriSystem.BLOCK_TYPES)
         if type ∉ NETWORK_CONTAINERS
-            values = signal_values(type)
-            shape = block_shape(initial_table(type, "", values); kind="block")
-            entry = entry_record(type, "", "block", get(SIGNAL_TEXTS, type, ""), shape, values)
-            push!(grouped[block_group(type, "block", shape)], ((block_rank(type), 1), entry))
+            group_name, entry = signal_catalog_item(type)
+            push!(grouped[group_name], ((block_rank(type), 1), entry))
         end
     end
     groups = JsonRecord[]
@@ -34,6 +32,13 @@ function compute_block_catalog()
         end
     end
     return groups
+end
+
+function signal_catalog_item(type::String)
+    values = signal_values(type)
+    shape = block_shape(initial_table(type, "", values); kind="block")
+    entry = entry_record(type, "", "block", get(SIGNAL_TEXTS, type, ""), shape, values)
+    return block_group(type, "block", shape), entry
 end
 
 function add_component_entry!(grouped, cache::SourceCache, documentation, type::String, position::Int, part::NuriOperations.PartModel)
@@ -150,7 +155,26 @@ const CATALOG_ENTRIES = Dict{Tuple{String, String, String}, JsonRecord}(
 
 놓을 수 있는 모든 블록. 묶음마다 `name`, `title`, `blocks`가 있다. 돌려준 목록은 고치지 않는다.
 """
-block_catalog() = BLOCK_CATALOG
+function block_catalog()
+    if !needs_heat_rod_entry()
+        return BLOCK_CATALOG
+    end
+    # 미리 컴파일해 둔 목록은 고치지 않는다. 막대가 들어가는 묶음만 새로 만든다.
+    group_name, entry = signal_catalog_item("heat_rod")
+    groups = copy(BLOCK_CATALOG)
+    position = findfirst(group -> group["name"] == group_name, groups)
+    group = groups[position]
+    blocks = copy(group["blocks"])
+    push!(blocks, entry)
+    sort!(blocks; by=block -> block_rank(block["type"]))
+    groups[position] = record("name" => group_name, "title" => group["title"], "blocks" => blocks)
+    return groups
+end
+
+# NuriHeat를 부른 시점에 따라 막대가 등록된다. 패키지 사용 순서에 상관없이 같은 목록을 보여 준다.
+function needs_heat_rod_entry()
+    return haskey(NuriSystem.BLOCK_TYPES, "heat_rod") && !haskey(CATALOG_ENTRIES, ("heat_rod", "", "block"))
+end
 
 # `model`을 적지 않으면 케이스를 읽는 함수가 고르는 모델.
 const DEFAULT_MODELS = Dict("diode" => "piecewise_linear", "dog_clutch" => "twomode")
@@ -167,6 +191,8 @@ function catalog_entry(type::AbstractString, model::AbstractString=""; kind::Uni
         entry = get(CATALOG_ENTRIES, (type, chosen_model, candidate), nothing)
         if entry !== nothing
             return entry
+        elseif type == "heat_rod" && candidate == "block" && isempty(chosen_model) && needs_heat_rod_entry()
+            return last(signal_catalog_item("heat_rod"))
         end
     end
     return nothing
@@ -180,7 +206,7 @@ end
 function block_catalog_operation(project, input)
     words = split(lowercase(something(get(input, "search", nothing), "")))
     groups = JsonRecord[]
-    for group in BLOCK_CATALOG
+    for group in block_catalog()
         blocks = isempty(words) ? group["blocks"] : filter(entry -> entry_matches(entry, words), group["blocks"])
         if !isempty(blocks)
             push!(groups, record("name" => group["name"], "title" => group["title"], "blocks" => blocks))

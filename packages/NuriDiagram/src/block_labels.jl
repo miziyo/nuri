@@ -5,6 +5,7 @@ const DOMAIN_SUFFIXES = ["_2p" => "2P", "_il" => "IL", "_tl" => "TL", "_ma" => "
 
 const KOREAN_LABELS = Dict{String, String}(
     # 신호
+    "heat_rod" => "열전도 막대",
     "abs" => "절댓값", "bias" => "더하기 상수", "ceil" => "올림", "concatenate" => "행렬 붙이기", "constant" => "상수",
     "constant_delay" => "시간 지연", "constant_offset_estimator" => "평균값 추정", "counter" => "계수기", "dead_zone" => "불감대",
     "divide" => "나누기", "dot_product" => "내적", "fix" => "0 쪽 자르기", "floor" => "내림", "gain" => "이득",

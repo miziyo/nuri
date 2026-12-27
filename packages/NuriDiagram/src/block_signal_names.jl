@@ -483,6 +483,8 @@ const ROPE_PENDULUM_OUTPUTS = "각 [rad]; 각속도 [rad/s]; 가로 위치 [m]; 
 function signal_input_names(type::String, @nospecialize(block), count::Int)
     if type in ("integrator", "transfer_function") && count == 2 && getfield(block, :external)
         return ["신호" => "", "처음값" => ""]
+    elseif type == "heat_rod"
+        return ["왼쪽 끝 온도" => "K", "오른쪽 끝 온도" => "K"]
     elseif type == "thermal_network"
         return thermal_input_names(block, count)
     end
@@ -492,6 +494,12 @@ end
 function signal_output_names(type::String, @nospecialize(block), count::Int)
     if type == "thermal_network"
         return thermal_output_names(block, count)
+    elseif type == "heat_rod"
+        outputs = ["왼쪽 유입 열유량" => "W", "오른쪽 유출 열유량" => "W"]
+        for i in 1:(count - 2)
+            push!(outputs, "셀 $(i) 온도" => "K")
+        end
+        return outputs
     elseif type == "rope_pendulum"
         return parse_signals(ROPE_PENDULUM_OUTPUTS, count)
     end

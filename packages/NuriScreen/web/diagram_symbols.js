@@ -40,6 +40,7 @@ const SYMBOLS = {
   electrical_reference: GROUND, floating_reference: GROUND,
   mass: MASS, inertia: `M-24 0H-10M-10 -12H-2V12H-10ZM-2 -7H6V7H-2M6 0H24`,
   translational_spring: SPRING, rotational_spring: SPRING, translational_damper: DAMPER, rotational_damper: DAMPER,
+  heat_rod: 'M-24 0H-18M18 0H24M-18 -7H18V7H-18ZM-9 -7V7M0 -7V7M9 -7V7M-12 -11.5H12M8 -14L12 -11.5L8 -9',
   thermal_mass: MASS, conductive_heat_transfer: 'M-24 0H-10M-10 -12H10V12H-10ZM10 0H24M-4 -12V12M4 -12V12',
   convective_heat_transfer: 'M-24 0H-14M-14 -12V12M-9 -8q4 -4 8 0t8 0t8 0M-9 0q4 -4 8 0t8 0t8 0M-9 8q4 -4 8 0t8 0t8 0',
   radiative_heat_transfer: 'M-14 -12V12M14 -12V12M-9 -6L9 -6M5 -9L9 -6L5 -3M9 6L-9 6M-5 3L-9 6L-5 9',

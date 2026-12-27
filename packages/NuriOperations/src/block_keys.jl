@@ -55,7 +55,7 @@ function read_expression!(reading::BlockReading, expression, owner::Module, is_c
     parts = expression.args
     if expression.head == :call && length(parts) >= 3 && is_case_table(parts[2]) && parts[3] isa String
         name = called_name(parts[1])
-        if name == :required
+        if name in (:required, :required_rod_parameter)
             add_key!(reading, parts[3], is_conditional ? "sometimes" : "always", "")
         elseif name == :get
             add_key!(reading, parts[3], "no", length(parts) >= 4 ? string(parts[4]) : "")
