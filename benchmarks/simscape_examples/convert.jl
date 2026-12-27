@@ -108,6 +108,13 @@ function place_components(builder, groups, columns)
             node = last(only(block.ports))
             push!(absolute_nodes, node)
             join_nodes!(groups, "ground", node)
+        elseif block.library == CHOPPER_LIBRARY && (isempty(used_blocks) || path in used_blocks)
+            # 다섯 유형 모두 입력과 출력의 음극이 같은 전위를 갖는다.
+            # 독립적인 두 포트로 두면 외부 접지가 없는 출력측의 전위가 정해지지 않는다.
+            ports = Dict(block.ports)
+            if haskey(ports, "L3") && haskey(ports, "R2")
+                join_nodes!(groups, ports["L3"], ports["R2"])
+            end
         elseif block.type == "VariantPMConnector" || is_network_coupler(block)
             if length(block.ports) == 2 && all(port -> is_used_node(netlist, used_blocks, last(port), path), block.ports)
                 join_nodes!(groups, last(block.ports[1]), last(block.ports[2]))
@@ -794,14 +801,16 @@ table_option(value) = value isa Real ? ["linear", "nearest"][Int(value)] : Strin
 # ---- 전체 ----
 
 """
-    build_case(netlist, columns, first_values; inline_signals=false, fixed_inputs=false, first_motions=false) -> CaseBuilder
+    build_case(netlist, columns, first_values; inline_signals=false, fixed_inputs=false, first_motions=false, scope_times=Float64[]) -> CaseBuilder
+
+지정 기록 시각 scope_times [s]가 있으면 이산 신호와 시각이 겹칠 때만 그래프 값을 갱신한다.
 
 넷리스트를 옮긴다. `columns`는 견줄 정답 열 이름, `first_values`는 정답의 첫 줄이다.
 `inline_signals`를 켜면 신호 블록과 센서, 조절 원천을 회로망 안의 식 부품으로 만들어 회로와 함께 푼다.
 `fixed_inputs`를 켜면 일정한 신호를 부품의 값으로 바꾼다 (`fix_constant_inputs!`).
 `first_motions`를 켜면 물체의 시작 속도와 길이에 정답의 첫 값을 쓴다 (`adopt_first_motions!`).
 """
-function build_case(netlist, columns, first_values=Float64[]; inline_signals=false, fixed_inputs=false, first_motions=false)
+function build_case(netlist, columns, first_values=Float64[]; inline_signals=false, fixed_inputs=false, first_motions=false, scope_times=Float64[])
     builder = CaseBuilder(netlist; inline_signals)
     groups = NodeGroups(Dict{String, String}())
     for path in netlist.order
@@ -849,7 +858,7 @@ function build_case(netlist, columns, first_values=Float64[]; inline_signals=fal
         end
         connect_signal!(builder, only(node_signal(builder, node)), "$network:$index")
     end
-    probe_scopes!(builder, columns)
+    probe_scopes!(builder, columns; scope_times)
     return builder
 end
 
@@ -905,7 +914,7 @@ function scope_input_path(netlist, path, port)
 end
 
 # `Scope:1|...|signal` 열은 Scope의 1번 입력이다. 같은 자리의 열이 여러 개면 벡터의 원소다.
-function probe_scopes!(builder, columns)
+function probe_scopes!(builder, columns; scope_times=Float64[])
     scopes = Dict{String, Vector{String}}()
     for column in columns
         if endswith(column, "|signal")
@@ -917,6 +926,7 @@ function probe_scopes!(builder, columns)
         try
             source = scope_input_path(builder.netlist, path, port)
             signals = source_signal(builder, source, port)
+            signals = scope_recorders!(builder, source, port, signals, scope_times)
             for (name, signal) in zip(names, signals)
                 builder.probes[name] = [signal]
             end
@@ -938,7 +948,8 @@ function case_dictionary(builder; t_end, n_steps, relative_tolerance, absolute_t
             network["linear_solver"] = "sparse"
         end
     end
-    simulation = Dict{String, Any}("t_end" => t_end, "n_steps" => n_steps, "method" => "bdf",
+    method = drive_integration_method(builder, networks)
+    simulation = Dict{String, Any}("t_end" => t_end, "n_steps" => n_steps, "method" => method,
         "relative_tolerance" => relative_tolerance, "absolute_tolerance" => absolute_tolerance)
     if isfinite(maximum_step)
         simulation["maximum_step"] = maximum_step

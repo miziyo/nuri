@@ -897,7 +897,9 @@ function stair_library!(builder, block, port)
         throw(UnsupportedBlock(block.path, "계단 신호에는 양의 표본 간격과 값이 필요합니다"))
     end
     if length(values) <= 100
-        return signal_block!(builder, name, "repeating_sequence", String[]; durations=fill(interval, length(values)),
+        # 표본 시각은 n × Ts다. Ts를 되풀이해 더하면 같은 주기의 제어기가 한 표본 전의 값을 읽을 수 있다.
+        boundaries_s = (0:length(values)) .* interval
+        return signal_block!(builder, name, "repeating_sequence", String[]; durations=diff(boundaries_s),
             y_start=values, y_end=values)
     end
     # 같은 높이가 이어지는 구간은 시작과 끝이 같다. 원래 표본 번호로 길이를 구한다.
@@ -911,7 +913,8 @@ function stair_library!(builder, block, port)
     if length(starts) > 100
         throw(UnsupportedBlock(block.path, "계단 신호의 서로 이어지는 구간이 100개를 넘습니다"))
     end
-    durations = diff(vcat(starts, length(values) + 1)) .* interval
+    boundaries_s = (vcat(starts, length(values) + 1) .- 1) .* interval
+    durations = diff(boundaries_s)
     levels = values[starts]
     return signal_block!(builder, name, "repeating_sequence", String[]; durations, y_start=levels, y_end=levels)
 end
@@ -995,10 +998,15 @@ function flip_flop_library!(builder, block, port)
 end
 
 include("battery_monitors.jl")
+include("converter_controls.jl")
+include("scope_recorders.jl")
+include("pwm_controller.jl")
 
 const SIMULINK_LIBRARY = Dict{String, Any}("Ramp" => ramp_library!, "Repeating Sequence" => repeating_library!,
     "Repeating Sequence Stair" => stair_library!,
     "Compare To Constant" => compare_library!, "Compare To Zero" => compare_library!, "PID Controller" => pid_library!,
+    "PWM Generator" => pwm_library!,
+    DISCRETE_PI_TITLE => discrete_pi_library!,
     "Battery Current Monitoring" => current_monitor!,
     "Battery Temperature Monitoring" => temperature_monitor!,
     "Signal Editor" => signal_editor!, "S-R Flip-Flop" => flip_flop_library!)

@@ -64,6 +64,12 @@ end
 Simscape 포트 `count`개의 역할을 차례로 준다: `(:node, i)`는 Nuri의 i번째 마디, `(:input, i)`와 `(:output, 범위)`는 신호다.
 """
 function port_roles(type, shape, count, block, params)
+    if type == "one_quadrant_chopper" && block.library == ONE_CHOPPER_LIBRARY
+        return control_power_roles(block, shape)
+    end
+    if type == "average_value_chopper" && block.library == CHOPPER_LIBRARY
+        return control_power_roles(block, shape)
+    end
     if type == "pmsm" && block.library == CONSTANT_MOTOR_LIBRARY
         return constant_motor_ports(block, shape)
     end
@@ -325,6 +331,12 @@ end
 블록의 매개변수를 Nuri 케이스 키로 옮긴다. 대응이 없는 켜진 초기 목표와 읽지 못한 값은 `warnings`에 적는다.
 """
 function component_parameters(netlist, block, type, warnings)
+    if type == "one_quadrant_chopper" && block.library == ONE_CHOPPER_LIBRARY
+        return one_chopper_parameters(netlist, block)
+    end
+    if type == "average_value_chopper" && block.library == CHOPPER_LIBRARY
+        return chopper_parameters(netlist, block)
+    end
     if type == "pmsm" && block.library == CONSTANT_MOTOR_LIBRARY
         return constant_motor_parameters(netlist, block, warnings)
     end

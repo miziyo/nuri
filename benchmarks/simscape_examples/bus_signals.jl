@@ -26,6 +26,24 @@ function named_bus_input(builder, target, input, element)
     if isnothing(source)
         return nothing
     end
+    # From에서 하위 시스템으로 바로 풀면 같은 Port 번호의 첫 원소만 남는다.
+    # Goto 입력까지 간 뒤에 이름과 포트 번호를 함께 대조한다.
+    visited = Set{Tuple{String, Int}}()
+    while !isnothing(source)
+        block = get(builder.netlist.blocks, first(source), nothing)
+        if isnothing(block) || block.type != "From"
+            break
+        end
+        if source in visited
+            throw(UnsupportedBlock(target, "버스 신호가 Goto와 From을 순환함"))
+        end
+        push!(visited, source)
+        _, receiver, number = resolve_virtual(builder, source...)
+        source = get(builder.netlist.sources, (receiver, number), nothing)
+    end
+    if isnothing(source)
+        return nothing
+    end
     subsystem, port = source
     matches = [block for block in values(builder.netlist.blocks) if block.type == "Outport" &&
         parent_path(block.path) == subsystem && get(block.parameters, "Port", "1") == string(port) &&

@@ -222,7 +222,7 @@ function run_example(folder; relative_tolerance=nothing, absolute_tolerance=noth
     reference = read_reference(joinpath(folder, "$(netlist.model).ref.csv"))
     builder = build_case(netlist, reference.names, reference.values[1, :]; inline_signals,
         fixed_inputs=netlist.model in FIXED_INPUT_EXAMPLES,
-        first_motions=netlist.model in FIRST_MOTION_EXAMPLES)
+        first_motions=netlist.model in FIRST_MOTION_EXAMPLES, scope_times=reference.times)
     absolute_tolerance = example_absolute_tolerance(builder, absolute_tolerance)
     maximum_step = example_maximum_step(netlist, builder.warnings)
     case = case_dictionary(builder; t_end=reference.times[end] - reference.times[1], n_steps=length(reference.times) - 1,
