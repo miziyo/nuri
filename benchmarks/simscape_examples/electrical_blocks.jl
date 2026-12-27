@@ -205,7 +205,7 @@ function igbt_table_parameters(netlist, block)
     return Dict{String, Any}("type" => "n_channel_igbt", "parameterization" => "table",
         "table_gate_V" => gate, "table_collector_V" => collector, "table_temperatures_K" => temperatures,
         "table_current_A" => currents, "temperature_K" => value("Tdevice_3D"),
-        "table_transit_time_s" => value("TF"), "gate_resistance_Ohm" => value("RG"),
+        "table_transit_time_s" => value("TT"), "gate_resistance_Ohm" => value("RG"),
         "capacitance_spec" => "input_table", "cap_collector_V" => vec(value("C_Vce_vec")),
         "Cies_table_F" => vec(value("C_ies_vec")), "Cres_table_F" => vec(value("C_res_vec")),
         "Coes_table_F" => vec(value("C_oes_vec")))
@@ -216,7 +216,7 @@ function igbt_parameters(netlist, block)
     choice(key) = physical_value(netlist, block, block.parameters[key]).value
     model = choice("model_type")
     capacitance = choice("C_param")
-    if model == 3 && capacitance == 3
+    if model in (3, "lookuptable3D") && capacitance in (3, "tabulatedciss")
         return igbt_table_parameters(netlist, block)
     end
     if model ∉ (1, "equation") || capacitance ∉ (1, "fixedciss")
@@ -226,11 +226,20 @@ function igbt_parameters(netlist, block)
         "Vce_sat_V" => "Vce_sat", "Ice_sat_A" => "Ice_sat", "Vge_sat_V" => "Vge_sat",
         "emission" => "ec", "early_voltage_V" => "VAF", "forward_beta" => "BF",
         "collector_resistance_Ohm" => "RC", "emitter_resistance_Ohm" => "RE", "gate_resistance_Ohm" => "RG",
-        "measurement_temperature_K" => "Tmeas", "temperature_K" => "Tdevice", "transit_time_s" => "TT",
+        "measurement_temperature_K" => "Tmeas", "temperature_K" => "Tdevice", "transit_time_s" => "TF",
         "Cies_F" => "C_ies", "Cres_F" => "C_res", "Coes_F" => "C_oes"])
     params["type"] = "n_channel_igbt"
+    # 식 방식에서 TF는 베이스 전하의 시정수다. 표 방식 전류의 시정수 TT와 구별한다.
+    charge = choice("charge_linearity_param")
+    if charge in (2, "nonlinear")
+        params["gate_collector_charge"] = "nonlinear"
+        params["oxide_capacitance_F"] = choice("C_OX")
+        params["oxide_voltage_V"] = choice("V_C_OX")
+    elseif charge ∉ (1, "constant")
+        throw(UnsupportedBlock(block.path, "지원하지 않는 게이트 전하 방식입니다 ($charge)"))
+    end
     temperature = choice("T_param")
-    if temperature == 2
+    if temperature in (2, "IcesVce")
         params["temperature_dependence"] = "ices_vcesat"
         merge!(params, electrical_values(netlist, block, ["second_temperature_K" => "Tmeas2",
             "Ices2_A" => "Ices_T2", "Vce_sat2_V" => "Vce_sat_T2"]))

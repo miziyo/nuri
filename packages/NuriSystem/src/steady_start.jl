@@ -126,6 +126,25 @@ function rate_jacobian(rhs, x, rate)
         rounding = max(RATE_CHANGE_ROUNDING * maximum(abs, changes), 4 * eps() * abs(rate[row]))
         changes[abs.(changes) .<= rounding] .= 0
     end
+    # 계산된 미분이 0이 아닌데 열 전체가 소거되면 대수 풀이의 분해능보다 차분이 작은지 확인한다.
+    for column in eachindex(x)
+        if iszero(rate[column]) || !all(iszero, view(jacobian, :, column)) || steps[column] >= sqrt(eps())
+            continue
+        end
+        perturbed[column] = x[column] + sqrt(eps())
+        if !try_steady_rate!(column_rate, rhs, perturbed, ())
+            perturbed[column] = x[column]
+            continue
+        end
+        steps[column] = perturbed[column] - x[column]
+        for row in eachindex(rate)
+            change = column_rate[row] - rate[row]
+            if abs(change) > 4 * eps() * abs(rate[row])
+                jacobian[row, column] = change
+            end
+        end
+        perturbed[column] = x[column]
+    end
     jacobian ./= steps'
     return jacobian
 end

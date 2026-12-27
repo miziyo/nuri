@@ -47,3 +47,31 @@
     connect!(drifting, ("state", 1), ("next", 1))
     @test_throws NuriCore.ConvergenceError simulate(drifting, method; t_end=1.0, n_steps=2, steady_start=true)
 end
+
+@testset "정상 초기화에서 작은 섭동이 반올림으로 사라지는 경우" begin
+    # 300 V에서 평형인 회로를 단순화했다. 0 V에서 1.5e-14 V의 차이는
+    # 약 9e10 V/s인 초기 변화율의 한 반올림 단위보다 작다.
+    function charging!(rate, x, t)
+        rate[1] = 3.0e8 * (300.0 - x[1])
+        rate[2] = 1.0
+        return nothing
+    end
+    x = [0.0, 0.0]
+    rate = similar(x)
+    charging!(rate, x, 0.0)
+    jacobian = NuriSystem.rate_jacobian(charging!, x, rate)
+    @test jacobian[1, 1] ≈ -3.0e8 rtol=1e-5
+    @test iszero(jacobian[:, 2])
+    @test iszero(jacobian[2, :])
+    @test x == [0.0, 0.0]
+
+    # 큰 확인 섭동만 정의역 밖이면 원래의 영 열을 유지한다.
+    function bounded!(rate, x, t)
+        if x[1] > 1e-9
+            throw(DomainError(x[1]))
+        end
+        rate[1] = 1.0
+        return nothing
+    end
+    @test iszero(NuriSystem.rate_jacobian(bounded!, [0.0], [1.0]))
+end

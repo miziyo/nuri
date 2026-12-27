@@ -189,7 +189,7 @@ end
         write(file, header, "0,1,2,0,5,6\n0,3,4,0,7,8\n")
         params = Dict("model_type" => "3 [1]", "C_param" => "3 [1]", "Vge_vec" => "[0 8] [V]",
             "Vce_vec" => "[0 5 10] [V]", "T_vec" => "[25 125] [degC]", "Tdevice_3D" => "75 [degC]",
-            "Ic_mat_3D" => "크기 [2 3 2], 값은 data/current.csv [A]", "TF" => "2 [us]", "RG" => "1 [Ohm]",
+            "Ic_mat_3D" => "크기 [2 3 2], 값은 data/current.csv [A]", "TT" => "2 [us]", "TF" => "0.5 [us]", "RG" => "1 [Ohm]",
             "C_Vce_vec" => "[0 10] [V]", "C_ies_vec" => "[5 4] [nF]", "C_res_vec" => "[1 1] [nF]",
             "C_oes_vec" => "[2 2] [nF]")
         block = synthetic_device(params)
