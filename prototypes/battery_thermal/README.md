@@ -98,3 +98,30 @@ write_temperature_samples(joinpath("drive-api", "field.csv"), result)
 ```
 
 [검증 절차](verification.md)와 [온도 이력 보고서](../../docs/reports/320a-battery-transient.md)에 시간 간격과 격자에 따른 차이가 있다.
+
+## 5. 내 전지 모듈을 화면에서 보기
+
+자기 회로를 풀고 그 결과를 보려면 `view_module.jl` 한 번이면 된다. 1절처럼 Julia와 패키지 경로를 설정한다. 1D 회로에 배치표를 넣어도 되고 별도 파일을 지정해도 된다. 처음 시험할 때는 아래의 예제를 쓸 수 있다. 3절과 4절의 결과 파일, 별도 서버, Python이 필요 없다.
+
+```powershell
+$p = "prototypes/battery_thermal"
+& $julia --startup-file=no "$p/view_module.jl" "$p/drive5.toml" five 0.004 2 "$p/layout5.toml"
+Start-Process -FilePath "five/view.html"
+```
+
+- [다섯 셀 회로](drive5.toml)를 그대로 읽고 [배치표](layout5.toml)의 `columns = 3`에 따라 첫 줄에 3개, 다음 줄에 2개를 놓는다. 계산 예제의 물성과 치수는 합성값이다. 자신의 회로에 쓸 때는 2절과 4절을 보고 치수와 재료, 냉각 조건을 지정한다.
+- 출력은 새 폴더에만 쓴다. `case.toml`은 표준 3D 해석 파일이다. `history.csv`에는 시각별 열량과 부품별 온도·전류·열전달률이 있다. `field.csv`에는 부품마다 9 × 9 × 13개 위치의 온도가 있다. 이 수는 화면 표본 수다. 해석 격자는 별도로 정한다.
+- `view.html` 하나만 옮겨도 볼 수 있다. 화면에 회로 원본을 넣지 않는다. 생성한 3D 입력과 모든 결과는 들어 있으므로 공유 전에 확인한다. 파일은 외부로 정보를 보내지 않는다.
+- 처음에는 가장 뜨거운 부품과 시각을 보여 준다. 셀을 눌러 선택하고 **재생** 또는 시간 막대로 이동한다. **위에서**와 **셀 단면 높이**를 쓰면 가려진 칸을 볼 수 있다. **냉각판만**을 켜면 판의 온도에 색 범위를 맞춘다. **결과 저장**에서 3D 입력, 전체 이력, 현재 시각의 모든 표본을 내려받을 수 있다.
+- 4절에서 계산한 결과 폴더에 세 파일이 있으면 `& $julia --startup-file=no "$p/view_module.jl" --render 결과폴더`로 화면만 만든다. 다른 해석의 파일을 섞지 않는다. 시각과 좌표, 부품 순서, 중심 온도를 검사한다.
+
+```julia
+include("prototypes/battery_thermal/view_module.jl")
+using .BatteryView
+folder = "prototypes/battery_thermal"
+result = run_module_view(joinpath(folder, "drive4.toml"), "four"; spacing_m=0.002, substeps=4)
+result.path
+result.history.hottest.maximum_K - 273.15
+```
+
+[검증 기록과 한계](../../docs/reports/320a-module-view.md)에 시험 조건과 수치를 적었다. 화면 전용 표본이 실제 열전도 풀이를 대신하지 않는다.

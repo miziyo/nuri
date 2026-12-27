@@ -1,0 +1,20 @@
+# 독립 1D 파일을 그대로 두고 치수와 물성만 별도 파일로 지정한다.
+[thermal_layout]
+block = "pack"
+cell_size_m = [0.024, 0.024, 0.048]
+pitch_m = [0.032, 0.032]
+cell_conductivity_W_mK = 2.4
+plate_thickness_m = 0.008
+plate_conductivity_W_mK = 160.0
+contact_W_m2K = 1200.0
+coolant_K = 298.15
+film_W_m2K = 350.0
+
+columns = 3
+
+[thermal_inertia]
+cell_density_kg_m3 = 2400.0
+cell_specific_heat_J_kgK = 900.0
+plate_density_kg_m3 = 2700.0
+plate_specific_heat_J_kgK = 900.0
+initial_K = 298.15

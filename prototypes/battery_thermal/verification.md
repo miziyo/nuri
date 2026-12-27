@@ -88,3 +88,25 @@ answer.liquid.simulation.grid.h
 ```
 
 계산에 쓴 세부 조건과 수치는 [검증 보고서](../../docs/reports/320a-battery-transient.md)에 있다.
+
+## 전지 개수와 배치가 다른 결과
+
+전지 1개(무부하), 4개(셀별 위치), 5개(별도 배치표)를 사용한다. 계산된 3D 입력과 이력은 그대로 저장한다. 화면을 다시 만들었을 때 같은 위치와 시각에 같은 온도가 표시되는지도 확인한다. 1절에서 안내한 실행 환경을 쓴다.
+
+```powershell
+$p = "prototypes/battery_thermal"
+& $julia --startup-file=no "$p/test_view.jl" view-check
+& $julia --startup-file=no "$p/view_module.jl" "$p/drive4.toml" four 0.002 4
+```
+
+브라우저 검사는 Node.js와 Playwright, 설치된 Firefox·Chromium이 있는 환경에서 따로 실행한다. `PWPKG`로 Playwright 모듈의 설치 위치를 지정할 수 있다. 화면 사용에는 필요 없다. 아래 명령은 실행 폴더에 화면 캡처를 저장하므로 기존 접두어와 겹치지 않게 한다.
+
+```powershell
+foreach ($browser in "firefox","chromium") {
+    node "$p/check_view.cjs" view-check/flat/view.html "$browser-one-" view-check/flat $browser
+    node "$p/check_view.cjs" four/view.html "$browser-four-" four $browser
+    node "$p/check_view.cjs" view-check/five/view.html "$browser-five-" view-check/five $browser
+}
+```
+
+각 브라우저에서 가로 320, 390, 640, 767, 820, 821, 1010, 1366, 1440 픽셀을 검사한다. 각각 두 너비에서 입력과 이력을 바이트 단위로, 최고 시각의 표본 전체를 숫자로 대조한다. 대조용 원본 화면은 수정하지 않는다.

@@ -1,0 +1,794 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Nuri · 배터리 온도</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--paper:#f3f5f7;--panel:#fff;--ink:#15283d;--dim:#506379;--line:#dce3eb;--stage:#f5f8fb;--edge:#c7d1df;--accent:#086b64;--tint:#e0f3ef;--hot:#a73720;--hotbg:#fff2eb;--shade:rgba(29,56,84,.06);--plot:#007b71;--focus:#006bd8}
+:root[data-theme=dark]{color-scheme:dark;--paper:#0f1620;--panel:#182331;--ink:#ecf4fe;--dim:#a9bacd;--line:#354357;--stage:#121d29;--edge:#44556b;--accent:#7cdbcf;--tint:#143e41;--hot:#ffaf85;--hotbg:#47291f;--shade:#0e172155;--plot:#72e7d3;--focus:#6bbdff}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.5 "Segoe UI","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere;letter-spacing:-.017em;font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}
+button,select{background:var(--panel);border:1px solid var(--edge);border-radius:8px;cursor:pointer;min-height:36px;padding:6px 11px;display:inline-flex;align-items:center;justify-content:center;gap:6px;line-height:1.25;white-space:nowrap;box-shadow:0 1px 1px var(--shade)}
+button:hover,select:hover{border-color:var(--accent);background:var(--tint)}
+button:disabled{cursor:default;opacity:.45}
+button[aria-pressed=true],button.chosen{background:var(--tint);border-color:var(--accent);color:var(--accent)}
+.primary{background:#086b64;color:white;border-color:#086b64;font-weight:650}
+.primary:hover{background:#12544d}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+input[type=range]{width:100%;margin:0;accent-color:var(--accent);height:28px;cursor:pointer}
+input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px;margin:0}
+h1,h2,h3,p,dl,dd{margin:0}
+h1{font-size:20px;letter-spacing:-.045em;line-height:1.25}
+h2{font-size:16px;line-height:1.35}
+small,.minor,dt,footer{color:var(--dim);font-size:12px}
+main,header>div,footer{width:min(1480px,calc(100% - 64px));margin:auto}
+header{background:var(--panel);border-bottom:1px solid var(--line)}
+.row,.tools,.brand,.title,.stat,.key,.controls,.label{display:flex;align-items:center;gap:9px}
+.row,.stat{justify-content:space-between}
+.wrap,.tools,.controls{flex-wrap:wrap}
+header>div{padding:17px 0}
+.brand{gap:13px;min-width:0}
+.brand mark{display:grid;place-items:center;width:39px;height:39px;background:#0c373e;color:#bdfff1;border-radius:11px;flex:none}
+.brand mark svg{width:28px;height:28px;stroke-width:1.35}
+.brand p{font-size:12px;color:var(--dim);margin-top:3px}
+header .tools{justify-content:flex-end}
+main{display:grid;grid-template-columns:minmax(0,1fr) clamp(315px,27vw,380px);gap:18px;padding:21px 0 0}
+main>*{min-width:0}
+.panel{border-radius:16px;border:1px solid var(--line);background:var(--panel);box-shadow:0 3px 8px var(--shade)}
+.scene{overflow:hidden;display:flex;flex-direction:column}
+.toolbar{padding:14px 18px;min-height:62px;flex-wrap:wrap;gap:10px}
+.title svg{color:var(--accent);width:20px;height:20px}
+.tools{gap:6px}
+.tools button{font-size:13px}
+.segments{display:flex;gap:0}
+.segments button{border-radius:0;margin-left:-1px}
+.segments button:first-child{border-radius:8px 0 0 8px;margin-left:0}
+.segments button:last-child{border-radius:0 8px 8px 0}
+.segments button[aria-pressed=true]{position:relative}
+.stage{position:relative;background:radial-gradient(ellipse at 50% 50%,var(--panel) 0%,var(--stage) 68%);border-block:1px solid var(--line);min-height:clamp(314px,39vh,510px);flex:1}
+canvas{display:block;width:100%}
+#space{position:absolute;height:100%;inset:0;cursor:grab;touch-action:none}
+#space:active{cursor:grabbing}
+.badge{position:absolute;top:14px;left:16px;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:7px 11px;max-width:calc(100% - 88px);box-shadow:0 2px 6px var(--shade);pointer-events:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:600;font-size:13px}
+.badge b{font-size:16px}
+.badge .split{width:1px;height:14px;background:var(--edge)}
+#badgeName{max-width:15ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.viewtools{position:absolute;right:13px;top:14px;display:grid;gap:6px}
+.viewtools button{width:36px;height:36px;padding:0}
+.helptext{position:absolute;left:14px;bottom:11px;right:85px;font-size:12px;color:var(--dim);pointer-events:none}
+#probe{position:absolute;background:#11263eee;color:#fff;max-width:min(240px,85%);padding:9px 12px;border-radius:8px;font-size:12px;pointer-events:none;line-height:1.6;white-space:pre-line;box-shadow:0 4px 20px #15283d15}
+#probe b{font-size:14px}
+.legend{display:grid;grid-template-columns:minmax(125px,1.25fr) minmax(135px,1fr);gap:26px;padding:13px 18px}
+.legend>div:last-child{border-left:1px solid var(--line);padding-left:24px}
+.range{margin:8px 0 3px;height:9px;border-radius:4px;background:linear-gradient(to right,#2e4b9a,#218db9,#59c7bb,#fadd7b,#f3864d,#b52031)}
+.scale{font-size:12px;color:var(--dim)}
+label{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+.choice{color:var(--dim);font-size:12px}
+aside{padding:18px 19px 16px;display:flex;flex-direction:column;gap:14px}
+aside select{min-width:0;width:100%;font-size:15px;font-weight:600;padding-right:8px}
+.hotline{display:flex;align-items:center;gap:6px;color:var(--hot);font-weight:600}
+#peakButton{color:var(--hot);background:var(--hotbg);border-color:transparent;font-weight:650}
+#peakButton:hover{border-color:var(--hot)}
+#mainPeak{font-size:32px;font-weight:650;letter-spacing:-.04em;line-height:1.25}
+#mainPeak span{font-size:19px;margin-left:4px;font-weight:500}
+.stat{align-items:flex-end}
+.stat>div:last-child{text-align:right}
+#center{font-size:19px;font-weight:600}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;border-block:1px solid var(--line);padding:12px 0}
+dd{margin-top:2px;font-size:15px;font-weight:600}
+#partList{overflow:auto;max-height:214px;padding:3px;scrollbar-width:thin}
+#partList button{background:none;min-width:0;border:1px solid transparent;justify-content:space-between;text-align:left;width:100%;display:flex;gap:10px;border-radius:7px;box-shadow:none;min-height:34px;padding:6px 9px}
+#partList button:hover,#partList button[aria-pressed=true]{color:var(--ink);border-color:var(--edge);background:var(--stage)}
+#partList button[aria-pressed=true]{border-color:var(--accent);background:var(--tint);font-weight:650}
+.partId{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+.bar{background:var(--line);height:7px;width:27%;border-radius:4px;position:relative;overflow:hidden}
+.bar span{position:absolute;left:0;top:0;bottom:0;border-radius:4px}
+#partTemp{text-align:right}
+.timeline{grid-column:1/-1;padding:16px 20px 18px}
+#graph{height:140px;cursor:crosshair;touch-action:pan-y}
+#timeRange{min-width:70px;flex:1}
+.key{gap:14px;font-size:12px;color:var(--dim);flex-wrap:wrap}
+.key i{display:inline-block;width:20px;height:3px;background:var(--plot);vertical-align:middle;margin-right:6px;border-radius:4px}
+.key i.gray{background:repeating-linear-gradient(to right,var(--dim) 0 5px,transparent 5px 8px)}
+.key i.orange{background:var(--hot)}
+#keySelected{max-width:26ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:inline-block;vertical-align:middle}
+.playback{border-bottom:1px solid var(--line);padding:10px 18px;display:flex;gap:16px;align-items:center}
+#readTime{font-weight:700;font-size:16px;min-width:7em;text-align:center}
+#rate{max-width:90px}
+.icon{padding:6px;width:36px}
+.controls{gap:5px}
+.energy{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;padding:16px 20px}
+.energy dd{font-size:18px}
+.energy div+div{border-left:1px solid var(--line);padding-left:16px}
+.energy p{grid-column:1/-1;line-height:1.7}
+footer{padding:14px 0 26px;line-height:1.8}
+#warning{background:var(--hotbg);color:var(--hot);padding:14px;margin:16px auto;max-width:920px;border-radius:12px}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--edge);border-radius:15px;width:min(470px,92vw);padding:22px;box-shadow:0 10px 60px #04162c4d}
+dialog::backdrop{background:#08192977}
+dialog h2{font-size:18px}
+dialog p,dialog li{line-height:1.75;margin-top:11px}
+dialog ul{padding-inline-start:20px}
+dialog .actions{display:grid;gap:11px;margin-top:16px}
+[hidden]{display:none!important}
+@media(max-width:1020px){
+main,header>div,footer{width:calc(100% - 32px)}
+main{gap:12px;grid-template-columns:minmax(0,1fr) 297px}
+.legend{padding:12px;gap:12px}
+.legend>div:last-child{padding-left:12px}
+aside{padding:14px}
+.toolbar{padding:13px}
+.timeline{padding:14px}
+.playback{gap:8px;padding-inline:12px}
+}
+@media(min-width:821px) and (max-width:915px){.playback{flex-wrap:wrap}.playback #timeRange{order:-1;flex-basis:100%}.playback #rate{margin-left:auto}}
+@media(max-width:820px){
+main{grid-template-columns:100%}
+aside{grid-row:3;display:grid;grid-template-columns:1fr 1fr;align-content:start;column-gap:22px}
+aside .asideTop,aside select{grid-column:1/-1}
+aside .metrics{grid-row:4;border-bottom:0}
+aside .parts{grid-row:3/5;grid-column:2}
+#partList{max-height:214px}
+.stage{min-height:380px}
+.playback{flex-wrap:wrap}
+#timeRange{order:-1;flex-basis:100%}
+#rate{margin-left:auto}
+}
+@media(max-width:640px){
+main,header>div,footer{width:calc(100% - 22px)}
+main{padding-top:12px}
+header>div{padding:12px 0}
+header .tools button{font-size:12px;padding:7px}
+h1{font-size:17px}
+h2{font-size:15px}
+.brand{gap:8px}
+.brand mark{height:33px;width:33px}
+.brand p{font-size:11px}
+header .tools{gap:4px}
+#moreLabel{display:none}
+.badge{left:9px;top:9px;font-size:12px;gap:5px;padding:5px 8px}
+.badge b{font-size:14px}
+.stage{min-height:clamp(298px,41vh,372px)}
+.viewtools{right:8px;top:9px}
+.helptext{font-size:11px;left:10px;bottom:7px;right:46px}
+.legend{grid-template-columns:1fr;gap:11px}
+.legend>div:last-child{padding:10px 0 0;border-left:0;border-top:1px solid var(--line)}
+aside{display:flex;gap:12px;padding:14px}
+#partList{max-height:214px}
+.timeline,.energy{padding:13px}
+#graph{height:128px}
+.energy{grid-template-columns:1fr 1fr}
+.energy div:nth-child(3){padding:0;border:0}
+.energy dd{font-size:16px}
+.playback{gap:4px;justify-content:space-between;padding:7px 9px 11px}
+.controls{gap:4px}
+#readTime{min-width:4.6em;font-size:14px}
+#rate{margin-left:0}
+.playback button,.playback select,.segments button{font-size:12px;padding:6px 8px}
+.timeline .key{gap:6px 12px}
+}
+@media(max-width:400px){
+#save span,#play span{display:none}
+.brand p{max-width:190px}
+.badge #badgeName{max-width:7ch}
+.badge{max-width:calc(100% - 65px)}
+#rate{width:52px;padding-inline:2px}
+#play{width:34px}.playback .icon{width:32px}.playback #end{padding-inline:5px}.playback #readTime{min-width:3em;font-size:13px}.playback #end svg{display:none}
+}
+</style>
+</head>
+<body>
+<header><div class="row wrap">
+ <div class="brand"><mark><svg viewBox="0 0 28 28" aria-hidden="true"><path d="m14 2 11 6v12l-11 6-11-6V8zm0 24V14L3 8m11 6 11-6M9 5l11 6v6M3 14l11 6 5-3"/></svg></mark>
+ <div><h1>배터리 온도</h1><p id="subject">Nuri · 과도 열전도</p></div></div>
+ <div class="tools">
+ <button id="help" title="결과 읽는 법" aria-label="결과 읽는 법" data-icon="help"><span id="moreLabel">읽는 법</span></button>
+ <button id="theme" title="화면 밝기 바꾸기" aria-label="화면 밝기 바꾸기" data-icon="moon"></button>
+ <button class="primary" id="save" title="결과 저장" aria-label="결과 저장" data-icon="save"><span>결과 저장</span></button>
+ </div>
+</div></header>
+<div id="warning" role="alert" hidden></div>
+<noscript>이 결과를 보려면 브라우저의 자바스크립트를 켜 주세요.</noscript>
+<main id="workbench" hidden>
+ <section class="panel scene" aria-labelledby="sceneTitle">
+  <div class="row toolbar">
+   <div class="title"><span data-icon="cube"></span><h2 id="sceneTitle">온도 분포</h2></div>
+   <div class="tools">
+    <div class="segments" aria-label="시점">
+     <button id="iso" aria-pressed="true" data-icon="cube">입체</button>
+     <button id="top" aria-pressed="false" data-icon="grid">위에서</button>
+    </div>
+    <button id="plate" data-icon="layers" aria-pressed="false">냉각판만</button>
+   </div>
+  </div>
+  <div class="stage">
+   <canvas id="space" tabindex="0" role="img" aria-describedby="dragHint" aria-label="계산한 온도 분포"></canvas>
+   <div class="badge"><b id="stageTime"></b><span class="split"></span><span id="badgeName"></span><span id="badgeValue"></span></div>
+   <div class="viewtools">
+    <button id="rotate" title="90도 회전" aria-label="90도 회전" data-icon="rotate"></button>
+    <button id="zoomIn" title="확대" aria-label="확대" data-icon="plus"></button>
+    <button id="zoomOut" title="축소" aria-label="축소" data-icon="minus"></button>
+    <button id="reset" title="처음 시점" aria-label="처음 시점" data-icon="home"></button>
+   </div>
+   <div id="probe" hidden></div>
+   <p class="helptext" id="dragHint">끌어서 회전 · 부품을 눌러 선택 · 방향키로 회전</p>
+  </div>
+  <div class="playback">
+    <div class="controls">
+     <button class="icon" id="prev" aria-label="이전 시각" title="이전 시각" data-icon="left"></button>
+     <button class="primary" id="play" aria-label="재생" title="재생" data-icon="play"><span>재생</span></button>
+     <button class="icon" id="next" aria-label="다음 시각" title="다음 시각" data-icon="right"></button>
+    </div>
+    <input id="timeRange" type="range" aria-label="시간 이동" min="0" max="1" step="1" value="0">
+    <output id="readTime" for="timeRange"></output>
+    <select id="rate" aria-label="재생 속도"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+    <button id="end" title="마지막 시각으로 이동" data-icon="end">끝으로</button>
+  </div>
+  <div class="legend">
+   <div>
+    <div class="row wrap"><b>온도 <span class="minor">°C</span></b><label class="choice"><input id="autoScale" type="checkbox">현재 시각에 맞춤</label></div>
+    <div class="range"></div>
+    <div class="row scale"><span id="cold"></span><span id="middle"></span><span id="hot"></span></div>
+   </div>
+   <div>
+    <div class="row wrap"><label id="cutText" for="cut">셀 단면 높이</label><b id="depth"></b></div>
+    <input type="range" min="0" max="12" step="1" value="12" id="cut">
+    <div class="row scale"><span>바닥</span><span>가운데</span><span>윗면</span></div>
+   </div>
+  </div>
+ </section>
+ <aside class="panel" aria-labelledby="partTitle">
+  <div class="row asideTop wrap"><div class="title"><span data-icon="target"></span><h2 id="partTitle">선택한 부품</h2></div><button id="peakButton" title="전체 기록에서 가장 뜨거운 부품과 시각으로 이동" data-icon="peak">최고점</button></div>
+  <select id="parts" aria-label="부품 선택"></select>
+  <div class="stat">
+   <div><p class="minor">부품 최고 온도</p><p id="mainPeak"></p></div>
+   <div><p class="minor">중심 온도</p><p id="center"></p></div>
+  </div>
+  <dl class="metrics">
+    <div><dt id="powerLabel">발열</dt><dd id="watts"></dd></div>
+    <div><dt id="ampLabel">전류</dt><dd id="amps"></dd></div>
+    <div><dt id="transferLabel">판으로 전달</dt><dd id="transfer"></dd></div>
+    <div><dt>전체 최고와 차이</dt><dd id="diff"></dd></div>
+  </dl>
+  <div class="parts">
+   <div class="row wrap"><b>부품별 최고 온도</b><span class="minor">현재 시각 · °C</span></div>
+   <div id="partList" aria-label="현재 시각의 부품별 온도"></div>
+  </div>
+ </aside>
+ <section class="panel timeline" aria-labelledby="timelineTitle">
+  <div class="row wrap">
+   <div class="title"><span data-icon="graph"></span><h2 id="timelineTitle">온도 변화 <span class="minor">°C</span></h2></div>
+   <div class="key">
+    <span><i class="gray"></i>전체 최고</span>
+    <span><i></i><span id="keySelected"></span> 최고</span>
+    <span><i class="orange"></i>선택한 부품 중심</span>
+   </div>
+  </div>
+  <canvas id="graph" role="img" aria-label="시간에 따른 온도 그래프"></canvas>
+ </section>
+ <dl class="panel energy">
+  <div><dt>누적 발열</dt><dd id="input"></dd></div><div><dt>내부 에너지 변화</dt><dd id="stored"></dd></div>
+  <div><dt>누적 방열</dt><dd id="cooling"></dd></div><div><dt>에너지 수지 차이</dt><dd id="balance"></dd></div>
+  <div style="grid-column:1/-1;padding:0;border:0"><dt id="overall" class="minor"></dt><dd hidden></dd></div>
+ </dl>
+</main>
+<footer>Nuri · 1D 회로에서 계산한 발열을 3D 열전도로 전달했습니다. 온도는 계산 결과입니다. 실제 전지의 측정값이나 안전 판정으로 사용할 수 없습니다.</footer>
+<dialog id="guide">
+ <div class="row"><h2>결과 읽는 법</h2><button class="icon" aria-label="설명 닫기" data-close data-icon="close"></button></div>
+ <ul>
+  <li>처음에는 전체 기록에서 가장 뜨거운 부품과 시각이 보입니다. 그래프를 누르거나 시간 막대를 움직여 다른 시각과 비교하세요. 재생 속도 1×는 전체 기록을 약 20초에 보여 줍니다.</li>
+  <li>부품을 선택하면 해당 부품의 중심과 최고 온도가 표시됩니다. 부품마다 9 × 9 × 13개 위치에서 온도를 읽었습니다. 면의 색은 네 모서리에서 읽은 온도의 평균입니다. 표에 있는 최고 온도는 재료 안에서 따로 계산한 값입니다.</li>
+  <li>셀 단면은 바닥부터 윗면까지 13단계입니다. 높이를 바꾸면 절단면을 볼 수 있습니다. 냉각판만 보기에서도 같은 방법을 씁니다.</li>
+  <li>기본 색 범위는 전체 기록에서 공통입니다. 현재 시각에 맞추면 작은 차이를 보기 쉽지만 시각마다 색의 의미가 달라집니다. 냉각판만 볼 때는 판의 온도에 맞춘 별도 범위를 씁니다.</li>
+  <li>전류는 충전이 양수입니다. 셀에서 판으로 나가는 열과 판에서 외부로 나가는 열은 양수입니다. 에너지 수지 차이는 누적 발열에서 저장과 방열을 뺀 값입니다.</li>
+  <li>1D로 돌아가는 온도 피드백은 없습니다. 화면은 인터넷에 연결하지 않습니다. 결과 화면 파일에는 생성된 3D 입력과 모든 출력이 들어 있습니다.</li>
+ </ul>
+</dialog>
+<dialog id="files">
+ <div class="row"><h2>결과 저장</h2><button class="icon" aria-label="저장 창 닫기" data-close data-icon="close"></button></div>
+ <p>온도는 K, 위치는 m, 시간은 s로 저장합니다. 온도장에는 화면에서 가린 부품도 모두 포함됩니다.</p>
+ <div class="actions">
+  <button id="saveModel" data-icon="cube">계산에 쓴 3D 입력 · TOML</button>
+  <button id="saveHistory" data-icon="graph">전체 시간 이력 · CSV</button>
+  <button id="saveSlice" data-icon="grid">현재 시각의 3D 온도장 · CSV</button>
+ </div>
+</dialog>
+<script type="application/octet-stream" id="modelData">__NURI_DATA__</script>
+<script type="application/octet-stream" id="historyData">__NURI_DATA__</script>
+<script type="application/octet-stream" id="fieldData">__NURI_DATA__</script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const text = (id,value) => { $(id).textContent=value; };
+const number = (value, digits=2) => {
+ if (!Number.isFinite(value)) return '—';
+ if (value!==0 && (Math.abs(value)<0.5*10**-digits || Math.abs(value)>=1e7)) return value.toExponential(2);
+ return value.toLocaleString('ko-KR',{maximumFractionDigits:digits,minimumFractionDigits:digits});
+};
+const timeLabel=t=> t===0?'0 s':(t<.001?number(t*1e6,2)+' µs':t<1?number(t*1e3,2)+' ms':Number(t.toPrecision(7))+' s');
+const icon={
+ help:'M12 3a9 9 0 1 0 .01 0M9 9a3 3 0 1 1 4 3c-1 .3-1 1-1 2m0 3v.1',
+ moon:'M20 15a9 9 0 0 1-11-11A9 9 0 1 0 20 15Z',
+ sun:'M12 7a5 5 0 1 0 .01 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m-14 0 1.5-1.5m11-11L19 5',
+ save:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+ cube:'m12 2 9 5v10l-9 5-9-5V7Zm0 20V12l9-5m-9 5L3 7',
+ grid:'M3 3h18v18H3zM12 3v18M3 12h18',
+ layers:'m3 8 9-5 9 5-9 5ZM3 12l9 5 9-5M3 16l9 5 9-5',
+ rotate:'M5 6h5v5M10 6a8 8 0 1 0 5-1',
+ plus:'M12 5v14M5 12h14',minus:'M5 12h14',
+ home:'M3 11l9-8 9 8m-16-1v10h5v-6h4v6h5V10',
+ target:'M12 4a8 8 0 1 0 .01 0M12 9a3 3 0 1 0 .01 0M12 1v5m0 12v5M1 12h5m12 0h5',
+ peak:'M3 19h18M4 15l4-6 3 4 5-9 4 11M16 1v1',
+ graph:'M3 3v17h18M6 16l4-7 4 4 6-9',
+ play:'M6 4v16l13-8Z',pause:'M8 5v14m8-14v14',left:'M5 5v14M18 5 8 12l10 7Z',
+ right:'M19 5v14M6 5l10 7L6 19Z',end:'M21 5v14M3 6l7 6-7 6Zm8 0 7 6-7 6Z',close:'M6 6l12 12M6 18 18 6'
+};
+const drawIcon=(element,name)=>{
+ let el=element.querySelector('svg');
+ if(!el){
+  el=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  el.setAttribute('viewBox','0 0 24 24');
+  el.setAttribute('aria-hidden','true');
+  el.append(document.createElementNS('http://www.w3.org/2000/svg','path'));
+  element.prepend(el);
+ }
+ el.firstChild.setAttribute('d',icon[name]);
+};
+for(const el of document.querySelectorAll('[data-icon]')) drawIcon(el,el.dataset.icon);
+function bytes(encoded){
+ if (Uint8Array.fromBase64) return Uint8Array.fromBase64(encoded);
+ const source=atob(encoded), result=new Uint8Array(source.length);
+ for(let i=0;i<source.length;i++)result[i]=source.charCodeAt(i);
+ return result;
+}
+const decoder=new TextDecoder('utf-8',{fatal:true});
+function start(){
+ const historyBytes=bytes($('historyData').textContent.trim());
+ const source=decoder.decode(historyBytes).trim().split(/\r?\n/);
+ const columns=source.shift().split(',');
+ const rows=source.map(line=>line.split(',').map(Number));
+ const parts=[];
+ for(let j=8;j<columns.length;j+=5){
+  const id=columns[j].slice(0,-9);
+  parts.push({id,name:id==='plate'?'냉각판':id,start:j});
+ }
+ const plate=parts.length-1,last=rows.length-1,stride=3+rows.length,nodes=9*9*13;
+ const packed=bytes($('fieldData').textContent.trim());
+ if (packed.byteLength!==parts.length*nodes*stride*8 || plate<1 || parts[plate].id!=='plate') throw Error('부품 수와 온도장 크기를 확인해 주세요.');
+ const little=new Uint8Array(new Uint16Array([1]).buffer)[0]===1;
+ let readings;
+ if(little) readings=new Float64Array(packed.buffer,packed.byteOffset,packed.byteLength/8);
+ else{
+  const block=new DataView(packed.buffer,packed.byteOffset,packed.byteLength);
+  readings=new Float64Array(packed.byteLength/8);
+  for(let i=0;i<readings.length;i++)readings[i]=block.getFloat64(i*8,true);
+ }
+ $('fieldData').remove();
+ let maxAt=0,maxPart=0,minK=Infinity,maxK=-Infinity;
+ const limits=rows.map((r,i)=>{
+  if(r[7]>rows[maxAt][7])maxAt=i;
+  return [Infinity,r[7]];
+ });
+ function base(index,x,y,z){return (index*nodes+z*81+y*9+x)*stride}
+ function position(n){return [readings[n],readings[n+1],readings[n+2]]}
+ const plateLimits=rows.map(r=>[Infinity,r[parts[plate].start+1]]);
+ for(let p=0;p<parts.length;p++){
+  const a=base(p,0,0,0),b=base(p,8,8,12);
+  const part=parts[p];
+  part.low=position(a);part.high=position(b);part.center=position(base(p,4,4,6));
+  if(rows[maxAt][part.start+1]>rows[maxAt][parts[maxPart].start+1])maxPart=p;
+  for(let node=0;node<nodes;node++){
+   let offset=a+node*stride+3;
+   for(let i=0;i<=last;i++){
+    const k=readings[offset+i];
+    if(k<limits[i][0])limits[i][0]=k;
+    if(k>limits[i][1])limits[i][1]=k;
+    if(p===plate){
+     if(k<plateLimits[i][0])plateLimits[i][0]=k;
+     if(k>plateLimits[i][1])plateLimits[i][1]=k;
+    }
+   }
+  }
+ }
+ for(const [low,high] of limits){minK=Math.min(minK,low);maxK=Math.max(maxK,high)}
+ let plateMin=Infinity,plateMax=-Infinity;
+ for(const [a,b] of plateLimits){plateMin=Math.min(plateMin,a);plateMax=Math.max(plateMax,b)}
+ const endTime=rows[last][0];
+ const state={frame:maxAt,part:maxPart,plateOnly:maxPart===plate,cut:12,angle:.70,elevation:.57,zoom:1,top:false,auto:false,dark:matchMedia('(prefers-color-scheme:dark)').matches};
+ let playing=false,timer=0,startClock=0,startT=0;
+ const val=(index,k=0)=>rows[state.frame][parts[index].start+k];
+ const css=n=>getComputedStyle(document.documentElement).getPropertyValue('--'+n).trim();
+ const limit=(x,a,b)=>Math.max(a,Math.min(b,x));
+ const setPress=(id,on)=>$(id).setAttribute('aria-pressed',String(on));
+ const palette=[[46,75,154],[33,141,185],[89,199,187],[250,221,123],[243,134,77],[181,32,49]];
+ const colors=Array.from({length:256},(_,i)=>{
+  const u=5*i/255,L=Math.min(4,Math.floor(u)),f=u-L;
+  return 'rgb('+palette[L].map((v,c)=>Math.round(v*(1-f)+palette[L+1][c]*f)).join(',')+')';
+ });
+ function scale(){
+  let [a,b]=state.auto?limits[state.frame]:[minK,maxK];
+  if(state.plateOnly)[a,b]=state.auto?plateLimits[state.frame]:[plateMin,plateMax];
+  if(b-a<.01){const mid=(b+a)/2;a=mid-.005;b=mid+.005}
+  return [a,b];
+ }
+ let lowK,spanK;
+ const color=k=>colors[limit(Math.round(255*(k-lowK)/spanK),0,255)];
+ const surface=$('space');
+ let faces=[],graphRect;
+ function frame(canvas){
+  const box=canvas.getBoundingClientRect(),ratio=Math.min(window.devicePixelRatio||1,2.5);
+  const w=box.width,h=box.height;
+  const cw=Math.round(w*ratio),ch=Math.round(h*ratio);
+  if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch}
+  const ctx=canvas.getContext('2d');
+  ctx.setTransform(ratio,0,0,ratio,0,0);
+  ctx.clearRect(0,0,w,h);
+  return {ctx,w,h};
+ }
+ function choose(index,scroll=false){
+  if(state.part!==plate)previousCell=state.part;
+  state.part=Number(index);
+  state.plateOnly=state.part===plate;
+  update();
+  if(scroll)showPart();
+ }
+ function showPart(){
+  const el=parts[state.part].button,box=$('partList');
+  const dy=el.getBoundingClientRect().top-box.getBoundingClientRect().top;
+  if(dy<1||dy>box.clientHeight-el.offsetHeight)box.scrollTop+=dy-box.clientHeight/2+el.offsetHeight/2;
+ }
+ const meter=new Intl.NumberFormat('ko-KR',{maximumFractionDigits:2});
+ const millimeter=m=>meter.format(m*1e3);
+
+ function scene(){
+  const {ctx,w,h}=frame(surface);
+  if(w<1 || h<1)return;
+  faces=[];
+  const cos=Math.cos(state.angle),sin=Math.sin(state.angle);
+  const along=state.top?0:Math.cos(state.elevation),up=state.top?1:Math.sin(state.elevation);
+  const visible=state.plateOnly?[plate]:Array.from(parts.keys());
+  const height=p=>p===plate&&!state.plateOnly?12:state.cut;
+  const rotate=(x,y,z)=>[cos*x-sin*y,(sin*x+cos*y)*up-z*along];
+  const facing=xyz=>sin*xyz[0]+cos*xyz[1];
+  const origin=parts[plate].center;
+  const span=parts[plate].high.map((v,i)=>v-parts[plate].low[i]);
+  const tallest=state.plateOnly?parts[plate].high[2]:parts.reduce((m,p)=>Math.max(m,p.high[2]),0);
+  const center=[origin[0],origin[1],(parts[plate].low[2]+tallest)/2];
+  const ax=Math.abs(cos)*span[0]+Math.abs(sin)*span[1];
+  const ay=(Math.abs(sin)*span[0]+Math.abs(cos)*span[1])*up+(tallest-parts[plate].low[2])*along;
+  const availableWidth=w>500?w-115:w-72;
+  const zoom=Math.min(availableWidth/ax,(h-86)/ay)*state.zoom;
+  const xOrigin=w*.5-(w<450?13:0),yOrigin=(h+19)*.5;
+  const project=(x,y,z)=>{
+   const [dx,dy]=rotate(x-center[0],y-center[1],z-center[2]);
+   return [xOrigin+dx*zoom,yOrigin+dy*zoom];
+  };
+  const corners=n=>project(readings[n],readings[n+1],readings[n+2]);
+  const paint=(points,ink,lw=1)=>{
+   ctx.beginPath();ctx.moveTo(...points[0]);
+   for(let i=1;i<points.length;i++)ctx.lineTo(...points[i]);
+   ctx.closePath();ctx.strokeStyle=ink;ctx.lineWidth=lw;ctx.stroke();
+  };
+  const chip=document.createElement('canvas');
+  function face(p,start,du,dv,nx,ny){
+   if(nx<=0||ny<=0)return;
+   const a=corners(start),b=corners(start+nx*du),c=corners(start+ny*dv);
+   const u=[(b[0]-a[0])/nx,(b[1]-a[1])/nx],v=[(c[0]-a[0])/ny,(c[1]-a[1])/ny];
+   const det=u[0]*v[1]-u[1]*v[0];
+   if(Math.abs(det)<.002)return;
+   const points=[a,b,[b[0]+c[0]-a[0],b[1]+c[1]-a[1]],c];
+   const tmp=chip.getContext('2d');
+   chip.width=nx;chip.height=ny;
+   for(let j=0;j<ny;j++){
+    for(let i=0;i<nx;i++){
+     const at=start+du*i+dv*j+3+state.frame;
+     const avg=(readings[at]+readings[at+du]+readings[at+dv]+readings[at+du+dv])/4;
+     tmp.fillStyle=color(avg);tmp.fillRect(i,j,1,1);
+    }
+   }
+   ctx.save();
+   ctx.transform(u[0],u[1],v[0],v[1],a[0],a[1]);
+   ctx.imageSmoothingEnabled=false;ctx.drawImage(chip,0,0);
+   ctx.restore();
+   paint(points,'rgba(9,37,56,.57)',.95);
+   faces.push({p,a,u,v,det,start,du,dv,nx,ny,points});
+  }
+  const order=visible.sort((a,b)=> a===b?0:a===plate?-1:b===plate?1:facing(parts[a].center)-facing(parts[b].center));
+  const shadow=[base(plate,0,0,0),base(plate,8,0,0),base(plate,8,8,0),base(plate,0,8,0)].map(corners);
+  ctx.save();ctx.shadowColor='rgba(16,37,50,.32)';ctx.shadowBlur=21;ctx.shadowOffsetY=9;
+  ctx.beginPath();shadow.forEach(pt=>ctx.lineTo(...pt));ctx.closePath();ctx.fillStyle=state.dark?'#142537':'#bdcbda';ctx.fill();ctx.restore();
+  for(const p of order){
+   const depth=height(p);
+   if(!state.top && depth>0){
+    face(p,base(p,sin>=0?8:0,0,0),9*stride,81*stride,8,depth);
+    face(p,base(p,0,cos>=0?8:0,0),stride,81*stride,8,depth);
+   }
+   face(p,base(p,0,0,depth),stride,9*stride,8,8);
+   if(p===state.part){
+    const outline=faces[faces.length-1];
+    if(outline&&outline.p===p){
+     paint(outline.points,'#102b41',3.8);
+     paint(outline.points,'#f8ffff',1.9);
+    }
+   }
+  }
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  const busy=parts.length>15 || w<370;
+  const labelBoxes=[];
+  const labels=order.filter(p=>p!==plate || state.plateOnly).sort((a,b)=>Number(b===state.part)-Number(a===state.part));
+  for(const p of labels){
+   const selected=p===state.part;
+   if(!selected && (busy || zoom*(parts[p].high[0]-parts[p].low[0])<45))continue;
+   const at=corners(base(p,4,4,height(p)));
+   const t=parts[p].name;
+   const id=Array.from(t).length>11?Array.from(t).slice(0,9).join('')+'…':t;
+   ctx.font=(selected?'650 ':'500 ')+(w>400?'12':'11')+'px "Segoe UI","Malgun Gothic",sans-serif';
+   const wide=ctx.measureText(id).width+15,tall=21;
+   if(labelBoxes.some(b=>Math.abs(b.x-at[0])<(b.w+wide)/2+3 && Math.abs(b.y-at[1])<tall+3))continue;
+   labelBoxes.push({x:at[0],y:at[1],w:wide});
+   ctx.fillStyle=selected?'#0d293b':'rgba(250,253,255,.91)';
+   ctx.beginPath();ctx.roundRect(at[0]-wide/2,at[1]-tall/2,wide,tall,5);ctx.fill();
+   ctx.fillStyle=selected?'#fff':'#142c43';ctx.fillText(id,at[0],at[1]+.5);
+  }
+  // 보이는 면을 가리지 않는 축 표시
+  const axes=[['X',rotate(1,0,0),'#c94a36'],['Y',rotate(0,1,0),'#158768'],['Z',rotate(0,0,1),'#4688ca']];
+  ctx.font='bold 10px "Segoe UI",sans-serif';
+  for(const [name,d,ink] of axes){
+   if(Math.hypot(...d)<.18)continue;
+   ctx.beginPath();ctx.moveTo(w-42,h-45);ctx.lineTo(w-42+d[0]*19,h-45+d[1]*19);
+   ctx.strokeStyle=ink;ctx.lineWidth=1.8;ctx.stroke();
+   ctx.fillStyle=ink;ctx.fillText(name,w-42+d[0]*27,h-45+d[1]*27);
+  }
+  const sample=state.plateOnly?parts[plate]:parts[0];
+  text('depth',millimeter((sample.high[2]-sample.low[2])*state.cut/12)+' mm');
+  $('cut').setAttribute('aria-valuetext',$('depth').textContent);
+  text('cutText',state.plateOnly?'판 단면 높이':'셀 단면 높이');
+  text('dragHint',state.top?'부품을 눌러 선택 · 회전 버튼으로 방향 바꾸기':'끌어서 회전 · 부품을 눌러 선택');
+  setPress('top',state.top);setPress('iso',!state.top);setPress('plate',state.plateOnly);
+  $('zoomIn').disabled=state.zoom>=2.5;$('zoomOut').disabled=state.zoom<=.55;
+  surface.setAttribute('aria-label',parts[state.part].name+' 선택, '+$('stageTime').textContent+'의 온도 분포, 방향키로 회전');
+ }
+ function hit(evt){
+  const b=surface.getBoundingClientRect(),x=evt.clientX-b.left,y=evt.clientY-b.top;
+  for(let j=faces.length-1;j>=0;j--){
+   const f=faces[j],dx=x-f.a[0],dy=y-f.a[1];
+   const u=(dx*f.v[1]-dy*f.v[0])/f.det,v=(f.u[0]*dy-f.u[1]*dx)/f.det;
+   if(u<0||u>f.nx||v<0||v>f.ny)continue;
+   const n=f.start+Math.round(u)*f.du+Math.round(v)*f.dv;
+   return {x,y,p:f.p,n};
+  }
+  return null;
+ }
+ function hover(e){
+  const item=hit(e),popup=$('probe');
+  if(!item){popup.hidden=true;return}
+  const {x,y,p,n}=item;
+  popup.textContent=parts[p].name+'  ·  '+number(readings[n+3+state.frame]-273.15,3)+' °C\n가까운 표본  '+position(n).map(millimeter).join(', ')+' mm';
+  popup.hidden=false;
+  popup.style.left=limit(x+12,5,surface.clientWidth-popup.offsetWidth-6)+'px';
+  popup.style.top=limit(y-popup.offsetHeight-9,5,surface.clientHeight-popup.offsetHeight-5)+'px';
+ }
+
+ function graph(){
+  const {ctx,w,h}=frame($('graph'));
+  if(w<2||h<2)return;
+  const panel=css('panel'),ink=css('dim'),teal=css('plot'),hot=css('hot');
+  const scaleK=Math.max(maxK-minK,.01),a=minK-273.15-scaleK*.06,b=maxK-273.15+scaleK*.08;
+  const top=15,bottom=h-25;
+  const digits=scaleK<.1?3:scaleK<1?2:1;
+  ctx.font='11px "Segoe UI","Malgun Gothic",sans-serif';
+  const left=Math.ceil(Math.max(ctx.measureText(number(b,digits)).width,ctx.measureText(number(a,digits)).width))+16,right=w-18;
+  const px=t=>left+(right-left)*t/endTime;
+  const py=k=>bottom-(k-273.15-a)*(bottom-top)/(b-a);
+  graphRect={left,right};
+  ctx.textBaseline='middle';
+  for(let k=0;k<4;k++){
+   const y=top+(bottom-top)*k/3;
+   ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(right,y);ctx.lineWidth=1;ctx.strokeStyle=css('line');ctx.stroke();
+   ctx.fillStyle=ink;ctx.textAlign='right';
+   ctx.fillText(number(b-(b-a)*k/3,digits),left-9,y);
+  }
+  const ticks=w>720?6:w>400?4:2;
+  for(let k=0;k<=ticks;k++){
+   const t=endTime*k/ticks;
+   ctx.textAlign=k===0?'left':k===ticks?'right':'center';
+   ctx.fillText(timeLabel(t),px(t),h-10);
+  }
+  function trace(col,stroke,dashed=false){
+   ctx.beginPath();
+   for(const r of rows)ctx.lineTo(px(r[0]),py(r[col]));
+   ctx.lineWidth=dashed?1.8:2.1;ctx.strokeStyle=stroke;
+   ctx.setLineDash(dashed?[5,4]:[]);ctx.stroke();ctx.setLineDash([]);
+  }
+  const selected=parts[state.part].start;
+  trace(7,ink,true);trace(selected,hot);trace(selected+1,teal);
+  const now=rows[state.frame],x=px(now[0]);
+  ctx.beginPath();ctx.moveTo(x,top-3);ctx.lineTo(x,bottom+3);ctx.strokeStyle=ink;ctx.lineWidth=1.1;ctx.stroke();
+  for(const [col,c] of [[7,ink],[selected,hot],[selected+1,teal]]){
+   ctx.beginPath();ctx.arc(x,py(now[col]),4,0,Math.PI*2);ctx.fillStyle=c;ctx.fill();
+   ctx.strokeStyle=panel;ctx.lineWidth=1.5;ctx.stroke();
+  }
+  $('graph').setAttribute('aria-label',parts[state.part].name+' 최고 온도와 중심 온도, 전체 최고 온도의 시간 변화. 시간 막대로 시각을 선택하세요.');
+ }
+ function nearest(time){
+  let l=0,r=last;
+  while(l<r){const m=(l+r)>>1;if(rows[m][0]<time)l=m+1;else r=m}
+  if(l>0&&time-rows[l-1][0]<rows[l][0]-time)l--;
+  return l;
+ }
+ function seekAt(pointer){
+  const {left,right}=graphRect;
+  const x=pointer.clientX-$('graph').getBoundingClientRect().left;
+  seek(nearest(endTime*limit((x-left)/(right-left),0,1)));
+ }
+ const listBox=$('partList');
+ parts.forEach((p,i)=>{
+  const option=document.createElement('option');
+  option.value=i;option.textContent=p.name;
+  $('parts').append(option);
+  const button=document.createElement('button');
+  const name=document.createElement('span'),track=document.createElement('span'),bar=document.createElement('span'),temp=document.createElement('span');
+  name.textContent=p.name;name.className='partId';
+  track.className='bar';track.append(bar);
+  button.title=p.name;button.append(name,track,temp);
+  button.addEventListener('click',()=>choose(i));
+  listBox.append(button);p.button=button;p.bar=bar;p.temp=temp;
+ });
+ text('subject','Nuri  /  '+plate+'셀  ·  '+rows.length+'개 시각  ·  '+timeLabel(endTime));
+ $('timeRange').max=last;
+ function update(){
+  const r=rows[state.frame],p=state.part,onPlate=p===plate;
+  let high;
+  [lowK,high]=scale();spanK=high-lowK;
+  const dec=spanK<.1?3:spanK<1?2:1;
+  text('cold',number(lowK-273.15,dec));text('middle',number((lowK+high)/2-273.15,dec));text('hot',number(high-273.15,dec));
+  $('parts').value=String(p);
+  text('stageTime',timeLabel(r[0]));text('badgeName',parts[p].name);text('badgeValue',number(val(p,1)-273.15)+' °C');
+  text('mainPeak',number(val(p,1)-273.15));const u=document.createElement('span');u.textContent='°C';$('mainPeak').append(u);
+  text('center',number(val(p)-273.15)+' °C');
+  text('powerLabel',onPlate?'외부 방열':'발열');
+  text('ampLabel',onPlate?'모든 셀의 발열':'전류');
+  text('transferLabel',onPlate?'셀에서 받음':'판으로 전달');
+  text('watts',number(onPlate?r[2]:val(p,2),3)+' W');
+  text('amps',number(onPlate?r[1]:val(p,3),3)+(onPlate?' W':' A'));
+  text('transfer',number(onPlate?-val(p,4):val(p,4),3)+' W');
+  text('diff',number(r[7]-val(p,1),3)+' K');
+  text('input',number(r[3],3)+' J');text('stored',number(r[4],3)+' J');
+  text('cooling',number(r[5],3)+' J');text('balance',number(r[6],5)+' J');
+  text('keySelected',parts[p].name);
+  text('overall','전체 기록의 최고 온도는 '+timeLabel(rows[maxAt][0])+'의 '+parts[maxPart].name+'에서 '+number(rows[maxAt][7]-273.15,4)+' °C입니다. 수지 차이는 누적 발열에서 내부 에너지 변화와 방열을 뺀 값입니다.');
+  text('readTime',timeLabel(r[0]));
+  $('timeRange').value=state.frame;
+  $('timeRange').setAttribute('aria-valuetext',timeLabel(r[0]));
+  $('prev').disabled=state.frame===0;
+  $('next').disabled=state.frame===last;
+  $('end').disabled=state.frame===last;
+  $('probe').hidden=true;
+  for(let i=0;i<parts.length;i++){
+   const k=val(i,1),item=parts[i];
+   item.button.setAttribute('aria-pressed',String(i===p));
+   const [min,max]=state.auto?limits[state.frame]:[minK,maxK];
+   const v=max-min<.000001 ? .5 : limit((k-min)/(max-min),0,1);
+   item.bar.style.width=Math.max(v*100,1.5)+'%';item.bar.style.background=colors[Math.round(255*v)];
+   item.temp.textContent=number(k-273.15);
+  }
+  scene();graph();
+ }
+ function togglePlay(on){
+  playing=on;
+  cancelAnimationFrame(timer);
+  const b=$('play'),label=on?'일시정지':'재생';
+  drawIcon(b,on?'pause':'play');b.setAttribute('aria-label',label);b.title=label;b.querySelector('span').textContent=label;
+  if(on){
+   if(state.frame===last){state.frame=0;update()}
+   startClock=performance.now();startT=rows[state.frame][0];
+   timer=requestAnimationFrame(advance);
+  }
+ }
+ function advance(now){
+  if(!playing)return;
+  const t=startT+(now-startClock)*Number($('rate').value)*endTime/20000;
+  const target=nearest(Math.min(endTime,t));
+  if(target!==state.frame){state.frame=target;update()}
+  if(t>=endTime)togglePlay(false);
+  else timer=requestAnimationFrame(advance);
+ }
+ function seek(index){togglePlay(false);state.frame=limit(Number(index),0,last);update()}
+ $('play').onclick=()=>togglePlay(!playing);
+ $('prev').onclick=()=>seek(state.frame-1);
+ $('next').onclick=()=>seek(state.frame+1);
+ $('end').onclick=()=>seek(last);
+ $('rate').onchange=()=>{if(playing)togglePlay(true)};
+ $('timeRange').oninput=e=>seek(e.target.value);
+ $('parts').onchange=e=>choose(e.target.value,true);
+ $('peakButton').onclick=()=>{togglePlay(false);state.frame=maxAt;state.cut=12;$('cut').value=12;choose(maxPart,true)};
+ $('graph').onpointerdown=e=>{if(e.button===0){$('graph').setPointerCapture(e.pointerId);seekAt(e)}};
+ $('graph').onpointermove=e=>{if($('graph').hasPointerCapture(e.pointerId)&&e.buttons===1)seekAt(e)};
+ $('cut').oninput=e=>{state.cut=Number(e.target.value);scene()};
+ $('autoScale').onchange=e=>{state.auto=e.target.checked;update()};
+ let previousCell=state.part===plate?0:state.part;
+ $('plate').onclick=()=>{
+  if(state.plateOnly)choose(previousCell,true);
+  else{previousCell=state.part;choose(plate,true)}
+ };
+ function resetCamera(top=false){
+  state.angle=top?0:.70;state.elevation=.57;state.zoom=1;state.top=top;scene();
+ }
+ $('top').onclick=()=>resetCamera(true);
+ $('iso').onclick=()=>resetCamera(false);
+ $('rotate').onclick=()=>{state.angle+=Math.PI/2;scene()};
+ $('reset').onclick=()=>resetCamera();
+ $('zoomIn').onclick=()=>{state.zoom=Math.min(2.5,state.zoom*1.17);scene()};
+ $('zoomOut').onclick=()=>{state.zoom=Math.max(.55,state.zoom/1.17);scene()};
+ let gesture=null;
+ surface.onpointerdown=e=>{
+  if(e.button!==0||!e.isPrimary)return;
+  gesture={x:e.clientX,y:e.clientY,a:state.angle,b:state.elevation,id:e.pointerId,moved:false};
+  surface.setPointerCapture(e.pointerId);
+ };
+ surface.onpointermove=e=>{
+  if(!gesture){if(e.pointerType==='mouse')hover(e);return}
+  if(gesture.id!==e.pointerId)return;
+  const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;
+  if(!gesture.moved&&Math.hypot(dx,dy)<4)return;
+  gesture.moved=true;$('probe').hidden=true;
+  state.angle=gesture.a+dx*.011;
+  if(!state.top)state.elevation=limit(gesture.b+dy*.008,.14,1.48);
+  scene();
+ };
+ surface.onpointerup=e=>{
+  if(!gesture||gesture.id!==e.pointerId)return;
+  const clicked=!gesture.moved,target=clicked?hit(e):null;
+  gesture=null;
+  if(target){choose(target.p,true);if(e.pointerType==='mouse')hover(e)}
+ };
+ surface.onlostpointercapture=surface.onpointercancel=()=>{gesture=null};
+ surface.onpointerleave=()=>{$('probe').hidden=true};
+ surface.onkeydown=e=>{
+  if(!['ArrowRight','ArrowLeft','ArrowUp','ArrowDown','Home'].includes(e.key))return;
+  e.preventDefault();
+  if(e.key==='Home'){resetCamera();return}
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight')state.angle+=e.key==='ArrowRight' ? .15 : -.15;
+  else{state.top=false;state.elevation=limit(state.elevation+(e.key==='ArrowUp' ? .12 : -.12),.14,1.48)}
+  scene();
+ };
+ function theme(){
+  document.documentElement.dataset.theme=state.dark?'dark':'light';
+  drawIcon($('theme'),state.dark?'sun':'moon');$('theme').title=state.dark?'밝게 보기':'어둡게 보기';
+  $('theme').setAttribute('aria-label',$('theme').title);
+ }
+ $('theme').onclick=()=>{state.dark=!state.dark;theme();update()};
+ $('help').onclick=()=>{togglePlay(false);$('guide').showModal()};
+ $('save').onclick=()=>{togglePlay(false);$('files').showModal()};
+ document.querySelectorAll('[data-close]').forEach(b=>{b.onclick=()=>b.closest('dialog').close()});
+ function save(data,name,type){
+  const url=URL.createObjectURL(new Blob([data],{type}));
+  const link=document.createElement('a');link.href=url;link.download=name;document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),15000);
+ }
+ $('saveModel').onclick=()=>save(bytes($('modelData').textContent.trim()),'case.toml','application/toml');
+ $('saveHistory').onclick=()=>save(historyBytes,'history.csv','text/csv;charset=utf-8');
+ $('saveSlice').onclick=()=>{
+  const out=['part,x_m,y_m,z_m,time_s,temperature_K\n'];
+  for(let p=0;p<parts.length;p++)for(let k=0;k<nodes;k++){
+   const n=(p*nodes+k)*stride;
+   out.push([parts[p].id,...position(n),rows[state.frame][0],readings[n+3+state.frame]].join(',')+'\n');
+  }
+  save(out.join(''),'temperature-'+state.frame+'.csv','text/csv;charset=utf-8');
+ };
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)togglePlay(false)});
+ theme();$('workbench').hidden=false;update();showPart();
+ const observer=new ResizeObserver(()=>{scene();graph()});
+ observer.observe(surface.parentElement);observer.observe($('graph'));
+}
+try{start()}catch(error){
+ console.error(error);
+ $('warning').hidden=false;
+ text('warning','결과를 읽을 수 없습니다. '+error.message);
+}
+</script>
+</body>
+</html>

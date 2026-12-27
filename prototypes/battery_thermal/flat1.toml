@@ -1,0 +1,70 @@
+# 부하 0인 전지 하나의 평형을 확인한다.
+# 전기와 열 물성은 계산을 확인하기 위한 합성값이다.
+[case]
+name = "drive1"
+solver = "system"
+
+[simulation]
+t_end = 600.0
+n_steps = 30
+method = "ndf"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-10
+
+[[block]]
+name = "pack"
+type = "electrical_network"
+
+[[block.component]]
+name = "load"
+type = "controlled_current_source"
+nodes = ["plus", "ground"]
+
+[[block.component]]
+name = "C01"
+type = "battery_equivalent_circuit"
+nodes = ["plus", "ground"]
+ThermalModel = "temperature_independent"
+BatteryCapacity = 27.0
+SOC0 = 0.60
+SOCBreakpoints = [0.0, 1.0]
+OpenCircuitVoltage = [3.0, 4.2]
+R0 = [0.006, 0.006]
+
+[[block.component]]
+name = "Vpack"
+type = "voltage_sensor"
+nodes = ["plus", "ground"]
+
+# 전지 전류의 부호는 충전이 양수다. 구간 양 끝끼리 이어서 순간 점프를 만들지 않는다.
+[[block]]
+name = "demand"
+type = "repeating_sequence"
+durations = [60.0, 180.0, 60.0, 300.0]
+y_start = [0.0, 0.0, 0.0, 0.0]
+y_end = [0.0, 0.0, 0.0, 0.0]
+
+[[connection]]
+from = "demand:1"
+to = "pack:1"
+
+# 독립 1D 파일을 그대로 두고 치수와 물성만 별도 파일로 지정한다.
+[thermal_layout]
+block = "pack"
+cell_size_m = [0.024, 0.024, 0.048]
+pitch_m = [0.032, 0.032]
+cell_conductivity_W_mK = 2.4
+plate_thickness_m = 0.008
+plate_conductivity_W_mK = 160.0
+contact_W_m2K = 1200.0
+coolant_K = 298.15
+film_W_m2K = 350.0
+
+columns = 1
+
+[thermal_inertia]
+cell_density_kg_m3 = 2400.0
+cell_specific_heat_J_kgK = 900.0
+plate_density_kg_m3 = 2700.0
+plate_specific_heat_J_kgK = 900.0
+initial_K = 298.15
