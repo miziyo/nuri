@@ -15,6 +15,7 @@ const PUMP = `M-24 0H-12M12 0H24${circle(0, 0, 12)}M-6 -10L12 0L-6 10`;
 const TANK = 'M-14 -12V12H14V-12M-14 -3H14M-24 8H-14';
 const GEAR = `${circle(-6, 0, 9)}${circle(9, 0, 5)}M-24 0H-15M14 0H24`;
 const MASS = 'M-24 0H-12M-12 -10H14V10H-12Z';
+const IGBT = 'M-24 0H-7M-7 -8V8M-3 -9V9M-3 -3L9 -10H24M-3 3L9 10H24M2 10H9L5 4';
 const DIODE = 'M-24 0H-8M-8 -9V9L8 0ZM8 -9V9M8 0H24';
 const COIL = 'M-24 0H-18a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0H24';
 
@@ -29,6 +30,8 @@ const SYMBOLS = {
   ac_current_source: `${SOURCE}M-7 0q3.5 -9 7 0t7 0`,
   controlled_current_source: 'M-24 0H-13L0 -13L13 0L0 13L-13 0M13 0H24M-7 0H7M3 -4L7 0L3 4',
   diode: DIODE,
+  event_igbt: IGBT, n_channel_igbt: IGBT, spice_nigbt: IGBT, igbt_ideal_switching: IGBT,
+  recovery_diode: 'M-24 -3H-7M-7 -11V5L7 -3ZM7 -11V5M7 -3H24M-17 8H-4L1 14Q4 8 11 8H18',
   switch: 'M-24 0H-9L9 -10M10 0H24M10 0V-3',
   op_amp: 'M-14 -13V13L16 0ZM-11 -6H-6M-8.5 -8.5V-3.5M-11 6H-6',
   ideal_transformer: 'M-14 -13a4 4 0 0 1 0 8.7a4 4 0 0 1 0 8.7a4 4 0 0 1 0 8.7M14 -13a4 4 0 0 0 0 8.7a4 4 0 0 0 0 8.7a4 4 0 0 0 0 8.7M-3 -13V13M3 -13V13',

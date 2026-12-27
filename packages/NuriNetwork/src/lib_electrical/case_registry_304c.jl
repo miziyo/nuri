@@ -14,3 +14,8 @@ register_network_component!("spice_diode", SpiceDiode,
         EG=:EG, TIKF=:TIKF, TRS1=:TRS1, TRS2=:TRS2, TBV1=:TBV1, TBV2=:TBV2, TFIXED=:TFIXED, TMEAS=:TMEAS,
         TOFFSET=:TOFFSET, GMIN=:GMIN, capacitance_at_terminals=:capacitance_at_terminals);
     symbol_keywords=(:temperature,))
+
+register_network_component!("recovery_diode", RecoveryDiode,
+    (; currents_A=:currents_A, voltages_V=:voltages_V, series_resistance_Ohm=:series_resistance_Ohm,
+        junction_capacitance_F=:junction_capacitance_F, forward_A=:forward_A, peak_A=:peak_A, slope_A_s=:slope_A_s,
+        recovery_s=:recovery_s, initial_voltage_V=:initial_voltage_V, initial_storage_A=:initial_storage_A))

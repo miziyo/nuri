@@ -92,9 +92,10 @@ export GateDriver, HalfBridgeDriver, CurrentLimiter, Optocoupler, driver_demand,
 
 # 작업 304c: Electrical Diode, SPICE Diode.
 include("diodes.jl")
+include("recovery_diode.jl")
 include("case_registry_304c.jl")
 
-export EEDiode, SpiceDiode, ee_diode_current_A, spice_diode_current_A, spice_diode_capacitance_F
+export EEDiode, RecoveryDiode, SpiceDiode, ee_diode_current_A, spice_diode_current_A, spice_diode_capacitance_F
 
 # 작업 304d: NPN·PNP Bipolar Transistor, N·P-Channel JFET, N·P-Channel MOSFET.
 include("transistors.jl")
@@ -549,6 +550,7 @@ include("magnetic_core_fit.jl")
 include("modular_multilevel.jl")
 include("rc_servo.jl")
 include("igbt.jl")
+include("event_igbt.jl")
 include("ldmos.jl")
 include("spice_nigbt.jl")
 include("case_registry_312k.jl")
@@ -584,7 +586,7 @@ export SimplifiedInductionMotor, SynchronousMachineFieldCircuit, MachineMeasurem
     DynamicLoad, DynamicLoadDC, DynamicLoadAC, StepperMotorDriver, UnipolarStepperMotorDriver, MagneticCore,
     ModularMultilevelConverterArm, ModularMultilevelConverterLeg, ModularMultilevelConverterThreePhase,
     ModularMultilevelConverter, EEMMCArmEquivalent, RCServo,
-    NChannelIGBT, EEIGBTCore, LDMOSFET, NChannelLDMOS, PChannelLDMOS, EELDMOSCore,
+    NChannelIGBT, EEIGBTCore, EventIGBT, LDMOSFET, NChannelLDMOS, PChannelLDMOS, EELDMOSCore,
     SpiceNIGBT, EENIGBTCore
 export AverageValueVoltageSourceConverter, SimplifiedGenerator, HybridExcitationPMSM
 export EEGenericActuator, GenericRotaryActuator, GenericLinearActuator, EEPiezoActuator, PiezoRotaryActuator,

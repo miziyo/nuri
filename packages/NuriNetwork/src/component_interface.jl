@@ -292,6 +292,9 @@ next_mode(::Component, mode, guard) = mode
 """
 next_mode(component::Component, mode, guard, view, point) = next_mode(component, mode, guard)
 
+# 확정된 모드 전환 직전의 해에서 다음 모드에 필요한 값을 저장한다. 탐침점에서는 부르지 않는다.
+save_transition_state!(::Component, mode, view, point) = nothing
+
 """
     velocity_reset(component, mode, guard, view, point)
 

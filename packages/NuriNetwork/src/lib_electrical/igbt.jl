@@ -12,7 +12,7 @@ const EE_IGBT_EXPONENT_LIMIT = 40.0
     return exp(x)
 end
 
-# Simscape 반도체 열전압 kT/q (k = 1.3806503e-23, q = 1.602176e-19, SPICE 상수와 다르다).
+# 기존 Nuri 정밀 맞춤에 쓰던 열전압 kT/q를 유지한다.
 ee_igbt_thermal_V(temperature_K) = 1.3806503e-23 * temperature_K / 1.602176e-19
 
 """
@@ -125,7 +125,8 @@ function newton_step_scale(component::EEIGBTCore, view, point, step)
         scale = min(scale, ee_igbt_junction_scale(across(point, view, 1) - across(point, view, 2),
             collector_change - base_change))
     end
-    return max(scale, 1e-3)
+    # 큰 시험 보정에 1e-3의 하한을 두면 제한을 지나쳐 다른 해로 넘어갈 수 있다.
+    return scale
 end
 
 @inline function state_derivatives!(dx, component::EEIGBTCore, view, point, mode)
@@ -274,6 +275,42 @@ function ee_igbt_fit_gain(saturation_A, threshold_V, beta, early_V, thermal_V, s
     end)
 end
 
+# 정격점의 PNP 이미터–베이스 전압을 [0, V_CE − (R_C + R_E) I_C]에서 찾는다.
+# 합성 저항 부하의 N-채널 IGBT 81가지에서 관찰한 호환 방법이다.
+# 원래의 정밀 맞춤이나 시간 적분 오차 설정은 바꾸지 않는다.
+function ee_igbt_rating_gain(saturation_A, threshold_V, beta, early_V, thermal_V, series_Ohm,
+        Vce_sat_V, Ice_sat_A, Vge_sat_V)
+    collector_Ohm, emitter_Ohm = series_Ohm
+    inner_V = Vce_sat_V - (collector_Ohm + emitter_Ohm) * Ice_sat_A
+    overdrive_V = Vge_sat_V - emitter_Ohm * Ice_sat_A - threshold_V
+    if inner_V <= 0 || overdrive_V <= 0
+        throw(ArgumentError("리드 저항의 전압을 뺀 정격 전압과 게이트 초과 전압이 양수여야 합니다."))
+    end
+    core = ee_igbt_core(saturation_A, 1.0, threshold_V, beta, early_V, thermal_V)
+    low_V = 0.0
+    high_V = inner_V
+    for i in 1:64
+        emitter_base_V = low_V + (high_V - low_V) / 2
+        drain_V = inner_V - emitter_base_V
+        _, base_A, collector_A = ee_igbt_pnp_A(core, emitter_base_V, drain_V)
+        deviation_A = collector_A - Ice_sat_A
+        if abs(deviation_A) <= 2e-4 * Ice_sat_A
+            # MOSFET과 PNP의 베이스 전류가 같다. i_D = K V (V_ov − V/2)에서 K를 푼다.
+            channel_V = min(overdrive_V, drain_V)
+            if base_A <= 0 || channel_V <= 0
+                break
+            end
+            return base_A / (channel_V * (overdrive_V - channel_V / 2))
+        end
+        if deviation_A > 0
+            high_V = emitter_base_V
+        else
+            low_V = emitter_base_V
+        end
+    end
+    throw(ArgumentError("지정한 정격점에서 IGBT의 양의 이득을 구할 수 없습니다."))
+end
+
 """
     EEIGBTTable(gate_V, collector_V, current_A, transit_time_s)
 
@@ -385,7 +422,7 @@ function ee_igbt_axis(values, name)
 end
 
 """
-    NChannelIGBT(; Ices_A=2e-3, Vces_V=600, threshold_V=6, Vce_sat_V=2.6, Ice_sat_A=400, Vge_sat_V=10, emission=1,
+    NChannelIGBT(; rating_fit=:precise, Ices_A=2e-3, Vces_V=600, threshold_V=6, Vce_sat_V=2.6, Ice_sat_A=400, Vge_sat_V=10, emission=1,
                  early_voltage_V=200, forward_beta=50, collector_resistance_Ohm=1e-3, emitter_resistance_Ohm=1e-3,
                  gate_resistance_Ohm=1e-3, measurement_temperature_K=298.15, temperature_K=298.15,
                  temperature_dependence=:none, Ices2_A=0.1, Vce_sat2_V=3, second_temperature_K=398.15,
@@ -399,6 +436,9 @@ Simscape Electrical N-Channel IGBT의 식 방식이다. 포트 (G, C, E). 회로
 상수 (PC 측정):
 - I_S: 게이트 0 V, V_CE = V_ces에서 i_C = I_ces (MOSFET GMIN을 뺀 정적 풀이).
 - K: V_GE = V_ge,sat에서 i_C = I_ce,sat일 때 V_CE = V_ce,sat (R_C, R_E 강하 포함).
+- `rating_fit=:precise`는 정격 전류와 전압을 정밀하게 만족시키는 기본 방식이다.
+  온도 의존성이 없는 식 방식에서 `:simscape`를 지정하면 정격 전류의 상대 차이 2e-4 안에 처음 드는
+  이분점으로 K를 정한다. 이 값은 PC의 직류점에서 관찰한 호환 설정이며 시간 적분 허용 오차와 무관하다.
 - 온도 (`temperature_dependence`): `:none`은 측정 온도 값. `:ices_vcesat`은 두 번째 온도 T₂에서 I_ces2와 V_ce,sat2를
   지나게 I_S(T₂)와 V_th(T₂)를 맞추고, I_S는 ln I_S가 1/T에 직선, V_th는 T에 직선이다. `:vcesat_eg`는
   I_S(T) = I_S (T/T_m)^XTI exp((E_g/k)(1/T_m − 1/T)), V_th는 T₂에서 V_ce,sat2를 지나는 값 (아래 "다른 점").
@@ -415,7 +455,7 @@ end
 composite_port_domains(::NChannelIGBT) = (Electrical, Electrical, Electrical)
 composite_parts(component::NChannelIGBT) = component.parts
 
-function NChannelIGBT(; Ices_A=2e-3, Vces_V=600, threshold_V=6, Vce_sat_V=2.6, Ice_sat_A=400, Vge_sat_V=10,
+function NChannelIGBT(; rating_fit=:precise, Ices_A=2e-3, Vces_V=600, threshold_V=6, Vce_sat_V=2.6, Ice_sat_A=400, Vge_sat_V=10,
         emission=1, early_voltage_V=200, forward_beta=50, collector_resistance_Ohm=1e-3, emitter_resistance_Ohm=1e-3,
         gate_resistance_Ohm=1e-3, measurement_temperature_K=298.15, temperature_K=298.15, temperature_dependence=:none,
         Ices2_A=0.1, Vce_sat2_V=3, second_temperature_K=398.15, bandgap_eV=1.11, saturation_exponent=3,
@@ -427,6 +467,12 @@ function NChannelIGBT(; Ices_A=2e-3, Vces_V=600, threshold_V=6, Vce_sat_V=2.6, I
         table_collector_V=[0, 1, 2, 4, 8],
         table_current_A=[0 0 0 0 0; 0 5 12 18 20; 0 40 110 160 180; 0 60 190 330 400], table_temperatures_K=Float64[],
         table_transit_time_s=0)
+    if rating_fit ∉ (:precise, :simscape)
+        throw(ArgumentError("rating_fit에는 :precise 또는 :simscape를 지정하세요."))
+    end
+    if rating_fit == :simscape && (parameterization != :equation || temperature_dependence != :none)
+        throw(ArgumentError("정격점 호환 맞춤은 온도 의존성이 없는 식 방식에서만 지원합니다."))
+    end
     capacitance = ee_igbt_capacitance(; capacitance_spec, Cies_F, Cres_F, Coes_F, Cge_F, Cgc_F, Cce_F, cap_collector_V,
         cap_gate_V, Cies_table_F, Cres_table_F, Coes_table_F, Cge_table_F, Cgc_table_F, Cce_table_F,
         gate_collector_charge, oxide_capacitance_F, oxide_voltage_V)
@@ -446,13 +492,22 @@ function NChannelIGBT(; Ices_A=2e-3, Vces_V=600, threshold_V=6, Vce_sat_V=2.6, I
     measurement_K = ee_positive_parameter(measurement_temperature_K, :measurement_temperature_K)
     device_K = ee_positive_parameter(temperature_K, :temperature_K)
     threshold_V = finite_electrical_parameter(threshold_V, :threshold_V)
+    # 호환 모드의 k/q [V/K]는 합성 회로에서 I_cc와 V_EB로 확인한 값이다.
+    thermal_ratio = 1.3806504e-23 / 1.602176487e-19
     measured_thermal_V = emission * ee_igbt_thermal_V(measurement_K)
+    if rating_fit == :simscape
+        measured_thermal_V = emission * thermal_ratio * measurement_K
+    end
     saturation_A = ee_igbt_fit_saturation_A(ee_positive_parameter(Ices_A, :Ices_A), ee_positive_parameter(Vces_V, :Vces_V),
         threshold_V, beta, early_V, measured_thermal_V, series_Ohm)
-    gain = ee_igbt_fit_gain(saturation_A, threshold_V, beta, early_V, measured_thermal_V, series_Ohm,
+    fit_gain = rating_fit == :simscape ? ee_igbt_rating_gain : ee_igbt_fit_gain
+    gain = fit_gain(saturation_A, threshold_V, beta, early_V, measured_thermal_V, series_Ohm,
         ee_positive_parameter(Vce_sat_V, :Vce_sat_V), ee_positive_parameter(Ice_sat_A, :Ice_sat_A),
         finite_electrical_parameter(Vge_sat_V, :Vge_sat_V))
     device_thermal_V = emission * ee_igbt_thermal_V(device_K)
+    if rating_fit == :simscape
+        device_thermal_V = emission * thermal_ratio * device_K
+    end
     if temperature_dependence == :none
         device_saturation_A = saturation_A
         device_gain = gain
@@ -504,10 +559,10 @@ N-Channel IGBT의 세 용량 (G-E, G-C, C-E)이다. 포트 (G, C, E). 용량은 
 - `collector_emitter_F`: V_CE 표. 표는 직선 보간이고 밖에서는 끝 값이다. 축 길이 1은 상수다.
 - `oxide`가 참이면 V_CG = e_C − e_G < `oxide_V`일 때 C_GC = `oxide_F` (계단, 비선형 산화막 전하).
 
-상태 x₁ = v_GE, x₂ = v_CE, 내부 변수는 전압 변화율 w = ẋ (V/s)다. G, C로 들어가는 전류는
+상태 x₁ = v_GE, x₂ = v_CE, 내부 변수는 전압 변화율 w = ẋ (V/s)를 10⁶으로 나눈 값 (V/μs)이다. G, C로 들어가는 전류는
 i_G = (C_GE + C_GC) w₁ − C_GC w₂, i_C = −C_GC w₁ + (C_GC + C_CE) w₂ (행렬식 C_GE C_GC + C_GE C_CE + C_GC C_CE > 0).
 내부 변수를 전류로 두면 ∂ẋ/∂z가 용량 (상태)에 따라 바뀐다. 공통 숨은 제약 풀이는 이 값을 모드 준비 때 한 번만 구해서,
-용량이 몇 배 바뀌면 Newton이 발산한다 (V_CE 사인 사례). 변화율로 두면 ∂ẋ/∂z = I로 일정하다.
+용량이 몇 배 바뀌면 Newton이 발산한다 (V_CE 사인 사례). V/μs로 두면 ∂ẋ/∂z = 10⁶ I로 일정하다.
 """
 struct EEIGBTCapacitors <: Component
     collector_V::Vector{Float64}
@@ -558,20 +613,23 @@ function ee_igbt_capacitances(component::EEIGBTCapacitors, gate_emitter_V, colle
     return gate_emitter_F, gate_collector_F, collector_emitter_F
 end
 
+# 전압 변화율을 V/μs 단위로 저장하면 작은 전류의 반올림이 큰 전압 보정처럼 보이지 않는다.
+const EE_IGBT_RATE_SCALE = 1.0e6
+
 @inline function evaluate!(residual, jacobian, component::EEIGBTCapacitors, view, point, mode)
     gate_emitter_F, gate_collector_F, collector_emitter_F =
         ee_igbt_capacitances(component, state(point, view, 1), state(point, view, 2))
-    gate_rate = internal(point, view, 1)
-    collector_rate = internal(point, view, 2)
+    gate_rate = EE_IGBT_RATE_SCALE * internal(point, view, 1)
+    collector_rate = EE_IGBT_RATE_SCALE * internal(point, view, 2)
     gate_A = (gate_emitter_F + gate_collector_F) * gate_rate - gate_collector_F * collector_rate
     collector_A = -gate_collector_F * gate_rate + (gate_collector_F + collector_emitter_F) * collector_rate
     add_flow!(residual, view, 1, gate_A)
     add_flow!(residual, view, 2, collector_A)
     add_flow!(residual, view, 3, -gate_A - collector_A)
-    stamp_internal_flow!(jacobian, view, 1, 3, 1, gate_emitter_F + gate_collector_F)
-    stamp_internal_flow!(jacobian, view, 1, 3, 2, -gate_collector_F)
-    stamp_internal_flow!(jacobian, view, 2, 3, 1, -gate_collector_F)
-    stamp_internal_flow!(jacobian, view, 2, 3, 2, gate_collector_F + collector_emitter_F)
+    stamp_internal_flow!(jacobian, view, 1, 3, 1, EE_IGBT_RATE_SCALE * (gate_emitter_F + gate_collector_F))
+    stamp_internal_flow!(jacobian, view, 1, 3, 2, -EE_IGBT_RATE_SCALE * gate_collector_F)
+    stamp_internal_flow!(jacobian, view, 2, 3, 1, -EE_IGBT_RATE_SCALE * gate_collector_F)
+    stamp_internal_flow!(jacobian, view, 2, 3, 2, EE_IGBT_RATE_SCALE * (gate_collector_F + collector_emitter_F))
     add_equation!(residual, view, 1, across(point, view, 1) - across(point, view, 3) - state(point, view, 1))
     stamp_across_difference!(jacobian, view, 1, 1, 3)
     add_equation!(residual, view, 2, across(point, view, 2) - across(point, view, 3) - state(point, view, 2))
@@ -580,8 +638,8 @@ end
 end
 
 @inline function state_derivatives!(dx, component::EEIGBTCapacitors, view, point, mode)
-    dx[view.states[1]] = internal(point, view, 1)
-    dx[view.states[2]] = internal(point, view, 2)
+    dx[view.states[1]] = EE_IGBT_RATE_SCALE * internal(point, view, 1)
+    dx[view.states[2]] = EE_IGBT_RATE_SCALE * internal(point, view, 2)
     return nothing
 end
 

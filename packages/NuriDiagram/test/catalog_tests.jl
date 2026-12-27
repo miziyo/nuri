@@ -204,6 +204,16 @@ end
         value = entry_value(catalog_entry(type), key)
         @test (type, value["default"], value["unit"]) == (type, default, unit)
     end
+    event = catalog_entry("event_igbt")
+    @test event["label"] == "IGBT (전환 지연)"
+    @test names(event["ports"]) == ["G", "C", "E"]
+    @test entry_value(event, "turn_on_delay_s")["initial"] == 1e-7
+    @test entry_value(event, "miller_resistance_Ohm")["unit"] == "Ω"
+    recovery = catalog_entry("recovery_diode")
+    @test recovery["label"] == "역회복 다이오드"
+    @test names(recovery["ports"]) == ["+", "−"]
+    @test entry_value(recovery, "slope_A_s")["unit"] == "A/s"
+    @test entry_value(recovery, "peak_A")["initial"] < 0
     gain = entry_value(catalog_entry("gain"), "k")
     @test gain["required"]
     @test gain["initial"] == 1.0

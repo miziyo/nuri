@@ -352,6 +352,7 @@ function NuriSystem.apply_event!(x, block::NetworkBlock, u, t, index,
     end
     new_mode = next_mode(component, old_mode, local_guard, local_view, point)
     if new_mode != old_mode
+        save_transition_state!(component, new_mode, local_view, point)
         work.modes[owner] = new_mode
         work.frozen[owner] = true
     end

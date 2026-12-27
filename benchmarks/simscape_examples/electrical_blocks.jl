@@ -211,8 +211,31 @@ function igbt_table_parameters(netlist, block)
         "Coes_table_F" => vec(value("C_oes_vec")))
 end
 
-# 식 기반 소자와 전압·온도 전류표를 쓰는 소자를 구분한다.
+# 같은 라이브러리 경로에 상세형과 사건형의 매개변수가 모두 들어 있으므로 실제 부품 경로를 먼저 본다.
+function event_igbt_parameters(netlist, block)
+    keys = ["current_A" => "Ic_vec1", "voltage_V" => "Vce_vec1", "threshold_V" => "Vth",
+        "off_conductance_S" => "Goff", "miller_resistance_Ohm" => "Rmiller", "turn_on_delay_s" => "t_on",
+        "rise_time_s" => "t_rise", "turn_off_delay_s" => "t_off", "fall_time_s" => "t_fall",
+        "measurement_voltage_V" => "v_meas"]
+    for (_, key) in keys
+        if !haskey(block.parameters, key)
+            throw(UnsupportedBlock(block.path, "사건형 IGBT에 $key 값이 없습니다."))
+        end
+    end
+    params = electrical_values(netlist, block, keys)
+    params["current_A"] = vec(params["current_A"])
+    params["voltage_V"] = vec(params["voltage_V"])
+    params["type"] = "event_igbt"
+    return params
+end
+
 function igbt_parameters(netlist, block)
+    source = get(block.parameters, "#ssc", "")
+    if source == "ee.semiconductors.igbt_event_based"
+        return event_igbt_parameters(netlist, block)
+    elseif startswith(source, "ee.semiconductors.igbt_event_based")
+        throw(UnsupportedBlock(block.path, "열 단자가 있는 사건형 IGBT는 지원하지 않습니다."))
+    end
     choice(key) = physical_value(netlist, block, block.parameters[key]).value
     model = choice("model_type")
     capacitance = choice("C_param")
@@ -245,6 +268,8 @@ function igbt_parameters(netlist, block)
             "Ices2_A" => "Ices_T2", "Vce_sat2_V" => "Vce_sat_T2"]))
     elseif temperature ∉ (1, "none")
         throw(UnsupportedBlock(block.path, "지원하지 않는 IGBT 온도 방식입니다"))
+    else
+        params["rating_fit"] = "simscape"
     end
     return params
 end
@@ -255,3 +280,42 @@ const ELECTRICAL_BLOCKS = Dict("ee_lib/Semiconductors & Converters/N-Channel IGB
     "ee_lib/Electromechanical/Brushed Motors/DC Motor" => dc_motor_parameters,
     "ee_lib/Semiconductors & Converters/Gate Driver" => gate_driver_parameters,
     "ee_lib/Semiconductors & Converters/MOSFET (Ideal, Switching)" => ideal_mosfet_parameters)
+
+# 고정 접합 용량과 역회복 시간이 주어진 두 점 지수 다이오드만 상세식으로 옮긴다.
+# 다른 변형의 비활성 매개변수를 켜진 것으로 읽으면 안 된다.
+function recovery_diode_parameters(netlist, block, warnings)
+    source = get(block.parameters, "#ssc", "")
+    if source != "ee.semiconductors.diode"
+        return nothing
+    end
+    function choice(key)
+        if !haskey(block.parameters, key)
+            return nothing
+        end
+        return physical_value(netlist, block, block.parameters[key]).value
+    end
+    if choice("fidelity_level") != "includeChargeDyn"
+        return nothing
+    end
+    if choice("ModelType") != "exponential" || choice("Q_param") != "peaktime" ||
+            choice("C_param") ∉ (1, "fixed") || choice("prmExp") ∉ (1, "useTwo") ||
+            choice("T_param") ∉ (1, false, "off") || choice("ZenerEnable") ∉ (0, false, "off") ||
+            choice("N_series") != 1 || choice("N_parallel") != 1 ||
+            choice("Tdevice") != choice("Tmeas")
+        push!(warnings, "$(block.path) 전하 동특성의 이 설정은 아직 지원하지 않아 구간 선형으로 근사함")
+        return nothing
+    end
+    keys = ["currents_A" => "I12", "voltages_V" => "V12", "series_resistance_Ohm" => "RS",
+        "junction_capacitance_F" => "CJ", "forward_A" => "iF", "peak_A" => "iRM",
+        "slope_A_s" => "didt", "recovery_s" => "trr"]
+    for (_, key) in keys
+        if !haskey(block.parameters, key)
+            throw(UnsupportedBlock(block.path, "역회복 다이오드의 $key 값이 없습니다."))
+        end
+    end
+    params = electrical_values(netlist, block, keys)
+    params["currents_A"] = vec(params["currents_A"])
+    params["voltages_V"] = vec(params["voltages_V"])
+    params["type"] = "recovery_diode"
+    return params
+end

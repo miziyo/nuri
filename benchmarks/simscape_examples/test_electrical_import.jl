@@ -190,6 +190,93 @@ end
     @test_throws Examples.UnsupportedBlock Examples.motor_loss_grid("motor", [0, 0], [-1, 1], fill(80, 2, 2))
 end
 
+@testset "역회복 다이오드의 활성 설정과 단위" begin
+    mktempdir() do root
+        model = example(mkdir(joinpath(root, "Synthetic")))
+        params = Dict("#ssc" => "ee.semiconductors.diode",
+            "ModelType" => "enum = exponential (example.Model) [1]",
+            "fidelity_level" => "enum = includeChargeDyn (example.Fidelity) [1]",
+            "Q_param" => "enum = peaktime (example.Recovery) [1]",
+            "C_param" => "1 [1]", "prmExp" => "1 [1]", "T_param" => "1 [1]",
+            "N_series" => "1 [1]", "N_parallel" => "1 [1]", "ZenerEnable" => "false = 0 [1]",
+            "Tmeas" => "25 [degC]", "Tdevice" => "298.15 [K]",
+            "I12" => "[1 10] [A]", "V12" => "[0.64 0.94] [V]", "RS" => "20 [mOhm]",
+            "CJ" => "0.8 [nF]", "iF" => "5 [A]", "iRM" => "-3 [A]",
+            "didt" => "-60 [A/us]", "trr" => "115 [ns]")
+        device = synthetic_device(params)
+        warnings = String[]
+        mapped = Examples.component_parameters(model, device, "diode", warnings)
+        @test isempty(warnings)
+        @test mapped["type"] == "recovery_diode"
+        @test mapped["currents_A"] == [1, 10]
+        @test mapped["voltages_V"] == [0.64, 0.94]
+        @test mapped["slope_A_s"] ≈ -6.0e7
+        @test mapped["junction_capacitance_F"] ≈ 8e-10
+        @test mapped["recovery_s"] ≈ 115e-9
+        @test mapped["series_resistance_Ohm"] ≈ 0.02
+        _, shape = Examples.fit_component(TOML.parse(sprint(TOML.print, mapped)))
+        @test [port.name for port in shape.ports] == ["+", "−"]
+        params["Q_param"] = "enum = peakcharge (example.Recovery) [1]"
+        @test isnothing(Examples.recovery_diode_parameters(model, device, warnings))
+        @test length(warnings) == 1
+        params["#ssc"] = "foundation.electrical.elements.diode"
+        @test isnothing(Examples.recovery_diode_parameters(model, device, warnings))
+        @test length(warnings) == 1
+    end
+end
+
+@testset "IGBT 사건형은 상세형의 비활성 설정을 읽지 않는다" begin
+    mktempdir() do root
+        model = example(mkdir(joinpath(root, "Synthetic")))
+        params = Dict("#ssc" => "ee.semiconductors.igbt_event_based", "model_type" => "99 [1]",
+            "C_param" => "99 [1]", "Ic_vec1" => "[0 10 50] [A]", "Vce_vec1" => "[0 1 1.4] [V]",
+            "Goff" => "1e-5 [1/Ohm]", "Vth" => "6 [V]", "Rmiller" => "100 [mOhm]",
+            "t_on" => "100 [ns]", "t_rise" => "0.4 [us]", "t_off" => "200 [ns]",
+            "t_fall" => "600 [ns]", "v_meas" => "120 [V]")
+        block = synthetic_device(params)
+        mapped = Examples.igbt_parameters(model, block)
+        @test mapped["type"] == "event_igbt"
+        @test mapped["current_A"] == [0, 10, 50]
+        @test mapped["voltage_V"] == [0, 1, 1.4]
+        @test mapped["miller_resistance_Ohm"] ≈ 0.1
+        @test mapped["turn_on_delay_s"] ≈ 1e-7
+        @test mapped["rise_time_s"] ≈ 4e-7
+        @test mapped["fall_time_s"] ≈ 6e-7
+        @test !haskey(mapped, "Cies_F")
+        saved = sprint(TOML.print, mapped)
+        _, shape = Examples.fit_component(TOML.parse(saved))
+        @test [port.name for port in shape.ports] == ["G", "C", "E"]
+        params["#ssc"] = "ee.semiconductors.igbt_event_based_thermal"
+        @test_throws Examples.UnsupportedBlock Examples.igbt_parameters(model, block)
+        params["#ssc"] = "ee.semiconductors.igbt_event_based"
+        delete!(params, "t_fall")
+        @test_throws Examples.UnsupportedBlock Examples.igbt_parameters(model, block)
+    end
+end
+
+@testset "정격점 이득의 적용 범위" begin
+    mktempdir() do root
+        model = example(mkdir(joinpath(root, "Synthetic")))
+        params = Dict("model_type" => "1 [1]", "C_param" => "1 [1]", "Ices" => "2 [mA]",
+            "Vces" => "600 [V]", "Vth" => "6 [V]", "Vce_sat" => "2.6 [V]", "Ice_sat" => "300 [A]",
+            "Vge_sat" => "15 [V]", "ec" => "3 [1]", "VAF" => "200 [V]", "BF" => "1 [1]",
+            "RC" => "0.001 [Ohm]", "RE" => "0.001 [Ohm]", "RG" => "0.001 [Ohm]",
+            "Tmeas" => "25 [degC]", "Tdevice" => "25 [degC]", "TF" => "150 [ns]",
+            "C_ies" => "26.4 [nF]", "C_res" => "2.7 [nF]", "C_oes" => "0 [nF]",
+            "charge_linearity_param" => "1 [1]", "T_param" => "1 [1]")
+        block = synthetic_device(params)
+        mapped = Examples.igbt_parameters(model, block)
+        @test mapped["rating_fit"] == "simscape"
+        restored = TOML.parse(sprint(TOML.print, mapped))
+        @test first(Examples.fit_component(restored))["rating_fit"] == "simscape"
+        params["T_param"] = "2 [1]"
+        params["Tmeas2"] = "125 [degC]"
+        params["Ices_T2"] = "100 [mA]"
+        params["Vce_sat_T2"] = "3 [V]"
+        @test !haskey(Examples.igbt_parameters(model, block), "rating_fit")
+    end
+end
+
 @testset "IGBT 온도별 전류표의 축과 케이스 왕복" begin
     mktempdir() do root
         model = example(mkdir(joinpath(root, "Synthetic")))

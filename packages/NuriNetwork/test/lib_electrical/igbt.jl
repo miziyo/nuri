@@ -87,3 +87,60 @@ end
         "table_collector_V" => [0, 5], "table_current_A" => [[0, 0], [0, 50]]), "n_channel_igbt")
     @test table.core.current_A == [0 0; 0 50]
 end
+
+@testset "IGBT의 큰 보정과 용량의 내부 단위" begin
+    # 수조 V까지 벗어난 Newton 시험점에서도 V_EB 또는 −V_BC가 한 번에 1.2 V를 넘지 않는다.
+    location = NuriNetwork.LocalView([1, 2, 0, 3], 4:4, 1:1, 1:0, 1:0, 1:0)
+    point = NuriNetwork.NetworkPoint([301.0, 300.0, 7.0, 0.0], [1.0], Float64[], 0.0)
+    for transit_s in (0.0, 150e-9)
+        core = NuriNetwork.EEIGBTCore(2e-4, 1.2, 5.0, 1.0, 160.0, 0.077, transit_s)
+        step = [2.3e12, 2.3e12, 0.0, 0.0]
+        fraction = NuriNetwork.newton_step_scale(core, location, point, step)
+        @test 0 < fraction < 1e-3
+        @test isapprox(-300 + step[2] * fraction, 1.2; atol=1e-12)
+        @test NuriNetwork.newton_step_scale(core, location, point, zeros(4)) == 1.0
+    end
+
+    # 상태는 V, 대수 미지수는 V/μs다. 2 V/μs, −3 V/μs에서 세 용량의 전류를 따로 더한다.
+    capacitors = NuriNetwork.EEIGBTCapacitors([0.0], [0.0], fill(20e-9, 1, 1),
+        fill(3e-9, 1, 1), [1e-9], true, 40e-9, -4.0)
+    location = NuriNetwork.LocalView([1, 2, 0], 3:4, 1:2, 1:0, 1:0, 1:0)
+    for (collector_V, capacitance_F) in ((20.0, 3e-9), (1.0, 40e-9))
+        point = NuriNetwork.NetworkPoint([6.0, collector_V, 2.0, -3.0], [6.0, collector_V], Float64[], 0.0)
+        residual = zeros(4)
+        jacobian = zeros(4, 4)
+        rates = zeros(2)
+        NuriNetwork.evaluate!(residual, jacobian, capacitors, location, point, 0)
+        NuriNetwork.state_derivatives!(rates, capacitors, location, point, 0)
+        @test rates == [2e6, -3e6]
+        gate_A = 20e-9 * 2e6 + capacitance_F * 5e6
+        collector_A = -1e-9 * 3e6 - capacitance_F * 5e6
+        @test residual ≈ [gate_A, collector_A, 0.0, 0.0]
+        @test jacobian[1:2, 3:4] * [2.0, -3.0] ≈ [gate_A, collector_A]
+    end
+end
+
+@testset "IGBT 정격점의 두 맞춤 방법" begin
+    native = NChannelIGBT().core
+    @test native == NChannelIGBT(; rating_fit=:precise).core
+    @test_throws ArgumentError NChannelIGBT(; rating_fit=:unknown)
+    @test_throws ArgumentError NChannelIGBT(; rating_fit=:simscape, temperature_dependence=:ices_vcesat)
+    @test_throws ArgumentError NChannelIGBT(; rating_fit=:simscape, parameterization=:table)
+    @test_throws ArgumentError NChannelIGBT(; rating_fit=:simscape, Vge_sat_V=6)
+    @test_throws ArgumentError NChannelIGBT(; rating_fit=:simscape, Vce_sat_V=0.4)
+
+    # 정격점과 별개의 저항 부하에서 역산한 K와 비교한다. 개별 시각의 전류 표본을 넣지 않는다.
+    # Simscape Electrical R2026a, 전원 12 V, 게이트 15 V, 직렬 저항 0.5 Ω, 25 °C.
+    for (emission, beta, current_A, gate_V, reference) in ((1, 50, 400, 10, 1.9726414),
+            (3, 1, 400, 10, 83.19224682), (3, 1, 300, 15, 18.86121204))
+        model = NChannelIGBT(; rating_fit=:simscape, emission, forward_beta=beta, Ice_sat_A=current_A,
+            Vge_sat_V=gate_V)
+        @test isapprox(model.core.gain_A_V2, reference; rtol=1e-5)
+        # 정격 조건에서 실제 정적 방정식을 다시 풀어 관측 이득의 물리 오차도 확인한다.
+        predicted = NuriNetwork.ee_igbt_static_collector_A(model.core, gate_V, 2.6, (0.001, 0.001))
+        @test abs(predicted - current_A) / current_A < 2e-4
+    end
+    params = Dict{String, Any}("name" => "Q", "nodes" => ["g", "c", "e"], "rating_fit" => "simscape")
+    imported = NuriNetwork.lane_component_from_params(params, "n_channel_igbt")
+    @test imported.core == NChannelIGBT(; rating_fit=:simscape).core
+end

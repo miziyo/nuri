@@ -286,6 +286,12 @@ end
 블록의 매개변수를 Nuri 케이스 키로 옮긴다. 대응이 없는 켜진 초기 목표와 읽지 못한 값은 `warnings`에 적는다.
 """
 function component_parameters(netlist, block, type, warnings)
+    if type == "diode"
+        recovery = recovery_diode_parameters(netlist, block, warnings)
+        if !isnothing(recovery)
+            return recovery
+        end
+    end
     dog_model = type == "dog_clutch" ? physical_value(netlist, block, block.parameters["model"]).value : nothing
     mapping = component_mapping(type, get(DOG_CLUTCH_MODELS, dog_model, dog_model))
     params = Dict{String, Any}("type" => type)

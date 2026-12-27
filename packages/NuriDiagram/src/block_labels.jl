@@ -39,6 +39,8 @@ const KOREAN_LABELS = Dict{String, String}(
     "light_emitting_diode" => "발광 다이오드", "photodiode" => "포토다이오드", "optocoupler" => "광결합기", "solar_cell" => "태양 전지",
     "n_channel_mosfet" => "N채널 MOSFET", "p_channel_mosfet" => "P채널 MOSFET", "npn_bipolar_transistor" => "NPN 트랜지스터",
     "pnp_bipolar_transistor" => "PNP 트랜지스터", "n_channel_jfet" => "N채널 JFET", "p_channel_jfet" => "P채널 JFET", "gto" => "GTO",
+    "event_igbt" => "IGBT (전환 지연)", "n_channel_igbt" => "N채널 IGBT (상세)", "spice_nigbt" => "N채널 IGBT (SPICE)",
+    "recovery_diode" => "역회복 다이오드",
     "ideal_semiconductor_switch" => "이상 반도체 스위치", "gate_driver" => "게이트 구동기", "half_bridge_driver" => "하프 브리지 구동기",
     "h_bridge" => "H 브리지", "buck_converter" => "벅 컨버터", "boost_converter" => "부스트 컨버터", "buck_boost_converter" => "벅-부스트 컨버터",
     "bidirectional_dc_dc_converter" => "양방향 DC-DC 컨버터", "converter_three_phase" => "3상 컨버터", "rectifier_three_phase" => "3상 정류기",

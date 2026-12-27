@@ -98,6 +98,9 @@ function settle_one_mode!(work, block, p, probe, saved_guards, saved_z, reset=fa
                 candidate = value > 0 ? next_mode(component, mode, local_guard, view, point) : mode
             end
             if candidate != mode
+                if reset
+                    save_transition_state!(component, candidate, view, p)
+                end
                 work.modes[i] = candidate
                 return true
             end
