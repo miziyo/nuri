@@ -70,6 +70,83 @@ for label in ("idle","half","nominal","fast","fine"):
     data["channel"][label]=entry
 trace=list(csv.DictReader((raw/"h0.001"/"trace.csv").open(encoding="utf-8",newline="")))
 assert len(trace)==164 and all(float(row["current_A"])==-12.0 for row in trace)
+
+def read_transient(run, sample):
+    """같은 모듈의 과도 열해석 시각, 열수지, 좌표, 중심 온도를 대조한다."""
+    import base64
+    from math import isfinite, prod
+    import struct
+
+    source = (folder / "drive4.toml").read_text(encoding="utf-8")
+    circuit = tomllib.loads(source)
+    demand = circuit["block"][-1]
+    assert circuit["case"]["solver"] == "system"
+    assert demand["durations"] == [60.0, 180.0, 60.0, 300.0]
+    assert demand["y_start"] == [0, -12, -12, 0] and demand["y_end"] == [-12, -12, 0, 0]
+    case_text = (run / "case.toml").read_text(encoding="utf-8")
+    case = tomllib.loads(case_text)
+    steady = tomllib.loads(sample["input"])
+    assert case["case"]["solver"] == "heat3d_transient"
+    for key in ("boundary", "contact", "probe"):
+        assert steady[key] == case[key]
+    time = case["time"]
+    assert (time["end_time"], time["time_step"], time["initial_temperature"]) == (600.0, 1.25, 298.15)
+    names = [cell["name"] for cell in case["part"]]
+    assert names == ["C01", "C02", "C03", "C04", "plate"]
+    for old, new in zip(steady["part"], case["part"], strict=True):
+        assert all(old[key] == new[key] for key in ("name", "geometry", "mesh"))
+        assert old["material"]["conductivity"] == new["material"]["conductivity"]
+        prefix = "plate_" if new["name"] == "plate" else "cell_"
+        for key, suffix in (("density", "_kg_m3"), ("specific_heat", "_J_kgK")):
+            assert new["material"][key] == circuit["thermal_inertia"][prefix + key + suffix]
+    history = (run / "history.csv").read_text(encoding="utf-8")
+    rows = [{k: float(v) for k, v in line.items()} for line in csv.DictReader(history.splitlines())]
+    times = [row["time_s"] for row in rows]
+    assert times == sorted(set(times)) and times[0] == 0 and times[-1] == time["end_time"]
+    assert set(range(0, 601, 5)).issubset(times)
+    for row in rows:
+        assert all(isfinite(value) for value in row.values())
+        assert isclose(row["input_W"], sum(row[name + "_heat_W"] for name in names), abs_tol=1e-9)
+        assert isclose(row["maximum_K"], max(row[name + "_peak_K"] for name in names), abs_tol=1e-9)
+        assert abs(row["input_J"] - row["stored_J"] - row["cooling_J"] - row["balance_J"]) < 1e-8
+        t = row["time_s"]
+        amps = max(0, min(t / 5, 12, (300 - t) / 5))
+        for name in names[:4]:
+            assert abs(row[name + "_current_A"] + amps) < 1e-8
+    for part in case["part"][:4]:
+        profile = part["source"]["time_profile"]
+        volume = prod(part["geometry"]["shapes"][0]["size"])
+        watts = volume * part["source"]["volumetric"]
+        assert profile["times"] == list(range(0, 601, 5))
+        for t, factor in zip(profile["times"], profile["factors"], strict=True):
+            assert abs(watts * factor - rows[times.index(t)][part["name"] + "_heat_W"]) < 1e-8
+
+    # 원본 표본을 반올림하지 않고 x, y, z 순서로 64비트씩 묶는다.
+    samples = [[] for _ in times]
+    with (run / "field.csv").open(encoding="utf-8", newline="") as stream:
+        table = csv.reader(stream)
+        header = next(table)
+        assert header[:4] == ["part", "x_m", "y_m", "z_m"] and list(map(float, header[4:])) == times
+        for index, line in enumerate(table):
+            part_index, node = divmod(index, 9 * 9 * 13)
+            cell = sample["stats"]["cell"][part_index]
+            assert line[0] == cell["id"] and len(line) == 4 + len(rows)
+            for dim, fraction in enumerate(((node % 9)/8, (node//9 % 9)/8, (node//81)/12)):
+                expected = cell["center_m"][dim] + (fraction - 0.5) * cell["size_m"][dim]
+                assert abs(float(line[dim + 1]) - expected) < 1e-10
+            for frame, value in enumerate(map(float, line[4:])):
+                assert isfinite(value) and value <= rows[frame][line[0] + "_peak_K"] + 1e-7
+                if node == 6*81 + 4*9 + 4:
+                    assert abs(value - rows[frame][line[0] + "_center_K"]) < 1e-7
+                samples[frame].append(value)
+    count = len(names) * 9 * 9 * 13
+    assert all(len(field) == count for field in samples)
+    frames = [base64.b64encode(struct.pack(f"<{count}d", *field)).decode("ascii") for field in samples]
+    return dict(rows=rows, frames=frames, source=source, input=case_text, csv=history)
+
+
+if len(sys.argv) > 5:
+    data["transient"] = read_transient(Path(sys.argv[5]), data["cases"]["2"])
 html = (folder / "thermal_view.html.in").read_text(encoding="utf-8")
 payload = json.dumps(data,ensure_ascii=False,allow_nan=False,separators=(",",":")).replace("<",r"\u003c")
 assert html.count("__MODULE_RESULT__")==1

@@ -1,4 +1,4 @@
-// 검증할 화면, 결과 경로 접두어, run_module.jl의 폴더, 브라우저 종류를 받는다.
+// 검증할 화면, 결과 경로 접두어, run_module.jl의 폴더, 브라우저 종류와 선택적인 과도 결과 폴더를 받는다.
 const playwright = require(process.env.PWPKG || 'playwright');
 const engine = process.argv[5] || 'chromium';
 if (!['chromium', 'firefox'].includes(engine)) throw Error("chromium 또는 firefox를 지정하세요.");
@@ -104,6 +104,93 @@ try {
  assert.equal(await page.locator('#batch tbody tr').count(),3);
  await page.locator('#back').click();
  assert.equal(await page.locator('#scene').isVisible(),true);
+ if(await page.locator('#showTime').isVisible()){
+   const get=id=>page.locator('#'+id);
+   const read=async id=>(await get(id).innerText()).replace(/\s+/g,' ').trim();
+   await get('deg').click();
+   const steadyPeak=await read('peak');
+   const spacing=await get('spacing').inputValue();
+   const snapshot=await get('current').inputValue();
+   await get('showTime').click();
+   await get('deg').click();
+   assert.ok((await read('peak')).includes('25.00'));
+   assert.ok((await read('nodesText')).includes('2 mm'));
+   assert.equal(await get('experiment').isVisible(),false);
+   assert.equal(await get('spacing').isVisible(),false);
+   assert.equal(await get('adjust').isVisible(),false);
+   await get('timeStep').press('ArrowRight');
+   assert.equal(await read('timeNow'),'1.25 초');
+   await get('timeStep').press('ArrowRight');
+   assert.equal(await read('timeNow'),'5 초');
+   await get('timeStep').press('Home');
+   await get('timeSpeed').selectOption('60');
+   await get('timePlay').click();
+   await page.waitForFunction(()=>Number(document.querySelector('#timeStep').value)>5,null,{timeout:8000});
+   await get('timePlay').click();
+   const paused=await read('timeNow');
+   await page.waitForTimeout(240);
+   assert.equal(await read('timeNow'),paused);
+   await get('timeStep').fill('120');
+   assert.equal(await read('curveCurrent'),'12 A');
+   assert.ok((await read('powerTotal')).includes('4.896'));
+   await get('timePeak').click();
+   assert.equal(await read('timeNow'),'286.25 초');
+   assert.equal(await read('curveCurrent'),'2.75 A');
+   assert.ok((await read('peak')).includes('31.26'));
+   assert.ok((await read('warmTag')).includes('C03'));
+   assert.equal((await metric()).w,width);
+   await get('kel').click();
+   assert.ok((await read('peak')).includes('304.41'));
+   await get('deg').click();
+   await get('cell2').click();
+   await get('level').fill('12');
+   await page.screenshot({path:process.argv[3]+width+'-time.png',fullPage:true});
+   if (width===1366||width===390){
+     for(const id of ['nativeFile','casefile','timeCsv','csv']){
+        const [file]=await Promise.all([page.waitForEvent('download',{timeout:10000}),get(id).click()]);
+        const body=fs.readFileSync(await file.path(),'utf8');
+        const expected={nativeFile:'drive4.toml',casefile:'case.toml',timeCsv:'history.csv',csv:'nuri-286.25s.csv'}[id];
+        assert.equal(file.suggestedFilename(),expected);
+        if(id==='csv'){
+           const lines=body.trim().split('\n');
+           assert.equal(lines.length,1+5*9*9*13);
+           if(process.argv[6]){
+              const reference=fs.readFileSync(path.join(process.argv[6],'field.csv'),'utf8').trim().split(/\r?\n/);
+              const column=reference[0].split(',').indexOf('286.25');
+              assert.ok(column>=4);
+              for(let i=1;i<lines.length;i++){
+                 const line=lines[i].split(','),raw=reference[i].split(',');
+                 assert.equal(line[0],raw[0]);
+                 for(let axis=1;axis<4;axis++)assert.ok(Math.abs(Number(line[axis])-Number(raw[axis]))<1e-10);
+                 assert.equal(Number(line[4]),Number(raw[column]));
+              }
+           }
+        }else if(process.argv[6]){
+           const loc=id==='nativeFile'?path.join(__dirname,expected):path.join(process.argv[6],expected);
+           assert.equal(body,fs.readFileSync(loc,'utf8').replace(/\r\n/g,'\n'));
+        }
+     }
+   }
+   await get('timeEnd').click();
+   assert.equal(await read('timeNow'),'600 초');
+   assert.equal(await read('curveCurrent'),'0 A');
+   assert.ok((await read('powerTotal')).includes('0.000'));
+   assert.ok((await read('peak')).includes('30.09'));
+   assert.ok((await read('warmTag')).includes('C03'));
+   assert.equal(await read('inputEnergy'),'1077.80 J');
+   assert.equal(await read('storedEnergy'),'661.63 J');
+   assert.equal(await read('coolingEnergy'),'416.17 J');
+   assert.equal((await metric()).w,width);
+   await get('timePlay').click();
+   await page.waitForFunction(()=>Number(document.querySelector('#timeStep').value)<590);
+   await get('showScene').click();
+   assert.equal(await get('timeline').isVisible(),false);
+   assert.equal(await get('spacing').inputValue(),spacing);
+   assert.equal(await get('current').inputValue(),snapshot);
+   assert.equal(await read('peak'),steadyPeak);
+   assert.equal(await get('timePlay').getAttribute('aria-controls'),'timeStep');
+   console.log('time',width,'OK');
+ }
  assert.deepEqual(errors,[]);
  await page.close();
  }

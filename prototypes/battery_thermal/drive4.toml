@@ -1,0 +1,117 @@
+# 네 셀을 60초 동안 0에서 12 A로 방전하고, 180초 유지한 뒤 60초에 걸쳐 끄고 300초간 식힌다.
+# 전기와 열 물성은 계산을 확인하기 위한 합성값이다.
+[case]
+name = "drive4"
+solver = "system"
+
+[simulation]
+t_end = 600.0
+n_steps = 120
+method = "ndf"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-10
+
+[[block]]
+name = "pack"
+type = "electrical_network"
+
+[[block.component]]
+name = "load"
+type = "controlled_current_source"
+nodes = ["plus", "ground"]
+
+[[block.component]]
+name = "C01"
+type = "battery_equivalent_circuit"
+nodes = ["plus", "ab"]
+ThermalModel = "temperature_independent"
+BatteryCapacity = 27.0
+SOC0 = 0.60
+SOCBreakpoints = [0.0, 1.0]
+OpenCircuitVoltage = [3.0, 4.2]
+R0 = [0.006, 0.006]
+
+[[block.component]]
+name = "C02"
+type = "battery_equivalent_circuit"
+nodes = ["ab", "bc"]
+ThermalModel = "temperature_independent"
+BatteryCapacity = 27.0
+SOC0 = 0.60
+SOCBreakpoints = [0.0, 1.0]
+OpenCircuitVoltage = [3.0, 4.2]
+R0 = [0.009, 0.009]
+
+[[block.component]]
+name = "C03"
+type = "battery_equivalent_circuit"
+nodes = ["bc", "cd"]
+ThermalModel = "temperature_independent"
+BatteryCapacity = 27.0
+SOC0 = 0.60
+SOCBreakpoints = [0.0, 1.0]
+OpenCircuitVoltage = [3.0, 4.2]
+R0 = [0.012, 0.012]
+
+[[block.component]]
+name = "C04"
+type = "battery_equivalent_circuit"
+nodes = ["cd", "ground"]
+ThermalModel = "temperature_independent"
+BatteryCapacity = 27.0
+SOC0 = 0.60
+SOCBreakpoints = [0.0, 1.0]
+OpenCircuitVoltage = [3.0, 4.2]
+R0 = [0.007, 0.007]
+
+[[block.component]]
+name = "Vpack"
+type = "voltage_sensor"
+nodes = ["plus", "ground"]
+
+# 전지 전류의 부호는 충전이 양수다. 구간 양 끝끼리 이어서 순간 점프를 만들지 않는다.
+[[block]]
+name = "demand"
+type = "repeating_sequence"
+durations = [60.0, 180.0, 60.0, 300.0]
+y_start = [0.0, -12.0, -12.0, 0.0]
+y_end = [-12.0, -12.0, 0.0, 0.0]
+
+[[connection]]
+from = "demand:1"
+to = "pack:1"
+
+# Nuri 1D는 그대로 실행할 수 있다. 다음 표는 3D 변환에만 사용한다.
+[thermal_layout]
+block = "pack"
+cell_size_m = [0.024, 0.024, 0.048]
+pitch_m = [0.032, 0.032]
+cell_conductivity_W_mK = 2.4
+plate_thickness_m = 0.008
+plate_conductivity_W_mK = 160.0
+contact_W_m2K = 1200.0
+coolant_K = 298.15
+film_W_m2K = 350.0
+
+[[thermal_layout.cell]]
+id = "C01"
+slot = [1, 1]
+
+[[thermal_layout.cell]]
+id = "C02"
+slot = [2, 1]
+
+[[thermal_layout.cell]]
+id = "C03"
+slot = [1, 2]
+
+[[thermal_layout.cell]]
+id = "C04"
+slot = [2, 2]
+
+[thermal_inertia]
+cell_density_kg_m3 = 2400.0
+cell_specific_heat_J_kgK = 900.0
+plate_density_kg_m3 = 2700.0
+plate_specific_heat_J_kgK = 900.0
+initial_K = 298.15

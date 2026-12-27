@@ -1,6 +1,6 @@
 # Nuri의 1D 전지에서 3D 온도까지
 
-[series4.toml](series4.toml)은 그대로 풀 수 있는 Nuri 1D 회로다. 전지의 이름과 배치를 읽어서 셀과 냉각판을 만들고 셀마다 회로에서 계산한 발열을 넘긴다. 도면을 다시 그릴 필요가 없다. 결과는 기존 `heat3d_steady`로 읽을 수 있는 TOML이다. 배치표는 원래 회로와 별도 파일에 넣어도 된다.
+[series4.toml](series4.toml)은 그대로 풀 수 있는 Nuri 1D 회로다. 전지의 이름과 배치를 읽어서 셀과 냉각판을 만들고 셀마다 회로에서 계산한 발열을 넘긴다. 도면을 다시 그릴 필요가 없다. 정상 상태는 `heat3d_steady`, 시간에 따른 온도는 `heat3d_transient` 입력으로 저장한다. 배치표는 원래 회로와 별도 파일에 넣어도 된다.
 
 ## 1. 처음 실행하기
 
@@ -61,3 +61,40 @@ python "$p/render_demo.py" module-out nuri-battery.html channel-out response-out
 생성한 HTML을 연다. 설치나 서버가 필요 없다. 화면 생성기는 제공한 **4셀 예제 전용**이다. 임의의 회로는 1절의 변환기와 표준 Nuri 솔버로 푼다. 화면에서 전류와 저항을 바꾸면 `Qᵢ = I²Rᵢ`와 열 응답을 합산한다. 물성, 배치, 냉각 조건을 고정했을 때만 유효하다. 바뀐 조건에서 표시하는 최고 온도는 5,265개 표본 중 가장 큰 값이다. 물길 탭은 미리 푼 조건을 고른다. 내려받은 회로와 배치 파일로 수치를 다시 풀 수 있다.
 
 화면의 비교표는 같은 합성 예제에서 따로 측정한 기록이다. 새 사용자의 컴퓨터에서 잰 시간으로 해석하면 안 된다. 재현 방법과 시험 범위는 [검증 절차](verification.md)와 [보고서](../../docs/reports/320a-battery-thermal-bridge.md)에 있다.
+
+## 4. 방전과 냉각 과정 보기
+
+[drive4.toml](drive4.toml)에 1D 부하, 4개 전지, 배치, 열용량과 초기 온도가 있다. 60초 동안 방전 전류를 12 A까지 올리고 180초 동안 유지한다. 다시 60초 동안 전류를 줄인 뒤 300초 동안 식힌다. 1절에서 정한 환경과 3절의 출력 폴더를 쓴다.
+
+```powershell
+& $julia --startup-file=no bin/nuri.jl run "$p/drive4.toml"
+& $julia --startup-file=no "$p/run_transient.jl" "$p/drive4.toml" drive-out 0.002 4
+& $julia --startup-file=no bin/nuri.jl run drive-out/case.toml
+python "$p/render_demo.py" module-out battery-time.html channel-out response-out drive-out
+```
+
+**시간 변화**에서 재생하거나 그래프를 누른다. 화살표 키로 기록을 한 칸씩 이동할 수 있다. **최고점**은 286.25초의 C03을, **끝으로**는 600초의 냉각 결과를 확인할 때 쓴다. **이력 CSV**는 전체 기록을, **표본 CSV 저장**은 보고 있는 시각의 3D 온도를 저장한다. **1D 회로**와 **3D 입력**도 이 탭의 조건을 따른다. 다른 탭에서 바꾼 전류와 저항은 시간 변화 탭에 적용하지 않는다.
+
+3절의 결과 없이 변환과 계산만 하려면 앞의 세 명령이면 된다. 변환만 할 때는 다음과 같이 쓴다.
+
+```powershell
+& $julia --startup-file=no "$p/transient_case.jl" "$p/drive4.toml" drive-case.toml 0.002 4
+```
+
+- 마지막 두 수는 목표 격자 간격 [m]과 1D 표본 사이를 3D에서 몇 번 나누어 계산할지 정한다. 여기서는 5초 간격을 4등분해 1.25초마다 적분한다.
+- 회로를 그대로 쓰려면 `thermal_layout`과 `thermal_inertia` 두 표를 옮긴 별도 TOML 경로를 끝에 더한다. 셀 크기와 간격, 냉각판 두께, 열전도율, 밀도, 비열을 지정한다. 임의의 1D 회로만으로 빠진 물성을 추측하지 않는다.
+- `history.csv`의 전류 부호는 회로와 같다. 예제의 방전은 음수다. 화면은 방전 전류의 크기를 쓴다. 셀의 `contact_W`는 셀에서 판으로 흐를 때 양수다. 판의 열유속 적분은 반대 부호다.
+- 1D에서 구한 **발열** 사이를 직선으로 잇는다. 전류가 급히 변할 때는 1D 기록 간격도 줄인다. 3D 시간 간격만 줄여서는 그 사이의 전류 변화를 복원할 수 없다.
+- 현재 전기에서 열로 한 번 전달한다. 열에 따라 저항과 회로를 다시 푸는 기능, 실측 비교, 상용 모델 읽기는 이 예제의 범위에 없다.
+
+```julia
+include("prototypes/battery_thermal/run_transient.jl")
+using .ModuleHistory
+result = solve_history("prototypes/battery_thermal/drive4.toml", "drive-api"; spacing_m=0.002, substeps=4)
+result.history.hottest.time_s
+result.history.hottest.maximum_K - 273.15
+last(result.history.rows).balance_J
+write_temperature_samples(joinpath("drive-api", "field.csv"), result)
+```
+
+[검증 절차](verification.md)와 [온도 이력 보고서](../../docs/reports/320a-battery-transient.md)에 시간 간격과 격자에 따른 차이가 있다.

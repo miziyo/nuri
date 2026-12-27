@@ -1,6 +1,7 @@
 """셀 중심 유한체적법으로 합성 모듈의 열저항과 발열 분배를 독립 검산한다."""
 import argparse
 from pathlib import Path
+from typing import NamedTuple
 import tomllib
 import json
 import numpy as np
@@ -8,7 +9,21 @@ from scipy.sparse import coo_matrix, diags
 from scipy.sparse.linalg import cg
 
 
-def assemble(input_data, step_m):
+class CellSystem(NamedTuple):
+    matrix: object
+    diagonal: np.ndarray
+    rhs: np.ndarray
+    labels: np.ndarray
+    bottom: np.ndarray
+    film: np.ndarray
+    left: np.ndarray
+    right: np.ndarray
+    coeff: np.ndarray
+    dimensions: tuple[int, int, int]
+
+
+def control_volumes(input_data, step_m):
+    """냉각수 기준 K ΔT = Q에 쓰는 열전도, 대류, 접촉과 셀별 체적 분배를 만든다."""
     cfg = input_data["module"]
     cells = input_data["cell"]
     width, depth, height = cfg["cell_size_m"]
@@ -63,6 +78,15 @@ def assemble(input_data, step_m):
     diagonal[bottom] += film
     lower = coo_matrix((-coeff, (left, right)), shape=(len(rhs), len(rhs))).tocsr()
     matrix = lower + lower.T + diags(diagonal)
+    return CellSystem(matrix, diagonal, rhs, labels, bottom, film, left, right, coeff,
+                      (count(height), count(depth), count(width)))
+
+
+def assemble(input_data, step_m):
+    """정상 유한체적 해의 온도와 각 접촉면의 통과 열량을 반환한다."""
+    cfg = input_data["module"]
+    cells = input_data["cell"]
+    matrix, diagonal, rhs, labels, bottom, film, left, right, coeff, dimensions = control_volumes(input_data, step_m)
     # 냉각수 기준의 온도 상승을 푼다. 접촉 열저항은 경계에서만 한 번 더한다.
     rise, status = cg(matrix, rhs, M=diags(1 / diagonal, format="csr"), atol=0, rtol=1e-10, maxiter=3000)
     if status or not np.isfinite(rise).all():
@@ -74,7 +98,7 @@ def assemble(input_data, step_m):
     tops = []
     powers = []
     for number in range(1, len(cells)+1):
-        cells_K = temperatures[numbers[region == number]].reshape(count(height), count(depth), count(width))
+        cells_K = temperatures[labels == number].reshape(dimensions)
         centers.append(float(cells_K[tuple(slice((n-1)//2, n//2+1) for n in cells_K.shape)].mean()))
         # 윗면은 단열이다. 중심 거리 h/2, 3h/2의 두 온도에서 짝함수 이차식으로 경계 온도를 복원한다.
         tops.append(float(((9*cells_K[-1] - cells_K[-2])/8).max()))

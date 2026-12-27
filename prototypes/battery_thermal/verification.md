@@ -51,3 +51,40 @@ node "$p/review.cjs" nuri-battery.html firefox- module-out firefox
 ```
 
 화면 폭 320, 390, 768, 900, 1024, 1366, 1536 px에서 가로 넘침, 셀 선택, 발열 변경과 초기화, 내려받기, 물길 전환 및 외부 요청을 검사한다. HTML에 포함된 참고 시간은 이 검증을 진행한 PC의 값이다.
+
+## 시간 변화와 냉각수 격자
+
+[실행 절차](README.md)의 1절과 3절을 먼저 따른다. 아래의 `drive-check`는 새로운 폴더여야 한다. `test_transient.jl`은 검산에 쓴 시간별 입력 및 결과를 이 폴더 아래에 만든다. Python 비교는 NumPy와 SciPy가 있을 때 실행한다.
+
+```powershell
+& $julia --startup-file=no "$p/test_transient.jl" drive-check
+python "$p/check_time.py" fv4.json --size 0.004 --substeps 8 --history drive-check/clock-4/history.csv
+python "$p/check_time.py" fv2.json --size 0.002 --substeps 8 --history drive-check/display/history.csv
+python "$p/render_demo.py" module-out time-view.html channel-out response-out drive-check/display
+node "$p/review.cjs" time-view.html cr-time- module-out chromium drive-check/display
+node "$p/review.cjs" time-view.html ff-time- module-out firefox drive-check/display
+```
+
+- `check_time.py`는 합성 4셀에서 별도로 세운 유한체적 행렬에 Crank–Nicolson 시간 적분을 적용한다. Nuri의 온도는 검산을 끝낸 후에 비교한다. 1D 표본 사이의 발열 보간만 같은 규칙을 쓴다.
+- 공통 시각 121개에서 C03 중심과 상면 최고 온도, 전체 저장 에너지, 방열량을 비교한다. 수치해끼리의 차이다. 측정 자료를 넣지 않았다.
+- 화면 생성기는 시각, 부품 순서, 형상, 발열, 열수지, 3D 좌표와 중심 온도까지 검사한다. 검사를 끄는 Python 최적화 옵션은 사용하지 않는다. 이력 폴더를 생략하면 기존 정상 화면이 열린다.
+- 브라우저 시험은 재생과 일시정지, 최고점 이동, 전류가 끊긴 뒤의 냉각, 온도 단위와 파일을 대조한다. 마지막 인수는 내려받은 CSV와 입력을 원본과 대조할 때 지정한다.
+
+별도 물길 예제에서 고체와 유체 격자를 분리해 확인하려면 매번 새 입력을 만든다. 원래 자동 격자를 쓸 때는 `input.flow["grid"]` 줄을 생략한다.
+
+```julia
+using NuriCore
+using TOML
+include("prototypes/battery_thermal/channel.jl")
+using .ChannelModule
+folder = "prototypes/battery_thermal"
+source = NuriCore.load_case(joinpath(folder, "series4.toml"))
+layout = TOML.parsefile(joinpath(folder, "channel_layout.toml"))
+input = channel_case(source, layout; spacing_m=0.002)
+input.flow["grid"] = Dict("cell_size" => 0.010 / 48)
+answer = solve_channel(input)
+answer.summary
+answer.liquid.simulation.grid.h
+```
+
+계산에 쓴 세부 조건과 수치는 [검증 보고서](../../docs/reports/320a-battery-transient.md)에 있다.

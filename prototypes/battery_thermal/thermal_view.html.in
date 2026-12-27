@@ -83,10 +83,65 @@ header{background:#fff;border-bottom:1px solid var(--line)}.top,main{max-width:1
 @media(max-width:900px){.trialRows{gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}.trialRows label:first-child{grid-column:1/-1}.trialRows input{height:23px}.trialTop span{display:none}}
 @media(max-width:560px){#adjust{padding:8px 9px;font-size:13px}.intro .buttons{width:100%;justify-content:space-between}.intro label[for="spacing"]{font-size:12px}#spacing{padding:7px}.experiment{padding:13px 12px}.trialRows label{font-size:12px}}
 @media(max-width:375px){.intro label[for="spacing"]{position:absolute;clip-path:inset(50%)}#adjust{padding:7px 8px;font-size:12px}}
+/* 시간 이력은 두 곡선에 단위와 범례를 붙이고 동일한 시간축으로 읽는다. */
+#timeline{margin:0 0 16px;padding:14px 18px;display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,29%);align-items:center;gap:22px}
+.timeMain{min-width:0}.timeControls,.timeKeys,.timeFacts{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.timeControls{justify-content:space-between}.timeControls output{font-weight:790;font-size:19px;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.timeControls button,.timeControls select{padding:7px 10px;font-size:13px;min-height:36px}
+.timeControls .stamp{display:flex;gap:13px;align-items:center}
+.timeKeys{font-size:12px;color:var(--sub);gap:12px}.timeKeys span{display:inline-flex;align-items:center;gap:5px}
+.timeKeys span:before{content:'';width:15px;border-top:3px solid #dc6a37}
+.timeKeys span+span:before{border-top:2px dashed #007478}
+.timeBand{position:relative;margin:9px 10px 0}
+#historyPlot{width:100%;height:57px;display:block;overflow:visible;stroke-width:1.8}
+#historyPlot>*{vector-effect:non-scaling-stroke}
+#timeline input{width:calc(100% + 18px);height:22px;margin:-5px -9px 0;accent-color:var(--key);display:block;cursor:pointer}
+.timeAxis{display:flex;justify-content:space-between;color:var(--sub);font-size:11px}
+.timeSide{align-self:stretch;display:flex;flex-direction:column;justify-content:center;gap:10px;padding-left:20px;border-left:1px solid var(--line)}
+.timeSide .row{font-size:13px;gap:7px}.timeFacts{justify-content:space-between;gap:6px}
+.timeFacts div{color:var(--sub);font-size:12px}.timeFacts b{display:block;color:var(--ink);font-size:15px;margin-top:4px;font-variant-numeric:tabular-nums}.timeSide p{font-size:12px;line-height:1.5}
+.timeSide .textlink{font-size:12px;padding:4px 0}.timeSide .textlink svg{width:16px;height:16px}
+#timePeak{color:var(--key);background:#e9f6f5;border-color:#d2eae9}
+#timePlay{min-width:86px}#timePlay svg{width:15px;height:15px}
+body.hasTime .top nav{gap:13px}body.hasTime .top nav button{gap:5px}
+@media(max-width:1120px){body.hasTime .brand small{display:none}body.hasTime .top nav{gap:9px}}
+@media(max-width:920px){body.hasTime .top nav{gap:6px}body.hasTime .top nav button{font-size:13px;padding-inline:2px}
+ body.hasTime .downloads button{font-size:13px;padding:7px 8px}body.hasTime .top{gap:6px}
+ #timeline{grid-template-columns:minmax(0,1fr) 242px;gap:13px;padding:13px}.timeSide{padding-left:12px}
+}
+@media(max-width:780px){#timeline{display:block}.timeSide{margin-top:10px;border:0;border-top:1px solid var(--line);padding:10px 0 0;gap:7px}
+ .timeSide p{font-size:11.5px}.timeFacts b{display:inline;margin-left:7px;font-size:14px}.timeFacts{justify-content:flex-start;gap:15px}
+ body.hasTime .top nav{justify-content:space-between;gap:4px}body.hasTime .top nav button{font-size:14px}
+}
+@media(max-width:510px){.timeFacts{justify-content:space-between;gap:4px}.timeFacts b{display:block;margin:2px 0 0}
+ body.hasTime .top nav button{font-size:12px;gap:3px;padding:0}.top nav svg{width:15px;height:15px}
+ body.hasTime .downloads button{font-size:12px}
+ .timeKeys{gap:8px}.timeControls button,.timeControls select{padding:7px 8px;font-size:12px}
+ .timeControls .stamp{gap:10px}.timeControls output{font-size:18px}
+}
+@media(max-width:385px){body.hasTime .top nav svg{display:none}.timeFacts b{font-size:13px}}
+@media(min-width:921px) and (max-height:820px){#timeline{padding:9px 14px;margin-bottom:12px}.timeBand{margin-top:5px}#historyPlot{height:40px}.timeSide{gap:6px}}
+
+.timeBand{margin-inline:46px 32px}
+.timeScale{position:absolute;top:0;left:0;right:0;height:57px;pointer-events:none;font-size:11.5px;line-height:1.1;color:#ad461b;white-space:nowrap}
+.timeScale span{position:absolute;right:calc(100% + 8px)}.timeScale span:nth-child(2){bottom:0}
+.timeScale span:nth-child(n+3){left:calc(100% + 8px);right:auto;color:#00686b}.timeScale span:last-child{bottom:0}
+#historyPlot{cursor:crosshair}
+@media(min-width:921px) and (max-height:820px){.timeScale{height:40px}}
+@media(max-width:510px){.timeScale{font-size:10.5px}.timeBand{margin-inline:41px 28px}.timeAxis{font-size:10px}
+ body.timeMode #commonHead{display:grid;grid-template-columns:1fr auto;gap:5px}
+ body.timeMode #commonHead>div:first-child{display:contents}
+ body.timeMode #commonHead h1{grid-row:1;grid-column:1;margin:0;font-size:21px;word-break:keep-all}
+ body.timeMode #commonHead .buttons{grid-row:1;grid-column:2}
+ body.timeMode #commonHead p{grid-row:2;grid-column:1/-1}
+ body.timeMode #commonHead .eye{display:none}
+}
+@media(max-width:375px){body.timeMode #commonHead h1{font-size:18px}body.timeMode .segment button{padding:6px 8px}}
+
 </style></head>
 <body>
 <header><div class="top"><div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5zM3 12l9 5 9-5M3 17l9 5 9-5" stroke-width="2.5"/></svg>NURI <small>열 해석 실험실</small></div>
-<nav aria-label="결과 보기"><button id="showScene" class="active" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7 12 2l9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10"/></svg>온도 분포</button><button id="showChannel" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h12a2.5 2.5 0 1 1 0 5H8a2.5 2.5 0 1 0 0 5h14m-4-4 4 4-4 4"/></svg>물길 냉각</button><button id="showProof" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v16h18M6 15l5-5 3 3 6-7M16 6h4v4"/></svg>검증 결과</button></nav>
+<nav aria-label="결과 보기"><button id="showScene" class="active" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7 12 2l9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10"/></svg>온도 분포</button><button id="showTime" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>시간 변화</button><button id="showChannel" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h12a2.5 2.5 0 1 1 0 5H8a2.5 2.5 0 1 0 0 5h14m-4-4 4 4-4 4"/></svg>물길 냉각</button><button id="showProof" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v16h18M6 15l5-5 3 3 6-7M16 6h4v4"/></svg>검증 결과</button></nav>
 <div class="downloads"><button id="nativeFile" title="Nuri 1D 직렬 회로와 셀 배치 받기" aria-label="1D Nuri 회로 저장"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h16v10H3zM22 11v2M7 10v4M5 12h4M13 12h3"/></svg>1D 회로</button><button class="export buttonKey" id="casefile" title="선택한 격자의 Nuri 케이스 파일 받기" aria-label="3D Nuri 입력 저장"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 14v6h16v-6"/></svg><span>3D 입력</span></button></div></div></header>
 <main>
 <section class="intro row" id="commonHead"><div><div class="eye">BATTERY MODULE &nbsp; / &nbsp; 01</div>
@@ -112,6 +167,44 @@ header{background:#fff;border-bottom:1px solid var(--line)}.top,main{max-width:1
 <div class="stat"><span class="round"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c0 0-7 9-7 13a7 7 0 1 0 14 0c0-4-7-13-7-13zm-3 13a3 3 0 0 0 3 3"/></svg></span><div><label>냉각수 온도</label><div class="val" id="coolant"></div><div class="sub">대류 계수 350 W/(m²·K)</div></div></div>
 <div class="stat"><span class="round"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18"/></svg></span><div><label>온도 미지수</label><div class="val" id="nodes"></div><div id="nodesText" class="sub"></div></div></div>
 </div>
+<section id="timeline" class="card" hidden aria-label="시간에 따른 온도 변화">
+ <div class="timeMain">
+  <div class="timeControls">
+   <div class="stamp">
+    <button id="timePlay" class="buttonKey" aria-controls="timeStep"><svg viewBox="0 0 20 20" aria-hidden="true"><path id="timePlayIcon" fill="currentColor" stroke="none" d="M5 2l13 8-13 8z"/></svg><span>재생</span></button>
+    <output id="timeNow" for="timeStep" aria-live="off">0 초</output>
+   </div>
+   <div class="buttons">
+    <button id="timePeak" title="전체 시간 중 최고 온도로 이동"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19l6-9 3 4 5-10 6 15z"/></svg><span>최고점</span></button>
+    <button id="timeEnd">끝으로</button>
+    <select id="timeSpeed" aria-label="재생 속도"><option value="10">10배속</option><option value="30" selected>30배속</option><option value="60">60배속</option></select>
+   </div>
+  </div>
+  <div class="timeBand">
+   <div class="timeScale" aria-hidden="true"><span id="axisHot"></span><span id="axisCold"></span><span>12 A</span><span>0 A</span></div>
+   <svg id="historyPlot" viewBox="0 0 600 55" preserveAspectRatio="none" aria-hidden="true">
+    <path id="heatArea" fill="#fff0e6" stroke="none"></path>
+    <path d="M0 3V52M150 3V52M300 3V52M450 3V52M600 3V52" stroke="#cadae0" stroke-width="1"></path>
+    <path id="loadLine" stroke="#007478" stroke-dasharray="5 4"></path>
+    <path id="peakLine" stroke="#ca5729" stroke-width="2.1"></path>
+    <path id="moment" stroke="#183348" stroke-width="1.4"></path>
+   </svg>
+   <input id="timeStep" type="range" min="0" max="600" step="1.25" value="0" aria-label="해석 시간. 화살표로 이전 또는 다음 기록을 선택합니다.">
+   <div class="timeAxis" aria-hidden="true"><span>0</span><span>150</span><span>300</span><span>450</span><span>600 초</span></div>
+  </div>
+ </div>
+ <div class="timeSide">
+  <div class="row"><div class="timeKeys"><span id="curveHeat">최고 온도</span><span id="curveCurrent">전류</span></div>
+   <button class="textlink" id="timeCsv" title="접촉 열전달률, 발열, 온도와 전류를 모두 저장"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 14v6h16v-6"/></svg>이력 CSV</button>
+  </div>
+  <div class="timeFacts">
+   <div>누적 발열<b id="inputEnergy"></b></div>
+   <div>내부에 저장<b id="storedEnergy"></b></div>
+   <div>냉각수로 방출<b id="coolingEnergy"></b></div>
+  </div>
+  <p id="timeNote"></p>
+ </div>
+</section>
 <section id="scene"><div class="work">
 <div class="viewer"><div class="row bar"><div><h2>모듈 단면</h2><div class="viewInfo">셀 4개와 공통 냉각판</div></div>
 <div class="buttons"><button id="overhead" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg>위에서</button><button id="wire" aria-pressed="false" title="열 분포를 표시한 표본 격자"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18"/></svg>표본선</button><button id="reset" title="시점과 단면 복원"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg>초기화</button></div></div>
@@ -171,7 +264,135 @@ const baselineR=[6,9,12,7];
 function settings(){
   return {amps:Number($('current').value),res:baselineR.map((_,i)=>Number($('res'+i).value))};
 }
+// 이력은 적분 단계에서 실제 저장한 값만 쓴다. 절점 사이 시간은 가까운 기록을 고른다.
+const timed=data.transient;
+let clockMode=false, timeData=null, sampleIndex=0, peakIndex=0, clockFrame=0;
+let clockStart=0, clockBase=0;
+function nearestRecord(t){
+ const records=timed.rows;
+ let first=0,last=records.length-1;
+ while(last-first>1){
+  const mid=Math.floor((first+last)/2);
+  if(records[mid].time_s<t)first=mid;
+  else last=mid;
+ }
+ return t-records[first].time_s<=records[last].time_s-t?first:last;
+}
+function readFrame(i){
+ const stats=JSON.parse(JSON.stringify(data.cases['2'].stats));
+ const row=timed.rows[i],fields={};
+ const packed=atob(timed.frames[i]);
+ const bytes=new DataView(Uint8Array.from(packed,c=>c.charCodeAt(0)).buffer);
+ const count=9*9*13;
+ stats.input_W=row.input_W;
+ stats.cell.forEach((cell,j)=>{
+   const name=cell.id;
+   fields[name]=Array.from({length:count},(_,n)=>bytes.getFloat64(8*(j*count+n),true));
+   cell.max_K=row[name+'_peak_K'];
+   cell.power_W=row[name+'_heat_W'];
+   stats.centers_K[j]=row[name+'_center_K'];
+ });
+ stats.links.forEach(link=>{link.heat_W=row[link.from+'_contact_W']});
+ timeData={field:fields,stats,input:timed.input,source:timed.source};
+}
+function timeHeader(){
+ const row=timed.rows[sampleIndex],peak=timed.rows[peakIndex],t=row.time_s;
+ const amps=Math.abs(row.C03_current_A);
+ $('mainTitle').textContent='방전부터 냉각까지 600초';
+ $('runNote').textContent='4셀 모듈 · 최대 12 A 방전 300초 · 무부하 냉각 300초 · 합성 예제';
+ $('peakLabel').textContent='현재 최고 온도';
+ $('powerTotal').innerHTML=row.input_W.toFixed(3)+' <small>W</small>';
+ $('timeStep').value=t;
+ $('timeNow').textContent=t+' 초';
+ $('timeStep').setAttribute('aria-valuetext',t+'초, 최고 온도 '+full(row.maximum_K)+', 방전 전류 '+amps+' 암페어');
+ $('moment').setAttribute('d','M'+t+' 0V55');
+ $('timePeak').querySelector('span').textContent='최고점 '+peak.time_s+'초';
+ $('axisHot').textContent=fmt(304.65,1)+' '+unit();
+ $('axisCold').textContent=fmt(298.15,1)+' '+unit();
+ $('curveHeat').textContent=full(row.maximum_K);
+ $('curveCurrent').textContent=Number(amps.toFixed(2))+' A';
+ for(const key of ['input','stored','cooling']){
+  $(key+'Energy').textContent=row[key+'_J'].toFixed(2)+' J';
+ }
+ const phase=t===0?'초기 온도는 '+full(298.15)+'입니다.':t<60?'방전 전류를 높이고 있습니다.':t<240?'12 A로 방전 중입니다.':t===peak.time_s?'셀 온도가 가장 높습니다.':t<300?'전류를 서서히 줄입니다.':'전류가 끊긴 뒤에도 셀에 열이 남습니다.';
+ $('timeNote').textContent=phase+' '+(t===peak.time_s?'이후 최고 온도가 내려갑니다.':'전체 최고 '+full(peak.maximum_K)+' · '+peak.time_s+'초');
+ $('adjust').hidden=true;
+ setTrial();
+}
+function setRecord(i){
+ if(i===sampleIndex)return;
+ sampleIndex=i;
+ timeData=null;
+ refresh();
+}
+function toggleClock(on){
+ cancelAnimationFrame(clockFrame);
+ clockFrame=0;
+ $('timePlay').querySelector('span').textContent=on?'일시정지':sampleIndex===timed.rows.length-1?'다시 재생':'재생';
+ $('timePlayIcon').setAttribute('d',on?'M4 2h4v16H4zM12 2h4v16h-4z':'M5 2l13 8-13 8z');
+ if(!on)return;
+ clockStart=performance.now();
+ clockBase=timed.rows[sampleIndex].time_s;
+ clockFrame=requestAnimationFrame(stepClock);
+}
+function stepClock(now){
+ if(!clockMode||!clockFrame)return;
+ const t=clockBase+(now-clockStart)*Number($('timeSpeed').value)/1000;
+ const next=nearestRecord(t);
+ setRecord(next);
+ if(t>=600)toggleClock(false);
+ else clockFrame=requestAnimationFrame(stepClock);
+}
+function jump(i){
+ setRecord(Math.max(0,Math.min(timed.rows.length-1,i)));
+ toggleClock(false);
+}
+function initClock(){
+ if(!timed)return;
+ document.body.classList.add('hasTime');
+ $('showTime').hidden=false;
+ const rows=timed.rows;
+ const max=Math.max(...rows.map(r=>r.maximum_K));
+ peakIndex=rows.findIndex(r=>r.maximum_K===max);
+ const plotLine=values=>values.map((n,i)=>(i===0?'M':'L')+rows[i].time_s+' '+(52-49*n).toFixed(3)).join(' ');
+ const peaks=plotLine(rows.map(row=>(row.maximum_K-298.15)/6.5));
+ $('peakLine').setAttribute('d',peaks);
+ $('heatArea').setAttribute('d',peaks+' L600 52 L0 52Z');
+ $('loadLine').setAttribute('d',plotLine(rows.map(row=>Math.abs(row.C03_current_A)/12)));
+ $('showTime').onclick=()=>page('time');
+ $('timePlay').onclick=()=>{
+  if(clockFrame){toggleClock(false);return}
+  if(sampleIndex===rows.length-1)setRecord(0);
+  toggleClock(true);
+ };
+ $('timeSpeed').onchange=()=>{if(clockFrame)toggleClock(true)};
+ $('timePeak').onclick=()=>jump(peakIndex);
+ $('timeEnd').onclick=()=>jump(rows.length-1);
+ $('timeStep').oninput=event=>{
+  jump(nearestRecord(Number(event.target.value)));
+  event.target.value=rows[sampleIndex].time_s;
+ };
+ $('timeStep').onkeydown=event=>{
+  const actions={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1,PageUp:12,PageDown:-12,Home:-rows.length,End:rows.length};
+  if(!Object.hasOwn(actions,event.key))return;
+  event.preventDefault();
+  jump(sampleIndex+actions[event.key]);
+ };
+ $('historyPlot').onclick=event=>{
+  const bounds=event.currentTarget.getBoundingClientRect();
+  jump(nearestRecord(600*(event.clientX-bounds.left)/bounds.width));
+ };
+ $('timeCsv').onclick=()=>download('history.csv',new Blob([timed.csv],{type:'text/csv;charset=utf-8'}));
+ document.addEventListener('visibilitychange',()=>{if(document.hidden&&clockFrame)toggleClock(false)});
+}
+
 function calculate(){
+  if(clockMode){
+    trialData=null;lower=25;span=6.5;
+    if(!timeData)readFrame(sampleIndex);
+    return;
+  }
+  timeData=null;
   const {amps,res}=settings();
   trialData=null;lower=28;span=34;
   $('currentOut').textContent=amps+' A';
@@ -205,10 +426,13 @@ function calculate(){
   trialData={field,stats,input,source};
 }
 function setTrial(){
-  $('experiment').hidden=!experimentOpen||$('scene').hidden;
+  $('experiment').hidden=clockMode||!experimentOpen||$('scene').hidden;
   $('adjust').setAttribute('aria-expanded',String(experimentOpen));$('adjust').classList.toggle('active',experimentOpen);
 }
 function trialHeader(){
+   $('spacing').hidden=clockMode;
+   document.querySelector('label[for=spacing]').hidden=clockMode;
+   if(clockMode){timeHeader();return}
   const on=!!trialData,proof=!$('proof').hidden,stats=all().stats,amps=on?settings().amps:12;
   const partText=amps?amps+' A 직렬 방전':'무부하';
   $('peakLabel').textContent=on?'표본 최고 온도':'최고 온도';
@@ -219,7 +443,7 @@ function trialHeader(){
   $('adjust').classList.toggle('changed',on);
   setTrial();
 }
-const all=()=>trialData||data.cases[mesh], cells=()=>all().stats.cell, active=()=>cells().find(item=>item.id===selected);
+const all=()=>timeData||trialData||data.cases[mesh], cells=()=>all().stats.cell, active=()=>cells().find(item=>item.id===selected);
 const unit=()=>kelvin?'K':'°C', temp=k=>k-(kelvin?0:273.15), fmt=(k,d=2)=>temp(k).toFixed(d), full=k=>fmt(k)+' '+unit();
 const field=(name,x,y,z)=>all().field[name][(z*9+y)*9+x];
 const colors=[['#2855ac','#1684b4','#0eadae','#64cf9d','#dbde71','#ffbd50','#fa763b','#e33e35'],['#39205e','#414488','#30688d','#24828d','#1f9d8a','#65c863','#b8dd42','#fff02a']];
@@ -307,7 +531,7 @@ function profile(){
  ctx.font='11px sans-serif';ctx.textBaseline='middle';ctx.textAlign='right';
  for(const t of [lower,lower+span/2,lower+span]){
    const y=h-24-(h-36)*(t-lower)/span;ctx.beginPath();ctx.moveTo(34,y);ctx.lineTo(w-17,y);
-   ctx.strokeStyle='#dbe4eb';ctx.lineWidth=1;ctx.stroke();ctx.fillStyle='#4f6378';ctx.fillText(fmt(t+273.15,0),29,y);
+   ctx.strokeStyle='#dbe4eb';ctx.lineWidth=1;ctx.stroke();ctx.fillStyle='#4f6378';ctx.fillText(fmt(t+273.15,clockMode?1:0),clockMode?32:29,y);
  }
  ctx.textAlign='center';for(const i of [0,3,6,9,12])ctx.fillText((i*4)+(i===12?' mm':''),pos(i)[0],h-7);
  ctx.lineWidth=3.1;ctx.lineCap='round';
@@ -347,18 +571,19 @@ function evidence(){
 function refresh(){
  calculate();trialHeader();
  const vals=cells().filter(c=>c.id!=='plate'), hottest=vals.reduce((a,b)=>a.max_K>=b.max_K?a:b), stats=all().stats;
- $('warmTag').textContent=stats.input_W===0?'모든 셀 동일':'최고 온도 · '+hottest.id;
+ const atAmbient=clockMode?sampleIndex===0:stats.input_W===0;
+ $('warmTag').textContent=atAmbient?'모든 셀 동일':'최고 온도 · '+hottest.id;
  $('peak').innerHTML=fmt(hottest.max_K)+' <small>'+unit()+'</small>';
  $('coolant').innerHTML=fmt(298.15)+' <small>'+unit()+'</small>';
- $('peakText').textContent=stats.input_W===0?'냉각수와 같은 온도':hottest.id+' · 냉각수보다 '+(hottest.max_K-298.15).toFixed(2)+' K 높음';
- $('nodes').textContent=stats.nodes.toLocaleString('ko-KR');$('nodesText').textContent='격자 간격 '+mesh+' mm';
+ $('peakText').textContent=atAmbient?'냉각수와 같은 온도':hottest.id+' · 냉각수보다 '+(hottest.max_K-298.15).toFixed(2)+' K 높음';
+ $('nodes').textContent=stats.nodes.toLocaleString('ko-KR');$('nodesText').textContent='격자 간격 '+(clockMode?'2':mesh)+' mm';
  document.querySelectorAll('.un').forEach(el=>el.textContent=unit());
  $('legendUnit').textContent=unit();$('ramp').style.background='linear-gradient(to top,'+colors[palette].join(',')+')';
  $('ramp').innerHTML=[0,.25,.5,.75,1].map(v=>lower+span*v).map((t,i)=>'<div class="tick" style="top:'+(100-i*25)+'%">'+fmt(t+273.15,1)+'</div>').join('');
  button('deg',!kelvin);button('kel',kelvin);
  $('cellRows').innerHTML=vals.map((c,i)=>'<button id="cell'+i+'" class="cellRow" data-id="'+c.id+'"><span class="swatch"><i style="background:'+color(c.max_K)+'"></i>'+c.id+'</span><span>'+c.power_W.toFixed(3)+'</span><span>'+fmt(stats.centers_K[i])+'</span><span>'+fmt(c.max_K)+'</span></button>').join('');
  document.querySelectorAll('.cellRow').forEach(el=>el.onclick=()=>{selected=el.dataset.id;updateReadout()});
- updateReadout();evidence();
+ updateReadout();if(!clockMode)evidence();
 }
 const channels=['idle','half','nominal','fast','fine'];
 const labels=['무부하','6 A','12 A','유속 2배','1 mm'];
@@ -407,14 +632,19 @@ $('chCSV').onclick=()=>{
  download('channel.csv',new Blob([rows.join('\n')+'\n'],{type:'text/csv'}));
 };
 const saveText=(name,content)=>download(name,new Blob([content],{type:'text/plain;charset=utf-8'}));
-$('nativeFile').onclick=()=>$('channel').hidden?saveText('series4.toml',trialData?trialData.source:data.native):saveText('series4-'+channelCase+'.toml',data.source[channelCase].circuit);
+$('nativeFile').onclick=()=>clockMode?saveText('drive4.toml',timed.source):$('channel').hidden?saveText('series4.toml',trialData?trialData.source:data.native):saveText('series4-'+channelCase+'.toml',data.source[channelCase].circuit);
 $('chLayout').onclick=()=>saveText('channel-'+channelCase+'.toml',data.source[channelCase].drawing);
 $('showChannel').onclick=()=>page('channel');
 $('chBack').onclick=()=>page(false);
 showChannelCase('nominal');
 function page(show){
  const ch=show==='channel';
- $('scene').hidden=Boolean(show);$('proof').hidden=show!==true;$('channel').hidden=!ch;
+ if(timed)toggleClock(false);
+ clockMode=show==='time';
+ document.body.classList.toggle('timeMode',clockMode);
+ $('timeline').hidden=!clockMode;
+ button('showTime',clockMode);
+ $('scene').hidden=Boolean(show)&&!clockMode;$('proof').hidden=show!==true;$('channel').hidden=!ch;
  $('commonHead').hidden=ch;$('commonStats').hidden=ch;
  $('casefile').querySelector('span').textContent=ch?'물길 배치':'3D 입력';
  $('casefile').title=ch?'선택한 조건의 물길 배치와 설정 받기':'선택한 격자의 Nuri 3D 입력 받기';
@@ -434,9 +664,9 @@ $('csv').onclick=()=>{
       rows.push([c.id,...xyz,field(c.id,x,y,z)].join(','));
    }
  }
- download('nuri-'+mesh+'mm.csv',new Blob([rows.join('\n')+'\n'],{type:'text/csv'}));
+ download(clockMode?'nuri-'+timed.rows[sampleIndex].time_s+'s.csv':'nuri-'+mesh+'mm.csv',new Blob([rows.join('\n')+'\n'],{type:'text/csv'}));
 };
-$('casefile').onclick=()=>!$('channel').hidden?$('chLayout').click():download('module-'+mesh+'mm.toml',new Blob([all().input],{type:'text/plain;charset=utf-8'}));
+$('casefile').onclick=()=>clockMode?saveText('case.toml',timed.input):!$('channel').hidden?$('chLayout').click():download('module-'+mesh+'mm.toml',new Blob([all().input],{type:'text/plain;charset=utf-8'}));
 $('adjust').onclick=()=>{experimentOpen=!experimentOpen;setTrial()};
 $('trialReset').onclick=()=>{$('current').value=12;baselineR.forEach((r,i)=>$('res'+i).value=r);refresh()};
 let frameRequest=0;
@@ -472,5 +702,6 @@ view.onkeydown=e=>{
  if(e.key==='ArrowUp')b+=.1;if(e.key==='ArrowDown')b-=.1;b=Math.max(.28,Math.min(Math.PI/2,b));plot();
 };
 new ResizeObserver(()=>{if(!$('scene').hidden){plot();profile()}}).observe($('scene'));
+initClock();
 refresh();
 </script></body></html>
