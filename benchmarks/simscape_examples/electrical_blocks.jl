@@ -74,7 +74,85 @@ function ideal_mosfet_parameters(netlist, block)
             "H.Q" => "-(i_channel - i_diode) * v_ds"))
 end
 
-const ELECTRICAL_BLOCKS = Dict("batteryecm_lib/Battery" => battery_parameters,
+# 축이 속력 × 부호 있는 토크인 효율표를 부호 있는 속도 × 토크 크기의 손실표로 옮긴다.
+# 각 격자점에서 전동 시 P손실 = P축 (1/η - 1), 회생 시 P손실 = |P축| (1 - η)이다.
+function motor_loss_grid(path, speeds, torques, efficiencies)
+    if length(speeds) < 2 || length(torques) < 2 || size(efficiencies) != (length(speeds), length(torques))
+        throw(UnsupportedBlock(path, "효율표의 행과 열 수가 속력과 토크 축에 맞지 않습니다"))
+    end
+    if !all(isfinite, speeds) || !all(isfinite, torques) || !all(>(0), diff(speeds)) || !all(>(0), diff(torques))
+        throw(UnsupportedBlock(path, "효율표의 좌표는 유한한 오름차순이어야 합니다"))
+    end
+    if first(speeds) < 0 || first(torques) >= 0 || last(torques) <= 0
+        throw(UnsupportedBlock(path, "음수가 아닌 속력과 양방향 토크가 필요합니다"))
+    end
+    losses = zeros(size(efficiencies))
+    for i in eachindex(speeds)
+        for n in eachindex(torques)
+            efficiency = efficiencies[i, n] / 100
+            if !isfinite(efficiency) || efficiency <= 0 || efficiency > 1
+                throw(UnsupportedBlock(path, "효율은 0보다 크고 100 이하인 백분율이어야 합니다"))
+            end
+            power = speeds[i] * torques[n]
+            losses[i, n] = power >= 0 ? power * (1 / efficiency - 1) : -power * (1 - efficiency)
+        end
+    end
+    signed_speeds = sort!(unique([-speeds; speeds]))
+    magnitudes = sort!(unique([0.0; abs.(torques)]))
+    table = Vector{Vector{Float64}}()
+    for speed in signed_speeds
+        direction = speed < 0 ? -1 : 1
+        row = [NuriNetwork.ee_motor_drive_bilinear(speeds, torques, losses, abs(speed), direction * torque)
+            for torque in magnitudes]
+        push!(table, row)
+    end
+    return signed_speeds, magnitudes, table
+end
+
+function motor_drive_parameters(netlist, block)
+    require_choices(netlist, block, ["torque_speed_param" => "torque_power", "overtorque_param" => "no",
+        "EnableSwitch" => false, "losses_param" => 3, "TabulateLossesForMultipleTemperatures" => false])
+    params = electrical_values(netlist, block, ["max_torque_N_m" => "torque_max", "max_power_W" => "power_max",
+        "inertia_kg_m2" => "J", "damping_N_m_s_rad" => "lam", "initial_speed_rad_s" => "speed0",
+        "time_constant_s" => "Tc", "series_resistance_Ohm" => "Res"])
+    value(key) = physical_value(netlist, block, block.parameters[key]).value
+    speeds, torques, losses = motor_loss_grid(block.path, vec(value("w_eff_vec")), vec(value("T_eff_vec")), value("efficiency_mat"))
+    params["type"] = "motor_drive_system_level"
+    params["limit_model"] = "torque_power"
+    params["loss_model"] = "loss_table"
+    params["loss_speeds_rad_s"] = speeds
+    params["loss_torques_N_m"] = torques
+    params["losses_W"] = losses
+    return params
+end
+
+# 식 기반 IGBT에서 고정 입력 정전용량과 두 온도 측정값을 읽는다.
+function igbt_parameters(netlist, block)
+    choice(key) = physical_value(netlist, block, block.parameters[key]).value
+    if choice("model_type") ∉ (1, "equation") || choice("C_param") ∉ (1, "fixedciss")
+        throw(UnsupportedBlock(block.path, "식 방식과 고정 입력 정전용량인 IGBT만 지원합니다"))
+    end
+    params = electrical_values(netlist, block, ["Ices_A" => "Ices", "Vces_V" => "Vces", "threshold_V" => "Vth",
+        "Vce_sat_V" => "Vce_sat", "Ice_sat_A" => "Ice_sat", "Vge_sat_V" => "Vge_sat",
+        "emission" => "ec", "early_voltage_V" => "VAF", "forward_beta" => "BF",
+        "collector_resistance_Ohm" => "RC", "emitter_resistance_Ohm" => "RE", "gate_resistance_Ohm" => "RG",
+        "measurement_temperature_K" => "Tmeas", "temperature_K" => "Tdevice", "transit_time_s" => "TT",
+        "Cies_F" => "C_ies", "Cres_F" => "C_res", "Coes_F" => "C_oes"])
+    params["type"] = "n_channel_igbt"
+    temperature = choice("T_param")
+    if temperature == 2
+        params["temperature_dependence"] = "ices_vcesat"
+        merge!(params, electrical_values(netlist, block, ["second_temperature_K" => "Tmeas2",
+            "Ices2_A" => "Ices_T2", "Vce_sat2_V" => "Vce_sat_T2"]))
+    elseif temperature ∉ (1, "none")
+        throw(UnsupportedBlock(block.path, "지원하지 않는 IGBT 온도 방식입니다"))
+    end
+    return params
+end
+
+const ELECTRICAL_BLOCKS = Dict("ee_lib/Semiconductors & Converters/N-Channel IGBT" => igbt_parameters,
+    "ee_lib/Electromechanical/Motor & Drive (System Level)" => motor_drive_parameters,
+    "batteryecm_lib/Battery" => battery_parameters,
     "ee_lib/Electromechanical/Brushed Motors/DC Motor" => dc_motor_parameters,
     "ee_lib/Semiconductors & Converters/Gate Driver" => gate_driver_parameters,
     "ee_lib/Semiconductors & Converters/MOSFET (Ideal, Switching)" => ideal_mosfet_parameters)

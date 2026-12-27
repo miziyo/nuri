@@ -415,10 +415,41 @@ end
 
 # 일정한 신호 (PS Constant)만 받는 부품의 입력을 값으로 바꾼다. 신호가 움직임을 바로 정하는 회로에서는 신호의 시간 미분이
 # 필요하다. Nuri의 신호는 미분을 주지 않지만, 값이 일정하면 미분이 0이라 풀린다.
-function fix_constant_inputs!(builder, placed)
+# 회전 속도를 직접 지정한 상수는 회로 조립 시점부터 구속식에 포함한다.
+function fixed_speed(builder, converter)
+    if isnothing(converter) || !is_input_converter(converter)
+        return nothing
+    end
+    if get(converter.parameters, "FilteringAndDerivatives", "") != "zero"
+        return nothing
+    end
+    source = get(builder.netlist.sources, (converter.path, 1), nothing)
+    if isnothing(source) || last(source) != 1
+        return nothing
+    end
+    block = get(builder.netlist.blocks, first(source), nothing)
+    if isnothing(block) || block.type != "Constant"
+        return nothing
+    end
+    speed = parameter(builder, block, "Value")
+    if !isa(speed, Real) || !isfinite(speed)
+        return nothing
+    end
+    return speed * unit_factor(unit_text(converter))
+end
+
+function fix_constant_inputs!(builder, placed; speed_only=false)
     for component in placed
         sources = [get(builder.netlist.blocks, first(get(builder.drivers, node, ("", ""))), nothing) for (_, node) in component.inputs]
-        if !isempty(sources) && all(block -> block !== nothing && title(block) == "PS Constant", sources)
+        if component.params["type"] == "controlled_angular_velocity_source" && length(sources) == 1
+            speed = fixed_speed(builder, only(sources))
+            if !isnothing(speed)
+                component.params["input_values"] = [speed]
+                empty!(component.inputs)
+                continue
+            end
+        end
+        if !speed_only && !isempty(sources) && all(block -> block !== nothing && title(block) == "PS Constant", sources)
             component.params["input_values"] = [Float64(physical_parameter(builder, block, "constant")) for block in sources]
             empty!(component.inputs)
         end
@@ -735,6 +766,8 @@ function build_case(netlist, columns, first_values=Float64[]; inline_signals=fal
     adopt_first_values!(builder, placed, Dict(zip(columns, first_values)))
     if fixed_inputs
         fix_constant_inputs!(builder, placed)
+    elseif any(component -> component.params["type"] == "motor_drive_system_level", placed)
+        fix_constant_inputs!(builder, placed; speed_only=true)
     end
     if first_motions
         adopt_first_motions!(builder, placed, Dict(zip(columns, first_values)))

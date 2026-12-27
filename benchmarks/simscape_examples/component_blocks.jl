@@ -23,6 +23,7 @@ end
 # `>`는 신호 출력 하나, `>*`는 남은 출력 모두, `>F`는 습공기 측정 묶음 (출력 9개)이다.
 # 부품에 없는 포트 이름은 건너뛴다. 여기 없는 부품은 `default_layout`을 쓴다.
 const PORT_LAYOUTS = Dict(
+    "motor_drive_system_level" => "+ < R − > C",
     "strain_gauge" => "< + −",
     "variable_resistor" => "< + −", "variable_area_hydraulic_orifice" => "< A B", "hydraulic_pressure_source" => "P < T",
     "rotational_electromechanical_converter" => "+ R − C", "translational_electromechanical_converter" => "+ R − C",
@@ -177,6 +178,21 @@ function humidity_parameter(parameters, prefix, suffix)
     return prefix * "RH" * suffix
 end
 
+const BIPOLAR_PARAMETERS = Dict("Ic" => "Ic_h", "Vce" => "Vce_h", "Vbe" => "V1", "Ib" => "I1",
+    "Tm" => "Tmeas", "CBC" => "C_BC", "CBE" => "C_BE")
+
+const JFET_PARAMETERS = Dict("Idss_point" => "Idss_v", "small_signal" => "ssig", "small_signal_point" => "ssig_v",
+    "beta" => "Beta", "lambda" => "Lchannel", "Tm" => "Tmeas", "Cgs" => "C_GS", "Cgd" => "C_GD",
+    "Ciss" => "C_iss", "Crss" => "C_rss")
+
+const DRIVER_PARAMETERS = Dict("output_voltage_V" => "Vm", "supply_voltage_V" => "Vsupply",
+    "enable_threshold_V" => "Venable", "reverse_threshold_V" => "Vreverse",
+    "maximum_current_A" => "Im", "step_rate_sensitivity_Hz_V" => "step_rate_per_volt")
+
+const PWM_PARAMETERS = Dict("frequency" => "F", "delay" => "TD", "width_offset" => "pulse_width_offset",
+    "min_width" => "pulse_min", "V0" => "Vmin", "V100" => "Vmax", "amplitude" => "Vm",
+    "u0" => "u_min", "u100" => "u_max")
+
 const STEPPER_PARAMETERS = Dict("R" => "Ra", "L" => "La", "step_angle" => "Step", "w0" => "speed0")
 
 const PARAMETER_ALIASES = Dict("environment_spec" => "pressure_spec", "p0" => "p_I", "T0" => "T_I", "p_init" => "p_I",
@@ -284,6 +300,16 @@ function component_parameters(netlist, block, type, warnings)
             if !haskey(block.parameters, name)
                 if type == "positive_supply_rail" && name == "V"
                     source = "v0"
+                elseif type == "dc_voltage_source" && name == "v0" && startswith(block.library, "ee_lib/")
+                    source = "DC"
+                elseif type in ("npn_bipolar_transistor", "pnp_bipolar_transistor")
+                    source = get(BIPOLAR_PARAMETERS, name, name)
+                elseif type in ("n_channel_jfet", "p_channel_jfet")
+                    source = get(JFET_PARAMETERS, name, name)
+                elseif type == "stepper_motor_driver"
+                    source = get(DRIVER_PARAMETERS, name, name)
+                elseif type == "controlled_pwm_voltage"
+                    source = get(PWM_PARAMETERS, name, name)
                 elseif type == "stepper_motor"
                     source = get(STEPPER_PARAMETERS, name, name)
                 elseif type == "strain_gauge" && name == "gauge_factor"
