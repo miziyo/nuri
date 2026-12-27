@@ -250,6 +250,31 @@ import NuriGrid3D
         @test abs(statistics.frequency_hz - 1.7) < 1e-3
     end
 
+    @testset "횡력 진동수의 반올림 한계" begin
+        times = collect(0:0.001:3)
+        table = Dict("reference_length" => 2.0, "reference_velocity" => 4.0)
+        # 진동 구의 극값으로 교차가 반복되는 기록을 만든다.
+        noise = [(-17.4684, isodd(i) ? -2.25594e-15 : 2.50469e-15, 0.0) for i in eachindex(times)]
+        signal = [(0.0, 1e-30 * sinpi(3.4t), 1e-20) for t in times]
+        signal[1] = (1.0, 0.0, 0.0)
+        recorder = (; times, forces=noise, surface_times=times, surface_forces=signal)
+        function measure(method, scale, start)
+            report = Pair{String, Float64}[]
+            return Dict(NuriFlow3D.push_transient_report!(report, recorder, table, scale, method, start))
+        end
+        @test isfinite(oscillation_statistics(times, getindex.(noise, 2)).frequency_hz)
+        for scale in (nothing, 1e-20)
+            quiet = measure("control_volume", scale, 0.5)
+            @test isnan(quiet["frequency_y_hz"])
+            @test isnan(quiet["strouhal_y"])
+            @test quiet["force_y_N"] == noise[end][2]
+            active = measure("surface", scale, 0.5)
+            @test abs(active["frequency_y_hz"] - 1.7) < 1e-3
+            @test abs(active["strouhal_y"] - 0.85) < 1e-3
+            @test isnan(measure("surface", scale, 0.0)["frequency_y_hz"])
+        end
+    end
+
     @testset "비정상 케이스: 사인 유입, 힘 기록과 CSV" begin
         directory = mktempdir()
         params = Dict{String, Any}(

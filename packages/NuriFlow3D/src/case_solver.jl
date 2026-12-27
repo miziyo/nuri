@@ -686,9 +686,13 @@ function push_transient_report!(report, recorder, table::AbstractDict, dynamic, 
         push!(report, "$(name)_min" => statistics.minimum)
         push!(report, "$(name)_mean" => statistics.mean)
         if d == 2
-            push!(report, "frequency_y_hz" => statistics.frequency_hz)
+            # 같은 구간의 세 방향 힘을 기준으로 반진폭이 8 ulp 이내이면 반올림에 의한 교차와 구별할 수 없다.
+            peak = maximum(maximum(abs, forces[i]) for i in eachindex(times) if times[i] >= window_start) / scale
+            span = statistics.maximum - statistics.minimum
+            frequency = peak == 0 || span / peak <= 16 * eps(Float64) ? NaN : statistics.frequency_hz
+            push!(report, "frequency_y_hz" => frequency)
             if haskey(table, "reference_length") && haskey(table, "reference_velocity")
-                strouhal = statistics.frequency_hz * Float64(table["reference_length"]) / Float64(table["reference_velocity"])
+                strouhal = frequency * Float64(table["reference_length"]) / Float64(table["reference_velocity"])
                 push!(report, "strouhal_y" => strouhal)
             end
         end

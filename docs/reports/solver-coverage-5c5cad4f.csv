@@ -13,15 +13,15 @@ examples/flow3d/broad_crested_weir.toml,flow3d,broad_crested_weir,7ed660767ceacf
 examples/flow3d/crate_in_waves.toml,flow3d,crate_in_waves,0a9384756a5e81afd5dcaf66948f325a8bdec666b01ee455ac8ce33048dedc78,ok,Cloud,최종 시각,9.0,s,,368.98,
 examples/flow3d/dam_break_obstacle.toml,flow3d,dam_break_obstacle,01d72670ac7ce40f65025850ef322018e52f6c37201644250e77fbe1758dcaa2,ok,Cloud,최종 시각,1.0,s,실행 시간을 늘려 완료,504.382,
 examples/flow3d/dfg_2d_2.toml,flow3d,dfg_2d_2,3cee778e0f9a867fb807ef990de62b66526392bb9dea79502252ca29462cfdeb,warning,Cloud,최종 시각,12.000953311027693,s,격자 경고 · 항력 오차 3% 초과 가능,89.154,
-examples/flow3d/dfg_3d_1z.toml,flow3d,dfg_3d_1z,58b2271ef8ffd9e7a87d3b0c404b67b87388944d12b9f72aa9801389f5806cbb,timeout,Cloud,,,,제한 시간 900초 안에 완료하지 못함,900.249,
+examples/flow3d/dfg_3d_1z.toml,flow3d,dfg_3d_1z,58b2271ef8ffd9e7a87d3b0c404b67b87388944d12b9f72aa9801389f5806cbb,warning,Cloud,항력계수,6.207816,,"2,000단계에서 정상 수렴 · 잔차 7.545×10⁻⁵ · 양력 0.00613은 저장소 기준을 통과하나 참조 하한 0.008 미달 · 격자 경고",2709.493,
 examples/flow3d/dfg_3d_1z_octree.toml,flow3d,dfg_3d_1z_octree,64a6c42bf6febbb69ffc638e71abcf4c0339be9d1e7ac3fb79ee7ad1e8326927,warning,Cloud,잔차,8.546558053188474e-05,,격자 경고 · 항력 오차 3% 안팎 가능,464.202,
-examples/flow3d/dfg_3d_2z.toml,flow3d,dfg_3d_2z,82e9c457e1a412587c146b812a0ec487afca2cf8b8a4915ce7e752085b947cc9,timeout,Cloud,,,,제한 시간 900초 안에 완료하지 못함,900.241,
-examples/flow3d/dfg_3d_3z.toml,flow3d,dfg_3d_3z,2106503a1b11b0c5206582916d1899b6e4d76242a01b7bb3139dada2f3670e04,timeout,Cloud,,,,제한 시간 900초 안에 완료하지 못함,900.396,
-examples/flow3d/dfg_3d_3z_octree.toml,flow3d,dfg_3d_3z_octree,276ba037ed69400862c81285e3db2c95fc87faf30a316e0f7423de251b8dec54,timeout,Cloud,,,,제한 시간 900초 안에 완료하지 못함,900.236,
+examples/flow3d/dfg_3d_2z.toml,flow3d,dfg_3d_2z,82e9c457e1a412587c146b812a0ec487afca2cf8b8a4915ce7e752085b947cc9,warning,Cloud,최대 항력계수,3.543939,,12 s 도달 · 참조 상한 3.31 초과 · 양력 변화 폭 5.35×10⁻⁶으로 주기 해석 주의 · 격자 경고,6901.904,
+examples/flow3d/dfg_3d_3z.toml,flow3d,dfg_3d_3z,2106503a1b11b0c5206582916d1899b6e4d76242a01b7bb3139dada2f3670e04,warning,Cloud,최대 항력계수,3.540742,,8 s 도달 · 최대 항력 오차 +7.37%로 3% 기준 실패 · 최소 양력 −0.093399 · 격자 경고,5377.058,
+examples/flow3d/dfg_3d_3z_octree.toml,flow3d,dfg_3d_3z_octree,276ba037ed69400862c81285e3db2c95fc87faf30a316e0f7423de251b8dec54,warning,Cloud,최대 항력계수,3.433331,,8 s 도달 · 최대 항력 오차 +4.11%로 3% 기준 실패 · 최소 양력 차이 0.03891로 0.02 초과 · 격자 경고,4050.336,
 examples/flow3d/drop_splash.toml,flow3d,drop_splash,66886f2a6c23d668fd510db732337757fb60f0dbbae97eef937af59399684493,ok,Cloud,최종 시각,0.016,s,,79.182,
 examples/flow3d/floating_crate.toml,flow3d,floating_crate,2674d11e984b3ba5bd553fb36d981d7d03b6b44338f950a2bfa98e1b464e14e4,ok,Cloud,최종 시각,2.0,s,,220.4,
 examples/flow3d/heated_pipe.toml,flow3d,heated_pipe,3cb4d7b73102a4b0b8e82167723709529b70d8258e4cf4bc52fb780043d984f0,ok,Cloud,잔차,0.00021327420977534762,,,26.443,
-examples/flow3d/oscillating_sphere.toml,flow3d,oscillating_sphere,5a1e8104e23e6996878606f5505de2302d2b8e8a23a5986e4c0b3600a49e8ed1,timeout,Cloud,,,,제한 시간 900초 안에 완료하지 못함 · 주기성 회복과 저항 확인 필요,901.443,
+examples/flow3d/oscillating_sphere.toml,flow3d,oscillating_sphere,5a1e8104e23e6996878606f5505de2302d2b8e8a23a5986e4c0b3600a49e8ed1,warning,Cloud,최대 발산,4.37049e-09,s⁻¹,"4,902단계로 2 s 도달 · 해석해 시험 통과 · 횡력이 반올림 수준이어서 원본의 791.012 Hz는 사용하지 않음 · 후속판은 미정으로 표시",3294,b62b1c8108c71b38b5a4b29d1ae8f5ee52607f33989497fe9a029bc00cb17e0c
 examples/flow3d/pipe_tank.toml,flow3d,pipe_tank,ce6db7af959fe25b28987a486d654f9622aedb980ac4e13a6ace956eb6a8ac82,ok,Cloud,잔차,0.0006922582495470197,,,16.893,
 examples/flow3d/pipe_tee.toml,flow3d,pipe_tee,fe60caa2b1b6c78005aefb1786b59dbcb67ef7c946d5199e0db3f58d0b286332,ok,Cloud,잔차,3.649314516461892e-05,,,47.756,
 examples/flow3d/pulsating_pipe.toml,flow3d,pulsating_pipe,a6f2fcf565b6355ad0ec51f84ef19650371278e5f6c79725f23491228b4db6ed,ok,Cloud,최종 시각,40.0,s,,15.125,
@@ -42,7 +42,7 @@ examples/lib_electrical/potentiometer_ramp.toml,system,lib_electrical_potentiome
 examples/multibody/cart_pendulum_interface.toml,system,cart_pendulum_interface,7c77de11b7c3be561a06f8ca3b1784b069d4af29f91e56219380f7d51aedf0e2,ok,PC,마지막 시각,4.0,s,bdf · 블록 4개 · 최종 출력 13개 유한값,29.437,49c9a7cef1c2ef90a5e2dfdfa164e8330730f5d3b762bd3c04007cf9b05f6dca
 examples/multibody/four_bar.toml,multibody,four_bar,aa16b839919d7677a2e10b0ca83d0bf830c38a1b9b70a19751b36a173830e8c2,ok,PC,마지막 시각,5.0,s,강체 3개 · 폐회로 구속식 2개,13.223,012ef8077924139b698987be13720ac519eeb39bc64db714f5e98ddfabafa836
 examples/openfoam_tutorials/airfoil.toml,flow3d,airfoil,df3a49626aff6b6a146aaa5d77aa0e070f86e51d9b376a441f82b9a3b3bf2a8c,ok,Cloud,잔차,1.721394285721011e-05,,,396.217,
-examples/openfoam_tutorials/airfoil_fine.toml,flow3d,airfoil_fine,0244f145f4538862f15a1e443d68ff8ed7a966a3b7bf4a275068f4b947e2f3af,timeout,Cloud,,,,"제한 시간 600초 안에 완료하지 못함 · 별도 초기장 시험에서 양력계수 0.9851, 항력은 참조보다 약 21% 낮음",600.956,
+examples/openfoam_tutorials/airfoil_fine.toml,flow3d,airfoil_fine,0244f145f4538862f15a1e443d68ff8ed7a966a3b7bf4a275068f4b947e2f3af,warning,Cloud,양력계수,0.98512,,"정지 상태에서 시작해 8,330단계로 정상 수렴 · 잔차 9.89×10⁻⁵ · 항력 0.01868은 OpenFOAM 0.0237보다 약 21% 작음",12408,0a264cf754183e1f4262dcf03b6a33c5d0a33157bd2eeca6f2e751f2bd103cc2
 examples/openfoam_tutorials/angled_duct.toml,flow3d,angled_duct,86e296617d09c72b2a208787c38c109b9c7a72bab03b7c685630dfa0dc551b14,ok,Cloud,잔차,3.056696304205979e-05,,,53.956,
 examples/openfoam_tutorials/backward_step.toml,flow3d,backward_step,687ecdea9b722a44905b3711414bb81eab526ab08d4fa1941b29175ae908d95b,ok,Cloud,잔차,0.0008454635805850354,,,169.403,
 examples/openfoam_tutorials/benard_cells.toml,flow3d,benard_cells,9ccaf510490a9803af97dacec58c6842f3bfd35307d3d61624b4a7c1bc2cd6f2,ok,Cloud,최종 시각,1000.0716389070606,s,,14.018,
