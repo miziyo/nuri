@@ -54,6 +54,8 @@ function resolve_virtual(builder, path, port)
             end
         end
         return (:follow, target, input)
+    elseif !isnothing(delayed_uniform_source(netlist, block))
+        return (:block, path, port)
     elseif block.type in ("RateTransition", "DataTypeConversion", "SignalConversion", "SignalSpecification", "Probe") ||
             title(block) == "Data Type Conversion Inherited"
         return (:follow, path, 1)
@@ -285,6 +287,9 @@ function simulink_block!(builder, block, port)
         return matlab_function!(builder, block, port)
     end
     value(key) = parameter(builder, block, key)
+    if block.type == "RateTransition"
+        return delayed_uniform!(builder, block, port)
+    end
     if block.type == "UniformRandomNumber"
         return uniform_source!(builder, block, port, value)
     end
@@ -941,7 +946,13 @@ function flip_flop_library!(builder, block, port)
     return nothing
 end
 
+include("battery_monitors.jl")
+
 const SIMULINK_LIBRARY = Dict{String, Any}("Ramp" => ramp_library!, "Repeating Sequence" => repeating_library!,
     "Repeating Sequence Stair" => stair_library!,
     "Compare To Constant" => compare_library!, "Compare To Zero" => compare_library!, "PID Controller" => pid_library!,
+    "Battery Current Monitoring" => current_monitor!,
+    "Battery Temperature Monitoring" => temperature_monitor!,
     "Signal Editor" => signal_editor!, "S-R Flip-Flop" => flip_flop_library!)
+
+include("delayed_uniform.jl")

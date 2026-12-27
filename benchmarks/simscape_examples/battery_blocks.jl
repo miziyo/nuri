@@ -158,7 +158,10 @@ end
 include("battery_equivalent.jl")
 include("battery_measurements.jl")
 
+include("battery_table.jl")
+
 const BATTERY_BLOCKS = Dict(
+    TABLE_BATTERY_LIBRARY => table_battery_parameters,
     "batt_lib/Cells/Battery Equivalent Circuit" => equivalent_circuit_parameters,
     "batt_lib/Cells/Electrochemical/Battery Single Particle" => single_particle_parameters,
 )

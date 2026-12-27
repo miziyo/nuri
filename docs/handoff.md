@@ -38,6 +38,8 @@ Julia를 설치하는 법, 함께 쓰는 프로그램, 시험을 나눠 돌리�
 
 ## 3. 지금 상태와 분야별 문서
 
+[표 기반 배터리와 보호 신호](reports/battery-monitoring.md)를 추가해 변환 84/435개다. 6시간의 전지 예제에서 40개 중 연결한 23개 신호, 9,223개 값이 모두 10⁻⁵ 안에 들었다. 경보 세 가지를 별도 회로에서도 확인했다.
+
 [조립품 STEP과 진동판 경로](reports/cad-paths-windows-linux.md)를 고쳤다. CAD와 Operations 두 패키지에서 Windows 2,774개, Linux 재실행 2,781개가 통과했다. Windows 글꼴 차이는 남았다.
 
 [열액체–기체 열교환기 12조건](reports/508b-tlg-comparison.md)을 두 번 측정했다. 기존 508b 한계를 통과했지만 1% 유량에서 6.86% 달라 직접 비교의 미일치에 넣었다.
@@ -101,13 +103,13 @@ Julia를 설치하는 법, 함께 쓰는 프로그램, 시험을 나눠 돌리�
 
 ## 4. 다음 할 일
 
-> 2026-12-28 04:15 KST. 조립품과 진동판 경로를 두 환경에서 확인했다. 다음은 전지 보호 신호, 초퍼 및 열전도 범위 검증이다. [검증 인계](handoff/open-tools-20261227.md)에 소스별 시험과 미해결 사항을 적었다. 아래 main 전체 시험은 이 변경보다 앞선 결과다.
+> 2026-12-28 04:22 KST. 전지 감지와 난방 회로까지 반영해 84개를 변환했다. 초퍼와 트랜지스터 초기 오류, 3D 열전도 범위를 확인한다. [검증 인계](handoff/open-tools-20261227.md)에 소스별 시험과 미해결 사항을 적었다. 아래 main 전체 시험은 이 변경보다 앞선 결과다.
 
 사용자가 정한 순서는 "솔버를 다 완성한 뒤, 다른 툴과 비교해 문제가 있던 것의 원인을 찾아 고친다"다 (2026-12-24). 솔버는 거의 다 만들었다. 그래서 지금은 고치는 단계다.
 아래 순서는 AI의 제안이다. 사용자가 확인한 순서가 아니다.
 3D까지 넣은 전체 시험은 2026-12-27에 모두 통과했다 (커밋 `76b1cda`, [환경 문서](handoff/environment-and-testing.md) 2절).
 
-1. **Simscape의 추가 제품 예제를 이어서 푼다.** Battery는 [단일 입자 전지 2개](reports/311o-single-particle-examples.md)를 마쳤다. 이 백업에서는 [등가회로 2개](reports/320a-battery-measurements.md)를 더 검증했다. [추가 세 제품 83개의 비교](reports/simscape-products-83.md)를 마쳤다. 열교환기와 초퍼의 연결, 미변환 전지 30개 중 표 기반 전지를 살핀다. 하는 법은 [simscape-examples.md](simscape-examples.md)의 "인수인계" 절에 있다. 자료는 저장소 밖에 있다 (6절).
+1. **Simscape의 추가 제품 예제를 이어서 푼다.** Battery는 [단일 입자 전지 2개](reports/311o-single-particle-examples.md)를 마쳤다. 이 백업에서는 [등가회로 2개](reports/320a-battery-measurements.md)를 더 검증했다. [추가 세 제품 83개의 비교](reports/simscape-products-83.md)를 마쳤다. [표 기반 전지](reports/battery-monitoring.md)까지 84개를 변환했다. 나머지 전지 29개와 초퍼 및 트랜지스터의 초기 오류를 살핀다. 하는 법은 [simscape-examples.md](simscape-examples.md)의 "인수인계" 절에 있다. 자료는 저장소 밖에 있다 (6절).
 2. **[accuracy.md](accuracy.md)의 "고칠 것"을 하나씩 고친다.** 1D의 후보와 요령은 [handoff/accuracy-fixes.md](handoff/accuracy-fixes.md)에 있다. 밸브 블록 132개는 케이스 파일에 등록되지 않아서 Julia 코드로만 쓸 수 있다. 이것도 남은 일이다. 3D의 후보: 접촉 자리의 요소 나누기, 자연 대류의 속도.
 3. **솔버를 폴더로 더하는 틀을 끝낸다** (PR 226, [handoff/agents.md](handoff/agents.md)). 사용자가 원하는 핵심 기능이다.
 4. **CAD와 화면을 Windows에서 써 본다.** 에이전트가 글만 보고 부품을 만들고 해석하는지도 본다 ([handoff/cad.md](handoff/cad.md)).

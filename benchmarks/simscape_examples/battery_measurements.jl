@@ -14,6 +14,9 @@ end
 
 function register_equivalent_outputs!(builder, component, network, first_output, columns)
     variables = equivalent_variables(component.params)
+    if builder.netlist.blocks[component.path].library == TABLE_BATTERY_LIBRARY
+        variables = table_battery_variable.(variables)
+    end
     if length(variables) != length(component.shape.outputs)
         throw(UnsupportedBlock(component.path, "등가회로 측정값과 출력 수가 다름"))
     end
