@@ -1,0 +1,32 @@
+# 2 × 2 직렬 모듈의 합성 시험. 모든 길이는 m, 온도는 K, 전력은 W다.
+[module]
+cell_size_m = [0.024, 0.024, 0.048]
+pitch_m = [0.032, 0.032]
+cell_conductivity_W_mK = 2.4
+plate_thickness_m = 0.008
+plate_conductivity_W_mK = 160.0
+contact_W_m2K = 1200.0
+coolant_K = 298.15
+film_W_m2K = 350.0
+current_A = 12.0
+soc = 0.6
+
+[[cell]]
+id = "C01"
+slot = [1, 1]
+resistance_Ohm = 0.006
+
+[[cell]]
+id = "C02"
+slot = [2, 1]
+resistance_Ohm = 0.009
+
+[[cell]]
+id = "C03"
+slot = [1, 2]
+resistance_Ohm = 0.012
+
+[[cell]]
+id = "C04"
+slot = [2, 2]
+resistance_Ohm = 0.007

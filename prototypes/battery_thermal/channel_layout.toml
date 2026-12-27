@@ -1,0 +1,35 @@
+# 별도 시연용 배치다. 40 × 30 × 16 mm 냉각판의 가운데 지름 10 mm의 물길이 있다.
+# 셀은 이 냉각판에 맞춘 작은 합성 셀이며 평판 대류 예제와 치수가 다르다.
+# 아래의 film_W_m2K는 평판 변환에만 쓰인다. 물길 연성에서는 판 아래를 단열한다.
+[thermal_layout]
+block = "pack"
+cell_size_m = [0.016, 0.010, 0.024]
+pitch_m = [0.020, 0.015]
+cell_conductivity_W_mK = 2.4
+plate_thickness_m = 0.016
+plate_conductivity_W_mK = 160.0
+contact_W_m2K = 1200.0
+coolant_K = 298.15
+film_W_m2K = 350.0
+
+[[thermal_layout.cell]]
+id = "C01"
+slot = [1, 1]
+
+[[thermal_layout.cell]]
+id = "C02"
+slot = [2, 1]
+
+[[thermal_layout.cell]]
+id = "C03"
+slot = [1, 2]
+
+[[thermal_layout.cell]]
+id = "C04"
+slot = [2, 2]
+
+[channel]
+case_file = "examples/coupling3d/cooling_plate.toml"
+plate_corner_m = [0.0, -0.015, -0.008]
+inlet_speed_m_s = 0.01
+solid_spacing_m = 0.002

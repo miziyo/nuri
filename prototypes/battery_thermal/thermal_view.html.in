@@ -1,0 +1,476 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nuri · 배터리 열 분포</title>
+<style>
+:root{color-scheme:light;--ink:#172940;--sub:#53677e;--line:#dbe3e9;--chip:#e6f3f3;--key:#056c6b;--paper:#fff;--ground:#f1f5f7;--navy:#102437;--warm:#de542e;--focus:#2181e9;font-family:"Pretendard Variable",Pretendard,"Noto Sans KR","Malgun Gothic",sans-serif;color:var(--ink);background:var(--ground);font-size:14px;letter-spacing:-.022em;font-variant-numeric:tabular-nums}
+*{box-sizing:border-box}body{margin:0}button,a,input,select{font:inherit}button,select{cursor:pointer}button,select,a.action{background:white;color:var(--ink);border:1px solid var(--line);border-radius:9px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 13px;font-weight:650;white-space:nowrap;text-decoration:none;letter-spacing:-.025em}button:hover,select:hover{border-color:#7198a5}button:focus-visible,a:focus-visible,select:focus-visible,canvas:focus-visible,input:focus-visible{outline:3px solid var(--focus);outline-offset:3px}svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linejoin:round;stroke-linecap:round;flex:none}a{color:var(--key)}[hidden]{display:none!important}
+header{background:#fff;border-bottom:1px solid var(--line)}.top,main{max-width:1390px;margin:auto;padding:0 34px}.top,.row,.buttons,.segment,.top nav,.brand,.chip,.swatch{display:flex;align-items:center}.top,.row{justify-content:space-between;gap:12px}.top{height:73px}.brand{font-size:22px;font-weight:900;letter-spacing:.04em;gap:9px}.brand svg{width:31px;height:33px;color:#007d7a}.brand small{font-size:13px;font-weight:600;border-left:1px solid var(--line);padding-left:16px;margin-left:8px;color:var(--sub);letter-spacing:-.02em}.top nav{gap:20px;height:100%}.top nav button{font-size:14px;color:var(--sub);border:0;border-bottom:3px solid transparent;height:100%;padding:4px 4px 1px;border-radius:0}.top nav button.active{border-color:var(--key);color:var(--key)}
+.buttons{gap:9px;flex-wrap:wrap}.buttonKey{color:white;background:var(--key);border-color:var(--key)}.buttonKey:hover{background:#005456}.eye{color:var(--key);font-size:12px;font-weight:800;letter-spacing:.07em}.intro{padding:28px 0 21px}.intro h1{font-size:clamp(23px,2.3vw,31px);line-height:1.38;letter-spacing:-.05em;margin:6px 0}.intro p,p,.muted{color:var(--sub);line-height:1.65;margin:0}.chip{background:var(--chip);color:var(--key);font-weight:bold;padding:6px 10px;border-radius:7px;font-size:12px;gap:5px;width:fit-content}.chip.hot{background:#fcebe3;color:#98411e}.intro .buttons{justify-content:flex-end}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:15px;margin:0 0 18px}.card,.stat{background:var(--paper);border:1px solid var(--line);border-radius:15px;box-shadow:0 3px 8px #263f5110}.stat{padding:17px 19px;display:flex;gap:13px;align-items:flex-start}.stat .round{width:37px;height:37px;display:grid;place-items:center;border-radius:12px;background:#e6f3f3;color:#087776;flex:none}.stat:first-child .round{color:#c34e1a;background:#ffede3}.stat .round svg{width:21px;height:21px}.stat label{font-weight:650;font-size:13px;color:var(--sub)}.val{font-size:26px;line-height:1.2;letter-spacing:-.04em;font-weight:775;margin-top:5px}.val small{font-size:15px;font-weight:550;color:var(--sub)}.stat .sub{font-size:12px;color:var(--sub);margin-top:6px;line-height:1.45}
+.work{display:grid;grid-template-columns:minmax(0,1.86fr) minmax(335px,1fr);gap:18px;align-items:stretch}.viewer{border-radius:16px;background:var(--navy);color:white;overflow:hidden;position:relative;display:flex;flex-direction:column}.viewer h2,.card h2{font-size:18px;letter-spacing:-.04em;margin:0}.viewer .bar{padding:16px 19px 8px;z-index:2}.viewer button{background:#ffffff0c;color:#e6f2fa;border-color:#456074;font-size:12px;padding:7px 10px}.viewer button:hover,.viewer button.on{color:white;border-color:#93d6e0;background:#2d5664}.viewer .buttons{gap:6px}.canvasArea{position:relative;flex:1;min-height:385px;background:radial-gradient(ellipse at center,#254258 0%,#102437 72%)}#view{position:absolute;top:0;width:100%;height:100%;touch-action:none;outline-offset:-4px;cursor:grab}#view:active{cursor:grabbing}.viewInfo{color:#bcd4e3;font-size:12px;line-height:1.6}.bar .viewInfo{margin-top:4px}.legend{position:absolute;left:19px;top:14%;bottom:14%;width:64px;pointer-events:none}.ramp{width:10px;border-radius:5px;position:absolute;top:23px;bottom:3px;left:1px;border:1px solid #ffffff30}.tick{font-size:12px;color:#e1eff4;line-height:1;position:absolute;left:17px;transform:translateY(-50%)}.instruction{position:absolute;bottom:10px;left:0;right:0;text-align:center;pointer-events:none;font-size:12px;color:#bdd0dc}.sliderbox{margin:0 19px;padding:16px 0 17px;border-top:1px solid #31495b}.sliderbox label{font-size:13px;font-weight:bold}.sliderbox .row{align-items:center}.sliderbox output{font-weight:bold;font-size:14px;white-space:nowrap;color:#81e3d2}.range{flex:1;min-width:90px;accent-color:#63ded0;cursor:pointer}
+.card{padding:21px;min-width:0}.card p{font-size:13px}.selectRow{flex-wrap:wrap;gap:8px}.segment{background:#edf2f5;padding:3px;border-radius:9px}.segment button{padding:6px 10px;border:none;background:none;color:#526880;font-size:12px}.segment button.active{background:white;color:var(--key);box-shadow:0 1px 3px #25415129;border-radius:7px}.cellRows{display:grid;gap:6px;margin-top:8px}.cellRow,.cellHead{display:grid;grid-template-columns:1fr .94fr 1.07fr 1fr;align-items:center;text-align:right;gap:5px}.cellHead{font-size:12px;color:var(--sub);padding:9px 9px 0;margin-top:8px}.cellRow{width:100%;padding:11px 9px;font-size:13px;font-weight:550}.cellRow.selected{background:#e9f6f4;border-color:#18847f;box-shadow:inset 0 0 0 .5px #18847f}.cellRow span:last-child{font-weight:750}.cellHead span:first-child,.cellRow span:first-child{text-align:left}.swatch{gap:7px}.swatch i{width:10px;height:10px;display:block;flex:none;border-radius:3px}.split{border-top:1px solid var(--line);margin:17px 0 14px}.cellname{font-size:16px;font-weight:750}.profile{width:100%;height:120px;display:block;margin-top:4px}.detail{background:#f2f7f9;padding:11px 13px;border-radius:9px;margin-top:10px;font-size:13px}.detail .muted{font-size:12px}.detail b{font-size:14px;white-space:nowrap}
+.foot{padding:18px 1px 30px;display:flex;justify-content:space-between;align-items:flex-start;gap:18px;font-size:12px;line-height:1.7;color:var(--sub)}.foot a{font-weight:650;white-space:nowrap}.checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.checks h2{margin-bottom:8px}.checks p{margin:7px 0}.tabular{overflow-x:auto}table{width:100%;border-collapse:collapse;text-align:right;font-size:13px;margin:14px 0;white-space:nowrap}td,th{padding:11px 8px;border-bottom:1px solid #e3ebef}td:first-child,th:first-child{text-align:left}th{color:var(--sub);font-size:12px;background:#f2f6f8;font-weight:bold}.note{border-left:3px solid #1d8e87;padding:7px 12px;background:#eff8f8;font-size:13px;line-height:1.65;margin-top:14px}.textlink{background:none;border:none;color:var(--key);padding:3px 0}
+@media(max-width:1050px){.top,main{padding:0 20px}.stat{padding:14px 12px;gap:8px}.stat .round{width:28px;height:28px}.work{grid-template-columns:minmax(0,1.5fr) minmax(335px,1fr)}.val{font-size:23px}.brand small{display:none}.card{padding:16px}.viewer .bar{align-items:flex-start}.viewer .buttons{justify-content:flex-end}}@media(max-width:850px){.work,.checks{grid-template-columns:1fr}.canvasArea{min-height:420px}.stats{grid-template-columns:1fr 1fr;gap:10px}.intro{align-items:flex-start;flex-direction:column}.top{height:64px}.brand{font-size:18px}.top nav{gap:10px}.top nav button{font-size:13px}.export span{display:none}.export{padding:9px}.viewer .bar{align-items:center}.viewer .buttons{justify-content:flex-start}.foot{flex-direction:column;gap:5px}}@media(max-width:520px){.top,main{padding:0 12px}.top{gap:5px}.brand{gap:3px;font-size:15px}.brand svg{width:24px}.top nav{gap:7px}.top nav svg{display:none}.top nav button{font-size:12px}.intro{padding:20px 0 15px}.stat .round{display:none}.val{font-size:22px}.stat .sub{font-size:11px}.intro p{font-size:13px}.intro .buttons{justify-content:flex-start;gap:6px}.viewer .bar{padding:14px 12px 4px;flex-wrap:wrap;gap:7px}.viewer .bar h2{font-size:16px}.viewer .bar .viewInfo{display:none}.canvasArea{min-height:315px}.sliderbox{margin:0 12px}.sliderbox .row{gap:6px}.sliderbox label{font-size:12px}.sliderbox output{font-size:12px}.legend{left:9px;top:12%;bottom:16%}.tick{left:13px;font-size:10px}.ramp{width:7px}.instruction{font-size:11px}.cellRow{font-size:12px}.card{padding:14px}.selectRow{gap:8px}.segment button{padding:6px 9px}.stat label{font-size:12px}}
+
+[hidden]{display:none!important}
+.downloads{display:flex;align-items:center;gap:8px}
+#nativeFile,#casefile{white-space:nowrap;gap:5px;display:flex;align-items:center}
+#nativeFile{color:var(--key)}
+#nativeFile:hover{border-color:var(--key);background:#e9f7f5}
+.channelWrap{display:grid;grid-template-columns:1.22fr 1fr;gap:18px;align-items:stretch}
+.channelTop{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:center}
+#channel, #channel *{min-width:0}
+#channel .channelControls{display:flex;gap:6px;flex-wrap:wrap}
+.channelControls button{font-size:13px;font-weight:650}
+.channelControls button.active{background:var(--key);color:white;border-color:var(--key)}
+.channelCard{background:var(--navy);color:white;border-radius:16px;overflow:hidden;padding:21px}
+.channelCard p{color:#c0d9e7;font-size:13px}
+.channelCard .row{flex-wrap:wrap;align-items:center}
+.channelCard h2,.channelSide h2{margin:0;font-size:19px}
+.channelCard .badge{display:inline-flex;align-items:center;font-size:12px;border:1px solid #3b627b;border-radius:99px;padding:5px 10px;background:#204454}
+.chMap{display:grid;grid-template-columns:1fr 1fr;gap:9px;padding:11px;background:#374f62;border:1px solid #597285;border-radius:14px;margin:17px auto 0;max-width:490px}
+.chMap>div{background:#203747;border-radius:9px;padding:13px 17px;box-shadow:0 3px 0 #162d39;text-align:left}
+.chMap strong{display:block;letter-spacing:-.03em;font-size:clamp(18px,2.05vw,28px);font-variant-numeric:tabular-nums}
+.chMap span{font-size:12px;line-height:1.45;display:flex;justify-content:space-between;font-weight:bold}
+.chMap .chPipe{grid-column:1/-1;display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;padding:8px 11px;background:#1a354b;color:#fff;text-align:center;border-radius:9px}
+.chPipe svg{flex:1;height:27px;color:#65ded3}
+.chPipe b{font-size:14px;white-space:nowrap}
+.chPipe small{display:block;font-size:11px;color:#c2e1f0}
+.channelBottom{margin:16px auto 0;font-size:13px;max-width:490px}
+.channelSide .note{padding:12px}
+#channel .tabular{margin-top:12px}
+#channel .tabular tr.chSelected td{font-weight:750;background:#e4f6f4;color:#005453}
+#channel .tabular tr.chSelected td:first-child{border-radius:6px 0 0 6px}
+#channel .tabular tr.chSelected td:last-child{border-radius:0 6px 6px 0}
+#channel .textlink{flex:none}
+.chSmall{font-size:13px;margin:11px 0;line-height:1.65;color:var(--sub)}
+#channel .chSmall:last-child{margin-bottom:0}
+#channel .label{display:flex;justify-content:space-between;gap:8px;font-size:14px;align-items:baseline}
+.chTitle{margin-top:2px}
+@media(min-width:851px) and (max-height:960px){
+ .top{height:60px}.intro{padding:15px 0 17px}.intro h1{margin:0 0 3px;font-size:27px}.intro .eye{display:none}
+ .intro p{font-size:13px}.stat{padding:12px 15px}.val{font-size:23px;margin-top:3px}.stat .sub{margin-top:3px}
+ .stats{margin:0 0 14px}.viewer .bar{padding:12px 17px 6px}.viewer .bar .viewInfo{margin-top:1px}
+ .sliderbox{padding:11px 0 12px}.canvasArea{min-height:320px}
+ .work>.card{padding:15px 18px}.cellRow{padding:8px 9px}.cellHead{padding-top:3px}
+ .cellRows{gap:4px}.split{margin:12px 0 9px}.profile{height:98px}.detail{padding:8px 11px;margin-top:5px}
+ .foot{padding:10px 1px 16px}.viewer button{padding:7px 9px}
+}
+@media(min-width:851px) and (max-height:800px){
+ .top{height:53px}.intro{padding:10px 0 11px}.intro h1{font-size:24px;margin-bottom:0}
+ .intro p{font-size:12px}.stat{padding:10px 13px}.val{font-size:22px;margin-top:3px}
+ .stats{margin-bottom:12px;gap:12px}.work>.card{padding:13px 15px}.cellRow{padding:7px 9px}
+ .cellRows{gap:4px;margin-top:5px}.cellHead{margin-top:5px}.split{margin:9px 0 7px}
+ .canvasArea{min-height:265px}.profile{height:87px}.detail{padding:6px 10px}
+ .viewer .bar{padding:12px 17px 4px}.sliderbox{padding:10px 0}
+ .foot{font-size:12px;line-height:1.6}.card .chip{padding:4px 8px}
+}
+@media(max-width:975px){.top nav{gap:11px}.top nav button{padding-left:1px;padding-right:1px}.downloads button{padding:9px}.brand small{display:none}.channelWrap{grid-template-columns:1fr}}
+@media(max-width:780px){.top{gap:9px;flex-wrap:wrap;height:auto;display:grid;grid-template-columns:1fr auto;row-gap:2px;padding-top:10px}.downloads{justify-self:end;grid-column:2;grid-row:1}.downloads button{font-size:12px;padding:7px 9px}.export span{display:inline}.top nav{grid-column:1/-1;grid-row:2;height:42px;justify-content:space-between;gap:10px}.top nav button{flex:1;justify-content:center}.channelCard{padding:15px}.chMap>div{padding:10px 12px}.chMap{padding:8px;gap:7px}.channelWrap{gap:12px}.intro{gap:10px}.channelControls button{font-size:12px;padding:8px 9px}}
+@media(max-width:480px){.top nav{gap:4px}.top nav button{font-size:13px}.downloads{gap:5px}.downloads button{padding:7px 8px}.brand{gap:5px}.chPipe b{font-size:12px}.chMap span{flex-wrap:wrap;gap:4px}.chMap .chPipe{gap:4px}.channelBottom{font-size:12px}.channelCard h2{font-size:16px}.chMap strong{font-size:18px}.chMap>div{padding:9px 10px}.channelTop{align-items:flex-start}.channelCard{padding:12px}.intro .eye{display:none}.intro h1{margin-top:0}.intro{padding-top:15px}.stat{padding:12px 10px}}
+@media(max-width:360px){.downloads svg{display:none}.top nav button{font-size:12px}.chMap strong{font-size:16px}.chMap>div{padding:8px}.chMap .chPipe{padding:7px}.stats{gap:8px}.val{font-size:20px}.stat .sub{font-size:10.5px}}
+
+.channelBottom .row{padding:9px 1px;border-bottom:1px solid #ffffff1f}.channelBottom .row:last-child{border:0}.channelTop p{word-break:keep-all}.intro p{word-break:keep-all}
+@media(min-width:851px) and (max-height:800px){.foot{padding-bottom:8px}}
+
+#adjust{display:flex;gap:6px;align-items:center;color:var(--key);font-weight:650}#adjust.changed{border-color:#068181;background:#e9f8f8}#adjust.active{color:white;background:var(--key)}
+.experiment{padding:12px 17px 13px;margin-bottom:14px;background:#fff;border:1px solid var(--line);border-radius:14px}
+.trialTop{display:flex;gap:13px;flex-wrap:wrap;align-items:center}.trialTop span{font-size:12px;color:var(--sub)}.trialTop button{margin-left:auto;font-weight:650;font-size:13px}
+.trialRows{display:grid;gap:22px;grid-template-columns:repeat(5,minmax(0,1fr));margin:10px 0 5px}
+.trialRows label{font-size:13px;font-weight:650}.trialRows output{float:right;color:var(--key);font-variant-numeric:tabular-nums}
+.trialRows input{display:block;width:100%;margin:6px 0 0;accent-color:#067776;cursor:pointer}
+.experiment p{font-size:12px;margin:2px 0 0;color:var(--sub);word-break:keep-all}.trialRows strong{color:#253646}
+@media(max-width:900px){.trialRows{gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}.trialRows label:first-child{grid-column:1/-1}.trialRows input{height:23px}.trialTop span{display:none}}
+@media(max-width:560px){#adjust{padding:8px 9px;font-size:13px}.intro .buttons{width:100%;justify-content:space-between}.intro label[for="spacing"]{font-size:12px}#spacing{padding:7px}.experiment{padding:13px 12px}.trialRows label{font-size:12px}}
+@media(max-width:375px){.intro label[for="spacing"]{position:absolute;clip-path:inset(50%)}#adjust{padding:7px 8px;font-size:12px}}
+</style></head>
+<body>
+<header><div class="top"><div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5zM3 12l9 5 9-5M3 17l9 5 9-5" stroke-width="2.5"/></svg>NURI <small>열 해석 실험실</small></div>
+<nav aria-label="결과 보기"><button id="showScene" class="active" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7 12 2l9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10"/></svg>온도 분포</button><button id="showChannel" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h12a2.5 2.5 0 1 1 0 5H8a2.5 2.5 0 1 0 0 5h14m-4-4 4 4-4 4"/></svg>물길 냉각</button><button id="showProof" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v16h18M6 15l5-5 3 3 6-7M16 6h4v4"/></svg>검증 결과</button></nav>
+<div class="downloads"><button id="nativeFile" title="Nuri 1D 직렬 회로와 셀 배치 받기" aria-label="1D Nuri 회로 저장"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h16v10H3zM22 11v2M7 10v4M5 12h4M13 12h3"/></svg>1D 회로</button><button class="export buttonKey" id="casefile" title="선택한 격자의 Nuri 케이스 파일 받기" aria-label="3D Nuri 입력 저장"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 14v6h16v-6"/></svg><span>3D 입력</span></button></div></div></header>
+<main>
+<section class="intro row" id="commonHead"><div><div class="eye">BATTERY MODULE &nbsp; / &nbsp; 01</div>
+<h1 id="mainTitle">4셀 배터리 모듈 열 분포</h1><p id="runNote">12 A 직렬 방전 · 평판 대류 냉각 · 정상 상태 · 합성 예제</p></div>
+<div class="buttons">
+<button id="adjust" aria-expanded="false" aria-controls="experiment"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h5m4 0h7M4 17h10m4 0h2"/><circle cx="11" cy="7" r="2.4"/><circle cx="16" cy="17" r="2.4"/></svg>조건 조절</button><label for="spacing" class="muted">격자 간격</label><select id="spacing"><option value="1">1 mm</option><option value="2">2 mm</option><option value="4">4 mm</option></select>
+<div class="segment" aria-label="온도 단위"><button id="deg" class="active" aria-pressed="true">°C</button><button id="kel" aria-pressed="false">K</button></div>
+</div></section>
+<div class="experiment" id="experiment" hidden>
+ <div class="trialTop"><b>전류와 셀 저항</b><span>저항 발열 I²R · 평판 대류 · 고정 물성</span><button class="textlink" id="trialReset">기준값 복원</button></div>
+ <div class="trialRows">
+  <label for="current">방전 전류 <output for="current" id="currentOut">12 A</output><input id="current" type="range" min="0" max="16" value="12" step="0.5"></label>
+  <label for="res0">C01 <output for="res0" id="resOut0"></output><input id="res0" type="range" min="3" max="16" step="0.5" value="6"></label>
+  <label for="res1">C02 <output for="res1" id="resOut1"></output><input id="res1" type="range" min="3" max="16" step="0.5" value="9"></label>
+  <label for="res2">C03 <output for="res2" id="resOut2"></output><input id="res2" type="range" min="3" max="16" step="0.5" value="12"></label>
+  <label for="res3">C04 <output for="res3" id="resOut3"></output><input id="res3" type="range" min="3" max="16" step="0.5" value="7"></label>
+ </div>
+ <p>각 셀의 1 W 발열에 대한 온도 상승을 합산합니다. 변경한 조건에서는 3D 표본점 중 최고 온도를 표시합니다. <strong>1D 회로</strong>와 <strong>3D 입력</strong>에 현재 설정이 저장됩니다.</p>
+</div>
+<div class="stats" id="commonStats">
+<div class="stat"><span class="round"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14V5a3 3 0 1 1 6 0v9a5 5 0 1 1-6 0M12 10v8m6-13h3m-3 4h2"/><circle cx="12" cy="17" r="1.3" fill="currentColor"/></svg></span><div><label id="peakLabel">최고 온도</label><div id="peak" class="val"></div><div id="peakText" class="sub"></div></div></div>
+<div class="stat"><span class="round"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 10-13h-8z"/></svg></span><div><label>모듈 총 발열</label><div id="powerTotal" class="val">4.896 <small>W</small></div><div class="sub">셀별 저항 발열 합계</div></div></div>
+<div class="stat"><span class="round"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c0 0-7 9-7 13a7 7 0 1 0 14 0c0-4-7-13-7-13zm-3 13a3 3 0 0 0 3 3"/></svg></span><div><label>냉각수 온도</label><div class="val" id="coolant"></div><div class="sub">대류 계수 350 W/(m²·K)</div></div></div>
+<div class="stat"><span class="round"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18"/></svg></span><div><label>온도 미지수</label><div class="val" id="nodes"></div><div id="nodesText" class="sub"></div></div></div>
+</div>
+<section id="scene"><div class="work">
+<div class="viewer"><div class="row bar"><div><h2>모듈 단면</h2><div class="viewInfo">셀 4개와 공통 냉각판</div></div>
+<div class="buttons"><button id="overhead" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg>위에서</button><button id="wire" aria-pressed="false" title="열 분포를 표시한 표본 격자"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18"/></svg>표본선</button><button id="reset" title="시점과 단면 복원"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg>초기화</button></div></div>
+<div class="canvasArea"><canvas id="view" tabindex="0" role="img" aria-label="모듈의 온도 분포. 화살표로 회전하고 표에서 셀을 선택하세요."></canvas><div class="legend"><small id="legendUnit"></small><div id="ramp" class="ramp"></div></div>
+<div id="hint" class="instruction">드래그로 회전 · 셀을 선택해 자세히 보기</div></div>
+<div class="sliderbox"><div class="row"><label for="level">셀 절단 높이</label><input class="range" type="range" id="level" min="0" max="12" value="12" step="1"><output for="level" id="levelOut">48 / 48 mm</output></div></div></div>
+<div class="card"><div class="row selectRow"><h2>셀별 결과</h2><label class="chip hot" id="warmTag"></label></div>
+<div class="cellHead"><span>셀</span><span>발열 W</span><span>중심 <b class="un"></b></span><span>최고 <b class="un"></b></span></div>
+<div id="cellRows" class="cellRows"></div>
+<div class="split"></div>
+<div class="row selectRow"><span id="activeCell" class="cellname"></span><span class="muted" style="font-size:12px">셀 중심축 · 바닥 → 상단</span></div>
+<canvas class="profile" id="profile" role="img" aria-label="선택한 셀의 중심축을 따라 높이별로 계산한 온도"></canvas>
+<div class="detail row" aria-live="polite"><div><span class="muted" id="readLabel"></span><br><b id="readValue"></b></div><div style="text-align:right"><span class="muted">판으로 흐르는 열</span><br><b id="forward"></b></div></div>
+<div class="row" style="margin-top:12px"><button class="textlink" id="csv"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 14v6h16v-6"/></svg>표본 CSV 저장</button><select id="palette" aria-label="온도 색상"><option value="0">기본 색상</option><option value="1">고대비 색상</option></select></div>
+</div></div>
+<div class="foot"><div>셀은 24 × 24 × 48 mm입니다. 슬라이더는 셀 바닥에서 잰 절단 높이입니다. 색은 계산한 3D 온도 표본을 보간해 표시합니다.<br>냉각수는 판 아랫면의 대류 경계로 반영했습니다. 물의 흐름까지 해석한 별도 모듈은 물길 냉각 탭에서 볼 수 있습니다.</div><button class="textlink" id="nextProof">계산 검증 보기 →</button></div></section>
+<section id="channel" hidden>
+<div class="intro channelTop"><div><div class="eye">BATTERY MODULE &nbsp; / &nbsp; 02</div><h1>물길이 있는 냉각판</h1><p>4셀 회로 · STEP 냉각판 · 유체와 고체의 정상 열전달 · 합성 예제</p></div>
+<div class="channelControls" aria-label="미리 계산한 조건">
+<button data-run="idle" id="chIdle">무부하</button><button data-run="half" id="chHalf">6 A</button><button data-run="nominal" id="chBase">12 A</button><button data-run="fast" id="chFast">12 A · 유속 2배</button><button data-run="fine" id="chFine">12 A · 1 mm</button>
+</div></div>
+<div class="channelWrap">
+<div class="channelCard"><div class="row"><h2>부품별 최고 온도</h2><span class="badge" id="chMesh"></span></div>
+<p>위에서 본 배치 · 물길은 셀 아래 냉각판을 통과합니다.</p>
+<div class="chMap" role="group" aria-label="네 셀의 최고 온도와 냉각수 입출구 온도">
+<div id="chCell2"></div><div id="chCell3"></div>
+<div class="chPipe"><div><small>입구</small><b id="chIn"></b></div><svg viewBox="0 0 150 27" preserveAspectRatio="none" aria-hidden="true"><path d="M2 6h146M2 21h146M14 13.5h116m-5-4 6 4-6 4" stroke-width="1.5"/></svg><div><small>출구</small><b id="chOut"></b></div></div>
+<div id="chCell0"></div><div id="chCell1"></div>
+</div>
+<div class="channelBottom" aria-live="polite"><div class="row"><span>냉각판 최고 온도</span><b id="chPlate"></b></div>
+<div class="row"><span>입구 속도 · 유량</span><b id="chSpeed"></b></div>
+<div class="row"><span>냉각수 온도 상승</span><b id="chRise"></b></div></div>
+</div>
+<div class="card channelSide"><h2>조건에 따른 변화</h2><p class="chSmall">각 행은 Nuri에서 직접 푼 결과입니다. 평판 예제와 치수가 달라 이 표 안에서만 온도를 비교할 수 있습니다.</p>
+<div class="tabular" id="chCompare"></div>
+<div class="note" id="chFinding"></div>
+<div class="split"></div><div class="label"><b>전지에서 물로 전달된 열</b><b id="chHeat"></b></div>
+<div id="chTolerance" class="chSmall"></div>
+<div class="row"><button id="chCSV" class="textlink">조건별 CSV 저장</button><button id="chLayout" class="textlink">배치 파일 저장</button></div>
+</div></div>
+<div class="foot"><div>셀 16 × 10 × 24 mm · 판 40 × 30 × 16 mm · 물길 지름 10 mm · 기본 속도 10 mm/s · 고체 격자 2 mm, 세분화 시 1 mm<br>이 그림은 계산한 최댓값을 셀별로 표시합니다. 전지 온도가 1D 회로에 미치는 효과와 시간에 따른 변화는 포함하지 않습니다. 실측값이나 안전 판정이 아닙니다.</div><button class="textlink" id="chBack">← 온도 분포로</button></div>
+</section>
+<section id="proof" hidden><div class="checks">
+<div class="card"><h2>발열과 방열</h2><p>Nuri 등가회로와 별도로 Simscape에서 직렬 저항 4개를 계산했습니다. 두 결과를 냉각판으로 전달되는 열량과 비교합니다.</p><div class="tabular" id="energy"></div><div class="note" id="heatBalance"></div></div>
+<div class="card"><h2>격자에 따른 온도 변화</h2><p>같은 입력을 Nuri의 유한요소법과 독립적으로 구현한 SciPy 유한체적법으로 계산했습니다. 표의 온도는 각 해에서 가장 높은 값입니다.</p><div class="tabular" id="convergence"></div><div class="note" id="error"></div></div>
+<div class="card"><h2>GPU로 푼 선형 방정식</h2><p>같은 Nuri 행렬과 대각 전처리 공액기울기법으로 비교했습니다. CPU는 SciPy 단일 스레드, GPU는 OpenCL 배정밀도입니다. 시간은 5회 중앙값입니다.</p><div class="tabular" id="accel"></div><div class="note" id="gpuText"></div><p>계수 전송과 해 회수를 포함합니다. 프로그램 초기화, 격자 생성, 행렬 조립 시간은 제외했습니다.</p><div class="split"></div><h2>셀별 응답 4개를 함께 풀 때</h2><p>아래 비교는 Nuri CPU와 외부 GPU의 총 풀이 시간입니다. Python 실행·전송·잔차 확인 포함, 공통 행렬 조립 제외, 3회 중앙값입니다.</p><div class="tabular" id="batch"></div><div class="note" id="batchText"></div></div>
+<div class="card"><h2>표면 메시 병렬 처리</h2><p>Gmsh 5.0으로 96셀 모듈과 냉각판의 582개 면을 나눴습니다. 표는 1차원 경계를 고정한 뒤 2차원 요소 생성에 걸린 시간입니다.</p><div class="tabular" id="meshes"></div><div class="note">면적과 접합부 확인 · 부품별 열린 모서리 0개</div><p>스레드별 3회의 중앙값입니다. 이 시험은 별도의 표면 메시 실험이며 온도 계산에는 Nuri 격자를 사용했습니다.</p></div>
+</div><div class="foot"><div>검증 환경 · Windows 11 · Julia 1.13.3 · Ryzen 5 7600 · GeForce RTX 4070 Ti<br>입력과 비교 결과는 예시입니다. 실제 배터리의 측정값이나 안전 판정이 아닙니다.</div><button id="back" class="textlink">← 온도 분포로</button></div></section>
+</main>
+
+<script>
+"use strict";
+const data=__MODULE_RESULT__, $=id=>document.getElementById(id);
+let selected='C03', a=2.08, b=.66, height=12, wire=false, kelvin=false, mesh='1', palette=0, hit=[], drag=null;
+let trialData=null,lower=28,span=34,experimentOpen=false;
+const baselineR=[6,9,12,7];
+function settings(){
+  return {amps:Number($('current').value),res:baselineR.map((_,i)=>Number($('res'+i).value))};
+}
+function calculate(){
+  const {amps,res}=settings();
+  trialData=null;lower=28;span=34;
+  $('currentOut').textContent=amps+' A';
+  res.forEach((v,i)=>$('resOut'+i).textContent=v+' mΩ');
+  if(!$('proof').hidden || !$('channel').hidden || (amps===12&&res.every((v,i)=>v===baselineR[i])))return;
+  const basis=data.response[mesh],sample=data.cases[mesh],stats=JSON.parse(JSON.stringify(sample.stats)),field={};
+  const heat=res.map(r=>amps*amps*r/1000);
+  stats.input_W=heat.reduce((x,y)=>x+y,0);
+  for(const [i,cell] of stats.cell.entries()){
+    const id=cell.id,values=new Float64Array(1053).fill(298.15);
+    for(let s=0;s<4;s++){
+       const row=basis[stats.cell[s].id][id];
+       for(let j=0;j<values.length;j++)values[j]+=heat[s]*row[j];
+    }
+    field[id]=values;
+    cell.max_K=Math.max(...values);cell.min_K=Math.min(...values);
+    if(i<4){cell.power_W=heat[i];stats.centers_K[i]=values[6*81+4*9+4];stats.links.find(link=>link.from===id).heat_W=heat[i]}
+  }
+  const upper=Math.max(...stats.cell.map(c=>c.max_K))-273.15;
+  lower=25;span=Math.max(8,Math.ceil((upper-lower)/4)*4);
+  let idx=0;
+  const input=sample.input.replace(/volumetric = [^\n]+/g,()=>{
+      const part=stats.cell[idx++];
+      const volume=part.size_m.reduce((x,y)=>x*y,1);
+      return 'volumetric = '+(part.power_W/volume).toExponential(15);
+  });
+  let n=0;
+  const source=data.native.replace('12 A 직렬 방전',amps?amps+' A 직렬 방전':'무부하').replace('i0 = -12.0','i0 = '+(-amps).toFixed(1))
+      .replace(/^R0 = [^\n]+/gm,()=>{const ohm=(res[n++]/1000).toFixed(4);return 'R0 = ['+ohm+', '+ohm+']'});
+  if(n!==4||idx!==5)throw Error('원본에 지정한 셀이 네 개여야 합니다.');
+  trialData={field,stats,input,source};
+}
+function setTrial(){
+  $('experiment').hidden=!experimentOpen||$('scene').hidden;
+  $('adjust').setAttribute('aria-expanded',String(experimentOpen));$('adjust').classList.toggle('active',experimentOpen);
+}
+function trialHeader(){
+  const on=!!trialData,proof=!$('proof').hidden,stats=all().stats,amps=on?settings().amps:12;
+  const partText=amps?amps+' A 직렬 방전':'무부하';
+  $('peakLabel').textContent=on?'표본 최고 온도':'최고 온도';
+  $('powerTotal').innerHTML=stats.input_W.toFixed(3)+' <small>W</small>';
+  $('runNote').textContent=partText+' · 평판 대류 냉각 · '+(on?'열 응답 합산':'정상 상태')+' · 합성 예제';
+  $('mainTitle').textContent=proof?'기준 조건 검증':'4셀 배터리 모듈 열 분포';
+  $('adjust').hidden=proof;
+  $('adjust').classList.toggle('changed',on);
+  setTrial();
+}
+const all=()=>trialData||data.cases[mesh], cells=()=>all().stats.cell, active=()=>cells().find(item=>item.id===selected);
+const unit=()=>kelvin?'K':'°C', temp=k=>k-(kelvin?0:273.15), fmt=(k,d=2)=>temp(k).toFixed(d), full=k=>fmt(k)+' '+unit();
+const field=(name,x,y,z)=>all().field[name][(z*9+y)*9+x];
+const colors=[['#2855ac','#1684b4','#0eadae','#64cf9d','#dbde71','#ffbd50','#fa763b','#e33e35'],['#39205e','#414488','#30688d','#24828d','#1f9d8a','#65c863','#b8dd42','#fff02a']];
+function color(K){
+  const stops=colors[palette],v=Math.min(1,Math.max(0,(K-273.15-lower)/span))*(stops.length-1);
+  const i=Math.min(stops.length-2,Math.floor(v)),t=v-i;
+  const lo=parseInt(stops[i].slice(1),16),hi=parseInt(stops[i+1].slice(1),16);
+  return "rgb("+[16,8,0].map(p=>Math.round(((lo>>p)&255)*(1-t)+((hi>>p)&255)*t)).join(",")+")";
+}
+function button(id,on,cls='active'){$(id).classList.toggle(cls,on);$(id).setAttribute('aria-pressed',String(on))}
+function canvas(id){
+  const el=$(id),w=el.clientWidth,h=el.clientHeight,scale=Math.min(devicePixelRatio||1,2);
+  if(!w||!h)return null;
+  el.width=Math.round(w*scale); el.height=Math.round(h*scale);
+  const ctx=el.getContext('2d');ctx.scale(scale,scale);return {w,h,ctx};
+}
+function plot(){
+ if($('scene').hidden)return;
+ const screen=canvas('view');if(!screen)return;
+ const {ctx,w,h}=screen;hit=[];
+ const ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b);
+ const view=([x,y,z])=>[-x*sa+y*ca, (x*ca+y*sa)*sb-z*cb,(x*ca+y*sa)*cb+z*sb];
+ const frame=[];
+ for(const x of [-32,32])for(const y of [-32,32])for(const z of [0,56])frame.push(view([x,y,z-28]));
+ const maxX=Math.max(...frame.map(p=>Math.abs(p[0]))),maxY=Math.max(...frame.map(p=>Math.abs(p[1])));
+ const ratio=Math.min((w-(w<500?75:113))/(2*maxX),(h-42)/(2*maxY));
+ const project=p=>{const [x,y]=view([p[0]-32,p[1]-32,p[2]-28]);return [w/2+(w<500?14:9)+ratio*x,h/2-7+ratio*y]};
+ const path=pts=>{let g=new Path2D();g.moveTo(...pts[0]);for(let i=1;i<pts.length;i++)g.lineTo(...pts[i]);g.closePath();return g};
+ ctx.strokeStyle='#83c0d41c';ctx.lineWidth=1;
+ for(let k=-36;k<=100;k+=8){for(let r of [0,1]){
+    ctx.beginPath(); ctx.moveTo(...project(r?[k,-36,0]:[-36,k,0]));ctx.lineTo(...project(r?[k,100,0]:[100,k,0]));ctx.stroke();
+ }}
+ const profiles=[];
+ const bodies=[...cells()].sort((x,y)=>{
+   if(x.id==='plate')return -1;if(y.id==='plate')return 1;
+   return view(x.center_m)[2]-view(y.center_m)[2];
+ });
+ for(const item of bodies){
+   const plate=item.id==='plate', top=plate?12:height;
+   const offset=item.center_m.map((v,i)=>1000*(v-item.size_m[i]/2));
+   const node=coord=>project(coord.map((u,i)=>offset[i]+1000*u*item.size_m[i]/(i==2?12:8)));
+   function face(m,n,f){
+     if(!n||!m)return;
+     const xy=(x,y)=>node(f(x,y)),outer=path([xy(0,0),xy(m,0),xy(m,n),xy(0,n)]);
+     for(let j=0;j<n;j++)for(let i=0;i<m;i++){
+       const coords=[f(i,j),f(i+1,j),f(i+1,j+1),f(i,j+1)];
+       const polygon=path(coords.map(node));const temps=coords.map(p=>field(item.id,...p));
+       const start=xy(i,j),adjacent=xy(i+1,j),next=xy(i,j+1);
+       const dx=adjacent[0]-start[0],dy=adjacent[1]-start[1];
+       const den=dx*dx+dy*dy;
+       if(den<1e-10)continue;
+       const parallel=((next[0]-start[0])*dx+(next[1]-start[1])*dy)/den;
+       const end=[next[0]-parallel*dx,next[1]-parallel*dy];
+       if(Math.hypot(end[0]-start[0],end[1]-start[1])<1e-5)continue;
+       let fill=color((temps[0]+temps[1]+temps[2]+temps[3])/4);
+       if(temps.some(v=>Math.abs(v-temps[0])>.005)){
+         fill=ctx.createLinearGradient(...start,...end);fill.addColorStop(0,color((temps[0]+temps[1])/2));fill.addColorStop(1,color((temps[2]+temps[3])/2));
+       }
+       ctx.fillStyle=fill; ctx.fill(polygon);ctx.lineWidth=wire?.72:1.0;ctx.strokeStyle=wire?'#0828445c':fill;ctx.stroke(polygon);
+     }
+     ctx.lineJoin='round';ctx.strokeStyle=item.id===selected?'#f3fffa':'#e1f2ff92';ctx.lineWidth=item.id===selected?2:1;ctx.stroke(outer);
+     if(!plate)hit.push({id:item.id,path:outer});
+   }
+   if(b<Math.PI/2-.001){
+     face(8,top,(i,j)=>[ca>=0?8:0,i,j]);
+     face(8,top,(i,j)=>[i,sa>=0?8:0,j]);
+   }
+   face(8,8,(i,j)=>[i,j,top]);
+   if(!plate)profiles.push({id:item.id,xy:node([4,4,top])});
+ }
+ for(const label of profiles){
+   const [x,y]=label.xy,on=label.id===selected;
+   const bw=w<450?36:46,bh=w<450?19:23;const p=new Path2D();
+   p.roundRect(x-bw/2,y-bh/2,bw,bh,6);ctx.fillStyle=on?'#fcffff':'#072033db';ctx.fill(p);
+   ctx.fillStyle=on?'#102437':'#fff';ctx.font='bold '+(w<450?11:12)+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+   ctx.fillText(label.id,x,y+.4);hit.push({id:label.id,path:p});
+ }
+ $('hint').textContent=innerWidth<560?'밀어서 회전 · 셀 선택':'드래그로 회전 · 셀을 선택해 자세히 보기';
+ button('overhead',b>=1.567,'on');button('wire',wire,'on');
+}
+function profile(){
+ const area=canvas('profile'); if(!area)return;
+ const {ctx,w,h}=area,series=Array.from({length:13},(_,k)=>field(selected,4,4,k));
+ const pos=i=>[34+(w-51)*i/12,h-24-(h-36)*(series[i]-273.15-lower)/span];
+ ctx.font='11px sans-serif';ctx.textBaseline='middle';ctx.textAlign='right';
+ for(const t of [lower,lower+span/2,lower+span]){
+   const y=h-24-(h-36)*(t-lower)/span;ctx.beginPath();ctx.moveTo(34,y);ctx.lineTo(w-17,y);
+   ctx.strokeStyle='#dbe4eb';ctx.lineWidth=1;ctx.stroke();ctx.fillStyle='#4f6378';ctx.fillText(fmt(t+273.15,0),29,y);
+ }
+ ctx.textAlign='center';for(const i of [0,3,6,9,12])ctx.fillText((i*4)+(i===12?' mm':''),pos(i)[0],h-7);
+ ctx.lineWidth=3.1;ctx.lineCap='round';
+ for(let i=0;i<12;i++){ctx.beginPath();ctx.moveTo(...pos(i));ctx.lineTo(...pos(i+1));ctx.strokeStyle=color(series[i+1]);ctx.stroke()}
+ const [x,y]=pos(height);
+ ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,h-23);ctx.strokeStyle='#57768a';ctx.lineWidth=1.2;ctx.setLineDash([3,4]);ctx.stroke();ctx.setLineDash([]);
+ ctx.beginPath();ctx.arc(x,y,5.4,0,Math.PI*2);ctx.fillStyle=color(series[height]);ctx.fill();ctx.strokeStyle='#193653';ctx.stroke();
+}
+
+function updateReadout(){
+ const s=all().stats;
+ $('level').value=height;$('levelOut').textContent=height*4+' / 48 mm';
+ $('readLabel').textContent='높이 '+height*4+' mm 중심축';
+ $('readValue').textContent=full(field(selected,4,4,height));
+ $('activeCell').textContent=selected+' 온도';
+ $('forward').textContent=s.links.find(l=>l.from===selected).heat_W.toFixed(3)+' W';
+ [...document.querySelectorAll('.cellRow')].forEach(el=>button(el.id,el.dataset.id===selected,'selected'));
+ plot();profile();
+}
+function tbl(id,cols,rows){
+ const tag=(t,values)=>'<tr>'+values.map(v=>'<'+t+'>'+v+'</'+t+'>').join('')+'</tr>';
+ $(id).innerHTML='<table><thead>'+tag('th',cols)+'</thead><tbody>'+rows.map(v=>tag('td',v)).join('')+'</tbody></table>';
+}
+function evidence(){
+ const s=data.cases[mesh].stats,o=data.gpu['h0.00'+mesh];
+ tbl('energy',['셀','Nuri W','Simscape W','냉각판 W'],s.cell.slice(0,4).map((c,i)=>[c.id,c.power_W.toFixed(3),data.sim[i].toFixed(3),s.links.find(l=>l.from===c.id).heat_W.toFixed(3)]));
+ $('heatBalance').textContent='전체 열수지 차이 '+Math.abs(s.generated_W+s.boundary_W[0]).toExponential(2)+' W · 냉각판 방열 '+(-s.boundary_W[0]).toFixed(3)+' W';
+ tbl('convergence',['간격','Nuri '+unit(),'SciPy '+unit(),'차이 K'],[4,2,1].map(m=>{const f=data.fv.find(x=>x.spacing_m===m/1000);return [m+' mm',fmt(Math.max(...data.cases[m].stats.cell.map(x=>x.max_K)),4),fmt(Math.max(...f.tops_K),4),f.top_delta_K.toFixed(5)]}));
+ $('error').textContent='현재 격자의 최고 온도 차이 '+data.fv.find(x=>x.spacing_m===Number(mesh)/1000).top_delta_K.toFixed(5)+' K · Nuri 최고 온도의 관측 수렴 차수 1.73';
+ tbl('accel',['간격','CPU 초','GPU 초','CPU/GPU'],[4,2,1].map(m=>{const q=data.gpu['h0.00'+m];return [m+' mm',q.cpu_cg_s.toFixed(4),q.gpu_cg_s.toFixed(4),q.cg_gain.toFixed(2)+'×']}));
+ $('gpuText').textContent=mesh+' mm에서 '+(o.cg_gain>1?'GPU':'CPU')+'가 '+(o.cg_gain>1?o.cg_gain:1/o.cg_gain).toFixed(2)+'배 빠름 · GPU와 Nuri 사이의 최대 온도 차이 '+o.gpu_delta_K.toExponential(2)+' K';
+ tbl('batch',['격자','Nuri 초','GPU 초','CPU/GPU'],[4,2,1].map(m=>{const q=data.bench['0.00'+m];return [m+' mm',q.nuri_cpu_s.toFixed(3),q.external_gpu_s.toFixed(3),q.gain.toFixed(2)+'×']}));
+ const timing=data.bench['0.00'+mesh];$('batchText').textContent='열 응답이 있으면 '+mesh+' mm 온도장 갱신 '+(1000*timing.mix_s).toFixed(2)+' ms · 네 조건을 직접 재계산한 값과 최대 차이 '+timing.direct_error_K.toExponential(2)+' K';
+ const modes=['tri','quad'];
+ tbl('meshes',['작업 스레드','삼각형 초','사각형 위주 초'],[1,2,4,6].map(n=>[n,...modes.map(m=>data.mesh.find(e=>e.n===96&&e.mode===m&&e.workers===n).seconds.toFixed(4))]));
+}
+function refresh(){
+ calculate();trialHeader();
+ const vals=cells().filter(c=>c.id!=='plate'), hottest=vals.reduce((a,b)=>a.max_K>=b.max_K?a:b), stats=all().stats;
+ $('warmTag').textContent=stats.input_W===0?'모든 셀 동일':'최고 온도 · '+hottest.id;
+ $('peak').innerHTML=fmt(hottest.max_K)+' <small>'+unit()+'</small>';
+ $('coolant').innerHTML=fmt(298.15)+' <small>'+unit()+'</small>';
+ $('peakText').textContent=stats.input_W===0?'냉각수와 같은 온도':hottest.id+' · 냉각수보다 '+(hottest.max_K-298.15).toFixed(2)+' K 높음';
+ $('nodes').textContent=stats.nodes.toLocaleString('ko-KR');$('nodesText').textContent='격자 간격 '+mesh+' mm';
+ document.querySelectorAll('.un').forEach(el=>el.textContent=unit());
+ $('legendUnit').textContent=unit();$('ramp').style.background='linear-gradient(to top,'+colors[palette].join(',')+')';
+ $('ramp').innerHTML=[0,.25,.5,.75,1].map(v=>lower+span*v).map((t,i)=>'<div class="tick" style="top:'+(100-i*25)+'%">'+fmt(t+273.15,1)+'</div>').join('');
+ button('deg',!kelvin);button('kel',kelvin);
+ $('cellRows').innerHTML=vals.map((c,i)=>'<button id="cell'+i+'" class="cellRow" data-id="'+c.id+'"><span class="swatch"><i style="background:'+color(c.max_K)+'"></i>'+c.id+'</span><span>'+c.power_W.toFixed(3)+'</span><span>'+fmt(stats.centers_K[i])+'</span><span>'+fmt(c.max_K)+'</span></button>').join('');
+ document.querySelectorAll('.cellRow').forEach(el=>el.onclick=()=>{selected=el.dataset.id;updateReadout()});
+ updateReadout();evidence();
+}
+const channels=['idle','half','nominal','fast','fine'];
+const labels=['무부하','6 A','12 A','유속 2배','1 mm'];
+let channelCase='nominal';
+function showChannelCase(name){
+ channelCase=name;
+ const run=data.channel[name], fixed=v=>(v-273.15).toFixed(2)+' °C';
+ document.querySelectorAll('[data-run]').forEach(el=>button(el.id,el.dataset.run===name));
+ $('chMesh').textContent='고체 격자 '+(name==='fine'?'1':'2')+' mm';
+ $('chIn').textContent=fixed(run.inlet_K);
+ $('chOut').textContent=fixed(run.outlet_K);
+ $('chPlate').textContent=fixed(run.peak_K[4]);
+ $('chSpeed').textContent=(run.speed_m_s*1000).toFixed(0)+' mm/s · '+(run.flow_m3_s*1e6).toFixed(3)+' mL/s';
+ $('chRise').textContent=(run.outlet_K-run.inlet_K).toFixed(3)+' K';
+ for(let i=0;i<4;i++){
+   const card=$('chCell'+i), value=run.peak_K[i];
+   card.innerHTML='<span>'+run.parts[i]+'<b>'+Math.abs(run.contacts_W[i]).toFixed(3)+' W</b></span><strong>'+fixed(value)+'</strong>';
+   const level=Math.max(0,Math.min((value-298.15)/75,1));
+   card.style.background='hsl('+(206-200*level)+' 55% '+(24+6*level)+'%)';
+ }
+ const hottest=x=>Math.max(...x.peak_K.slice(0,4)), normal=data.channel.nominal;
+ tbl('chCompare',['조건','발열 W','출구 °C','최고 °C'],channels.map((key,i)=>{
+   const x=data.channel[key];
+   return [labels[i],x.input_W.toFixed(3),(x.outlet_K-273.15).toFixed(3),(hottest(x)-273.15).toFixed(2)]
+ }));
+ $('chCompare').querySelectorAll('tbody tr').forEach((el,i)=>{el.classList.toggle('chSelected',channels[i]===name)});
+ const gain=hottest(normal)-hottest(data.channel.fast);
+ const messages={
+   idle:'무부하에서는 전지 발열이 0 W이고 모든 부품이 입구 온도와 같습니다.',
+   half:'전류가 절반이 되면 이 회로의 저항 발열은 4분의 1이 됩니다. 6 A에서 총발열은 1.224 W입니다.',
+   nominal:'C03의 저항이 12 mΩ으로 가장 커서 같은 전류가 흐를 때 가장 뜨겁습니다.',
+   fast:'전류를 유지하고 유속을 두 배로 높이면 이 모듈의 최고 온도는 '+gain.toFixed(2)+' °C 낮아집니다.',
+   fine:'고체 격자를 2 mm에서 1 mm로 줄였습니다. 최고 온도 차이는 '+Math.abs(hottest(run)-hottest(normal)).toFixed(4)+' °C입니다.'
+ };
+ $('chFinding').textContent=messages[name];
+ $('chHeat').textContent=Math.abs(run.wall_heat_W).toFixed(3)+' W';
+ $('chTolerance').textContent='열수지 오차 · 고체 '+Math.abs(run.solid_balance_W).toExponential(2)+' W, 물 '+Math.abs(run.fluid_balance_W).toExponential(2)+' W. 물과 판의 경계 온도 불일치는 최대 '+run.wall_gap_K.toExponential(2)+' K입니다.';
+}
+document.querySelectorAll('[data-run]').forEach(el=>el.onclick=()=>showChannelCase(el.dataset.run));
+$('chCSV').onclick=()=>{
+ const rows=['scenario,speed_m_s,spacing_m,inlet_K,outlet_K,C01_max_K,C02_max_K,C03_max_K,C04_max_K,plate_max_K,input_W,wall_heat_W,solid_balance_W,fluid_balance_W'];
+ for(const name of channels){
+   const x=data.channel[name];
+   rows.push([name,x.speed_m_s,name==='fine'?0.001:0.002,x.inlet_K,x.outlet_K,...x.peak_K,x.input_W,x.wall_heat_W,x.solid_balance_W,x.fluid_balance_W].join(','));
+ }
+ download('channel.csv',new Blob([rows.join('\n')+'\n'],{type:'text/csv'}));
+};
+const saveText=(name,content)=>download(name,new Blob([content],{type:'text/plain;charset=utf-8'}));
+$('nativeFile').onclick=()=>$('channel').hidden?saveText('series4.toml',trialData?trialData.source:data.native):saveText('series4-'+channelCase+'.toml',data.source[channelCase].circuit);
+$('chLayout').onclick=()=>saveText('channel-'+channelCase+'.toml',data.source[channelCase].drawing);
+$('showChannel').onclick=()=>page('channel');
+$('chBack').onclick=()=>page(false);
+showChannelCase('nominal');
+function page(show){
+ const ch=show==='channel';
+ $('scene').hidden=Boolean(show);$('proof').hidden=show!==true;$('channel').hidden=!ch;
+ $('commonHead').hidden=ch;$('commonStats').hidden=ch;
+ $('casefile').querySelector('span').textContent=ch?'물길 배치':'3D 입력';
+ $('casefile').title=ch?'선택한 조건의 물길 배치와 설정 받기':'선택한 격자의 Nuri 3D 입력 받기';
+ $('casefile').setAttribute('aria-label',$('casefile').title);
+ button('showScene',!show);button('showProof',show===true);button('showChannel',ch);
+ refresh();window.scrollTo(0,0);
+}
+function download(name,blob){
+ const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=name;
+ document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),6000);
+}
+$('csv').onclick=()=>{
+ const rows=['part,x_m,y_m,z_m,temperature_K'];
+ for(const c of cells()){
+   for(let z=0;z<=12;z++)for(let y=0;y<=8;y++)for(let x=0;x<=8;x++){
+      const xyz=[x/8,y/8,z/12].map((v,i)=>c.center_m[i]-c.size_m[i]/2+v*c.size_m[i]);
+      rows.push([c.id,...xyz,field(c.id,x,y,z)].join(','));
+   }
+ }
+ download('nuri-'+mesh+'mm.csv',new Blob([rows.join('\n')+'\n'],{type:'text/csv'}));
+};
+$('casefile').onclick=()=>!$('channel').hidden?$('chLayout').click():download('module-'+mesh+'mm.toml',new Blob([all().input],{type:'text/plain;charset=utf-8'}));
+$('adjust').onclick=()=>{experimentOpen=!experimentOpen;setTrial()};
+$('trialReset').onclick=()=>{$('current').value=12;baselineR.forEach((r,i)=>$('res'+i).value=r);refresh()};
+let frameRequest=0;
+for(const el of document.querySelectorAll('.trialRows input'))el.oninput=()=>{if(!frameRequest)frameRequest=requestAnimationFrame(()=>{frameRequest=0;refresh()})};
+$('spacing').onchange=e=>{mesh=e.target.value;refresh()};
+$('deg').onclick=()=>{kelvin=false;refresh()};$('kel').onclick=()=>{kelvin=true;refresh()};
+$('palette').onchange=e=>{palette=Number(e.target.value);refresh()};
+$('showScene').onclick=$('back').onclick=()=>page(false);$('showProof').onclick=$('nextProof').onclick=()=>page(true);
+$('overhead').onclick=()=>{if(b>1.56){a=2.08;b=.66}else{a=-Math.PI/2;b=Math.PI/2}plot()};
+$('wire').onclick=()=>{wire=!wire;plot()};
+$('reset').onclick=()=>{a=2.08;b=.66;height=12;wire=false;selected='C03';updateReadout()};
+$('level').oninput=e=>{height=Number(e.target.value);updateReadout()};
+const view=$('view');
+view.onpointerdown=e=>{if(!e.isPrimary)return;drag={x:e.clientX,y:e.clientY,a,b};view.setPointerCapture(e.pointerId)};
+view.onpointermove=e=>{
+ if(!e.isPrimary||!drag)return;
+ a=drag.a-(e.clientX-drag.x)*.009;
+ b=Math.max(.28,Math.min(Math.PI/2,drag.b+(e.clientY-drag.y)*.008));plot();
+};
+view.onpointerup=e=>{
+ if(!drag||!e.isPrimary)return;
+ if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5){
+   const box=view.getBoundingClientRect(),ctx=view.getContext('2d');
+   const x=(e.clientX-box.left)*view.width/box.width,y=(e.clientY-box.top)*view.height/box.height;
+   const p=hit.slice().reverse().find(item=>ctx.isPointInPath(item.path,x,y));if(p){selected=p.id;updateReadout()}
+ }
+ drag=null;
+};
+view.onpointercancel=()=>{drag=null};
+view.onkeydown=e=>{
+ if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
+ e.preventDefault();if(e.key==='ArrowLeft')a-=.14;if(e.key==='ArrowRight')a+=.14;
+ if(e.key==='ArrowUp')b+=.1;if(e.key==='ArrowDown')b-=.1;b=Math.max(.28,Math.min(Math.PI/2,b));plot();
+};
+new ResizeObserver(()=>{if(!$('scene').hidden){plot();profile()}}).observe($('scene'));
+refresh();
+</script></body></html>

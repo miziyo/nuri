@@ -1,0 +1,63 @@
+# Nuri의 1D 전지에서 3D 온도까지
+
+[series4.toml](series4.toml)은 그대로 풀 수 있는 Nuri 1D 회로다. 전지의 이름과 배치를 읽어서 셀과 냉각판을 만들고 셀마다 회로에서 계산한 발열을 넘긴다. 도면을 다시 그릴 필요가 없다. 결과는 기존 `heat3d_steady`로 읽을 수 있는 TOML이다. 배치표는 원래 회로와 별도 파일에 넣어도 된다.
+
+## 1. 처음 실행하기
+
+저장소 루트에서 실행한다. 아래는 PowerShell과 Julia 1.13.3으로 확인한 예다. Julia 실행 파일은 설치 위치에 맞춰 지정한다. 예제의 출력 파일과 폴더는 새 이름을 쓴다. 시험용 GPU, Simscape, Gmsh는 이 과정에 필요 없다.
+
+```powershell
+$root = (Get-Location).Path
+$env:JULIA_DEPOT_PATH = "$root\.codex-depot;"
+$env:JULIA_LOAD_PATH = ((Get-ChildItem "$root/packages" -Directory | Sort-Object Name | ForEach-Object FullName) -join ';') + ';@stdlib'
+$env:OPENBLAS_NUM_THREADS = "1"
+$env:JULIA_NUM_THREADS = "1"
+$julia = "$env:USERPROFILE\.julia\juliaup\julia-1.13.3+0.x64.w64.mingw32\bin\julia.exe"
+$p = "prototypes/battery_thermal"
+& $julia --startup-file=no "$p/native_case.jl" "$p/series4.toml" module3d.toml 0.002 mean
+& $julia --startup-file=no bin/nuri.jl run module3d.toml
+```
+
+네 셀의 발열은 순서대로 0.864, 1.296, 1.728, 1.008 W다. 12 A 방전 때 4.896 W가 들어가고 C03이 가장 뜨겁다. 합성 입력을 썼으며 실제 전지의 안전 온도를 추정하는 자료로 쓰면 안 된다.
+
+Julia에서 바로 부를 수도 있다. 아래 코드는 위의 PowerShell에서 설정한 경로를 그대로 쓰는 새 Julia 세션에서 실행한다.
+
+```julia
+using NuriCore
+include("prototypes/battery_thermal/native_case.jl")
+using .NativeModule
+source = NuriCore.load_case("prototypes/battery_thermal/series4.toml")
+layout = source.params["thermal_layout"]
+result = native_module_case(source, layout; selection="mean", spacing_m=0.002)
+result.powers
+result.trace.current_A["C03"]
+result.generated["part"][3]["source"]
+```
+
+## 2. 내 회로를 쓰려면
+
+- `[case].solver = "system"`인 회로에서 전지들이 들어 있는 `electrical_network` 또는 `physical_network` 블록 하나의 이름을 `[thermal_layout].block`에 적는다. 등가회로, 표 기반 전지, 시스템 수준 전지, 단일 입자 전지를 시험했다. 열 포트가 있을 때도 셀마다 한 번만 센다.
+- `[thermal_layout]`에 셀의 세 변, 두 방향의 중심 간격, 냉각판 두께, 각 재료의 열전도율, 접촉 열전달계수, 냉각 온도와 대류 계수를 SI 단위로 넣는다. [배치 예](series4.toml)의 끝부분을 참고한다. 전기 회로에서 알 수 없는 치수와 물성은 입력해야 한다.
+- `[[thermal_layout.cell]]`마다 회로의 전지 이름을 `id`로 쓰고 [열, 행] 번호를 1부터 `slot`에 넣는다. 자동으로 배치하려면 이 표들을 모두 빼고 `[thermal_layout]`에 `columns = 2`처럼 한 줄의 셀 수만 쓴다. 회로에 나온 순서대로 놓는다. 두 방식을 섞지 않는다.
+- 회로 파일을 보존하려면 `native_case.jl my1d.toml my3d.toml 0.002 mean mylayout.toml`로 따로 넘긴다. `mean`은 저장 시각 간격을 반영해 사다리꼴로 평균을 낸다. `last`는 마지막 발열이다. 급격히 바뀌는 부하는 1D 출력 간격도 줄여 수렴을 확인한다.
+- 3D는 정상 열전도다. 발열의 단위는 W, 체적 열원은 W/m³이고 셀마다 `q = Q / V`다. 1D에서 3D로 한 번 넘긴다. 3D 온도에 따라 전지 저항을 다시 바꾸거나 충방전 시간에 따른 3D 과도 온도를 풀지는 않는다.
+- [물길 예](channel_layout.toml)는 저장소의 기존 STEP 냉각판과 별도 치수를 쓴다. 아래 명령은 고체 5개와 물길 하나를 풀어 열수지, 벽면 오차, 온도를 기록한다. 여기서 바꿀 수 있는 대상은 이 냉각판의 운전 조건이다.
+
+```powershell
+& $julia --startup-file=no "$p/channel.jl" "$p/series4.toml" "$p/channel_layout.toml" channel-result.toml
+```
+
+## 3. 온도 분포를 직접 보고 확인하려면
+
+첫 명령은 평판 3개 격자에서 1D 파형과 3D 케이스, 온도 표본, 원래의 선형계와 풀이 요약을 저장한다. 둘째는 물길 5개 조건을 검증한다. 셋째는 셀당 1 W를 넣은 응답을 구하고 직접 푼 결과와 비교한다. 마지막 명령은 Python 3.11 이상에서 표준 라이브러리만 쓴다.
+
+```powershell
+& $julia --startup-file=no "$p/run_module.jl" "$p/series4.toml" module-out 0.004 0.002 0.001
+& $julia --startup-file=no "$p/test_channel.jl" channel-out
+& $julia --startup-file=no "$p/test_response.jl" response-out
+python "$p/render_demo.py" module-out nuri-battery.html channel-out response-out
+```
+
+생성한 HTML을 연다. 설치나 서버가 필요 없다. 화면 생성기는 제공한 **4셀 예제 전용**이다. 임의의 회로는 1절의 변환기와 표준 Nuri 솔버로 푼다. 화면에서 전류와 저항을 바꾸면 `Qᵢ = I²Rᵢ`와 열 응답을 합산한다. 물성, 배치, 냉각 조건을 고정했을 때만 유효하다. 바뀐 조건에서 표시하는 최고 온도는 5,265개 표본 중 가장 큰 값이다. 물길 탭은 미리 푼 조건을 고른다. 내려받은 회로와 배치 파일로 수치를 다시 풀 수 있다.
+
+화면의 비교표는 같은 합성 예제에서 따로 측정한 기록이다. 새 사용자의 컴퓨터에서 잰 시간으로 해석하면 안 된다. 재현 방법과 시험 범위는 [검증 절차](verification.md)와 [보고서](../../docs/reports/320a-battery-thermal-bridge.md)에 있다.
