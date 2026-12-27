@@ -20,9 +20,10 @@ const [file,out,kind,engine]=process.argv.slice(2);
     };
     if(width===1320||width===390)await page.screenshot({path:out+width+".png",fullPage:true});
     assert.deepEqual(errors,[]);
-    const count=kind==="flat"?1:kind==="four"?4:5;
+    const count=(kind==="flat"||kind==="named")?1:kind==="four"?4:5;
     assert.equal(await page.locator("#shape [data-cell]").count(),count);
     assert.equal(await page.locator("#choices button").count(),count);
+    if(kind==="named")assert.ok((await text("selected")).includes("전지 셀 A"));
     await check("start");
     await click("topView");assert.equal(await el("topView").getAttribute("aria-pressed"),"true");
     if(count===5){
@@ -68,6 +69,7 @@ const [file,out,kind,engine]=process.argv.slice(2);
       assert.ok(content.includes('id = "셀-05"\nslot = [1, 1]'));
       assert.ok(content.includes("coolant_K = 293.15"));
     }
+    if(kind==="named")assert.ok(content.includes('id = "전지 셀 A"'));
     if(width===1320)fs.writeFileSync(out+"roundtrip.toml",content,{flag:"wx"});
     else assert.equal(content,fs.readFileSync(out+"roundtrip.toml","utf8"));
     await check("save");

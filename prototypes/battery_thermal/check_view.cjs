@@ -6,6 +6,8 @@ const [file,out,dir,engine]=process.argv.slice(2);
 const raw=p=>fs.readFileSync(path.join(dir,p));
 const rows=b=>b.toString('utf8').trim().split(/\r?\n/).map(line=>line.split(','));
 const [names,...data]=rows(raw('history.csv'));
+const firstCell=names[8].replace(/_center_K$/,'');
+assert.ok(firstCell.length>0 && firstCell!==names[8]);
 const last=data.length-1;
 const cells=(names.length-8)/5-1;
 const max=Math.max(...data.map(r=>+r[7]));
@@ -29,6 +31,7 @@ const verify=async(p,id,v,atol=0.00501)=>{const value=await getNumber(p,id);asse
    await p.waitForSelector('#space',{timeout:6000});
    const state=async()=>p.evaluate(()=>({part:+document.querySelector('#parts').value,frame:+document.querySelector('#timeRange').value,overflow:document.documentElement.scrollWidth-innerWidth,pressed:document.querySelectorAll('#partList [aria-pressed=true]').length}));
    const initial=await state();
+   assert.ok((await p.locator('#parts option').first().innerText()).includes(firstCell));
    assert.deepEqual(initial,{part:atPeak,frame:peak,overflow:0,pressed:1});
    await verify(p,'mainPeak',max-273.15);
    const canvas=async()=>p.evaluate(()=>{
@@ -49,11 +52,11 @@ const verify=async(p,id,v,atol=0.00501)=>{const value=await getNumber(p,id);asse
      const x=bounds.x+bounds.width*xx,y=bounds.y+bounds.height*yy;
      await p.mouse.move(x,y);
      const tip=await p.locator('#probe').textContent();
-     if((await p.locator('#probe').isVisible()) && tip.includes('C01')){
+     if((await p.locator('#probe').isVisible()) && tip.includes(firstCell)){
       await p.mouse.click(x,y);assert.equal((await state()).part,0);toggle=true;
      }
     }
-    assert.ok(toggle,'C01 위치를 선택할 수 없음');
+    assert.ok(toggle,firstCell+' 위치를 선택할 수 없음');
     await click('reset');
     const graph=await p.locator('#graph').boundingBox();
     await p.mouse.click(graph.x+1,graph.y+38);assert.equal((await state()).frame,0);

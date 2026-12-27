@@ -163,7 +163,7 @@ const BATTERY_DEFAULT_TAU1_S = [36.0, 45, 105, 29, 77, 33, 39]
 
 """
     BatteryEquivalentCircuit(; thermal_model=:constant_temperature, rc_pairs=0, current_dependence=:disabled,
-        self_discharge=false, hysteresis=false, entropic_heat=false, extrapolation=:nearest, ...)
+        self_discharge=false, hysteresis=false, entropic_heat=false, extrapolation=:nearest, expose_measurements=false, ...)
 
 Simscape Battery의 Battery Equivalent Circuit다. 포트 (p, n), `thermal_model=:lumped`면 (p, n, H).
 전류 I는 p에서 블록을 지나 n으로 가는 방향이 양 (충전)이고 내부 미지수다. 상태 [q, v₁…v_m, (h), (T)]로
@@ -180,6 +180,10 @@ Simscape Battery의 Battery Equivalent Circuit다. 포트 (p, n), `thermal_model
 
 `current_dependence`: `:disabled`, `:directional` (I ≥ 0이면 충전 표, 아니면 방전 표; R₀, R_k, τ_k),
 `:current` (전류 축 `resistance_current_points`가 더해진 표). 표 키워드는 docs/tasks/320a-battery-equivalent-circuit.md.
+
+`expose_measurements=true`이면 SOC, 표 조회 온도 [K], 전하 [C], 각 RC 전압 [V], 전류 [A],
+단자 전압과 개방 전압 [V], 비가역·가역·전체 발열 [W]을 출력한다. 덩어리 열 모델은 이어서
+들어오는 열유량 [W]과 내부 열에너지 변화율 [W]도 출력한다. 기본값은 출력 없음이다.
 """
 struct BatteryEquivalentCircuit <: Component
     thermal_model::Symbol
@@ -210,6 +214,7 @@ struct BatteryEquivalentCircuit <: Component
     hysteresis_instant_V::BatteryTable
     hysteresis_rate::BatteryTable
     entropic_coefficient::BatteryTable
+    expose_measurements::Bool
     initial_states::Vector{Float64}
 end
 
@@ -243,7 +248,10 @@ function BatteryEquivalentCircuit(; thermal_model=:constant_temperature, rc_pair
         discharge_rc_time_constants_s=nothing, self_discharge_resistance_Ohm=nothing,
         hysteresis_max_V=0, hysteresis_instant_V=0, hysteresis_rate=0.1, entropic_coefficient_V_K=0,
         simulation_temperature_K=298.15, thermal_mass_J_K=100, initial_soc=1, initial_rc_voltages_V=nothing,
-        initial_hysteresis=0, initial_temperature_K=298.15)
+        initial_hysteresis=0, initial_temperature_K=298.15, expose_measurements=false)
+    if !isa(expose_measurements, Bool)
+        throw(ArgumentError("측정 출력 여부는 true 또는 false여야 합니다."))
+    end
     if thermal_model ∉ BATTERY_THERMAL_MODELS
         throw(ArgumentError("thermal_model must be one of $(BATTERY_THERMAL_MODELS)"))
     end
@@ -385,7 +393,7 @@ function BatteryEquivalentCircuit(; thermal_model=:constant_temperature, rc_pair
         extrapolation, simulation_K, ee_positive_parameter(thermal_mass_J_K, :thermal_mass_J_K), capacity_points,
         capacity_C, capacity_floor, ocv, series, charge_series, discharge_series, rc_r, rc_tau, charge_rc_r, charge_rc_tau,
         discharge_rc_r, discharge_rc_tau, self_discharge, sd_points, sd_values, hysteresis_max, hysteresis_instant, rate,
-        entropic, states)
+        entropic, expose_measurements, states)
 end
 
 function port_domains(component::BatteryEquivalentCircuit)
@@ -527,6 +535,23 @@ end
     return nothing
 end
 
+# 분극 저항의 열은 v²/R이다. RC에 저장된 에너지를 다시 더하지 않는다.
+function battery_heat_terms_W(component::BatteryEquivalentCircuit, current_A, soc, temperature_K, open_circuit_V,
+                              rc_voltages)
+    irreversible_W = current_A^2 * battery_resistance(component, 0, soc, temperature_K, current_A)
+    for k in 1:component.rc_pairs
+        resistance_Ohm, _ = battery_resistance(component, k, soc, temperature_K, current_A)
+        irreversible_W += rc_voltages[k]^2 / resistance_Ohm
+    end
+    irreversible_W += battery_self_discharge_conductance(component, temperature_K) * open_circuit_V^2
+    reversible_W = 0.0
+    if component.entropic_heat
+        coefficient = battery_lookup(component.entropic_coefficient, soc, temperature_K, 0.0, component.extrapolation)
+        reversible_W = current_A * temperature_K * coefficient
+    end
+    return irreversible_W, reversible_W
+end
+
 """
     battery_heat_generation_W(component, current_A, soc, temperature_K, open_circuit_V, rc_voltages)
 
@@ -534,17 +559,14 @@ Q_gen = I² R₀ + Σ v_k²/R_k + g_sd OCV² + I T dU/dT(SOC) [W] (마지막 항
 """
 function battery_heat_generation_W(component::BatteryEquivalentCircuit, current_A, soc, temperature_K, open_circuit_V,
                                    rc_voltages)
-    heat_W = current_A^2 * battery_resistance(component, 0, soc, temperature_K, current_A)
-    for k in 1:component.rc_pairs
-        resistance_Ohm, _ = battery_resistance(component, k, soc, temperature_K, current_A)
-        heat_W += rc_voltages[k]^2 / resistance_Ohm
-    end
-    heat_W += battery_self_discharge_conductance(component, temperature_K) * open_circuit_V^2
-    if component.entropic_heat
-        coefficient = battery_lookup(component.entropic_coefficient, soc, temperature_K, 0.0, component.extrapolation)
-        heat_W += current_A * temperature_K * coefficient
-    end
-    return heat_W
+    irreversible_W, reversible_W = battery_heat_terms_W(component, current_A, soc, temperature_K, open_circuit_V,
+        rc_voltages)
+    return irreversible_W + reversible_W
+end
+
+# 분극 전압은 최대 세 개다. 상태식과 기록 시각에 별도의 배열을 할당하지 않는다.
+@inline function battery_polarization_voltages(component::BatteryEquivalentCircuit, view, point)
+    return ntuple(k -> k <= component.rc_pairs ? state(point, view, 1 + k) : 0.0, 3)
 end
 
 @inline function state_derivatives!(dx, component::BatteryEquivalentCircuit, view, point, mode)
@@ -553,9 +575,8 @@ end
     open_circuit_V = battery_open_circuit_voltage(component, soc, temperature_K, hysteresis_state, current_A)
     # dq/dt = I − g_sd OCV.
     dx[view.states[1]] = current_A - battery_self_discharge_conductance(component, temperature_K) * open_circuit_V
-    rc_voltages = zeros(component.rc_pairs)
+    rc_voltages = battery_polarization_voltages(component, view, point)
     for k in 1:component.rc_pairs
-        rc_voltages[k] = state(point, view, 1 + k)
         resistance_Ohm, time_constant_s = battery_resistance(component, k, soc, temperature_K, current_A)
         dx[view.states[1 + k]] = (resistance_Ohm * current_A - rc_voltages[k]) / time_constant_s
     end
@@ -568,6 +589,62 @@ end
         heat_W = battery_heat_generation_W(component, current_A, soc, temperature_K, open_circuit_V, rc_voltages)
         dx[view.states[battery_temperature_state(component)]] = (heat_W + internal(point, view, 2)) /
             component.thermal_mass_J_K
+    end
+    return nothing
+end
+
+# SOC, 온도, 전하와 분극 전압만 쓰는 되먹임에는 대수 미지수가 필요 없다.
+function state_output_range(component::BatteryEquivalentCircuit)
+    if !component.expose_measurements
+        return 1:0
+    end
+    return 1:(3 + component.rc_pairs)
+end
+
+function component_outputs(component::BatteryEquivalentCircuit)
+    if !component.expose_measurements
+        return 0
+    end
+    thermal_count = component.thermal_model == :lumped ? 2 : 0
+    return 9 + component.rc_pairs + thermal_count
+end
+
+@inline function state_component_outputs!(y, component::BatteryEquivalentCircuit, view, point, mode)
+    if !component.expose_measurements
+        return nothing
+    end
+    soc, temperature_K, _, _ = battery_state_values(component, view, point)
+    y[view.outputs[1]] = soc
+    y[view.outputs[2]] = temperature_K
+    y[view.outputs[3]] = state(point, view, 1)
+    for k in 1:component.rc_pairs
+        y[view.outputs[3 + k]] = state(point, view, 1 + k)
+    end
+    return nothing
+end
+
+@inline function component_outputs!(y, component::BatteryEquivalentCircuit, view, point, mode)
+    if !component.expose_measurements
+        return nothing
+    end
+    state_component_outputs!(y, component, view, point, mode)
+    current_A = internal(point, view, 1)
+    soc, temperature_K, hysteresis_state, _ = battery_state_values(component, view, point)
+    open_circuit_V = battery_open_circuit_voltage(component, soc, temperature_K, hysteresis_state, current_A)
+    rc_voltages = battery_polarization_voltages(component, view, point)
+    irreversible_W, reversible_W = battery_heat_terms_W(component, current_A, soc, temperature_K, open_circuit_V,
+        rc_voltages)
+    offset = 3 + component.rc_pairs
+    y[view.outputs[offset + 1]] = current_A
+    y[view.outputs[offset + 2]] = across_difference(point, view)
+    y[view.outputs[offset + 3]] = open_circuit_V
+    y[view.outputs[offset + 4]] = irreversible_W
+    y[view.outputs[offset + 5]] = reversible_W
+    y[view.outputs[offset + 6]] = irreversible_W + reversible_W
+    if component.thermal_model == :lumped
+        heat_in_W = internal(point, view, 2)
+        y[view.outputs[offset + 7]] = heat_in_W
+        y[view.outputs[offset + 8]] = irreversible_W + reversible_W + heat_in_W
     end
     return nothing
 end

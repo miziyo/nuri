@@ -261,6 +261,9 @@ count = numel(kinds);
         if strcmp(get_param(block, 'Commented'), 'through'), fprintf(fid, '  (통과로 주석 처리됨)\n'); end
         dialog = get_param(block, 'DialogParameters');
         if strcmp(type, 'Scope'), dialog = []; end
+        if strcmp(type, 'SimscapeProbe')
+            write_battery_probe(block);
+        end
         % 수동 스위치의 위치는 대화 상자 매개변수 목록에서 빠질 수 있다.
         if strcmp(type, 'ManualSwitch') && ~isfield(dialog, 'CurrentSetting')
             write_parameters(block, {'CurrentSetting'});
@@ -273,6 +276,27 @@ count = numel(kinds);
         handles = get_param(block, 'PortHandles');
         write_ports('L', handles.LConn);
         write_ports('R', handles.RConn);
+    end
+
+    function write_battery_probe(block)
+        % BoundBlock은 모델 안의 SID다. 신호 이름을 바꾸어도 연결한 부품과 변수 순서를 보존한다.
+        try
+            sid = char(get_param(block, 'BoundBlock'));
+            if isempty(regexp(sid, '^\d+$', 'once')), error('probe:target', '대상 번호를 읽지 못했습니다.'); end
+            target = getfullname(Simulink.ID.getHandle([model ':' sid]));
+            if ~strcmp(clean(get_param(target, 'ReferenceBlock')), 'batt_lib/Cells/Battery Equivalent Circuit'), return, end
+            raw = strtrim(char(get_param(block, 'Variables')));
+            names = battery_probe_names(raw);
+            handles = get_param(block, 'PortHandles');
+            if isempty(names) || numel(names) ~= numel(handles.Outport)
+                error('probe:variables', '전지 탐침의 출력 순서를 읽지 못했습니다.');
+            end
+            fprintf(fid, '  ProbeTarget: %s\n', clean(target));
+            fprintf(fid, '  ProbeVariables: %s\n', strjoin(names, ','));
+        catch
+            % 읽지 못한 정보를 과거 예제의 연결로 대체하지 않는다.
+            fprintf(fid, '  ProbeTarget: ?\n');
+        end
     end
 
     function write_parameters(block, names)
@@ -468,6 +492,22 @@ count = numel(kinds);
         rb = find_root(b);
         if ra ~= rb, parent(rb) = ra; end
     end
+end
+
+function names = battery_probe_names(raw)
+% 구형 목록 또는 단위 재정의가 없는 새 설정만 해석한다. 순서는 원본 그대로다.
+names = {};
+if isempty(regexp(raw, '^\{.+\}$', 'once')), return, end
+item = '[A-Za-z]\w*';
+plain = ['^\{\s*' item '(\s*,\s*' item ')*\s*\}$'];
+if ~isempty(regexp(raw, plain, 'once'))
+    names = regexp(raw, item, 'match');
+    return
+end
+entry = ['"(' item ')"\s*:\s*\{\s*"Probing"\s*:\s*"ON"\s*\}'];
+if isempty(regexp(raw, ['^\{\s*' entry '(\s*,\s*' entry ')*\s*\}$'], 'once')), return, end
+fields = regexp(raw, entry, 'tokens');
+names = cellfun(@(field) field{1}, fields, 'UniformOutput', false);
 end
 
 function text = end_name(item)

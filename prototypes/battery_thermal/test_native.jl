@@ -106,3 +106,20 @@ end
         @test read(example, String) == original_text
     end
 end
+
+# 독립적으로 읽은 편집기와 변환기는 관찰 부품의 Julia 타입이 서로 다르다.
+module OtherBatteryTool
+include("native_case.jl")
+end
+
+@testset "한 Julia에서 두 전지 도구를 함께 쓸 때의 계측" begin
+    second = OtherBatteryTool.NativeModule
+    @test NativeModule.OBSERVER != second.OBSERVER
+    before = NativeModule.cell_power_trace(original, "pack")
+    after = second.cell_power_trace(original, "pack")
+    @test before.time_s == after.time_s
+    @test before.current_A == after.current_A
+    @test before.power_W == after.power_W
+    @test before.previous == after.previous
+    @test read(example, String) == original_text
+end

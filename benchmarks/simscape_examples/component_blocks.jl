@@ -62,6 +62,10 @@ end
 Simscape 포트 `count`개의 역할을 차례로 준다: `(:node, i)`는 Nuri의 i번째 마디, `(:input, i)`와 `(:output, 범위)`는 신호다.
 """
 function port_roles(type, shape, count, block, params)
+    if type == "battery_equivalent_circuit"
+        # 측정 출력은 내부 센서다. Simscape의 보존 포트 수에는 포함하지 않는다.
+        return [(:node, index) for index in eachindex(shape.ports)]
+    end
     # Simscape의 양극 스텝 모터는 오른쪽에 회전자 R 다음 고정자 C가 나온다.
     # Nuri 부품 내부의 마지막 두 포트는 C, R 순이다.
     if type == "stepper_motor" && count == 6 && length(shape.ports) == 6

@@ -343,6 +343,9 @@ function build_networks!(builder, groups, placed, columns)
         for (port, range) in component.outputs
             builder.outputs[(component.path, port)] = ["$network:$(first_output + i)" for i in range]
         end
+        if get(component.params, "ExposeMeasurements", false) && entry["type"] == "battery_equivalent_circuit"
+            register_equivalent_outputs!(builder, component, network, first_output, columns)
+        end
         output_counts[network] = first_output + length(component.shape.outputs)
         first_input = get(input_counts, network, 0)
         for (index, node) in component.inputs
@@ -778,6 +781,7 @@ function build_case(netlist, columns, first_values=Float64[]; inline_signals=fal
     attach_domain_properties!(groups, placed)
     place_probe_blocks!(builder, placed)
     inputs = build_networks!(builder, groups, placed, columns)
+    connect_equivalent_probes!(builder)
     for path in keys(PROBE_BLOCKS), k in 1:2
         if haskey(builder.outputs, ("$path $k", "1"))
             builder.outputs[(path, k)] = probe_output!(builder, path, k)

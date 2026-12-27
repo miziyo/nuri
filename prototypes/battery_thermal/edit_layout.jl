@@ -118,8 +118,8 @@ function layout_payload(original, source, data)
         end
         println(output, "group,", base64encode(group))
         for (id, slot) in zip(ids, slots)
-            if id == "plate" || !occursin(r"^[\p{L}\p{N}_][\p{L}\p{N}_.-]{0,79}\z", id)
-                throw(ArgumentError("3D 입력에 쓸 수 없는 셀 이름입니다. 문자, 숫자, 밑줄로 시작하는 고유한 이름을 쓰세요."))
+            if id == "plate" || !NativeLayout.ModuleThermal.valid_part_name(id)
+                throw(ArgumentError("문자, 숫자 또는 밑줄로 시작하는 고유한 셀 이름을 80자 이내로 입력하세요. 공백은 이름 안에만 쓸 수 있습니다."))
             end
             println(output, base64encode(id), ",", slot[1], ",", slot[2])
         end

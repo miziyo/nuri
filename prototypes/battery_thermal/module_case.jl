@@ -6,6 +6,15 @@ using TOML
 
 export module_case, write_module_case
 
+# 셀과 판 이름은 TOML·CSV·화면에서 그대로 쓴다. 내부의 일반 공백만 허용한다.
+# 양 끝의 공백이나 탭을 잘라 서로 다른 부품이 같은 이름이 되는 일을 막는다.
+function valid_part_name(name)
+    if !isa(name, AbstractString) || endswith(name, " ")
+        return false
+    end
+    return occursin(r"^[\p{L}\p{N}_][\p{L}\p{N}_. -]{0,79}\z", name)
+end
+
 function scalar(item, key; positive=false)
     value = get(item, key, nothing)
     if !(value isa Real) || value isa Bool || !isfinite(value)
@@ -104,8 +113,8 @@ function module_case(input; spacing_m=0.004)
     power = Dict{String, Float64}()
     for cell in cells
         name = get(cell, "id", "")
-        if !(name isa AbstractString) || !occursin(r"^[\p{L}\p{N}_][\p{L}\p{N}_.-]{0,79}\z", name) || name in ids
-            throw(ArgumentError("셀 번호는 고유해야 하고 문자, 숫자와 밑줄로 시작하는 80자 이내의 이름을 사용하세요."))
+        if !valid_part_name(name) || name in ids
+            throw(ArgumentError("셀마다 문자, 숫자 또는 밑줄로 시작하는 고유한 이름을 80자 이내로 입력하세요. 공백은 이름 안에만 쓸 수 있습니다."))
         end
         slot = get(cell, "slot", [])
         if !(slot isa AbstractVector) || length(slot) != 2 || any(index -> !(index isa Int) || index < 1, slot)

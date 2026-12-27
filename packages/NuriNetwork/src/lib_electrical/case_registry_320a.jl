@@ -3,6 +3,7 @@
 register_network_component!("battery_equivalent_circuit", BatteryEquivalentCircuit,
     (; ThermalModel=:thermal_model, RCPairs=:rc_pairs, CurrentDependence=:current_dependence,
         SelfDischarge=:self_discharge, Hysteresis=:hysteresis, EntropicHeat=:entropic_heat,
+        ExposeMeasurements=:expose_measurements,
         ExtrapolationMethod=:extrapolation, SOCBreakpoints=:soc_points, TemperatureBreakpoints=:temperature_points_K,
         ResistanceSOCBreakpoints=:resistance_soc_points,
         ResistanceTemperatureBreakpoints=:resistance_temperature_points_K,

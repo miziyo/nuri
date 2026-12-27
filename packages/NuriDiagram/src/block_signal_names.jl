@@ -395,6 +395,17 @@ end
 function component_output_names(type::String, @nospecialize(component), count::Int)
     if count == 0
         return Pair{String, String}[]
+    elseif type == "battery_equivalent_circuit"
+        outputs = ["충전 상태" => "", "표 조회 온도" => "K", "남은 전하" => "C"]
+        for k in 1:getfield(component, :rc_pairs)
+            push!(outputs, "분극 전압 $k" => "V")
+        end
+        append!(outputs, ["충전 전류" => "A", "단자 전압" => "V", "개방 전압" => "V", "비가역 발열" => "W",
+            "가역 발열" => "W", "전체 발열" => "W"])
+        if getfield(component, :thermal_model) == :lumped
+            append!(outputs, ["유입 열유량" => "W", "열에너지 변화율" => "W"])
+        end
+        return outputs
     elseif haskey(MEASURED_OUTPUTS, type)
         measures = getfield(component, :measures)
         items = split(MEASURED_OUTPUTS[type], ';')

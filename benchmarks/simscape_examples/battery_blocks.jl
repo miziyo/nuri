@@ -155,6 +155,10 @@ function single_particle_parameters(netlist, block)
     return params
 end
 
+include("battery_equivalent.jl")
+include("battery_measurements.jl")
+
 const BATTERY_BLOCKS = Dict(
+    "batt_lib/Cells/Battery Equivalent Circuit" => equivalent_circuit_parameters,
     "batt_lib/Cells/Electrochemical/Battery Single Particle" => single_particle_parameters,
 )

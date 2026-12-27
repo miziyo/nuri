@@ -169,4 +169,6 @@ end
     end
 end
 
+include("test_battery_equivalent.jl")
+
 end

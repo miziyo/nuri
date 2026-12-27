@@ -25,6 +25,17 @@ using .ModuleThermal
     delete!(direct["module"], "soc")
     @test module_case(direct) == (generated, powers)
     zero = deepcopy(original)
+    named = deepcopy(original)
+    for name in ("Battery Equivalent Circuit", "전지  모듈 A-02", "A" * repeat("B", 79))
+        named["cell"][1]["id"] = name
+        assembled, by_name = module_case(named)
+        @test first(assembled["part"])["name"] == name
+        @test by_name[name] == powers["C01"]
+    end
+    for name in (" A", "A ", "A\tB", "A\nB", "A,B", "A/B", "A<B", "=A", " ", "", repeat("전", 81))
+        named["cell"][1]["id"] = name
+        @test_throws ArgumentError module_case(named)
+    end
     zero["module"]["current_A"] = 0.0
     @test all(iszero, values(last(module_case(zero))))
     for (field, value) in (("slot", [1, 1]), ("id", "C01"), ("id", "plate"), ("id", "a/b"),

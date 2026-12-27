@@ -85,7 +85,9 @@ function checked_meter(; meter)
     return meter
 end
 
-const OBSERVER = "module_thermal_internal_observer"
+# 배치 편집기와 변환기를 같은 Julia에서 읽어도 서로의 관찰 부품을 만들지 않는다.
+# 등록 키는 모듈을 읽을 때 한 번만 만든다. 원본이나 출력 TOML에는 저장하지 않는다.
+const OBSERVER = string(gensym(:module_thermal_internal_observer))
 Net.register_network_component!(OBSERVER, checked_meter, (; meter=:meter))
 
 function observed_case(original, block_name)

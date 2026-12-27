@@ -42,6 +42,17 @@ function check_layouts(output)
             @test lines[end] == base64encode("셀-05") * ",2,2"
         end
     end
+    # 회로 안에 있는 셀의 이름은 공백과 한글까지 그대로 전달한다.
+    saved_cell = read(joinpath(root, "flat1.toml"), String)
+    named = joinpath(output, "named.toml")
+    write(named, replace(saved_cell, "C01" => "전지 셀 A"))
+    editor = prepare_layout(named, joinpath(output, "named.html"))
+    @test last(read_layout(read(editor, String))) == base64encode("전지 셀 A") * ",1,1"
+    for (index, bad) in enumerate((" 전지", "전지 ", "전지,셀", "전지/셀"))
+        invalid = joinpath(output, "invalid$index.toml")
+        write(invalid, replace(saved_cell, "C01" => bad))
+        @test_throws ArgumentError prepare_layout(invalid, joinpath(output, "invalid$index.html"))
+    end
     @test read(drive) == snapshot
     @test_throws ArgumentError prepare_layout(drive, joinpath(output, "other.toml"))
     original = NuriCore.load_case(drive)
@@ -106,7 +117,7 @@ end
     end
 end
 
-# 화면 시험을 위한 공개 예제 네 건을 새 폴더에 만든다.
+# 화면 시험을 위한 공개 예제 다섯 건을 새 폴더에 만든다.
 if !isempty(ARGS) && abspath(PROGRAM_FILE) == @__FILE__
     folder = abspath(only(ARGS))
     mkdir(folder)

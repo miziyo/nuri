@@ -19,7 +19,7 @@ function read_boxes(case)
     boxes = NamedTuple[]
     for part in case["part"]
         name = part["name"]
-        if !isa(name, String) || !occursin(r"^[\p{L}\p{N}_][\p{L}\p{N}_.-]{0,79}\z", name)
+        if !NativeLayout.ModuleThermal.valid_part_name(name)
             throw(ArgumentError("표시할 수 없는 전지 이름입니다."))
         end
         shape = only(part["geometry"]["shapes"])

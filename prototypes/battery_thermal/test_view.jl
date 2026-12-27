@@ -95,6 +95,17 @@ function check_modules(out)
         @test all(abs(row.balance_J) < 1e-6 for row in result.history.rows)
         check_bundle(flat, 2)
         check_bad_inputs(flat)
+        # 1D의 공백이 있는 이름을 3D 부품과 이력 파일에서도 구별한다.
+        source = joinpath(out, "spaced.toml")
+        text = read(joinpath(root, "flat1.toml"), String)
+        write(source, replace(text, "C01" => "Battery Equivalent Circuit"))
+        folder = joinpath(out, "spaced")
+        measured = run_module_view(source, folder; spacing_m=0.004, substeps=2)
+        @test measured.history.names == ["Battery Equivalent Circuit", "plate"]
+        @test occursin("Battery Equivalent Circuit", readline(joinpath(folder, "history.csv")))
+        @test first(BatteryView.read_boxes(TOML.parsefile(joinpath(folder, "case.toml")))).name ==
+            "Battery Equivalent Circuit"
+        check_bundle(folder, 2)
     end
 end
 

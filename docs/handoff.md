@@ -38,6 +38,8 @@ Julia를 설치하는 법, 함께 쓰는 프로그램, 시험을 나눠 돌리�
 
 ## 3. 지금 상태와 분야별 문서
 
+[배터리 등가회로](reports/320a-battery-measurements.md) 2개와 추가 실행 8건에서 90,225개 값이 기존 기준 안에 들었다. 각 1D 파일의 발열을 Nuri 3D 정상·과도 열전도에 전달했다. 전지 온도의 실측 검증은 남았다.
+
 [표 기반 IGBT 회로](reports/312v-igbt-capacitance.md)를 포함해 원본 4개와 다른 입력 6개에서 사건 시각을 포함한 89022개 값이 기존 기준 안에 들었다. 일부 다이오드 설정의 근사는 남았다.
 
 [5셀 배터리의 독립 검산](reports/320a-five-cell-crosscheck.md)을 마쳤다. 편집한 배치에서 600초 동안 비교한 305개 중심 온도의 최대 차이는 0.00384 K였다.
@@ -91,13 +93,13 @@ Julia를 설치하는 법, 함께 쓰는 프로그램, 시험을 나눠 돌리�
 
 ## 4. 다음 할 일
 
-> 2026-12-28 01:48 KST. 표 기반 IGBT와 작은 전류의 적분을 보완했다. 배터리 등가 회로의 가져오기와 관측 신호 검증이 다음이다. [검증 인계](handoff/open-tools-20261227.md)에 소스별 시험과 미해결 사항을 적었다. 아래 main 전체 시험은 이 변경보다 앞선 결과다.
+> 2026-12-28 02:43 KST. 배터리 등가회로 2개를 더 변환해 총 83/435가 됐다. 현재 이 83개를 풀어 비교 중이다. 주택 난방과 평균값 초퍼의 초기 방정식, 승압 회로의 입력 연결부터 확인한다. [검증 인계](handoff/open-tools-20261227.md)에 소스별 시험과 미해결 사항을 적었다. 아래 main 전체 시험은 이 변경보다 앞선 결과다.
 
 사용자가 정한 순서는 "솔버를 다 완성한 뒤, 다른 툴과 비교해 문제가 있던 것의 원인을 찾아 고친다"다 (2026-12-24). 솔버는 거의 다 만들었다. 그래서 지금은 고치는 단계다.
 아래 순서는 AI의 제안이다. 사용자가 확인한 순서가 아니다.
 3D까지 넣은 전체 시험은 2026-12-27에 모두 통과했다 (커밋 `76b1cda`, [환경 문서](handoff/environment-and-testing.md) 2절).
 
-1. **Simscape의 추가 제품 예제를 이어서 푼다.** Battery는 [단일 입자 전지 2개](reports/311o-single-particle-examples.md)를 마쳤다. 남은 33개에서 등가 회로와 표 기반 전지를 먼저 살핀다. 그다음은 Fluids 139개, Electrical 261개다. 하는 법은 [simscape-examples.md](simscape-examples.md)의 "인수인계" 절에 있다. 자료는 저장소 밖에 있다 (6절).
+1. **Simscape의 추가 제품 예제를 이어서 푼다.** Battery는 [단일 입자 전지 2개](reports/311o-single-particle-examples.md)를 마쳤다. 이 백업에서는 [등가회로 2개](reports/320a-battery-measurements.md)를 더 검증했다. 추가 세 제품에서 변환되는 83개를 우선 비교해 고장 원인을 찾는다. 이어서 미변환 전지 30개 중 표 기반 전지를 살핀다. 하는 법은 [simscape-examples.md](simscape-examples.md)의 "인수인계" 절에 있다. 자료는 저장소 밖에 있다 (6절).
 2. **[accuracy.md](accuracy.md)의 "고칠 것"을 하나씩 고친다.** 1D의 후보와 요령은 [handoff/accuracy-fixes.md](handoff/accuracy-fixes.md)에 있다. 밸브 블록 132개는 케이스 파일에 등록되지 않아서 Julia 코드로만 쓸 수 있다. 이것도 남은 일이다. 3D의 후보: 접촉 자리의 요소 나누기, 자연 대류의 속도.
 3. **솔버를 폴더로 더하는 틀을 끝낸다** (PR 226, [handoff/agents.md](handoff/agents.md)). 사용자가 원하는 핵심 기능이다.
 4. **CAD와 화면을 Windows에서 써 본다.** 에이전트가 글만 보고 부품을 만들고 해석하는지도 본다 ([handoff/cad.md](handoff/cad.md)).

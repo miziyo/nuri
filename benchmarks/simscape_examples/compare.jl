@@ -157,6 +157,7 @@ const FIRST_MOTION_EXAMPLES = (FIXED_INPUT_EXAMPLES..., "ConfiguringHardStopsPre
 
 # 표 기반 IGBT에서는 1 μΩ 분기와 수 μA 단위의 변위 전류를 함께 푼다.
 # 10⁻⁸의 기본 절대 오차로 적분하면 표의 꺾임 근처에서 전류가 약 10 nA까지 어긋났다.
+# 전지의 RC 전압은 mV보다 작을 수 있다. v²/R의 변화 폭을 비교할 때는 더 작은 적분 오차가 필요하다.
 # 사용자가 정한 값이 우선이다. 비교 열의 통과 기준은 건드리지 않는다.
 function example_absolute_tolerance(builder, requested)
     if !isnothing(requested)
@@ -168,7 +169,9 @@ function example_absolute_tolerance(builder, requested)
             if get(component, "type", "") == "n_channel_igbt" &&
                     get(component, "capacitance_spec", "") == "input_table" &&
                     get(component, "capacitance_series_Ohm", 0.0) > 0
-                return min(selected, 1e-11)
+                selected = min(selected, 1e-11)
+            elseif get(component, "type", "") == "battery_equivalent_circuit" && get(component, "RCPairs", 0) > 0
+                selected = min(selected, 1e-10)
             end
         end
     end
