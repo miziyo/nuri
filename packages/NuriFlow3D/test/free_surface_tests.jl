@@ -133,6 +133,32 @@ slip_box() = DomainBoundaries((SlipBC(), SlipBC(), SlipBC()), (SlipBC(), SlipBC(
               1 - plane_volume((2.0, 0.0, 1.0), 1.5 - 0.1 * sqrt(5))
     end
 
+    @testset "부분 충전 유령 칸의 유입과 역류" begin
+        grid = StaggeredGrid((0.0, 0.0, 0.0), 1.0, (4, 4, 4))
+        fraction = fill(0.25, array_size(grid))
+        inlet = LiquidInflowBC(0.5, (0.0, 0.0, 0.0), (4.0, 4.0, 4.0))
+        for axis in 1:3, sign in (-1, 1)
+            # 한 줄을 따라 한 걸음에 칸 부피의 1/4이 들어오고 반대편으로 같은 양이 나간다.
+            face(i) = CartesianIndex(Base.setindex((2, 2, 2), i, axis))
+            u = vector_field(grid)
+            for i in 2:6
+                u[face(i), axis] = sign * 0.5
+            end
+            donor = face(sign > 0 ? 1 : 6)
+            @test NuriFlow3D.liquid_flux(fraction, donor, axis, sign * 0.25) == sign * 0.25 * 0.25
+            # 가로 면의 높이는 0.5다. 열린 경계로 들어오는 물의 비율은 바깥 수위로 정한다.
+            for (condition, share) in ((inlet, 1.0), (OpenBC(0.375), 0.375))
+                sides = Base.setindex((SlipBC(), SlipBC(), SlipBC()), condition, axis)
+                boundaries = NuriFlow3D.FreeSurfaceBoundaries(DomainBoundaries(sides, sides), mod1(axis + 1, 3), 1.0, 0.0)
+                result, flux = scalar_field(grid), scalar_field(grid)
+                NuriFlow3D.sweep_fraction!(result, flux, fraction, fraction .> 0.5, u, grid, axis, 0.5, boundaries)
+                @test flux[face(sign > 0 ? 2 : 6)] ≈ sign * 0.25 * share
+                @test flux[face(sign > 0 ? 6 : 2)] ≈ sign * 0.25 * 0.25
+                @test sum(result[cell] - fraction[cell] for cell in interior_cells(grid)) ≈ 0.25 * (share - 0.25)
+            end
+        end
+    end
+
     @testset "유입과 열린 경계" begin
         # 바깥 물 높이와 같은 정지 수면은 움직이지 않는다.
         slip = SlipBC()
